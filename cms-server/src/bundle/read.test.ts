@@ -68,6 +68,7 @@ describe('readBundle', () => {
       'fixtures',
       'fixtures-union',
       'fixtures-help',
+      'fixtures-strict',
       'homepage',
       'authors',
       'testimonials',

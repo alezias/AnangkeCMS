@@ -424,13 +424,78 @@ const fixturesHelpCollection = defineCollection({
   }),
 });
 
-// The three test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
+// Test-only: the rules real sites have, which the other collections here lack. Minimum and maximum of lists, texts and
+// numbers, a pattern, an address, a rule written in code, a required reference, choice, date and image, a list in a list
+// and a section whose list has a minimum.
+const fixturesStrictCollection = defineCollection({
+  loader: glob({ pattern: "**/*.yaml", base: "src/content/fixtures/strict" }),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string().min(3).max(60),
+      tags: z.array(z.string().min(2).max(20)).min(1).max(5),
+      cards: z
+        .array(
+          z.object({
+            name: z.string().min(2).max(40),
+            badge: z.string().max(3),
+            price: z.number().min(5).max(999),
+            link: z.url(),
+          }),
+        )
+        .min(1)
+        .max(4),
+      sections: z
+        .array(
+          z.discriminatedUnion("type", [
+            z.object({
+              type: z.literal("steps"),
+              title: z.string().max(40),
+              steps: z
+                .array(
+                  z.object({
+                    name: z.string(),
+                    notes: z.array(z.string()).min(2).max(4),
+                  }),
+                )
+                .min(3)
+                .max(6),
+            }),
+            z.object({
+              type: z.literal("picture"),
+              image: image(),
+              author: reference("authors"),
+              layout: z.enum(["left", "right"]),
+              published: z.coerce.date(),
+            }),
+            z.object({
+              type: z.literal("offer"),
+              quantity: z.number().int().min(5).max(10),
+              website: z.url(),
+            }),
+            z.object({
+              type: z.literal("product"),
+              sku: z.string().regex(/^[A-Z]{3}-\d{3}$/),
+            }),
+            z.object({
+              type: z.literal("slogan"),
+              slogan: z
+                .string()
+                .refine((text) => text.endsWith("!"), "End it with a !"),
+            }),
+          ]),
+        )
+        .min(1),
+    }),
+});
+
+// The test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
 const fixtureCollections =
   process.env.SAMPLE_SITE_FIXTURES === "1"
     ? {
         fixtures: fixturesCollection,
         "fixtures-union": fixturesUnionCollection,
         "fixtures-help": fixturesHelpCollection,
+        "fixtures-strict": fixturesStrictCollection,
       }
     : {};
 

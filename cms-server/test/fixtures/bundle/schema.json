@@ -169,6 +169,218 @@
       ]
     }
   },
+  "fixtures-strict": {
+    "loader": {
+      "kind": "glob",
+      "pattern": "**/*.yaml",
+      "base": "src/content/fixtures/strict"
+    },
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 60
+        },
+        "tags": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20
+          }
+        },
+        "cards": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 40
+              },
+              "badge": {
+                "type": "string",
+                "maxLength": 3
+              },
+              "price": {
+                "type": "number",
+                "minimum": 5,
+                "maximum": 999
+              },
+              "link": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "name",
+              "badge",
+              "price",
+              "link"
+            ]
+          }
+        },
+        "sections": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "steps"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "steps": {
+                    "minItems": 3,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "minItems": 2,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "notes"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "title",
+                  "steps"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "picture"
+                  },
+                  "image": {
+                    "type": "string",
+                    "cms": "image"
+                  },
+                  "author": {
+                    "type": "string",
+                    "cms": "reference",
+                    "collection": "authors"
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "published": {
+                    "type": "string",
+                    "cms": "date"
+                  }
+                },
+                "required": [
+                  "type",
+                  "image",
+                  "author",
+                  "layout",
+                  "published"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "offer"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 10
+                  },
+                  "website": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "type",
+                  "quantity",
+                  "website"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "product"
+                  },
+                  "sku": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}-\\d{3}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "sku"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "slogan"
+                  },
+                  "slogan": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "slogan"
+                ]
+              }
+            ],
+            "cmsDiscriminator": "type"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "tags",
+        "cards",
+        "sections"
+      ]
+    }
+  },
   "homepage": {
     "loader": {
       "kind": "glob",
