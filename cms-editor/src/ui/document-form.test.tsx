@@ -1024,6 +1024,18 @@ describe('DocumentForm: messages', () => {
     ).toBeNull();
   });
 
+  it('shows no required mark in an optional group that holds nothing, and marks its required field with the first value', async () => {
+    const { root } = await formOf('shapes/blocks');
+    const control = () =>
+      root.querySelector<HTMLElement>('#field-box-label') as HTMLElement;
+    const field = () => control().closest('.field') as HTMLElement;
+    expect(field().querySelector('.required')).toBeNull();
+    expect(control().getAttribute('aria-required')).toBeNull();
+    await typeInto(control(), 'x');
+    expect(field().querySelector('.required')?.textContent).toBe('*');
+    expect(control().getAttribute('aria-required')).toBe('true');
+  });
+
   it('puts the message of a 422 under the field it names, and the document message above the form', async () => {
     const errors: FieldError[] = [
       { key: 'blog/a', path: ['count'], message: 'Expected number' },
@@ -2078,13 +2090,20 @@ function ownButtonsOf(list: HTMLElement, name: string): HTMLButtonElement[] {
   );
 }
 
-/** The block of a union row whose type is this: its row, named by the block type in its header. */
-function blockOf(root: HTMLElement, type: string): HTMLElement {
+/** The words a row's header shows for its block: the tag, or the name when the tag is left out. */
+function wordsOf(row: Element): string | null | undefined {
+  return (
+    row.querySelector(':scope > .row-head .row-block') ??
+    row.querySelector(':scope > .row-head .row-title')
+  )?.textContent;
+}
+
+/** The block of a union row whose words are these: its row, named by its tag in its header. */
+function blockOf(root: HTMLElement, words: string): HTMLElement {
   const block = [...root.querySelectorAll<HTMLElement>('.list-row')].find(
-    (row) =>
-      row.querySelector(':scope > .row-head .row-block')?.textContent === type,
+    (row) => wordsOf(row) === words,
   );
-  if (block === undefined) throw new Error(`no block ${type}`);
+  if (block === undefined) throw new Error(`no block ${words}`);
   return block;
 }
 
@@ -2251,19 +2270,19 @@ describe('DocumentForm: blocks of a union', () => {
     }
   });
 
-  it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {
+  it('shows the fields of a block under its tag, and writes an edit to that block', async () => {
     const { root, session } = await formOf('shapes/blocks');
-    const blocks = [...root.querySelectorAll('.row-block')].map(
-      (tag) => tag.textContent,
-    );
-    expect(blocks).toStrictEqual(['text', 'count', 'pair']);
+    const blocks = [...root.querySelectorAll('.list-row')]
+      .filter((row) => row.querySelector(':scope > .row-head') !== null)
+      .map(wordsOf);
+    expect(blocks).toStrictEqual(['Text', 'Count', 'Pair']);
     expect(
       [...root.querySelectorAll('.field .label')].map(
         (label) => label.firstChild?.textContent,
       ),
     ).not.toContain('Type');
-    expect(blockOf(root, 'text').querySelector('p.note')).toBeNull();
-    expect(controlOf(blockOf(root, 'text'), 'Text').id).toBe(
+    expect(blockOf(root, 'Text').querySelector('p.note')).toBeNull();
+    expect(controlOf(blockOf(root, 'Text'), 'Text').id).toBe(
       'field-variants-0-text',
     );
     expect((controlOf(root, 'Count') as HTMLInputElement).value).toBe('3');
@@ -2300,29 +2319,29 @@ describe('DocumentForm: blocks of a union', () => {
       null,
       'plain',
     ]);
-    expect(blockOf(root, 'count').querySelector('input')?.value).toBe('5');
+    expect(blockOf(root, 'Count').querySelector('input')?.value).toBe('5');
   });
 
   it('disables the fields of a block under a refused key and says why, and every block of a read-only document', async () => {
     const { root } = await formOf('shapes/blocks');
-    const pair = blockOf(root, 'pair');
+    const pair = blockOf(root, 'Pair');
     expect((controlOf(pair, 'To string') as HTMLInputElement).disabled).toBe(
       true,
     );
     expect(pair.querySelector('p.note')?.textContent).toBe(en.refusedKey);
     expect(
-      (controlOf(blockOf(root, 'text'), 'Text') as HTMLInputElement).disabled,
+      (controlOf(blockOf(root, 'Text'), 'Text') as HTMLInputElement).disabled,
     ).toBe(false);
     const locked = await formOf('shapes/locked');
     expect(
-      (controlOf(blockOf(locked.root, 'text'), 'Text') as HTMLInputElement)
+      (controlOf(blockOf(locked.root, 'Text'), 'Text') as HTMLInputElement)
         .disabled,
     ).toBe(true);
   });
 
   it('writes an edit of a list inside a block to that block, and keeps the items the block has', async () => {
     const { root, session } = await formOf('shapes/blocks');
-    buttonsOf(listOf(blockOf(root, 'text'), 'Tags'), 'Add to Tags')[0]?.click();
+    buttonsOf(listOf(blockOf(root, 'Text'), 'Tags'), 'Add to Tags')[0]?.click();
     await settled();
     expect(storedOf(session, 'variants')).toStrictEqual([
       { type: 'text', text: 'hi', tags: ['a', ''] },
@@ -2341,7 +2360,7 @@ describe('DocumentForm: blocks of a union', () => {
       en.appliesAfterRebuildSome,
     );
     expect(listOf(root, 'Variants').querySelector('p.note')).toBeNull();
-    const body = blockOf(root, 'text').querySelector(':scope > .row-body');
+    const body = blockOf(root, 'Text').querySelector(':scope > .row-body');
     expect(
       [...(body?.children ?? [])].find((child) => child.matches('p.note')),
     ).toBeUndefined();
