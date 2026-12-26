@@ -151,7 +151,35 @@ describe('ImageField: the image widget', () => {
       'http://preview.localhost:4401/images/a.png',
     );
     expect(thumbnail?.getAttribute('alt')).toBe('Thumbnail of /images/a.png');
-    expect(root.querySelector('p.value')?.textContent).toBe('/images/a.png');
+    expect(thumbnail?.getAttribute('loading')).toBe('lazy');
+    const value = root.querySelector('p.value');
+    expect(value?.textContent).toBe('a.png');
+    expect(value?.getAttribute('title')).toBe('/images/a.png');
+  });
+
+  it('leaves the name alone when a picture of the working copy does not load', async () => {
+    const root = mount(
+      propsOf({
+        value: '../../assets/gone.png',
+        thumbnail: '/api/media/file?from=a.md&path=gone.png',
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    root.querySelector('img.thumbnail')?.dispatchEvent(new Event('error'));
+    await settled();
+    expect(root.querySelector('img.thumbnail')).toBeNull();
+    expect(root.querySelector('p.hint')).toBeNull();
+    expect(root.querySelector('p.value')?.textContent).toBe('gone.png');
+  });
+
+  it('shows a value with no folder as it is', () => {
+    const root = mount(
+      propsOf({
+        value: 'a.png',
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    expect(root.querySelector('p.value')?.textContent).toBe('a.png');
   });
 
   it('shows the file not found hint when the thumbnail fails, and a new value clears it', async () => {
@@ -335,7 +363,7 @@ describe('ImageField: the image widget', () => {
     );
   });
 
-  it('shows the path of a field that holds no staging address, whatever the saved document holds', () => {
+  it('shows the file name of a field that holds no staging address, whatever the saved document holds', () => {
     const savedHolds = vi.fn(() => false);
     const root = mount(
       propsOf({
@@ -347,6 +375,6 @@ describe('ImageField: the image widget', () => {
     expect(savedHolds.mock.calls).toStrictEqual([]);
     expect(
       [...root.querySelectorAll('p.value')].map((item) => item.textContent),
-    ).toStrictEqual(['/images/a.png']);
+    ).toStrictEqual(['a.png']);
   });
 });
