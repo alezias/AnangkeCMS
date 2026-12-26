@@ -1,4 +1,4 @@
-// What the bridge draws over the previewed page: a box around an element (a teal line with a thin white edge, and a brief
+// What the bridge draws over the previewed page: a box around an element (an orange line with a thin dark edge, and a brief
 // fill when what the element shows changes), and a tint with an arrow on a block that was moved. Each is one element
 // outside <body> that takes no pointer events, so the site's elements stay as they are and the recorded positions do not
 // shift. Loaded on the first highlight that draws.
@@ -13,19 +13,23 @@ export interface Box {
 
 /** From the element to the outer side of the line. */
 const GAP = 7;
-/** The width of the white edge, which stays in the view. */
+/** The width of the dark edge, which stays in the view. */
 const EDGE = 3;
+/** The colours of what is drawn on the page, each named once: the orange of the line, the tag and the tint, as channels so
+ *  that the tint and the flash can be translucent (#f28c28), and the dark of the edges and of the tag's text (#1f2a2c). */
+const ORANGE = '242 140 40';
+const INK = '#1f2a2c';
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
-const STYLE = `${LAYER}border:3px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
+const STYLE = `${LAYER}border:3px solid rgb(${ORANGE});border-radius:3px;box-shadow:0 0 0 ${EDGE}px ${INK}`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
-const TINT_STYLE = `${LAYER}border-radius:5px;background:rgb(29 92 99/.4);place-items:center`;
+const TINT_STYLE = `${LAYER}border-radius:5px;background:rgb(${ORANGE}/.4);place-items:center`;
 const ARROW =
   'd="M12 20V4M5 11l7-7 7 7" style="fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:';
-/** An arrow with a thin white edge, so that it shows on a dark block and on a picture. */
-const ARROW_SVG = `<svg viewBox="0 0 24 24" style="all:initial;width:44px;height:44px"><path ${ARROW}#fff;stroke-width:6.5"/><path ${ARROW}#1d5c63;stroke-width:3.5"/></svg>`;
-const FILL = 'rgb(29 92 99/.45)';
+/** An arrow with a thin dark edge, so that it shows on a light block and on a dark one. */
+const ARROW_SVG = `<svg viewBox="0 0 24 24" style="all:initial;width:44px;height:44px"><path ${ARROW}${INK};stroke-width:6.5"/><path ${ARROW}rgb(${ORANGE});stroke-width:3.5"/></svg>`;
+const FILL = `rgb(${ORANGE}/.45)`;
 /** Changes closer together than this are one burst, as typing is, and flash once: at its start. */
 const BURST_MS = 1500;
 const FLASH: Keyframe[] = [
@@ -34,9 +38,8 @@ const FLASH: Keyframe[] = [
   { backgroundColor: 'transparent' },
 ];
 /** A tag: a line of text on the top left corner of a box. Its offsets are set by `placeTag`, from the padding edge. */
-const TAG_STYLE =
-  'all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:#1d5c63;color:#fff;font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid #fff;border-bottom:0;border-radius:5px 5px 0 0';
-/** The room a tag needs above its box: its height and the box's white edge. Without it, the tag goes inside the corner. */
+const TAG_STYLE = `all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:rgb(${ORANGE});color:${INK};font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid ${INK};border-bottom:0;border-radius:5px 5px 0 0`;
+/** The room a tag needs above its box: its height and the box's dark edge. Without it, the tag goes inside the corner. */
 const TAG_ROOM = 26;
 /** A tag with no box: fixed on the top left corner of the view, so that it stays there while the page scrolls. */
 const CORNER_STYLE = `${TAG_STYLE};position:fixed;left:0;top:0;border:0;border-radius:0 0 5px 0;z-index:2147483647`;
@@ -117,7 +120,7 @@ function tagOf(doc: Document, style: string): HTMLElement {
 
 /** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above,
  *  where it stays in view while the top of the box is above the view, no lower than the box.
- *  Hides it for no box. The offsets are from the padding edge, 6 px inside the white edge: 3 px of border and 3 px of line. */
+ *  Hides it for no box. The offsets are from the padding edge, 6 px inside the dark edge: 3 px of border and 3 px of line. */
 function placeTag(tag: HTMLElement, at: Box | undefined): void {
   const inside = at !== undefined && at.top < TAG_ROOM;
   const { style } = tag;
