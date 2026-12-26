@@ -342,6 +342,17 @@ describe('how closely a field holds the clicked text', () => {
     ]);
   });
 
+  it('finds a title whose formatting marks hide the clicked text, as an exact value', async () => {
+    const targets = await targetsOfClick(
+      textClick('The most wanted of the week'),
+      contextOf([
+        entry('blog/words', { title: 'The most wanted of the week, again' }),
+        entry('blog/marked', { title: 'The most wanted of the *week*' }),
+      ]),
+    );
+    expect(places(targets)).toEqual(['blog/marked title', 'blog/words title']);
+  });
+
   it.each([
     ['at the start', 'art of war'],
     ['at the end', 'the art'],
