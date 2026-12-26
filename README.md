@@ -2,6 +2,13 @@
 
 A visual editor for Astro sites that keep their content in files. Edit a document in a form, watch the page change in a live preview, then publish your changes as one git commit to your site's repository.
 
+It is built around four goals:
+
+- **Easy, visual editing.** Click what you want to change on the page, and see it change as you type.
+- **An editor in your language.** English and Spanish today. Another language is mostly one file to translate.
+- **Astro's own strengths.** Your content schemas make the forms, your components draw the preview, and the CMS adds nothing to your published site.
+- **Lightweight.** No database, and an editor of less than 150 KB compressed.
+
 > **Pre-release.** The latest release is `v0.1.0-alpha.1`. The `main` branch is ahead of it and is on its way to `v0.1.0`, the first MVP. It runs, and it has [known limits](#known-limits).
 
 ![The AnangkeCMS editor: the form of the homepage on the left, with an edited title, and the page showing that title on the right](.github/assets/editor.png)
