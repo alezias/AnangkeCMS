@@ -499,7 +499,7 @@ button.drawer-open {
   gap: 0.375rem;
 }
 
-/* The mark of a busy button: a ring that turns while the request runs, and stands still under reduced motion. */
+/* The mark of a busy button: a ring that turns once in 1.4 s while the request runs, and fades under reduced motion. */
 .progress-mark {
   display: inline-block;
   width: 0.8em;
@@ -508,18 +508,73 @@ button.drawer-open {
   border-right-color: transparent;
   border-radius: 50%;
   vertical-align: -0.05em;
-  animation: progress-turn 0.9s linear infinite;
+  animation: progress-turn 1.4s linear infinite;
 }
 
+/* The line along the top edge of the bar while Save or Publish is busy: a 3 px accent line passes once in 2.4 s, from the left
+   edge to the right, and starts 300 ms after the work, so a quick save shows none. Its ends are faded, so the start and the
+   wrap are never seen. It takes no room, and a screen reader does not read it. */
+.bar-body:has(> .save-actions > button[aria-busy="true"])::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 35%;
+  height: 3px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: progress-pass 2.4s ease-in-out 300ms infinite backwards;
+}
+
+/* Under reduced motion nothing moves: the ring and the line fade slowly, and the line spans the whole width. */
 @media (prefers-reduced-motion: reduce) {
   .progress-mark {
-    animation: none;
+    animation: progress-fade 1.8s ease-in-out infinite;
+  }
+
+  .bar-body:has(> .save-actions > button[aria-busy="true"])::before {
+    width: 100%;
+    animation: progress-line-fade 1.8s ease-in-out 300ms infinite backwards;
   }
 }
 
 @keyframes progress-turn {
   to {
     transform: rotate(1turn);
+  }
+}
+
+@keyframes progress-fade {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes progress-pass {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  12%,
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(185.7%);
+  }
+}
+
+@keyframes progress-line-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 1;
   }
 }
 
@@ -938,7 +993,7 @@ button[aria-pressed="true"] {
 }
 
 /* Reload preview while the preview loads a page: the tint of a toggle that is on, and the icon turns. Under reduced motion the
-   tint alone shows it. */
+   icon fades instead of turning. */
 .btn-icon[aria-busy="true"] {
   --fill: var(--tonal);
   --layer: var(--on-tonal);
@@ -948,6 +1003,12 @@ button[aria-pressed="true"] {
 @media (prefers-reduced-motion: no-preference) {
   .btn-icon[aria-busy="true"] svg {
     animation: progress-turn 0.9s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-icon[aria-busy="true"] svg {
+    animation: progress-fade 1.8s ease-in-out infinite;
   }
 }
 
