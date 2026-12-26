@@ -2,6 +2,7 @@
   "title": "define:vars fixture",
   "label": "Monthly",
   "name": "Fixture product",
+  "price": 1200,
   "empty": "",
   "entries": [
     { "id": "c1", "title": "Zulu", "rank": 2, "image": "/images/blog-1.jpg" },

@@ -36,6 +36,22 @@ export function collectionsWithSettings(
   return Object.fromEntries(merged);
 }
 
+/** The settings file's name for one document of a collection, as a part of its schema entry. Empty when it names none, or
+ *  when cms.config.ts names the collection itself, which wins. */
+export function singularOf(
+  configured: Collections,
+  { settings }: Pick<Bundle, 'settings'>,
+  name: string,
+): { readonly singular?: string } {
+  if (Object.hasOwn(configured, name) && configured[name]?.label !== undefined)
+    return {};
+  const entries = settings?.settings.collections ?? {};
+  const label = Object.hasOwn(entries, name) ? entries[name]?.label : undefined;
+  return typeof label === 'object' && label.one !== undefined
+    ? { singular: label.one }
+    : {};
+}
+
 /** A warning for each setting that the file and cms.config.ts both have. */
 export function settingsOverridden(
   configured: Collections,

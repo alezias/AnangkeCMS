@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 117937 B, budget 118237 B), because the browser downloads the
+    budget (measured 119221 B, budget 119521 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -170,13 +170,16 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     taken out again until none is left (`unformatted`, `comparedOf` and `fills`
     in `cms-editor/src/model/field-text-match.ts`): 264 B on top of the 117673 B
     recorded for origin/t3/click-marks then.
-    It was raised to 118925 B, the measured size plus 300 B, for a help text of
+    It was raised to 119521 B, the measured size plus 300 B, for the click on a
+    chosen item: the rule that finds who holds it, the bubble with its two
+    icons, placement, focus and styles: 1284 B on top of the 117937 B of origin/main then.
+    It was raised to 120196 B, the measured size plus 300 B, for a help text of
     more than two drawn lines, which folds behind **Show more** and **Show less**
     (**Ver más** and **Ver menos** in Spanish): the folding component (the lines
     of its text counted and cut, its watch on the width, the button and its
     name), the note that a list of simple values keeps for its later items, the
     styles of the button and of the visibility switch's bubble, the bubble's
-    focus and hold, and the four words: 688 B on top of the 117937 B of
+    focus and hold, and the four words: 675 B on top of the 119221 B of
     origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
