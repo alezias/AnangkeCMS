@@ -239,6 +239,7 @@ export function Frame({
           type="button"
           class="btn-icon"
           ref={reloadButton}
+          aria-busy={view.loading || undefined}
           data-tip={strings.reloadPreview}
           onClick={() => shell.reload()}
         >

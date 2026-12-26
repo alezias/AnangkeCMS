@@ -960,6 +960,20 @@ button[aria-pressed="true"] {
   color: var(--accent);
 }
 
+/* Reload preview while the preview loads a page: the tint of a toggle that is on, and the icon turns. Under reduced motion the
+   tint alone shows it. */
+.btn-icon[aria-busy="true"] {
+  --fill: var(--tonal);
+  --layer: var(--on-tonal);
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-icon[aria-busy="true"] svg {
+    animation: progress-turn 0.9s linear infinite;
+  }
+}
+
 /* A disabled button is one look, disabled or aria-disabled: no fill, a solid edge, muted words, a not-allowed pointer. The shape
    carries the state next to the colour. No opacity: it would dim the edge below 3:1. Save and Publish are aria-disabled so they
    keep their focus, and a busy one keeps its colours. Dashed outlines are for drop zones only. */

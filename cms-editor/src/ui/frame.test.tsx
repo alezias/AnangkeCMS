@@ -22,6 +22,7 @@ const EMPTY: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: undefined,
   documents: [],
   pageReads: [],
@@ -217,6 +218,24 @@ describe('Frame', () => {
     expect(button?.textContent).toBe('Reload preview');
     button?.click();
     expect(shell.reload).toHaveBeenCalledOnce();
+  });
+
+  it('marks Reload preview busy while the preview loads, keeps its focus and stays usable', () => {
+    const { root, shell, draw } = mount(EMPTY);
+    const reload = () =>
+      [...root.querySelectorAll('button')].find(
+        (item) => item.textContent === en.reloadPreview,
+      ) as HTMLButtonElement;
+    expect(reload().hasAttribute('aria-busy')).toBe(false);
+    reload().focus();
+    draw({ ...EMPTY, loading: true });
+    expect(reload().getAttribute('aria-busy')).toBe('true');
+    expect(reload().disabled).toBe(false);
+    expect(document.activeElement).toBe(reload());
+    reload().click();
+    expect(shell.reload).toHaveBeenCalledOnce();
+    draw(EMPTY);
+    expect(reload().hasAttribute('aria-busy')).toBe(false);
   });
 
   it('has the panel toggle first, named for what it does, with its state and shortcut', () => {

@@ -28,6 +28,7 @@ const VIEW: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: '/pages',
   documents: ['pages/one', 'pages/two'],
   pageReads: [],

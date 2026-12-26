@@ -69,6 +69,9 @@ export interface ShellView {
   readonly frameText: string | undefined;
   /** True after the frame's first load found no `preview:ready` within 5 s. */
   readonly unanswered: boolean;
+  /** True from the start of a load of the frame's page (the first load, Reload preview, a page asked for) until the page is on
+   *  screen, or a message or the cover says why it is not. The Reload preview button turns while it is true. */
+  readonly loading: boolean;
   /** The page the frame showed last, from its `preview:ready`. */
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
@@ -260,6 +263,7 @@ export function createShell(deps: ShellDeps): Shell {
     frameLoads: 0,
     frameText: strings().frameWaiting,
     unanswered: false,
+    loading: false,
     path: undefined,
     documents: [],
     pageReads: [],
@@ -408,7 +412,7 @@ export function createShell(deps: ShellDeps): Shell {
 
   const watch = createAnswerWatch({
     schedule,
-    onUnanswered: () => update({ unanswered: true }),
+    onUnanswered: () => update({ unanswered: true, loading: false }),
   });
 
   /** The pages the site marks to reload, read from GET /api/site. Empty until that read answers (or when it fails). */
@@ -575,6 +579,7 @@ export function createShell(deps: ShellDeps): Shell {
           path: event.path,
           noPage: false,
           unanswered: false,
+          loading: false,
           ...(otherPage
             ? {
                 pageMissing: false,
@@ -615,6 +620,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           pageMissing: false,
           noPage: false,
+          loading: false,
           message: messageOf('error', (texts) =>
             event.newer ? texts.previewMismatch : texts.previewOutdated,
           ),
@@ -717,6 +723,7 @@ export function createShell(deps: ShellDeps): Shell {
     forgetPending();
     shown.value = undefined;
     settleScrolls('no');
+    update({ loading: false });
   }
 
   /** Takes the view to a page with no bridge: it holds nothing of the page before it. */
@@ -806,6 +813,7 @@ export function createShell(deps: ShellDeps): Shell {
         renderFailure: undefined,
         pageMissing: true,
         lastValid: false,
+        loading: false,
         draftErrors: errorsShown(),
         message: messageOf('ok', (texts) => texts.pageMissing),
       });
@@ -836,6 +844,7 @@ export function createShell(deps: ShellDeps): Shell {
       ...listed,
       ...(broken ? { renderFailure: errorLineOf(event.message) } : {}),
       pageMissing: false,
+      loading: false,
       // A refused draft: the frame keeps the last valid version, and the form marks the fields it names.
       ...(event.status === 422
         ? { lastValid: true, draftErrors: errorsShown() }
@@ -941,6 +950,8 @@ export function createShell(deps: ShellDeps): Shell {
     target: string = path,
     asked = false,
   ): Promise<'applied' | 'failed' | 'stale'> {
+    // The turn starts here, before any read, so that a press shows it at once.
+    update({ loading: true });
     const seq = ++previewSeq;
     const request = { bundleId: nodeBundleId, target };
     pendingPreview = request;
@@ -957,6 +968,7 @@ export function createShell(deps: ShellDeps): Shell {
           cmsOrigin: answer.failure.body.cmsOrigin,
           frameSrc: undefined,
           frameText: undefined,
+          loading: false,
         });
         return 'applied';
       }
@@ -964,6 +976,7 @@ export function createShell(deps: ShellDeps): Shell {
         message: messageOf('error', (texts) =>
           texts.requestFailed(answer.failure.text),
         ),
+        loading: false,
       });
       return 'failed';
     }
@@ -1012,6 +1025,7 @@ export function createShell(deps: ShellDeps): Shell {
       frameBundleId = undefined;
       pendingPreview = undefined;
       previewSeq += 1;
+      update({ loading: false });
       return;
     }
     // A new bundle reloads the frame even when no read saw the node leave ready: the bridge reads its config once at
