@@ -1960,7 +1960,6 @@ describe('createDocumentSession.usersOf', () => {
     {
       document: 'blog/b',
       title: 'Second post',
-      section: 'Author',
       path: ['author'],
     },
   ];

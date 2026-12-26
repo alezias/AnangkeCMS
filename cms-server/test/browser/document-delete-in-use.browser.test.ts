@@ -1,7 +1,9 @@
 // Browser. Deleting a document that a field names, on the sample site. Delete asks the server who uses the document first: a
-// document that a field names is not deleted from here. Its places are listed, each a button that opens its field, and no
-// Delete is offered. A document that nothing names is asked about as before. The texts are the English ones of
-// cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// document that a field names is not deleted from here. Its places are listed, each a button named by the document it is in
+// and its item or field, that opens the place; a Cancel goes back to Delete. A document that nothing names is asked about as
+// before. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   type Browser,
   type BrowserContext,
@@ -13,6 +15,7 @@ import { afterAll, beforeAll, describe, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
+const STRICT_FILE = 'src/content/fixtures/strict/valid.yaml';
 
 let browser: Browser | undefined;
 
@@ -55,8 +58,36 @@ function deleteArea(page: Page) {
   return page.locator('.form-delete');
 }
 
+/** The buttons that list the places, in place of Delete. */
+function placeButtons(page: Page) {
+  return deleteArea(page).locator('.delete-place');
+}
+
+/** Presses Delete in the open form, and waits for the places or the question. */
+async function pressDelete(page: Page): Promise<void> {
+  await deleteArea(page)
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+}
+
+/** Adds a second picture block to the strict page of the copied site, naming the same author: the author is then named by
+ *  two items of one page. The sample site has no such page. */
+async function secondSectionOf(siteFolder: string): Promise<void> {
+  const file = path.join(siteFolder, STRICT_FILE);
+  const text = await readFile(file, 'utf8');
+  await writeFile(
+    file,
+    `${text}  - type: picture
+    image: ../../../assets/authors/kofi-mensah.png
+    author: ana-torres
+    layout: right
+    published: 2026-02-02
+`,
+  );
+}
+
 describe('deleting a document that a field names, on the sample site', () => {
-  it('lists the places of a document several fields name, in place of Delete, and opens the field of one', async () => {
+  it('lists the places of a document several fields name, in place of Delete, and opens the first of them', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -66,19 +97,21 @@ describe('deleting a document that a field names, on the sample site', () => {
           state: 'attached',
         });
         await openFromTree(page, 'authors/ana-torres');
-        await deleteArea(page)
-          .getByRole('button', { name: 'Delete', exact: true })
-          .click();
+        await pressDelete(page);
 
         await browserExpect(deleteArea(page).locator('p')).toHaveText(
           'In use. Before you delete, remove it here and save:',
         );
-        await browserExpect(deleteArea(page).locator('button')).toHaveCount(3);
+        await browserExpect(placeButtons(page)).toHaveText([
+          'What you need to know about Photography (blog/blog-1) › Author',
+          'What you need to know about Photography (blog/blog-3) › Author',
+          'Strict sample › ana-torres.png',
+        ]);
         await browserExpect(
           deleteArea(page).getByRole('button', { name: 'Delete it' }),
         ).toHaveCount(0);
 
-        await deleteArea(page).locator('button').first().click();
+        await placeButtons(page).first().click();
         await browserExpect(
           page.locator('section.form[data-document="blog/blog-1"]'),
         ).toBeVisible();
@@ -88,7 +121,67 @@ describe('deleting a document that a field names, on the sample site', () => {
     });
   }, 180_000);
 
-  it('lists the one place that names a document, by the name of the document it is in and its section', async () => {
+  it('lists each item of a page that names the document in two items, and opens the second', async () => {
+    await withRig(
+      BUNDLE,
+      async ({ cmsOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext();
+        try {
+          const page = await context.newPage();
+          await page.goto(`${cmsOrigin}/editor/`);
+          await statusLine(page, /^Page \/ rendered in /).waitFor({
+            state: 'attached',
+          });
+          await openFromTree(page, 'authors/ana-torres');
+          await pressDelete(page);
+
+          await browserExpect(placeButtons(page)).toHaveText([
+            'What you need to know about Photography (blog/blog-1) › Author',
+            'What you need to know about Photography (blog/blog-3) › Author',
+            'Strict sample › ana-torres.png',
+            'Strict sample › kofi-mensah.png',
+          ]);
+          await placeButtons(page).nth(3).click();
+          await browserExpect(
+            page.locator('section.form[data-document="fixtures-strict/valid"]'),
+          ).toBeVisible();
+        } finally {
+          await context.close();
+        }
+      },
+      { edit: secondSectionOf },
+    );
+  }, 180_000);
+
+  it('goes back to Delete with Cancel, and changes nothing', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Page \/ rendered in /).waitFor({
+          state: 'attached',
+        });
+        await openFromTree(page, 'authors/ana-torres');
+        await pressDelete(page);
+        await deleteArea(page)
+          .getByRole('button', { name: 'Cancel', exact: true })
+          .click();
+
+        await browserExpect(
+          deleteArea(page).getByRole('button', { name: 'Delete', exact: true }),
+        ).toBeVisible();
+        await browserExpect(placeButtons(page)).toHaveCount(0);
+        await browserExpect(
+          page.locator('.save-bar .drawer-saved .drawer-toggle'),
+        ).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('lists the one place that names a document, by the name of the document it is in and its field', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -98,14 +191,12 @@ describe('deleting a document that a field names, on the sample site', () => {
           state: 'attached',
         });
         await openFromTree(page, 'authors/marco-rossi');
-        await deleteArea(page)
-          .getByRole('button', { name: 'Delete', exact: true })
-          .click();
+        await pressDelete(page);
 
         await browserExpect(deleteArea(page).locator('p')).toHaveText(
           'In use. Before you delete, remove it here and save:',
         );
-        await browserExpect(deleteArea(page).locator('button')).toHaveText([
+        await browserExpect(placeButtons(page)).toHaveText([
           'How to make toys from old Olarpaper › Author',
         ]);
       } finally {
@@ -124,9 +215,7 @@ describe('deleting a document that a field names, on the sample site', () => {
           state: 'attached',
         });
         await openFromTree(page, 'authors/kofi-mensah');
-        await deleteArea(page)
-          .getByRole('button', { name: 'Delete', exact: true })
-          .click();
+        await pressDelete(page);
 
         await browserExpect(deleteArea(page).locator('p')).toHaveText(
           'Delete Kofi Mensah? Its file is removed from the site.',

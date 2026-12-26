@@ -1600,6 +1600,12 @@ footer select:hover {
   margin: 0;
 }
 
+/* A place's button reads from the start: a long name wraps at its start, not centred under the edge. */
+.form-delete .delete-place {
+  justify-content: flex-start;
+  text-align: start;
+}
+
 .field .note {
   margin: 0;
   font-size: 0.8125rem;

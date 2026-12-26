@@ -2,8 +2,8 @@
 // collections whose entries are files of their own; it refuses an id the collection already has, a document this session
 // created too; a document deleted before its first Save is dropped with no request. A saved new document is listed as created,
 // and the tree lists it at once, with no build; a second create over its path is refused by the server with a conflict; a save
-// of its delete drops it from the tree; and a delete that other documents refer to is refused with their names, and rewrites
-// none of them. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// of its delete drops it from the tree; a document that other documents refer to lists them, in place of Delete, and a delete
+// the server refuses for them rewrites none of them. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
   type BrowserContext,
@@ -222,7 +222,7 @@ describe('creating and deleting a document in the content tree, on the sample si
     });
   }, 180_000);
 
-  it('lists the documents that refer to an author a delete refuses, and rewrites none of them', async () => {
+  it('lists the places that use an author in place of Delete, and rewrites none of them; the server still refuses the delete', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -242,13 +242,54 @@ describe('creating and deleting a document in the content tree, on the sample si
         await page
           .locator('section.form[data-document="authors/ana-torres"]')
           .waitFor();
-        await deleteOpenDocument(page);
 
+        // Delete asks who uses the author: the places are listed, each a button, and no Delete is offered for them.
+        await page
+          .locator('.form-delete')
+          .getByRole('button', { name: 'Delete', exact: true })
+          .click();
+        await browserExpect(
+          page.getByRole('alert').filter({ hasText: 'In use.' }),
+        ).toBeVisible();
+        const places = page.locator('.form-delete .delete-place');
+        await browserExpect(places).toHaveCount(3);
+        await browserExpect(
+          places.filter({ hasText: 'What you need to know' }),
+        ).toHaveCount(2);
+        await browserExpect(
+          page.locator('.form-delete').getByRole('button', {
+            name: 'Delete it',
+          }),
+        ).toHaveCount(0);
+        // Cancel goes back to Delete, with nothing changed.
+        await page
+          .locator('.form-delete')
+          .getByRole('button', { name: 'Cancel', exact: true })
+          .click();
+        await browserExpect(
+          page
+            .locator('.form-delete')
+            .getByRole('button', { name: 'Delete', exact: true }),
+        ).toBeVisible();
+
+        // When the places cannot be asked for, Delete asks as before, and the server refuses the delete with the places.
+        await page.route('**/api/documents/usage**', (route) =>
+          route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              error: 'changes-unavailable',
+              message: 'The changes could not be read.',
+            }),
+          }),
+        );
+        await deleteOpenDocument(page);
         await browserExpect(
           page.getByRole('alert').filter({
             hasText: 'authors/ana-torres is used by',
           }),
         ).toContainText('blog/blog-1');
+
         // The refused delete changed no document: the saved changes list stays empty.
         await browserExpect(
           page.locator('.save-bar .drawer-saved .drawer-toggle'),

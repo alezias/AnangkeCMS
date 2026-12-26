@@ -6,7 +6,6 @@ import type { Hono } from 'hono';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
-import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import { GitError } from '../git/exec.ts';
 import { placesNaming } from '../references/document-usage.ts';
 import { collectionsWithSettings } from '../site/settings.ts';
@@ -41,18 +40,12 @@ export function registerDocumentUsageRoutes(
           key,
           documents,
           collections: bundle.collections,
-          nameOf: (documentKey, data) => {
-            const collection = documentKey.startsWith('data:')
-              ? dataCollectionOf(documentKey)
-              : collectionOf(documentKey);
-            return documentName(
+          nameOf: (documentKey, collection, data) =>
+            documentName(
               documentKey,
               data,
-              collection === undefined
-                ? undefined
-                : labelOf(configured, collection).label,
-            );
-          },
+              labelOf(configured, collection).label,
+            ),
         });
         return c.json({ places } satisfies DocumentUsageBody);
       } catch (error: unknown) {

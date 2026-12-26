@@ -1111,6 +1111,12 @@ export function App({
                       ? undefined
                       : (key) => void workflow.remove(key)
                   }
+                  onOpenPlace={(target) => {
+                    // A place opens as a click in the preview does: the newest click wins, and the form is revealed.
+                    const seq = clickSeq.current + 1;
+                    clickSeq.current = seq;
+                    void openAndReveal(target, seq, 'form', () => []);
+                  }}
                   errors={view.draftErrors}
                   saving={workflow?.saveState.value === 'running'}
                   hasPage={namedPage !== undefined}

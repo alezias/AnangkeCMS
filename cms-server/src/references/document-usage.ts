@@ -1,9 +1,9 @@
 // The places that name one document: each field of another listed document whose value points at it, with the document's
-// name and the label of the top-level field the place is in. The delete check finds the same references (the reference
-// markers of the schema, read from the working copy), so a place is a reference that a delete of the document is refused
-// for. A document that cannot be read is left out, as the delete check leaves it out. Keys come from content, so they are
-// only compared, never used to look anything up.
-import { type DocumentUsageBody, fieldTree } from 'cms-contract';
+// name. The delete check finds the same references (the reference markers of the schema, read from the working copy), so a
+// place is a reference that a delete of the document is refused for. A document that cannot be read is left out, as the
+// delete check leaves it out. Keys come from content, so they are only compared, never used to look anything up. The
+// editor names each place's field from the document's tree, so the labels are not read here.
+import type { DocumentUsageBody } from 'cms-contract';
 import type { CollectionSchemaJson } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
 import { collectionOf } from '../documents/paths.ts';
@@ -22,8 +22,8 @@ export interface DocumentPlacesInput {
   /** The documents to read: the bundle's, less the deleted ones, and the created ones. */
   readonly documents: readonly DocumentEntry[];
   readonly collections: ReadonlyMap<string, CollectionSchemaJson>;
-  /** The name a document's list row shows, from its key and its data. */
-  readonly nameOf: (key: string, data: unknown) => string;
+  /** The name a document's list row shows, from its key, the collection its key is in, and its data. */
+  readonly nameOf: (key: string, collection: string, data: unknown) => string;
 }
 
 /** The places that name `key`, in the order of the documents' keys and then of the fields in each value. */
@@ -44,7 +44,7 @@ export async function placesNaming({
     const collection = collectionOf(document.key);
     const entry =
       collection === undefined ? undefined : collections.get(collection);
-    if (entry?.schema === undefined) continue;
+    if (collection === undefined || entry?.schema === undefined) continue;
     const facts = await revisionOfDocument(siteFolder, document, reads, true);
     if (facts?.value === undefined) continue;
     // A Markdown document's fields are under `data`; an entry of a shared file is a raw value, whatever its format.
@@ -56,20 +56,11 @@ export async function placesNaming({
       ({ target }) => target === key,
     );
     if (fields.length === 0) continue;
-    // The labels of the fields depend on the format and the schema only: the flags of the record change the notes and the
-    // read-only state, which a place does not show.
-    const tree = fieldTree({
-      document: { format: document.format },
-      entry,
-      value: data,
-    });
-    const title = nameOf(document.key, data);
+    const title = nameOf(document.key, collection, data);
     for (const { path } of fields) {
-      const section = tree.fields.find((field) => field.key === path[0])?.label;
       places.push({
         document: document.key,
         title,
-        ...(section === undefined ? {} : { section }),
         path: markdown ? ['data', ...path] : [...path],
       });
     }

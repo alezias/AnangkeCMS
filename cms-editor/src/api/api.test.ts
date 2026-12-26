@@ -1091,7 +1091,6 @@ describe('getDocumentUsage', () => {
       {
         document: 'blog/b',
         title: 'Second post',
-        section: 'Author',
         path: ['author'],
       },
     ];

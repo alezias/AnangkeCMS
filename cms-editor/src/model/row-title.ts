@@ -88,3 +88,18 @@ export function rowTitleOf(item: FieldNode, value: unknown): string {
   const branch = branchOf(item, value);
   return branch === undefined ? '' : firstTitleIn(branch.fields, value);
 }
+
+/** The name of the row that holds `value` at `position` (1-based) of a list: its title, else the words of its block, else
+ *  the position's name from `itemTitle`. The form draws the same name on the row. */
+export function rowNameOf(
+  item: FieldNode,
+  value: unknown,
+  position: number,
+  itemTitle: (position: number) => string,
+): string {
+  const title = rowTitleOf(item, value);
+  if (title !== '') return title;
+  const tag =
+    item.kind === 'union' ? blockTagOf(branchOf(item, value)) : undefined;
+  return tag ?? itemTitle(position);
+}

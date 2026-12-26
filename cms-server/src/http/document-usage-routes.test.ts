@@ -11,11 +11,36 @@ import {
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
+import type { CmsConfig } from '../config/schema.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 
 const BLOG_1 = 'src/content/blog/blog-1.md';
 const POST = '---\ntitle: T\nauthor: ana\n---\nbody\n';
+// A blog post names an author in a list item, so its name is the collection's label when it has no title or name.
+const NESTED_SCHEMA = JSON.stringify({
+  blog: {
+    loader: { kind: 'glob', pattern: '**/*.md', base: 'src/content/blog' },
+    schema: {
+      type: 'object',
+      properties: {
+        sections: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              cta: { type: 'string', cms: 'reference', collection: 'authors' },
+            },
+          },
+        },
+      },
+    },
+  },
+  authors: {
+    loader: { kind: 'glob', pattern: '**/*.md', base: 'src/content/authors' },
+    schema: { type: 'object', properties: { name: { type: 'string' } } },
+  },
+});
 
 let site: string;
 beforeEach(async () => {
@@ -32,7 +57,13 @@ async function put(file: string, text: string): Promise<void> {
   await writeFile(path, text);
 }
 
-function appOf(more: { repo?: Repo; bundle?: string } = {}) {
+function appOf(
+  more: {
+    repo?: Repo;
+    bundle?: string;
+    collections?: CmsConfig['collections'];
+  } = {},
+) {
   return createTestApp({
     ...fakeAppDeps(),
     bundle: createBundleStore(
@@ -40,6 +71,9 @@ function appOf(more: { repo?: Repo; bundle?: string } = {}) {
     ),
     workingCopy: site,
     ...(more.repo === undefined ? {} : { repo: more.repo }),
+    ...(more.collections === undefined
+      ? {}
+      : { collections: more.collections }),
   });
 }
 
@@ -73,7 +107,6 @@ describe('GET /api/documents/usage', () => {
         {
           document: 'blog/blog-1',
           title: 'T',
-          section: 'Author',
           path: ['data', 'author'],
         },
       ],
@@ -109,6 +142,57 @@ describe('GET /api/documents/usage', () => {
     expect(await response.json()).toStrictEqual({
       error: 'changes-unavailable',
       message: 'git broke',
+    });
+  });
+
+  it('answers 400 missing-query when the key is empty', async () => {
+    const response = await appOf().request('/api/documents/usage?key=');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({
+      error: 'missing-query',
+      message: 'Give a document key.',
+    });
+  });
+
+  it('lets an error that is not from git reach the app, which answers 500 without a code', async () => {
+    const repo = repoOf(() => Promise.reject(new Error('not from git')));
+    const response = await appOf({ repo }).request(
+      '/api/documents/usage?key=authors%2Fana',
+    );
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe('Internal Server Error');
+  });
+
+  it('names an index document that has no title or name by its collection label, as the list does', async () => {
+    await put(
+      'src/content/blog/index.md',
+      '---\nsections:\n  - cta: ana\n---\nbody\n',
+    );
+    const bundle = await bundleFolder({
+      'schema.json': NESTED_SCHEMA,
+      'documents.json': JSON.stringify([
+        {
+          key: 'blog/index',
+          file: 'src/content/blog/index.md',
+          format: 'md',
+          buildTime: false,
+          revision: 'r',
+        },
+      ]),
+    });
+    const response = await appOf({
+      bundle,
+      collections: { blog: { label: 'Blog posts' } },
+    }).request('/api/documents/usage?key=authors%2Fana');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({
+      places: [
+        {
+          document: 'blog/index',
+          title: 'Blog posts',
+          path: ['data', 'sections', 0, 'cta'],
+        },
+      ],
     });
   });
 

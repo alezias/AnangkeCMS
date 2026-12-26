@@ -2,26 +2,39 @@
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
+import type { ClickTarget } from '../model/click-to-edit.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
+import { usageButtonsOf } from '../model/usage-places.ts';
 import { en } from '../strings/en.ts';
 import { DocumentDelete } from './document-delete.tsx';
 
 const SCHEMA = {
   type: 'object',
-  properties: { title: { type: 'string' }, author: { type: 'string' } },
+  properties: {
+    title: { type: 'string' },
+    author: { type: 'string' },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { cta: { type: 'string' } },
+      },
+    },
+  },
 };
 
-/** The places that name `blog/a`, as the server answers them: two, one of them in a list. */
+/** The places that name `blog/a`, as the server answers them: one in a field, one in a list item. */
 const PLACES = [
-  {
-    document: 'blog/b',
-    title: 'Second post',
-    section: 'Author',
-    path: ['author'],
-  },
+  { document: 'blog/b', title: 'Second post', path: ['author'] },
   { document: 'blog/c', title: 'Third post', path: ['sections', 0, 'cta'] },
 ];
+
+/** The documents the places are in, as the server reads them: `blog/c` has one list item, named by its call to action. */
+const DOCUMENTS: Record<string, unknown> = {
+  'blog/b': { title: 'Second post', author: 'blog/a' },
+  'blog/c': { title: 'Third post', sections: [{ cta: 'Book now' }] },
+};
 
 /** A fake server: the schema, any document read by its key, and the answer to who uses `blog/a`. */
 function serverOf(usage: { readonly status: number; readonly body: unknown }) {
@@ -42,7 +55,7 @@ function serverOf(usage: { readonly status: number; readonly body: unknown }) {
       editable: true,
       buildTime: false,
       revision: `r-${key}`,
-      value: { title: key },
+      value: DOCUMENTS[key] ?? { title: key },
     });
   };
   return { fetchImpl, requests };
@@ -53,11 +66,14 @@ const NOT_ANSWERED = {
   body: { error: 'changes-unavailable', message: 'git broke' },
 };
 
+const LABELS = { item: en.itemTitle, join: en.fieldPathLabel };
+
 function mount(
   usage: { readonly status: number; readonly body: unknown } = NOT_ANSWERED,
   nameOf?: (key: string) => string | undefined,
 ) {
   const onRemove = vi.fn();
+  const onOpen = vi.fn<(target: ClickTarget) => void>();
   const server = serverOf(usage);
   const session = createDocumentSession({
     fetchImpl: server.fetchImpl,
@@ -70,7 +86,8 @@ function mount(
       documentKey="blog/a"
       nameOf={nameOf}
       onRemove={onRemove}
-      session={session}
+      onOpen={onOpen}
+      usersOf={(key) => usageButtonsOf(session, key, LABELS)}
       strings={en}
     />,
     root,
@@ -85,8 +102,8 @@ function mount(
       ?.click();
   return {
     root,
-    session,
     onRemove,
+    onOpen,
     requests: server.requests,
     buttons,
     classes,
@@ -95,6 +112,11 @@ function mount(
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const BOTH_PLACES = [
+  en.fieldPathLabel(['Second post', 'Author']),
+  en.fieldPathLabel(['Third post', 'Book now']),
+];
 
 describe('DocumentDelete', () => {
   it('draws Delete as red text, and the confirmed Delete as the one filled red call to action next to a Cancel of its size', async () => {
@@ -121,7 +143,7 @@ describe('DocumentDelete', () => {
     expect(requests).toEqual([]);
     click(en.deleteDocument);
     await settled();
-    expect(requests).toEqual(['/api/documents/usage?key=blog%2Fa']);
+    expect(requests).toContain('/api/documents/usage?key=blog%2Fa');
   });
 
   it.each<[string, { readonly status: number; readonly body: unknown }]>([
@@ -135,7 +157,7 @@ describe('DocumentDelete', () => {
     expect(root.textContent).not.toContain(en.deleteInUse);
   });
 
-  it('lists each place by its document name and section, with no Delete, in place of the question', async () => {
+  it('lists each place by its document name and its item or field, with no Delete, in place of the question', async () => {
     const { root, buttons, click } = mount({
       status: 200,
       body: { places: PLACES },
@@ -143,28 +165,33 @@ describe('DocumentDelete', () => {
     click(en.deleteDocument);
     await settled();
     expect(root.querySelector('p')?.textContent).toBe(en.deleteInUse);
-    expect(buttons()).toEqual([
-      en.fieldPathLabel(['Second post', 'Author']),
-      'Third post',
-    ]);
+    expect(buttons()).toEqual([...BOTH_PLACES, en.cancel]);
     expect(root.textContent).not.toContain(en.confirmDelete('blog/a'));
   });
 
-  it('opens the document of a place and reveals its field there', async () => {
-    const { session, buttons, click } = mount({
+  it('opens the place its button names, and only that one', async () => {
+    const { onOpen, click } = mount({ status: 200, body: { places: PLACES } });
+    click(en.deleteDocument);
+    await settled();
+    click(en.fieldPathLabel(['Third post', 'Book now']));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith({
+      document: 'blog/c',
+      path: ['sections', 0, 'cta'],
+    });
+  });
+
+  it('goes back to Delete from the list with Cancel, and removes nothing', async () => {
+    const { buttons, click, onRemove, onOpen } = mount({
       status: 200,
       body: { places: PLACES },
     });
-    const reveal = vi.spyOn(session.expand, 'reveal');
     click(en.deleteDocument);
     await settled();
-    click(en.fieldPathLabel(['Second post', 'Author']));
-    await vi.waitFor(() => expect(session.current.peek()?.key).toBe('blog/b'));
-    expect(reveal).toHaveBeenCalledExactlyOnceWith(['author'], 'form');
-    expect(buttons()).toEqual([
-      en.fieldPathLabel(['Second post', 'Author']),
-      'Third post',
-    ]);
+    click(en.cancel);
+    await settled();
+    expect(buttons()).toEqual([en.deleteDocument]);
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('names the document by its readable name, or by its key while it has none', async () => {

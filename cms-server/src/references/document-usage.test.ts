@@ -85,6 +85,8 @@ function collectionsOf(): ReadonlyMap<string, CollectionSchemaJson> {
         },
       },
     ],
+    // A collection with an entry and no schema: its documents are not read.
+    ['notes', {}],
   ]);
 }
 
@@ -95,12 +97,12 @@ function placesOf(key: string, documents: readonly DocumentEntry[]) {
     key,
     documents,
     collections: collectionsOf(),
-    nameOf: (documentKey, data) => documentName(documentKey, data),
+    nameOf: (documentKey, _collection, data) => documentName(documentKey, data),
   });
 }
 
 describe('placesNaming', () => {
-  it('names each field of another document that points at the document, with the document name and the section', async () => {
+  it('names each field of another document that points at the document, with the document name', async () => {
     await put(
       'src/content/blog/first.json',
       JSON.stringify({ title: 'First post', author: 'ana' }),
@@ -121,19 +123,16 @@ describe('placesNaming', () => {
       {
         document: 'blog/first',
         title: 'First post',
-        section: 'Written by',
         path: ['author'],
       },
       {
         document: 'blog/second',
         title: 'Second post',
-        section: 'Sections',
         path: ['sections', 0, 'cta'],
       },
       {
         document: 'blog/second',
         title: 'Second post',
-        section: 'Sections',
         path: ['sections', 1, 'cta'],
       },
     ]);
@@ -151,7 +150,6 @@ describe('placesNaming', () => {
       {
         document: 'blog/third',
         title: 'Third',
-        section: 'Written by',
         path: ['data', 'author'],
       },
     ]);
@@ -164,13 +162,70 @@ describe('placesNaming', () => {
     );
     await put('src/content/blog/broken.json', '{ "author": ');
     await put('src/config/menu.json', JSON.stringify({ author: 'ana' }));
+    await put('src/content/notes/ana.json', JSON.stringify({ author: 'ana' }));
     const documents = [
       documentOf('authors/ana', 'src/content/authors/ana.json', 'json'),
       documentOf('blog/broken', 'src/content/blog/broken.json', 'json'),
       documentOf('blog/gone', 'src/content/blog/gone.json', 'json'),
       documentOf('data:src/config/menu.json', 'src/config/menu.json', 'json'),
+      documentOf('data:menu.json', 'src/config/menu.json', 'json'),
+      documentOf('notes/ana', 'src/content/notes/ana.json', 'json'),
     ];
     expect(await placesOf('authors/ana', documents)).toStrictEqual([]);
+  });
+
+  it('gives the paths of an MDX document under data, as of a Markdown one', async () => {
+    await put(
+      'src/content/blog/fourth.mdx',
+      '---\ntitle: Fourth\nauthor: ana\n---\nBody.\n',
+    );
+    const documents = [
+      documentOf('blog/fourth', 'src/content/blog/fourth.mdx', 'mdx'),
+    ];
+    expect(await placesOf('authors/ana', documents)).toStrictEqual([
+      {
+        document: 'blog/fourth',
+        title: 'Fourth',
+        path: ['data', 'author'],
+      },
+    ]);
+  });
+
+  it('lists the places in the order of the documents keys, whatever order they are given in', async () => {
+    await put(
+      'src/content/blog/first.json',
+      JSON.stringify({ title: 'First post', author: 'ana' }),
+    );
+    await put(
+      'src/content/blog/second.json',
+      JSON.stringify({ title: 'Second post', author: 'ana' }),
+    );
+    const documents = [
+      documentOf('blog/second', 'src/content/blog/second.json', 'json'),
+      documentOf('blog/first', 'src/content/blog/first.json', 'json'),
+    ];
+    expect(await placesOf('authors/ana', documents)).toStrictEqual([
+      { document: 'blog/first', title: 'First post', path: ['author'] },
+      { document: 'blog/second', title: 'Second post', path: ['author'] },
+    ]);
+  });
+
+  it('does not name the document as a place of itself, but still names the others that point at it', async () => {
+    await put(
+      'src/content/authors/ana.json',
+      JSON.stringify({ name: 'Ana', mentor: 'ana' }),
+    );
+    await put(
+      'src/content/blog/first.json',
+      JSON.stringify({ title: 'First post', author: 'ana' }),
+    );
+    const documents = [
+      documentOf('authors/ana', 'src/content/authors/ana.json', 'json'),
+      documentOf('blog/first', 'src/content/blog/first.json', 'json'),
+    ];
+    expect(await placesOf('authors/ana', documents)).toStrictEqual([
+      { document: 'blog/first', title: 'First post', path: ['author'] },
+    ]);
   });
 
   it('names nothing for a document nobody points at', async () => {

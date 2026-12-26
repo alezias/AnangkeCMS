@@ -817,12 +817,11 @@ describe('documentUsageAnswerSchema', () => {
   const place = {
     document: 'blog/a',
     title: 'First post',
-    section: 'Author',
     path: ['data', 'author'],
   };
   const body = { places: [place] };
 
-  it('keeps every field of the answer, with or without a section', () => {
+  it('keeps every field of the answer, with a path of any depth', () => {
     expect(documentUsageAnswerSchema.parse(body)).toStrictEqual(body);
     const root = {
       places: [{ document: 'blog/a', title: 'First post', path: [0] }],
@@ -840,7 +839,6 @@ describe('documentUsageAnswerSchema', () => {
       { places: [{ ...place, document: undefined }] },
     ],
     ['a place with no title', { places: [{ ...place, title: undefined }] }],
-    ['a section that is a number', { places: [{ ...place, section: 1 }] }],
     ['a place with no path', { places: [{ ...place, path: undefined }] }],
     ['a path that is a string', { places: [{ ...place, path: 'author' }] }],
     [
