@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 123731 B, budget 124031 B), because the browser downloads the
+    budget (measured 124101 B, budget 124401 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -212,7 +212,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the buttons that wrap to the right edge of their row: 456 B on top of the
     121285 B of origin/main then, 6 B above the 450 B agreed for that change and
     accepted.
-    It was raised to 124031 B, the measured size plus 300 B, for two tabs on
+    It was raised to 122433 B, the measured size plus 300 B, for a code of a help
+    text that the settings file declares: the code drawn as a chip with its value
+    beside it, the folding component that draws it, the form's value of each code
+    (the one the editor holds for its document, saved or not) and the value that an open document's
+    answer gives, and the chip's styles: 392 B on top of the 121741 B of
+    origin/main then.
+    It was raised to 124401 B, the measured size plus 300 B, for two tabs on
     one document: the module that joins an unsaved document with what was saved
     meanwhile (about 290 B), the labels of the fields to choose between and the
     line with the other version of each (about 420 B), the words in both
@@ -220,7 +226,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     join (the rows and the controls that keep their text, the second comparing at
     a press; about 250 B), and the comparing, the second Save, the notice, its
     styles and the stored value an unsaved change started from (the rest):
-    1990 B on top of the 121741 B of origin/main then.
+    1968 B on top of the 122133 B of origin/main then, more than the
+    900 B first estimated and accepted.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

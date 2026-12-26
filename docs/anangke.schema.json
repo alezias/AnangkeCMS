@@ -170,6 +170,29 @@
         "minLength": 1
       }
     },
+    "placeholders": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[\\w-]+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[^#]+#[^#]+$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    },
     "site": false,
     "remote": false,
     "branch": false,

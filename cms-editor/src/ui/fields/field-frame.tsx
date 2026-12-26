@@ -1,7 +1,8 @@
 // The frame every widget sits in: the label (with the star of a required field), the note beside the field and the error
 // under it. The control is inside the label, so the label is the control's name.
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CODE_PATTERN } from 'cms-contract';
+import { type ComponentChildren, createContext } from 'preact';
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { idOfDescription } from '../../model/field-ids.ts';
 import type { Strings } from '../../strings/strings.ts';
 import { AlsoLine } from '../also-line.tsx';
@@ -39,6 +40,27 @@ function drawnLinesOf(element: HTMLElement): number {
   );
 }
 
+/** The value a code of a help text draws as, or undefined to draw the code as written. */
+type CodeText = (name: string) => string | undefined;
+
+/** The values of the codes in the help texts under it. The form provides them; with none, every code is drawn as written. */
+export const CodeContext = createContext<CodeText>(() => undefined);
+
+/** A help text with each code it names drawn as the code, with its value beside it, when the form has a value for it. The
+ *  value is text. Any other code is drawn as it is written. */
+function withCodes(text: string, codeText: CodeText): ComponentChildren {
+  return text.split(CODE_PATTERN).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const value = codeText(part);
+    if (value === undefined) return `{${part}}`;
+    return (
+      <span class="code-value">
+        <code>{`{${part}}`}</code> <b>{value}</b>
+      </span>
+    );
+  });
+}
+
 export interface FieldDescriptionProps {
   /** The id `aria-describedby` names: it holds the whole text, drawn or not. */
   readonly id: string;
@@ -67,6 +89,7 @@ export function FieldDescription({
   const textEl = useRef<HTMLSpanElement>(null);
   const [folded, setFolded] = useState(false);
   const [open, setOpen] = useState(false);
+  const codeText = useContext(CodeContext);
   useLayoutEffect(() => {
     const el = textEl.current;
     // An open text is inline, beside its button, so it has no height of its own to count: the last count holds until it
@@ -90,7 +113,7 @@ export function FieldDescription({
     <p class={state} hidden={hidden}>
       {/* The text has its own element, so the button is not part of what `aria-describedby` reads. */}
       <span id={id} class="field-description-text" ref={textEl}>
-        {text}
+        {withCodes(text, codeText)}
       </span>
       {long && (
         <button
