@@ -389,20 +389,27 @@ describe('DocumentForm: the help text of a group, a list and a block', () => {
 });
 
 describe('DocumentForm: the help text of a list of simple values', () => {
-  it('shows the note of an item on the first item only, and names it on every item', async () => {
+  it("draws the note of the items once, under the list's own, and names it on every item", async () => {
     const root = await formOf('pages/many');
     const rows = [...root.querySelectorAll('.list-row.inline')];
     expect(rows.length).toBe(3);
+    // Each row keeps its note hidden, for its control to name; the list draws the note once, under its heading.
     expect(
       rows.map((row) =>
         row.querySelector('.field-description')?.hasAttribute('hidden'),
       ),
-    ).toStrictEqual([false, true, true]);
-    expect(
-      rows.map((row) => row.querySelector('.field-description')?.textContent),
-    ).toStrictEqual(['Tag note', 'Tag note', 'Tag note']);
+    ).toStrictEqual([true, true, true]);
     expect(
       rows.map((row) => describedBy(root, row.querySelector('input'))),
     ).toStrictEqual([['Tag note'], ['Tag note'], ['Tag note']]);
+    const list = rows[0]?.closest('fieldset');
+    expect(
+      [...(list?.querySelectorAll(':scope > .field-description') ?? [])].map(
+        (note) => [note.textContent, note.hasAttribute('hidden')],
+      ),
+    ).toStrictEqual([
+      ['Tags note', false],
+      ['Tag note', false],
+    ]);
   });
 });

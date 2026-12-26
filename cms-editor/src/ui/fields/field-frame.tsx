@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { idOfDescription } from '../../model/field-ids.ts';
 import type { Strings } from '../../strings/strings.ts';
 import { AlsoLine } from '../also-line.tsx';
+import { Icon } from '../icons.tsx';
 import type { FieldProps } from './field-props.ts';
 
 export interface FieldFrameProps extends FieldProps {
@@ -125,65 +126,42 @@ export function FieldFrame({
   note,
   hint,
   error,
+  rowEnd,
   strings,
   children,
 }: FieldFrameProps) {
-  return (
-    <div
-      class="field"
-      data-field-path={pathKey}
-      data-preview-path={previewPathKey}
-      data-invalid={error === undefined ? undefined : 'true'}
-    >
-      {/* The button is beside the label, not inside it: the field keeps its name, and a press does not focus the control. */}
-      <div class="label-line">
-        <label htmlFor={id}>
-          <span class="label">
-            {label}
-            {required && (
-              <span class="required" aria-hidden="true">
-                *
-              </span>
-            )}
-            {mark}
-          </span>
-        </label>
-        {undo}
-      </div>
-      <FieldDescription
-        id={idOfDescription(id)}
-        text={description}
-        label={label}
-        strings={strings}
-        hidden={descriptionHidden}
-      />
-      {children}
+  // The button that shows the field in the preview is an icon: at the end of the label line, or at the end of a row of one value.
+  const show =
+    preview?.hasBody === true ? (
+      <button
+        type="button"
+        class="preview-icon"
+        data-preview-action="show"
+        aria-label={strings.showInPreview}
+        data-tip={strings.showInPreview}
+        onClick={preview.onShow}
+      >
+        <Icon name="target" />
+      </button>
+    ) : undefined;
+  // The notes under the field: the preview's marks and answers, the Go button, the note, the hint, the error and the Also line.
+  const notes = (
+    <>
       {preview?.mark === 'not-shown' && (
         <p class="note field-mark">{strings.notShownOnPage}</p>
       )}
       {preview?.mark === 'metadata' && (
         <p class="note field-mark">{strings.usedInMetadata}</p>
       )}
-      {preview?.hasBody === true && (
-        <div class="field-preview">
-          <button
-            type="button"
-            data-preview-action="show"
-            onClick={preview.onShow}
-          >
-            {strings.showInPreview}
-          </button>
-          {preview.result === 'hidden' && (
-            <p class="note" role="status">
-              {strings.hiddenOnPage}
-            </p>
-          )}
-          {preview.result === 'no' && (
-            <p class="note" role="status">
-              {strings.notFoundOnPage}
-            </p>
-          )}
-        </div>
+      {preview?.hasBody === true && preview.result === 'hidden' && (
+        <p class="note" role="status">
+          {strings.hiddenOnPage}
+        </p>
+      )}
+      {preview?.hasBody === true && preview.result === 'no' && (
+        <p class="note" role="status">
+          {strings.notFoundOnPage}
+        </p>
       )}
       {onGoToPage !== undefined && (
         <div class="field-preview">
@@ -200,6 +178,64 @@ export function FieldFrame({
         </p>
       )}
       <AlsoLine pathKey={pathKey} />
+    </>
+  );
+  const root = {
+    'data-field-path': pathKey,
+    'data-preview-path': previewPathKey,
+    'data-invalid': error === undefined ? undefined : 'true',
+  };
+  const help = (
+    <FieldDescription
+      id={idOfDescription(id)}
+      text={description}
+      label={label}
+      strings={strings}
+      hidden={descriptionHidden}
+    />
+  );
+  // A row of one value has no label of its own: the list's heading names it, and the row's end holds the mark, Undo, the icon and
+  // the buttons. The end's label names the control: its text is the label, hidden, and the dot inside it reads as "changed".
+  if (rowEnd !== undefined)
+    return (
+      <div class="field row-field" {...root}>
+        <div class="row-control">
+          {help}
+          {children}
+        </div>
+        <div class="row-end">
+          <label htmlFor={id} class="row-mark">
+            <span class="visually-hidden">{label}</span>
+            {mark}
+          </label>
+          {undo}
+          {show}
+          {rowEnd}
+        </div>
+        <div class="row-notes">{notes}</div>
+      </div>
+    );
+  return (
+    <div class="field" {...root}>
+      {/* The button is beside the label, not inside it: the field keeps its name, and a press does not focus the control. */}
+      <div class="label-line">
+        <label htmlFor={id}>
+          <span class="label">
+            {label}
+            {required && (
+              <span class="required" aria-hidden="true">
+                *
+              </span>
+            )}
+            {mark}
+          </span>
+        </label>
+        {undo}
+      </div>
+      {help}
+      {children}
+      {show}
+      {notes}
     </div>
   );
 }

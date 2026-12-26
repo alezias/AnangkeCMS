@@ -1,6 +1,12 @@
 import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { blockTagOf, hasRowBody, rowTitleOf, sameNameOf } from './row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowTitleOf,
+  sameNameOf,
+} from './row-title.ts';
 
 /** A visible field of an object, with the kind and the extras a test names. */
 function field(
@@ -59,6 +65,28 @@ describe('hasRowBody', () => {
   ] as const)('%s: %s', (kind, expected) => {
     const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
     expect(hasRowBody(node)).toBe(expected);
+  });
+});
+
+describe('hasFieldFrame', () => {
+  // A field frame draws the buttons of a row of one value; every kind the form draws without one is a container.
+  it.each([
+    ['string', true],
+    ['text', true],
+    ['markdown', true],
+    ['enum', true],
+    ['number', true],
+    ['boolean', true],
+    ['date', true],
+    ['image', true],
+    ['reference', true],
+    ['json', true],
+    ['list', false],
+    ['group', false],
+    ['union', false],
+  ] as const)('%s: %s', (kind, expected) => {
+    const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
+    expect(hasFieldFrame(node)).toBe(expected);
   });
 });
 

@@ -20,6 +20,9 @@ const SHAPES = {
       <path d="M8 20h8M12 16v4" />
     </>
   ),
+  target: () => (
+    <path d="M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 2v3M12 19v3M2 12h3M19 12h3" />
+  ),
   caret: () => <path d="M6 9l6 6 6-6" />,
   chevron: () => <path d="M8 5l7 7-7 7" />,
   up: () => <path d="M12 19V5M6 11l6-6 6 6" />,
