@@ -208,8 +208,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was raised to 122304 B, the measured size plus 300 B, for the places a delete
     names, each named as the form names its item, with the Cancel of the list and
     the start-aligned text of its buttons: 719 B on top of the 121285 B of
-    t3/form-names then, above the 500 B that branch was allowed. The owner has to
-    agree to that growth before the change is pushed.
+    the branch with the section names in the form then.
     It was raised to 121618 B, the measured size plus 300 B, for the places that
     name a document, asked before a delete: the question to the server and the
     list of places it answers, each a button that opens its field, and the
