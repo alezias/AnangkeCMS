@@ -28,7 +28,7 @@ type Shown = undefined | '' | string;
  * What the bar shows for where the form is scrolled to. It shows once the heading's top has passed the top of the view. The
  * trail is the focused field's while that field is in view, else that of the innermost list item or group at the top.
  */
-function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
+function shownOf(slot: HTMLElement): Shown {
   const form = slot.closest('section.form');
   const title = form?.querySelector('.doc-title')?.getBoundingClientRect();
   const top = slot.getBoundingClientRect().top;
@@ -43,7 +43,13 @@ function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
     window.innerHeight,
     form.parentElement?.getBoundingClientRect().bottom ?? 0,
   );
-  if (focused?.isConnected) {
+  // A button that is no field (the back button, Save) has no path.
+  const focused = document.activeElement;
+  if (
+    focused &&
+    form.contains(focused) &&
+    focusedPathOf(focused) !== undefined
+  ) {
     const box = focused.getBoundingClientRect();
     if (box.bottom > covered && box.top < bottom) return '';
   }
@@ -59,31 +65,19 @@ function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
 
 export function FormBar({ session, strings, name, back }: FormBarProps) {
   const slot = useRef<HTMLDivElement>(null);
-  const focused = useRef<Element | undefined>(undefined);
   const [shown, setShown] = useState<Shown>(undefined);
   const update = (): void => {
-    if (slot.current !== null) setShown(shownOf(slot.current, focused.current));
+    if (slot.current !== null) setShown(shownOf(slot.current));
   };
   // Another document, or a name that arrived, is read again.
   useLayoutEffect(update, [name]);
   useEffect(() => {
-    const onFocusIn = (event: FocusEvent): void => {
-      const target = event.target;
-      // A button that is no field (the bar's own, Show in preview) keeps the field that had the focus.
-      if (
-        target instanceof Element &&
-        target.closest('section.form') !== null &&
-        focusedPathOf(target) !== undefined
-      )
-        focused.current = target;
-      update();
-    };
     // Captured: a scroll of an element does not bubble, and the form scrolls in its pane or with the page.
     document.addEventListener('scroll', update, true);
-    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusin', update);
     return () => {
       document.removeEventListener('scroll', update, true);
-      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusin', update);
     };
   }, []);
   const at: readonly FieldSegment[] | undefined = shown

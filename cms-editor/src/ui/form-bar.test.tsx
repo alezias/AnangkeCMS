@@ -98,6 +98,7 @@ async function mounted() {
     });
   const focus = (selector: string) =>
     void act(() => {
+      part(selector)?.focus();
       part(selector)?.dispatchEvent(
         new FocusEvent('focusin', { bubbles: true }),
       );
@@ -143,9 +144,6 @@ describe('FormBar', () => {
     at(part('#title'), 100, 20);
     focus('#title');
     expect(steps()).toEqual(['Title']);
-    // A button that is no field keeps the field that had the focus.
-    focus('button');
-    expect(steps()).toEqual(['Title']);
     at(part('#title'), 900, 20);
     scroll();
     expect(steps()).toEqual(['Seo']);
@@ -161,6 +159,10 @@ describe('FormBar', () => {
     at(part('#title'), 120, 20);
     scroll();
     expect(steps()).toEqual(['Title']);
+    // A button that is no field: the top of the view says where the person is.
+    at(part('button:not(.bar-back)'), 120, 20);
+    focus('button:not(.bar-back)');
+    expect(steps()).toEqual(['Seo']);
   });
 
   it('has no trail with nothing focused and nothing at the top', async () => {
