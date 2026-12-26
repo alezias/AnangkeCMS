@@ -12,6 +12,8 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -47,11 +49,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The control of the field with this key, inside `scope` (one block of the form). */
 function fieldIn(scope: Locator, key: string): Locator {
   return scope.locator(`input[id$="-${key}"], textarea[id$="-${key}"]`).first();
@@ -66,7 +63,7 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -75,9 +72,9 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
           location.assign(next);
         }, PATH);
         await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -85,7 +82,7 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const blockAt = (position: number) =>
           legends
@@ -114,9 +111,9 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
         await frame
           .getByText('Edited workflow', { exact: true })
           .waitFor({ timeout: 30_000 });
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await browserExpect(
           page.locator('footer li', { hasText: PLACEHOLDER }),
         ).toBeVisible();

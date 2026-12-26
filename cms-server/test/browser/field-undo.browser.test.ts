@@ -5,6 +5,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -32,10 +33,7 @@ async function opened(
   key: string,
 ) {
   const rendered = (at: string) =>
-    page
-      .locator('footer p[data-level="ok"]')
-      .filter({ hasText: new RegExp(`^Page ${at} rendered in `) })
-      .waitFor({ state: 'attached' });
+    renderedAt(page, at).waitFor({ state: 'attached' });
   await page.goto(`${cmsOrigin}/editor/`);
   await rendered('/');
   const frame = page

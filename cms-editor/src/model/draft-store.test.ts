@@ -661,3 +661,35 @@ describe('createDraftStore: a group or list the edit created and emptied again',
     });
   });
 });
+
+describe('createDraftStore: what a draft started from', () => {
+  it('is the saved value it was opened on, and follows a save and a rebase', () => {
+    const store = createDraftStore();
+    expect(store.startedFrom('a')).toBeUndefined();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    expect(store.startedFrom('a')).toBe(1);
+    store.saved('a', 'r2', 2);
+    expect(store.startedFrom('a')).toBe(2);
+    store.rebase('a', 'r3', 3, 4);
+    expect(store.startedFrom('a')).toBe(3);
+    expect(store.entry('a')?.value).toStrictEqual({
+      baseRevision: 'r3',
+      value: 4,
+      dirty: true,
+    });
+    expect(store.savedValue('a').value).toBe(3);
+  });
+
+  it('is what the stored draft carries when the document changed since', () => {
+    const store = createDraftStore();
+    store.open(
+      'a',
+      { revision: 'r2', value: 5 },
+      { baseRevision: 'r1', value: 2, base: 1 },
+    );
+    expect(store.startedFrom('a')).toBe(1);
+    store.discard('a');
+    expect(store.startedFrom('a')).toBe(5);
+  });
+});

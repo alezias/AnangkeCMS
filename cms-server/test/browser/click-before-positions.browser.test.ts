@@ -5,6 +5,7 @@ import { type Browser, chromium, type Frame } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -41,10 +42,7 @@ describe('a click before the positions of a page are known', () => {
         await route.continue();
       });
       const rendered = (path: string) =>
-        page
-          .locator('footer p[data-level="ok"]')
-          .filter({ hasText: new RegExp(`^Page ${path} rendered in `) })
-          .waitFor({ state: 'attached' });
+        renderedAt(page, path).waitFor({ state: 'attached' });
 
       await page.goto(`${cmsOrigin}/editor/`);
       await rendered('/');

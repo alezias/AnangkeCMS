@@ -371,6 +371,8 @@ export function createOutline(
       const showing = cornerEl.style.display === 'block';
       if (text === undefined || !(known || (showing && why !== 'field'))) {
         cornerEl.style.display = 'none';
+        // A hidden tag keeps no text: it is not text of the page.
+        cornerEl.textContent = '';
         return;
       }
       cornerEl.style.display = 'block';

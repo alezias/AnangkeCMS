@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -45,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Moves the frame to a page of the site, and waits for its render to be reported. */
 async function goTo(
   page: Page,
@@ -60,7 +56,7 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
 }
@@ -77,7 +73,7 @@ describe('the content tree in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         // The bundle's own answers name the collections and the documents: the tree must show each of them.
@@ -137,7 +133,7 @@ describe('the content tree in the editor, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await page.getByRole('tab', { name: 'All site content' }).click();
@@ -168,7 +164,7 @@ describe('the content tree in the editor, on the sample site', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         // The page reads the post; the tree opens it, and the frame then moves to a page that does not read it.

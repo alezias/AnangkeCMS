@@ -1,7 +1,7 @@
 // The text of the tag that the preview draws on the outline of a field with no position of its own (`preview:highlight`):
 // the field's label and its value as the form shows them, the value cut at 40 characters.
 import type { FieldNode } from 'cms-contract';
-import { referenceIdOf } from './reference-choices.ts';
+import { formTextOf } from './form-text.ts';
 
 /** Whether a field's tag may stand alone on the corner of the preview, for a field with no place on the page: not an
  *  image, which the page can show without the preview knowing where, nor a body (a Markdown field). */
@@ -31,6 +31,8 @@ export function tagTextOf(
   return `${node.label}: ${cut}`;
 }
 
+/** The value's line in the form, or '' when it has none. A switch reads in lower case, and one with nothing set is off
+ *  unless it may be empty. */
 function shownOf(
   node: FieldNode,
   value: unknown,
@@ -38,16 +40,11 @@ function shownOf(
   nameOf?: (key: string) => string | undefined,
 ): string {
   if (node.kind === 'boolean') {
-    if (value === true) return words.yes.toLowerCase();
-    return value === false || node.nullable !== true
-      ? words.no.toLowerCase()
-      : '';
+    if (value !== true && value !== false && node.nullable === true) return '';
+    return (value === true ? words.yes : words.no).toLowerCase();
   }
-  if (node.kind === 'reference') {
-    const id = referenceIdOf(value) ?? '';
-    return id === '' ? '' : (nameOf?.(`${node.collection}/${id}`) ?? id);
-  }
-  return typeof value === 'string' || typeof value === 'number'
-    ? String(value)
-    : '';
+  // The tag is one short line: it takes neither an object of JSON nor a yes or no in a field that is no switch.
+  if (typeof value === 'boolean') return '';
+  if (node.kind === 'json' && typeof value === 'object') return '';
+  return formTextOf(node, value, words, nameOf) ?? '';
 }

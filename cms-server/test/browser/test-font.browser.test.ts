@@ -7,6 +7,7 @@ import {
   TEST_FONT_FAMILY,
   testFontEnabled,
 } from '../helpers/browser-test-font.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -33,10 +34,7 @@ function browserOf(): Browser {
 
 async function openEditor(page: Page, cmsOrigin: string): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
 }
 
 describe('the browser test font', () => {

@@ -1,10 +1,11 @@
 ---
 import { getCollection } from 'astro:content';
+import { ClientRouter } from 'astro:transitions';
 
 const posts = await getCollection('posts');
 ---
 <html lang="en">
-  <head><title>Posts</title></head>
+  <head><title>Posts</title><ClientRouter /></head>
   <body>
     <h1>Posts</h1>
     <ul>

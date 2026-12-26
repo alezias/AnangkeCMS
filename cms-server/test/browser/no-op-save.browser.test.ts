@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -45,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
     .find((item) => item.url().startsWith(previewOrigin));
   if (frame === undefined) throw new Error('no preview frame');
   return frame;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
@@ -116,11 +112,11 @@ describe('the Save button of a document opened and set back at /editor/ on the C
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await page
@@ -186,12 +182,12 @@ describe('the Save button of a document opened and set back at /editor/ on the C
             saves.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         // The author is read by the blog listing, so the side panel lists it there.
         await goTo(page, previewOrigin, '/blog');
-        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+        await renderedAt(page, '/blog').waitFor({
           state: 'attached',
         });
         await page

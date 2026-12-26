@@ -73,26 +73,49 @@ function setOf(map: Map<string, Set<string>>, key: string): Set<string> {
   return set;
 }
 
+/** A field of a document that points at another document: the key it points at, and the field's path in the value. */
+export interface PointingField {
+  readonly target: string;
+  readonly path: readonly (string | number)[];
+}
+
 /**
- * The keys of the documents that a document with `key` and `value` points at. A key with no collection, a `data:` key
- * (its collection is `data:<folder>`, which has no schema) or a collection with no schema points at nothing. A
- * reference hit with no collection (the schema names none) names no document either.
+ * The fields of a document with `key` and `value` that point at another document, in the order of the value. A key with
+ * no collection, a `data:` key (its collection is `data:<folder>`, which has no schema) or a collection with no schema
+ * points at nothing. A reference hit with no collection (the schema names none) names no document either.
+ */
+export function pointingFieldsOf(
+  key: string,
+  value: unknown,
+  schemaOf: CollectionSchemaOf,
+): PointingField[] {
+  const fields: PointingField[] = [];
+  const collection = collectionOf(key);
+  const schema = collection === undefined ? undefined : schemaOf(collection);
+  if (schema === undefined) return fields;
+  walkMarkers(schema, value, (hit) => {
+    if (hit.collection === undefined) return;
+    const id = idOfReference(hit.value);
+    if (id !== undefined)
+      fields.push({
+        target: documentKey(hit.collection, id),
+        path: [...hit.path],
+      });
+  });
+  return fields;
+}
+
+/**
+ * The keys of the documents that a document with `key` and `value` points at. See `pointingFieldsOf` for what counts.
  */
 export function targetsOf(
   key: string,
   value: unknown,
   schemaOf: CollectionSchemaOf,
 ): Set<string> {
-  const targets = new Set<string>();
-  const collection = collectionOf(key);
-  const schema = collection === undefined ? undefined : schemaOf(collection);
-  if (schema === undefined) return targets;
-  walkMarkers(schema, value, (hit) => {
-    if (hit.collection === undefined) return;
-    const id = idOfReference(hit.value);
-    if (id !== undefined) targets.add(documentKey(hit.collection, id));
-  });
-  return targets;
+  return new Set(
+    pointingFieldsOf(key, value, schemaOf).map(({ target }) => target),
+  );
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PRODUCT = { page: 'landing/product', path: '/landing/product' };
@@ -47,24 +48,16 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the landing page in the editor's form, from the page's entry in the side panel. */
 async function openPage(page: Page, previewOrigin: string): Promise<void> {
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PRODUCT.path);
   await frameOf(page, previewOrigin).waitForURL(`**${PRODUCT.path}`);
-  await statusLine(
-    page,
-    new RegExp(`^Page ${PRODUCT.path} rendered in `),
-  ).waitFor({ state: 'attached' });
+  await renderedAt(page, PRODUCT.path).waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: PRODUCT.page })
     .getByRole('button')
