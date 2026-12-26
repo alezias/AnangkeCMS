@@ -94,6 +94,16 @@ describe('VisibilitySwitch', () => {
     expect(box?.hasAttribute('data-field-path')).toBe(true);
   });
 
+  it('carries no error and no bubble state at rest', () => {
+    const { root } = drawn();
+    expect(root.querySelector('.visibility-row')?.className).toBe(
+      'visibility-row',
+    );
+    const box = root.querySelector('.visibility');
+    expect(box?.hasAttribute('data-invalid')).toBe(false);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('marks a changed value beside the switch, outside its name', () => {
     const { root, button } = drawn({
       source: {
