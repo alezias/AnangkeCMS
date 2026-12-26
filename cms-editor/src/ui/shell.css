@@ -1343,6 +1343,24 @@ footer .language {
 }
 
 /* The block's tag after the title: quiet, and it keeps its width while the title folds. */
+/* A row's count of fields to fill in, or its sign that a Save keeps it; and a list's limits beside its name. */
+.row-chip {
+  flex: none;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: 999px;
+}
+
+.list-limits {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
 .row-block {
   flex: none;
   padding: 0 0.5rem;

@@ -411,6 +411,7 @@ describe('newValueOf: the field that hides a document', () => {
       newValueOf('json', 'Hi', schemaOf({ type: 'boolean' }), undefined, {
         visibility: 'none',
       }),
-    ).toStrictEqual({});
+      // It is then a required switch like any other, which a new document holds.
+    ).toStrictEqual({ draft: false });
   });
 });

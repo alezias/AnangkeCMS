@@ -432,6 +432,7 @@ const fixturesStrictCollection = defineCollection({
   schema: ({ image }) =>
     z.object({
       title: z.string().min(3).max(60),
+      weight: z.number().positive().optional(),
       tags: z.array(z.string().min(2).max(20)).min(1).max(5),
       cards: z
         .array(

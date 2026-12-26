@@ -377,6 +377,27 @@ export interface Strings {
   readonly blockType: (type: string) => string;
   /** The title of a list row that holds no text to name it: the row's number (the first row is 1) is the argument. */
   readonly itemTitle: (position: number) => string;
+  /** The chip of a list item: how many of its fields are to fill in, and the sign that an added item needs a Save. */
+  readonly toFillIn: (count: number) => string;
+  readonly saveToKeep: string;
+  /** The limits of a list, beside its name: a range, or one of the three below. */
+  readonly listRange: (min: number, max: number) => string;
+  readonly exactly: (count: number) => string;
+  readonly atLeast: (count: number) => string;
+  readonly atMost: (count: number) => string;
+  /** The words for a refused value, after its field's name: a length of text (`limit` is `atLeast` or `atMost`), a number
+   *  the limit itself does not allow, and what the editor knows of an address, an email, a pattern or nothing. */
+  readonly characters: (limit: string) => string;
+  readonly moreThan: (count: number) => string;
+  readonly lessThan: (count: number) => string;
+  readonly wrongAddress: string;
+  readonly wrongEmail: string;
+  readonly wrongFormat: string;
+  readonly notAccepted: string;
+  /** The tooltip of a resting Add button: the list holds its maximum. */
+  readonly listFull: (max: number) => string;
+  /** Said before a refusal when other documents were saved: their names. */
+  readonly savedToo: (names: readonly string[]) => string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

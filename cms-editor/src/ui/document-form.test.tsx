@@ -11,10 +11,10 @@ import {
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import type { ImageState } from '../model/image-marks.ts';
+import { missingFields } from '../model/missing.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { hasEmptyRequired } from './fields/required-check.ts';
 
 /** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
 function servicesStub(): FieldServices {
@@ -2386,9 +2386,10 @@ describe('DocumentForm: blocks of a union', () => {
       session.value.peek(),
     );
     if (before === undefined) throw new Error('no tree before');
-    expect(hasEmptyRequired(before.tree, session.value.peek(), undefined)).toBe(
-      false,
-    );
+    expect(
+      missingFields(before.tree, session.value.peek(), undefined, []).length >
+        0,
+    ).toBe(false);
     typeInto(box, '{"label":""}');
     await settled();
     const boxGroup = groupOf(root, 'Box');
@@ -2399,9 +2400,9 @@ describe('DocumentForm: blocks of a union', () => {
     );
     const after = await session.treeOf('shapes/repaired', session.value.peek());
     if (after === undefined) throw new Error('no tree after');
-    expect(hasEmptyRequired(after.tree, session.value.peek(), undefined)).toBe(
-      true,
-    );
+    expect(
+      missingFields(after.tree, session.value.peek(), undefined, []).length > 0,
+    ).toBe(true);
   });
 });
 

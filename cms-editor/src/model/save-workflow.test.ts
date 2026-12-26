@@ -140,6 +140,7 @@ describe('save workflow', () => {
       }),
     );
     expect(workflow.messages.value).toEqual([
+      { level: 'ok', text: en.savedToo(['blog/a']) },
       renderFailedMessage('landing/product'),
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
@@ -268,7 +269,7 @@ describe('save workflow', () => {
     });
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: 'title: Too long', field: 'a' },
+      { level: 'error', text: 'Too long', field: 'a' },
       { level: 'error', text: 'Missing', field: 'b' },
     ]);
     workflow.clearErrors('a');
@@ -1034,7 +1035,8 @@ describe('save workflow: required fields', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      requiredEmpty: async (document) => document === 'blog/a',
+      requiredEmpty: async (document) =>
+        document === 'blog/a' ? [['title']] : [],
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -1044,7 +1046,11 @@ describe('save workflow: required fields', () => {
         changes: [{ document: 'blog/b', baseRevision: 'r2', data: 2 }],
       }),
     );
-    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
+    // What was saved is said first, so the refusal does not read as if nothing had been.
+    expect(workflow.messages.value).toEqual([
+      { level: 'ok', text: en.savedToo(['blog/b']) },
+      requiredEmptyMessage('blog/a'),
+    ]);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
   it('sends nothing and says why when the only dirty document leaves a required field empty', async () => {
@@ -1056,7 +1062,7 @@ describe('save workflow: required fields', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      requiredEmpty: async () => true,
+      requiredEmpty: async () => [['title']],
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -1074,7 +1080,7 @@ describe('save workflow: required fields', () => {
       ready: signal(true),
       fetchImpl: vi.fn<FetchLike>(),
       renderFailed: signal(['blog/a']),
-      requiredEmpty: async () => true,
+      requiredEmpty: async () => [['title']],
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -1088,7 +1094,7 @@ describe('save workflow: the check and the request see one value', () => {
     requiredEmpty: (
       document: string,
       value: unknown,
-    ) => Promise<boolean | undefined>,
+    ) => Promise<[string][] | undefined>,
   ) {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: { title: 'x' } });
@@ -1113,7 +1119,7 @@ describe('save workflow: the check and the request see one value', () => {
     return { store, fetchImpl, workflow };
   }
   it('gives the check the value Save would send, and sends nothing when that value is refused, even if it is fixed while the check runs', async () => {
-    let resume: (verdict: boolean) => void = () => undefined;
+    let resume: (verdict: [string][]) => void = () => undefined;
     const seen: unknown[] = [];
     const { store, fetchImpl, workflow } = checkedWorkflow(
       (_document, value) => {
@@ -1125,15 +1131,16 @@ describe('save workflow: the check and the request see one value', () => {
     );
     const saving = workflow.save();
     store.set('blog/a', ['title'], 'fixed');
-    resume(true);
+    resume([['title']]);
     await saving;
     expect(seen).toEqual([{ title: '' }]);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(store.dirtyKeys()).toEqual(['blog/a']);
-    expect(workflow.messages.value).toEqual([requiredEmptyMessage('blog/a')]);
+    // The value refused is not the value there is now, so its refusal is not said.
+    expect(workflow.messages.value).toEqual([]);
   });
   it('sends the value the check passed, not an edit made while it ran', async () => {
-    let resume: (verdict: boolean) => void = () => undefined;
+    let resume: (verdict: [string][]) => void = () => undefined;
     const { store, fetchImpl, workflow } = checkedWorkflow(
       () =>
         new Promise((resolve) => {
@@ -1143,7 +1150,7 @@ describe('save workflow: the check and the request see one value', () => {
     const saving = workflow.save();
     store.set('blog/a', ['title'], '');
     store.set('blog/a', ['title'], 'late');
-    resume(false);
+    resume([]);
     await saving;
     expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
       JSON.stringify({
@@ -1304,7 +1311,7 @@ describe('save and publish states', () => {
       fetchImpl,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
-      requiredEmpty: async () => true,
+      requiredEmpty: async () => [['title']],
     });
     await workflow.save();
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -2649,7 +2656,7 @@ describe('save workflow: the messages after an edit', () => {
   });
 
   it('keeps an empty required field said until the check finds none', async () => {
-    let empty: boolean | undefined = true;
+    let empty: [string][] | undefined = [['title']];
     const { workflow } = rig(refused([]), {
       requiredEmpty: async () => empty,
     });
@@ -2660,7 +2667,7 @@ describe('save workflow: the messages after an edit', () => {
     empty = undefined;
     await workflow.edited('a');
     expect(workflow.messages.value).toStrictEqual(both);
-    empty = false;
+    empty = [];
     await workflow.edited('a');
     expect(workflow.messages.value).toStrictEqual([
       requiredEmptyMessage('b', en),
@@ -2679,21 +2686,21 @@ describe('save workflow: the messages after an edit', () => {
   });
 
   it('leaves the message to a newer edit when the document changed during the check', async () => {
-    const answers: ((empty: boolean) => void)[] = [];
+    const answers: ((empty: [string][]) => void)[] = [];
     let checks = 0;
     const { store, workflow } = rig(refused([]), {
       requiredEmpty: async () => {
         checks += 1;
         // The two checks of the Save find an empty field; the later ones wait.
         return checks <= 2
-          ? true
-          : new Promise<boolean>((resolve) => answers.push(resolve));
+          ? [['title']]
+          : new Promise<[string][]>((resolve) => answers.push(resolve));
       },
     });
     await workflow.save();
     const older = workflow.edited('a');
     store.set('a', [], 3);
-    answers[0]?.(false);
+    answers[0]?.([]);
     await older;
     expect(workflow.messages.value).toStrictEqual([
       requiredEmptyMessage('a', en),

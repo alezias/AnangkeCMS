@@ -14,6 +14,8 @@ export interface Message {
   readonly text: string;
   /** The key of the document whose form the message belongs next to. */
   readonly field?: string;
+  /** The field of that document a refusal is about, by its path in the value. */
+  readonly path?: readonly (string | number)[];
 }
 
 function at(level: MessageLevel, text: string, field?: string): Message {
@@ -34,7 +36,7 @@ function warningText(code: string, strings: Strings): string {
 }
 
 /** The text of a validation issue: this editor's own text for a code it knows, and the server's message for any other. */
-function issueText(
+export function issueText(
   issue: { readonly code?: string | undefined; readonly message: string },
   strings: Strings,
 ): string {

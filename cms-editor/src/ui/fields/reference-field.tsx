@@ -60,10 +60,12 @@ export function ReferenceField(props: FieldProps) {
         aria-describedby={describedByOf(props)}
         onChange={(event) => {
           const next = event.currentTarget.value;
-          props.onChange(next === '' && props.nullable ? null : next);
+          if (next !== '') props.onChange(next);
+          else if (props.nullable) props.onChange(null);
+          else props.onChange(props.removable === true ? undefined : next);
         }}
       >
-        {props.nullable ? (
+        {props.nullable || props.removable === true ? (
           <option value="">{props.strings.clearChoice}</option>
         ) : (
           text === '' && <option value="" />

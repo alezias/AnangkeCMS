@@ -707,7 +707,7 @@ describe('the discard of a removed page’s cover', () => {
     });
     await edit(store, 'blog/a', 'A!');
     await refusedSave(workflow);
-    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
+    expect(errorsOf(root)).toEqual(['blog/a: Too long']);
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
     await act(() => {
       must(discardOf(root)).click();
@@ -741,7 +741,7 @@ describe('the discard of a removed page’s cover', () => {
     await act(() => {
       must(discardOf(root)).click();
     });
-    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
+    expect(errorsOf(root)).toEqual(['blog/a: Too long']);
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(false);
     expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
     expect(undo.offered.value?.documentKey).toBe('blog/b');
@@ -750,7 +750,7 @@ describe('the discard of a removed page’s cover', () => {
       must(lineOf(root)?.querySelector('button')).click();
     });
     expect(store.dirtyKeys()).toEqual(['blog/a', 'blog/b']);
-    expect(errorsOf(root)).toEqual(['blog/a: title: Too long']);
+    expect(errorsOf(root)).toEqual(['blog/a: Too long']);
   });
 
   it('offers no Undo when the editor gives it no undo', async () => {
