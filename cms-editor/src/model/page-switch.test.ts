@@ -54,6 +54,13 @@ describe('pageMemoryOf', () => {
     );
   });
 
+  it('takes the page that was left for an open that moved the preview', () => {
+    const shown = { path: '/blog/sleep', own: 'blog/sleep' };
+    expect(pageMemoryOf(undefined, open, shown, '/blog/sleep', news)).toEqual(
+      held(news),
+    );
+  });
+
   it('takes it again for another document', () => {
     const other = { key: 'blog/tea', generation: 2 };
     const shown = { path: '/blog/sleep', own: 'blog/sleep' };

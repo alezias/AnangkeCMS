@@ -349,12 +349,11 @@ describe('the document view', () => {
     expect(back.className).toBe('panel-back btn-text');
     const form = must(root.querySelector('section.form'));
     const crumbs = must(root.querySelector('.breadcrumbs'));
-    expect(
-      back.compareDocumentPosition(crumbs) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      crumbs.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // The back button ends the line of the site's name, and the trail is in the form's top bar.
+    expect(back.parentElement?.className).toBe('editor-header is-document');
+    expect(crumbs.closest('.form-bar')?.parentElement?.parentElement).toBe(
+      form,
+    );
     expect(document.activeElement).toBe(
       form.querySelector('[data-document-heading]'),
     );
