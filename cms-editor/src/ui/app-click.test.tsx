@@ -221,6 +221,7 @@ function mount(
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
   const noteOpened = vi.fn();
+  const hovers: Parameters<Shell['onHover']>[0][] = [];
   const shown = signal<ShownFields | undefined>(undefined);
   const shell: Shell = {
     view,
@@ -241,6 +242,10 @@ function mount(
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     onShortcut: () => () => undefined,
+    onHover: (name) => {
+      hovers.push(name);
+      return () => undefined;
+    },
     highlight: vi.fn(),
     moved: vi.fn(),
     noteOpened,
@@ -280,7 +285,7 @@ function mount(
     />,
     root,
   );
-  return { root, session, click, noteOpened, view, shown, shell };
+  return { root, session, click, noteOpened, view, shown, shell, hovers };
 }
 
 async function clickOn(
@@ -1200,5 +1205,57 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/one');
     expect(document.activeElement?.id).toBe('field-shared');
+  });
+});
+
+describe('App: the name for a resting pointer', () => {
+  const documents = {
+    'docs/a': {
+      format: 'md' as const,
+      value: {
+        data: { box: { hero: { type: 'plain', title: 'Big' } } },
+        body: '',
+      },
+    },
+    'posts/a': {
+      format: 'md' as const,
+      value: { data: { title: 'Hello' }, body: 'First line.' },
+    },
+    'posts/b': {
+      format: 'md' as const,
+      value: { data: { title: 'Other' }, body: '' },
+    },
+  };
+
+  it('is the field label, after one read of the document for a block and a body, and opens nothing', async () => {
+    const fetchImpl = vi.fn(serverFetch(documents));
+    const { session, hovers, root } = mount(
+      documents,
+      ['docs/a', 'posts/a'],
+      fetchImpl,
+    );
+    await vi.waitFor(() => expect(hovers).not.toHaveLength(0));
+    const gets = (key: string) =>
+      fetchImpl.mock.calls.filter(
+        ([url]) => url === `/api/documents?key=${encodeURIComponent(key)}`,
+      ).length;
+    const hover = (document: string, path: string[]) =>
+      hovers.at(-1)?.({ document, path, text: 'First line.' });
+    const before = root.innerHTML;
+    expect(gets('docs/a') + gets('posts/a')).toBe(0);
+    expect(await hover('docs/a', ['data', 'box', 'hero', 'title'])).toBe(
+      'Title',
+    );
+    expect(await hover('posts/a', ['body'])).toBe('Body');
+    expect([gets('docs/a'), gets('posts/a')]).toEqual([1, 1]);
+
+    const calls = fetchImpl.mock.calls.length;
+    expect(await hover('posts/a', ['data', 'title'])).toBe('Title');
+    expect(await hover('posts/a', ['body'])).toBe('Body');
+    // Not a document of the page.
+    expect(await hover('posts/b', ['data', 'title'])).toBeUndefined();
+    expect(fetchImpl.mock.calls).toHaveLength(calls);
+    expect(session.current.value).toBeUndefined();
+    expect(root.innerHTML).toBe(before);
   });
 });

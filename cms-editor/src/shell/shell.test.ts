@@ -3594,6 +3594,68 @@ describe('the shell and the frame', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('answers a resting pointer with the name it is given, in Edit only, and changes nothing else', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const name = vi.fn<(hover: unknown) => Promise<string | undefined>>(
+      async () => 'Title',
+    );
+    const stop = h.shell.onHover(name);
+    const deliver = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    deliver({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });
+    const hover = { type: 'preview:hover', document: 'blog/x', path: ['t'] };
+    const names = () =>
+      h.frame.postMessage.mock.calls.filter(
+        ([message]) => message.type === 'preview:hover-name',
+      );
+    const view = h.shell.view.value;
+    const before = h.frame.postMessage.mock.calls.length;
+    /** Delivers the question and lets its answer come. */
+    const rest = async () => {
+      deliver(hover);
+      await new Promise((done) => setTimeout(done));
+    };
+    await rest();
+    expect(names()).toEqual([
+      [
+        {
+          type: 'preview:hover-name',
+          document: 'blog/x',
+          path: ['t'],
+          name: 'Title',
+        },
+        ORIGIN,
+      ],
+    ]);
+    expect(h.frame.postMessage.mock.calls).toHaveLength(before + 1);
+    expect(h.shell.view.value).toBe(view);
+    expect(h.shell.click.value).toBeUndefined();
+
+    name.mockResolvedValueOnce(undefined);
+    await rest();
+    expect(names()).toHaveLength(1);
+
+    // An answer that comes after Edit ended is not sent.
+    deliver(hover);
+    h.shell.setClickToField(false);
+    await new Promise((done) => setTimeout(done));
+    expect(names()).toHaveLength(1);
+    h.shell.setClickToField(true);
+
+    h.shell.setClickToField(false);
+    name.mockClear();
+    await rest();
+    expect(name).not.toHaveBeenCalled();
+    expect(names()).toHaveLength(1);
+
+    h.shell.setClickToField(true);
+    stop();
+    await rest();
+    expect(names()).toHaveLength(1);
+  });
+
   it('ignores a message that is not the protocol', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

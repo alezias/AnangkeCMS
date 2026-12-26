@@ -45,7 +45,7 @@ import {
   showsValue,
   visibleAncestor,
 } from './locate.ts';
-import type { createOutline, Outline } from './outline.ts';
+import type { createOutline, HoverAsk, Outline } from './outline.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -744,7 +744,11 @@ export function startProbe(deps: {
       },
     ));
 
-  const fieldAt = (element: Element, caret: CaretPosition | null | undefined) =>
+  const fieldAt = (
+    element: Element,
+    caret: CaretPosition | null | undefined,
+    hit?: (at: Element) => void,
+  ) =>
     tokens &&
     clicks?.resolveClick(
       {
@@ -759,7 +763,49 @@ export function startProbe(deps: {
       },
       element,
       caret,
+      hit,
     );
+
+  /** What a click at a point says, but for the field, and the element it is aimed at. */
+  const aimAt = (target: Element, x: number, y: number) => {
+    const { element = target, ...aimed } = clicks?.aimClick(target, x, y) ?? {};
+    const text = fold(element.textContent).slice(0, 200);
+    const click = {
+      type: 'preview:click' as const,
+      text,
+      tag: element.tagName,
+      x,
+      y,
+      target: element.closest('img,picture,svg,video')
+        ? 'image'
+        : text
+          ? 'text'
+          : 'other',
+      ...aimed,
+    } satisfies PageMessage;
+    return [element, click] as const;
+  };
+
+  /** The question for a resting pointer: the field a click there would open, when its position is known. A click that
+   *  would search for its text asks nothing. */
+  const hover: HoverAsk = (target, x, y) => {
+    if (!editClicks) return undefined;
+    let [at, click] = aimAt(target, x, y);
+    const field = fieldAt(at, undefined, (node) => {
+      at = node;
+    });
+    if (field === undefined) return undefined;
+    send({ ...click, ...field, type: 'preview:hover' });
+    return { at, ...field };
+  };
+
+  /** A mouse that moves over the page: the first movement loads the module that draws. Touch and pen have no hover. */
+  const onPointer = (event: Event): void => {
+    if ((event as PointerEvent).pointerType !== 'mouse') return;
+    const point = () => outline?.point(event as MouseEvent, hover);
+    if (outline) point();
+    else void loadOutline().then(point);
+  };
 
   const onClick = (event: Event): void => {
     if (!editClicks) return;
@@ -773,22 +819,7 @@ export function startProbe(deps: {
     const answer = (): void => {
       // Of the clicks that wait for a probe only the last counts.
       release('click', true);
-      const { element = target as Element, ...aimed } =
-        clicks?.aimClick(target as Element, x, y) ?? {};
-      const text = fold(element.textContent).slice(0, 200);
-      const click = {
-        type: 'preview:click' as const,
-        text,
-        tag: element.tagName,
-        x,
-        y,
-        target: element.closest('img,picture,svg,video')
-          ? 'image'
-          : text
-            ? 'text'
-            : 'other',
-        ...aimed,
-      } satisfies PageMessage;
+      const [element, click] = aimAt(target as Element, x, y);
       const reply = (field?: ReturnType<typeof fieldAt>): void => {
         send({ ...click, ...field });
       };
@@ -836,6 +867,7 @@ export function startProbe(deps: {
     if (editClicks === on) return;
     if (on) {
       doc.addEventListener('click', onClick, true);
+      doc.addEventListener('pointermove', onPointer, true);
       editClicks = true;
       setPickerPointer(true);
       void loadClick();
@@ -844,6 +876,7 @@ export function startProbe(deps: {
       if (currentKey !== undefined) schedule();
     } else {
       doc.removeEventListener('click', onClick, true);
+      doc.removeEventListener('pointermove', onPointer, true);
       editClicks = false;
       clickEpoch += 1;
       release('click', true);
@@ -1260,6 +1293,7 @@ export function startProbe(deps: {
 
   return {
     handle(data) {
+      outline?.hear(data);
       if (isEditClicksMessage(data)) {
         setEditClicks(data.on);
         return;

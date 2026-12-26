@@ -164,6 +164,42 @@ describe('the field a click stands for', () => {
     expect(page.trusted.mock.calls[1]?.[0]).toBe(at('t'));
   });
 
+  it('tells the element that stands for the field: the one around the click that holds its position', () => {
+    const page = pageOf('<div id="t"><b id="in">x</b></div>', {
+      one: [token(['title']), 't'],
+    });
+    const hit = vi.fn();
+    resolveClick(page, at('in'), null, hit);
+    expect(hit.mock.calls).toEqual([[at('t')]]);
+  });
+
+  it('tells the clicked block of a body, not the block the position is on', () => {
+    const page = pageOf('<div><p id="t">first</p><p id="next">more</p></div>', {
+      one: [body(), 't'],
+    });
+    const hit = vi.fn();
+    expect(resolveClick(page, at('next'), null, hit)?.path).toEqual(['body']);
+    expect(hit.mock.calls).toEqual([[at('next')]]);
+  });
+
+  it('tells the container for a click between the blocks of a body', () => {
+    const page = pageOf('<div id="box"><p id="t">first</p></div>', {
+      one: [body(), 't'],
+    });
+    const hit = vi.fn();
+    resolveClick(page, at('box'), null, hit);
+    expect(hit.mock.calls).toEqual([[at('box')]]);
+  });
+
+  it('tells nothing when no field is found', () => {
+    const page = pageOf('<p id="p">x</p><p id="t">y</p>', {
+      one: [token(['title']), 't'],
+    });
+    const hit = vi.fn();
+    resolveClick(page, at('p'), null, hit);
+    expect(hit).not.toHaveBeenCalled();
+  });
+
   it('finds nothing on the body itself, outside every position', () => {
     const page = pageOf('<p id="p">x</p><p id="t">y</p>', {
       one: [token(['title']), 't'],
