@@ -18,8 +18,8 @@ import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
 const PATH = '/landing/product';
-/** The message the site's schema gives for a number that is the empty text, as the render's 422 shows it. */
-const REFUSED = 'Invalid input: expected number, received string';
+/** The editor's words for a refusal it has no closer words for: the site's schema wants a number, not the empty text. */
+const REFUSED = 'the site does not accept this value';
 
 let browser: Browser | undefined;
 
