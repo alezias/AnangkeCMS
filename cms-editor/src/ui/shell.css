@@ -1088,6 +1088,19 @@ button[aria-disabled="true"] {
   --tip-x: calc(50% - 1rem);
 }
 
+/* The resting Add button of a full list sits in a fieldset of a scrolled form, at the panel's left edge: a fixed tooltip
+   would be drawn away from it and cut. Its reason hangs from the button, starting at its left edge. */
+fieldset > button[data-tip] {
+  position: relative;
+}
+
+fieldset > button[data-tip]:is(:hover, :focus-visible)::after {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  translate: none;
+}
+
 /* "Fixed order", at the end of a group's heading. Its longer text shows under it, on hover and on keyboard focus of the
    heading (a row's body has no heading, so there the words take the focus). */
 .fixed-order {
