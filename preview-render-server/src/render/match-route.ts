@@ -152,3 +152,7 @@ export function routeUrl(
   const path = `/${[...base, ...segments].join('/')}`;
   return rules.trailingSlash === 'always' && path !== '/' ? `${path}/` : path;
 }
+
+/** A route URL as a request writes it: `?` and `#` are part of the path here, not the start of a query. */
+export const encodePath = (path: string): string =>
+  encodeURI(path).replaceAll('?', '%3F').replaceAll('#', '%23');

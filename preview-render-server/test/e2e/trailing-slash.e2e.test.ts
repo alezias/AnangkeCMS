@@ -55,6 +55,19 @@ describe.each([
     }
   });
 
+  it('settles the render isolation check on shared, on the home page of the site', async () => {
+    // Under the default `auto` the warm call carries the mode once the check has decided: a check that misses the page
+    // (under a base, the root is not a page) would settle on fresh.
+    let mode: string | null = null;
+    for (let attempt = 0; attempt < 120 && mode === null; attempt++) {
+      mode = (await post('/__preview/warm', {})).headers.get(
+        'x-avc-render-mode',
+      );
+      if (mode === null) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(mode).toBe('shared');
+  }, 90_000);
+
   it('validates a save', async () => {
     const response = await post('/__preview/validate', {
       documents: draft,

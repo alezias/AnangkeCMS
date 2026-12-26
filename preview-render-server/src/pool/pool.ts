@@ -82,6 +82,8 @@ export interface PoolOptions {
   readonly renderTimeoutMs?: number;
   /** The longest a worker may take to load or to warm. Default 30 s. */
   readonly stepTimeoutMs?: number;
+  /** The page the warm-up check of `auto` renders, twice. Default: the root (CHECK_JOB). */
+  readonly check?: RenderJob;
   /** How long no spare is started after the warm-ups of 3 spares in a row timed out. Default 5 minutes. */
   readonly warmBackoffMs?: number;
   /** Warm spares kept under `fresh`. Default 2. */
@@ -116,7 +118,7 @@ export interface RenderPool {
   close(): Promise<void>;
 }
 
-/** The warm-up check of `auto` renders this page twice. */
+/** The warm-up check's job when the site gives it no page of its own: the root. The node passes the check's page (check-page.ts). */
 export const CHECK_JOB: RenderJob = {
   page: '/',
   url: '/__preview/render?path=%2F',
@@ -195,10 +197,10 @@ export function documentCount(reply: WorkerReply): number | undefined {
   return Array.isArray(documents) ? documents.length : undefined;
 }
 
-/** The error of a check whose home page did not answer with a document list. */
-function unlistedHome(reply: WorkerReply): Error {
+/** The error of a check whose page did not answer with a document list. */
+function unlistedPage(job: RenderJob, reply: WorkerReply): Error {
   return new Error(
-    `the home page answered ${reply.status} without a document list`,
+    `the page ${job.page} answered ${reply.status} without a document list`,
   );
 }
 
@@ -213,6 +215,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   const log = options.log ?? ((message) => console.error(message));
   const timing = options.timing;
   const freeMemory = options.freeMemory ?? freemem;
+  const checkJob = options.check ?? CHECK_JOB;
   const lifecycle = createLifecycle();
 
   let effective: 'fresh' | 'shared' | null =
@@ -709,16 +712,20 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   // ---- start and the auto check ------------------------------------------------------------
 
-  /** The warm-up check of `auto`: the home page twice in the shared worker, each render under the step limit, which is the
+  /** The warm-up check of `auto`: the check page twice in the shared worker, each render under the step limit, which is the
    *  limit of a load too. Shared is decided when both renders count documents and no state is found; a drop that a fresh
    *  render does not repeat is state, decided by renderShared. A check that ends any other way is a failed check. */
   async function check(): Promise<void> {
     try {
-      const first = await renderShared(CHECK_JOB, stepTimeoutMs, 1);
-      if (documentCount(first) === undefined) throw unlistedHome(first);
-      const second = await renderShared(CHECK_JOB, stepTimeoutMs, 2);
+      const first = await renderShared(checkJob, stepTimeoutMs, 1);
+      if (documentCount(first) === undefined) {
+        throw unlistedPage(checkJob, first);
+      }
+      const second = await renderShared(checkJob, stepTimeoutMs, 2);
       if (effective === null) {
-        if (documentCount(second) === undefined) throw unlistedHome(second);
+        if (documentCount(second) === undefined) {
+          throw unlistedPage(checkJob, second);
+        }
         effective = 'shared';
       }
     } catch (error) {
