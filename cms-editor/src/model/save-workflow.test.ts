@@ -1,4 +1,5 @@
 import { type Signal, signal } from '@preact/signals';
+import { fieldTree } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import {
@@ -240,6 +241,8 @@ describe('save workflow', () => {
       dirty: true,
       value: 3,
     });
+    // Nor is it said: the value refused is not the value there is now.
+    expect(workflow.messages.value).toStrictEqual([]);
   });
 
   it('clears the errors of the one document given, and keeps the errors of the others', async () => {
@@ -2706,5 +2709,89 @@ describe('save workflow: the messages after an edit', () => {
       requiredEmptyMessage('a', en),
       requiredEmptyMessage('b', en),
     ]);
+  });
+});
+
+describe('save workflow: the lines of a refused Save', () => {
+  const schema = {
+    type: 'object',
+    required: ['title', 'price'],
+    properties: {
+      title: { type: 'string', minLength: 3 },
+      price: { type: 'number', exclusiveMinimum: 0 },
+    },
+  };
+  function refusing(value: Record<string, unknown>) {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: {} });
+    store.set('a', [], value);
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json(
+        {
+          error: 'invalid',
+          errors: [
+            {
+              key: 'a',
+              path: ['price'],
+              message: 'Too small: expected number',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty: async (_key, now) =>
+        ['title', 'price']
+          .filter((key) => (now as Record<string, unknown>)[key] === '')
+          .map((key) => [key]),
+      treeOf: async (_key, now) => ({
+        tree: fieldTree({
+          document: { format: 'json' },
+          entry: { schema },
+          value: now,
+        }),
+        format: 'json',
+      }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    return { store, workflow };
+  }
+  const textsOf = (workflow: ReturnType<typeof refusing>['workflow']) =>
+    workflow.messages.value.map((message) => message.text);
+
+  it('names each empty field, and drops a line only once its field is filled', async () => {
+    const { store, workflow } = refusing({ title: '', price: '' });
+    await workflow.save();
+    expect(textsOf(workflow)).toStrictEqual([
+      `Title: ${en.emptyValue}`,
+      `Price: ${en.emptyValue}`,
+    ]);
+    store.set('a', ['price'], 2);
+    await workflow.edited('a');
+    expect(textsOf(workflow)).toStrictEqual([`Title: ${en.emptyValue}`]);
+    store.set('a', ['title'], 'Homepage');
+    await workflow.edited('a');
+    expect(textsOf(workflow)).toStrictEqual([]);
+  });
+
+  it("words the site's refusal from the field's limits, and drops it on an edit", async () => {
+    const { store, workflow } = refusing({ title: 'Homepage', price: 0 });
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        field: 'a',
+        path: ['price'],
+        text: `Price: ${en.moreThan(0)}`,
+      },
+    ]);
+    store.set('a', ['price'], 1);
+    await workflow.edited('a');
+    expect(textsOf(workflow)).toStrictEqual([]);
   });
 });

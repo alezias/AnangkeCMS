@@ -1186,6 +1186,7 @@ function FieldView({
     const { minItems = 0, maxItems } = node;
     const full = maxItems !== undefined && items.length >= maxItems;
     const limits = limitsText(minItems, maxItems, strings);
+    const limitsId = limits === undefined ? undefined : `${id}-limits`;
     return (
       <fieldset
         data-path={pathKeyOf(path)}
@@ -1198,7 +1199,11 @@ function FieldView({
             {node.label}
             {mark}
           </span>
-          {limits !== undefined && <span class="list-limits">{limits}</span>}
+          {limits !== undefined && (
+            <span class="list-limits" id={limitsId}>
+              {limits}
+            </span>
+          )}
           {undo}
         </legend>
         <FieldDescription
@@ -1322,6 +1327,7 @@ function FieldView({
           <button
             type="button"
             disabled={blocked || full}
+            aria-describedby={limitsId}
             data-tip={full ? strings.listFull(maxItems) : undefined}
             onClick={() => addRow(startOf(node.item))}
           >
@@ -1339,6 +1345,7 @@ function FieldView({
               key={branch.type}
               type="button"
               disabled={blocked || full}
+              aria-describedby={limitsId}
               data-tip={full ? strings.listFull(maxItems) : undefined}
               onClick={() => {
                 // The new block is the last row; its first empty required field takes the focus. The request is

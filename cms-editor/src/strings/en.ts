@@ -339,7 +339,7 @@ export const en: Strings = {
   moreThan: (count) => `more than ${count}`,
   lessThan: (count) => `less than ${count}`,
   wrongAddress: 'a full web address, such as https://example.com',
-  wrongEmail: 'an email address',
+  wrongEmail: 'a full email address, such as name@example.com',
   wrongFormat: 'not in the format the site asks for',
   notAccepted: 'the site does not accept this value',
   listFull: (max) => `At most ${max}. Remove one to add another.`,

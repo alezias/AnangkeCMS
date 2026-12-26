@@ -18,6 +18,7 @@ import {
 } from '../../../preview-render-server/src/schema/config-bundle.ts';
 import { shapeSchemas } from '../../../preview-render-server/src/schema/json-schema.ts';
 import { applyUiHints } from '../../../preview-render-server/src/schema/ui-hints.ts';
+import { newValueOf } from './document-actions.ts';
 import {
   newBlockOf,
   startOf,
@@ -30,11 +31,13 @@ const SITE = path.resolve(import.meta.dirname, '../../../sample-site');
 /** Why a sample is refused for good: no value can be made up for the rule, so the person must write it. */
 const PATTERN = 'no sample satisfies a pattern';
 const OWN_RULE = 'no sample satisfies a rule written in the site code';
+const DATE = 'z.date() takes no text, and a sample is text';
 
 /** The adds the site refuses, each with its reason. An add that starts to pass is taken off. */
 const KNOWN_FAILURES: Readonly<Record<string, string>> = {
   'fixtures-strict.sections+product': PATTERN,
   'fixtures-strict.sections+slogan': OWN_RULE,
+  'stats:new': DATE,
 };
 
 /** The sample of an empty or missing value of each kind, as the preview fills an unfinished element. An image has none
@@ -210,6 +213,17 @@ async function walkSampleSite(outDir: string): Promise<Map<string, string[]>> {
             addsOfBranch(union, branch, (value) => value, [], name),
           );
     for (const add of adds) refused.set(add.id, refusalsOf(schema, add));
+    // And one new document, of the first type of a root that is a union.
+    const branch = union?.branches[0];
+    const made = newValueOf('json', 'New page', entry.schema, branch?.type);
+    refused.set(
+      `${name}:new`,
+      refusalsOf(schema, {
+        id: name,
+        document: filledFields(branch?.fields ?? tree.fields, made),
+        at: [],
+      }),
+    );
   }
   return refused;
 }
@@ -231,6 +245,7 @@ describe('adding an element to the sample site', () => {
       expect.arrayContaining([
         'landing.blocks+features',
         'landing.blocks[](features).items+',
+        'fixtures-strict:new',
         'fixtures-strict.sections+steps',
         'fixtures-strict.sections[](steps).steps+',
         'fixtures-strict.sections[](steps).steps[].notes+',

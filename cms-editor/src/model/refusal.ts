@@ -7,6 +7,7 @@ import { conflictFieldOf } from './conflict-fields.ts';
 import { isMissingRequired } from './field-values.ts';
 import { asItem } from './missing.ts';
 import { type FieldPath, getPath } from './paths.ts';
+import { rowNameOf } from './row-title.ts';
 
 /** The starts of the schema library's own messages: a message of the site's own starts another way. */
 const LIBRARY_TEXT =
@@ -96,14 +97,27 @@ export function refusalLine(
         ).at(-1);
   const node =
     last !== undefined && typeof path.at(-1) === 'number' ? asItem(last) : last;
-  const words =
-    message === undefined
-      ? strings.requiredField
-      : refusalWords(message, node, getPath(value, path), strings);
+  const at = getPath(value, path);
+  const empty =
+    message === undefined ||
+    (node?.required === true && isMissingRequired(node, at));
+  const words = empty
+    ? strings.emptyValue
+    : refusalWords(message, node, at, strings);
+  // A row is named as the form names it: by its own words, else by its position.
   const name = strings.fieldPathLabel(
-    crumbs.map((step) =>
-      typeof step === 'number' ? strings.itemTitle(step + 1) : step,
-    ),
+    crumbs.map((step, depth) => {
+      if (typeof step !== 'number') return step;
+      const row = path.slice(0, hidden + depth + 1);
+      const item = stepNodesOf(
+        tree.fields,
+        row.slice(hidden),
+        getPath(value, path.slice(0, hidden)),
+      ).at(-1);
+      return item === undefined
+        ? strings.itemTitle(step + 1)
+        : rowNameOf(item, getPath(value, row), step + 1, strings.itemTitle);
+    }),
   );
   return name === '' ? words : `${name}: ${words}`;
 }

@@ -157,6 +157,22 @@ describe('ReferenceField: the reference widget', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
+  it('offers a way back to none for an optional reference, which takes the key out', async () => {
+    const onChange = vi.fn();
+    const root = mount(
+      propsOf({
+        value: 'ana-torres',
+        removable: true,
+        onChange,
+        services: servicesWith(listing),
+      }),
+    );
+    expect(selectOf(root).labels[0]).toBe(en.clearChoice);
+    await vi.waitFor(() => expect(selectOf(root).labels).toHaveLength(3));
+    choose(selectOf(root).select, '');
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('shows a blank choice for an empty reference that is not nullable, so the select matches the draft', async () => {
     const root = mount(propsOf({ services: servicesWith(listing) }));
     expect(selectOf(root).labels).toEqual(['']);

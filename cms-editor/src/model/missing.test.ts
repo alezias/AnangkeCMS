@@ -1,6 +1,6 @@
 import { type FieldNode, type FieldTree, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { missingFields } from './missing.ts';
+import { asItem, missingFields, missingIn, savedRowsOf } from './missing.ts';
 
 /** The tree of a YAML document whose collection's root is a union on `kind`, with the document's value. */
 function rootUnionTree(value: unknown): FieldTree {
@@ -302,5 +302,67 @@ describe('hasEmptyRequired: a root union', () => {
         undefined,
       ),
     ).toBe(true);
+  });
+});
+
+describe('what a list still misses', () => {
+  const list = fieldTree({
+    document: { format: 'json' },
+    entry: {
+      schema: {
+        type: 'object',
+        required: ['tags'],
+        properties: {
+          tags: {
+            type: 'array',
+            minItems: 2,
+            items: { type: 'string', minLength: 2 },
+          },
+        },
+      },
+    },
+    value: {},
+  }).fields[0] as FieldNode;
+
+  it('counts an empty item that the site would refuse, and the minimum only when asked', () => {
+    expect(missingIn(list, [''], ['tags'], false)).toStrictEqual([['tags', 0]]);
+    expect(missingIn(list, [''], ['tags'], true)).toStrictEqual([
+      ['tags'],
+      ['tags', 0],
+    ]);
+  });
+
+  it('needs an item only when its kind or a rule of it refuses an empty one', () => {
+    expect(asItem(text('a', false)).required).not.toBe(true);
+    expect(
+      asItem({ ...text('a', false), minLength: 1 } as FieldNode).required,
+    ).toBe(true);
+  });
+});
+
+describe('the saved row of each row', () => {
+  it('pairs a row by equality, then by a value it kept, and leaves a new row unpaired', () => {
+    const saved = [{ title: 'One', note: '' }, { title: 'Two' }];
+    expect(
+      savedRowsOf(
+        [{ title: '' }, { title: 'Two' }, { title: 'One', note: 'n' }],
+        saved,
+      ),
+    ).toStrictEqual([undefined, saved[1], saved[0]]);
+  });
+
+  it('does not pair blocks of two types', () => {
+    const saved = [{ type: 'a', title: 'One' }];
+    expect(
+      savedRowsOf([{ type: 'b', title: 'One' }], saved, 'type'),
+    ).toStrictEqual([undefined]);
+  });
+
+  it('pairs an edited value of a list of values, and not an empty one', () => {
+    expect(savedRowsOf(['', 'changed'], ['old'])).toStrictEqual([
+      undefined,
+      'old',
+    ]);
+    expect(savedRowsOf(['a'], undefined)).toStrictEqual([undefined]);
   });
 });
