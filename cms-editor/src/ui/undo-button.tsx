@@ -15,6 +15,7 @@ import {
 import type { Strings } from '../strings/strings.ts';
 import type { MarkSource } from './draft-mark.tsx';
 import { Icon } from './icons.tsx';
+import { NOT_A_FIELD_CONTROL } from './reveal-target.ts';
 
 /** What the buttons of a form need of the open document. */
 export interface UndoSource extends MarkSource {
@@ -82,7 +83,7 @@ function UndoButton({
         ? slot.current
             ?.closest('fieldset')
             ?.querySelector<HTMLElement>(
-              ':is(input,select,textarea,button):not(:disabled,.undo)',
+              `:is(input,select,textarea,button):not(:disabled, ${NOT_A_FIELD_CONTROL})`,
             )
         : document.getElementById(controlId);
     target?.focus();

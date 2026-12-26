@@ -309,6 +309,69 @@ describe('a container', () => {
   });
 });
 
+describe('a field with a long help text, which folds behind its button', () => {
+  /** The help text of a field, folded: its button comes before the field's control, as in the form. */
+  const folded = (id: string) =>
+    `<p class="field-description is-folded"><span>Three lines of help.</span><button type="button" class="field-description-toggle" id="${id}">Show more</button></p>`;
+
+  it('is answered by the control of a simple field, not by its button', () => {
+    const root = formOf(
+      `<div data-field-path='["a"]' class="field">${folded('a-more')}<input id="field-a"></div>`,
+    );
+    const target = targetOf(root, field('a'));
+    expect(target?.scrollTo).toBe(el(root, 'field-a'));
+    expect(target?.focusOn).toBe(el(root, 'field-a'));
+  });
+
+  it('is answered by the control of a row of single values, and so is its list', () => {
+    const root = formOf(
+      `<fieldset data-path='["l"]'><legend>L</legend>
+        <div class="list-row inline" data-field-path='["l",0]'>
+          <div class="row-control">${folded('l-more')}<input id="field-l-0"></div>
+          <div class="row-end"><button class="undo" id="undo">Undo</button></div>
+        </div></fieldset>`,
+    );
+    expect(targetOf(root, field('l', 0))?.focusOn).toBe(el(root, 'field-l-0'));
+    expect(targetOf(root, field('l'))?.focusOn).toBe(el(root, 'field-l-0'));
+  });
+
+  it('is answered by the first field of a group, not by its button', () => {
+    const root = formOf(
+      `<details data-path='["g"]' open><summary>G</summary>${folded('g-more')}
+        <div data-field-path='["g","a"]'><input id="field-g-a"></div></details>`,
+    );
+    expect(targetOf(root, field('g'))?.focusOn).toBe(el(root, 'field-g-a'));
+  });
+
+  it('is answered by the first field of a list, not by its button', () => {
+    const root = formOf(
+      `<fieldset data-path='["l"]'><legend>L</legend>${folded('l-more')}
+        <div class="list-row" data-field-path='["l",0]' data-path='["l",0]'>
+          <div class="row-head"><button class="row-toggle" id="row-toggle">Row</button></div>
+          <div class="row-body"><input id="field-l-0-a"></div></div></fieldset>`,
+    );
+    expect(targetOf(root, field('l'))?.focusOn).toBe(el(root, 'field-l-0-a'));
+  });
+
+  it('takes the summary of a group whose only button is the one of its help text', () => {
+    const root = formOf(
+      `<details data-path='["g"]' open><summary>G</summary>${folded('g-more')}</details>`,
+    );
+    expect(targetOf(root, field('g'))?.focusOn).toBe(
+      root.querySelector('summary'),
+    );
+  });
+
+  it('takes the legend of a list whose only button is the one of its help text', () => {
+    const root = formOf(
+      `<fieldset data-path='["l"]'><legend>L</legend>${folded('l-more')}<p>none</p></fieldset>`,
+    );
+    expect(targetOf(root, field('l'))?.focusOn).toBe(
+      root.querySelector('legend'),
+    );
+  });
+});
+
 describe('a json text that stands in for the field', () => {
   it('answers its exact path and the nearest path below it', () => {
     const root = formOf(

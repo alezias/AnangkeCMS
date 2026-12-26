@@ -207,6 +207,7 @@ describe('the test-only fixtures of the sample site', () => {
       '/fixtures/component-failure',
       '/fixtures/cross-doc',
       '/fixtures/empty-string',
+      '/fixtures/help',
       '/fixtures/json-lookup',
       '/fixtures/load-failure',
       '/fixtures/meta',

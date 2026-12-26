@@ -1,0 +1,13 @@
+---
+// Test-only (browser suite): the intro of the help fixture, whose field has a help text of three lines, so the form folds it.
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+const entry = await getEntry("fixtures-help", "welcome");
+---
+
+<Base title="Help fixture">
+  <section class="container" id="help-body">
+    <p id="help-intro">{entry?.data.intro}</p>
+  </section>
+</Base>

@@ -387,7 +387,8 @@ const fixturesUnionCollection = defineCollection({
 });
 
 // Test-only (browser suite): field help text from the schema. A key written in camel case with only a description, a field
-// with its own title and description, and a list of blocks whose types each name a field `buttonLabel` with their own text.
+// with its own title and description, a field with a long help text (three lines, so it folds), and a list of blocks whose
+// types each name a field `buttonLabel` with their own text.
 const fixturesHelpCollection = defineCollection({
   loader: glob({ pattern: "**/*.yaml", base: "src/content/fixtures/help" }),
   schema: z.object({
@@ -398,6 +399,11 @@ const fixturesHelpCollection = defineCollection({
     headline: z.string().meta({
       title: "Main heading",
       description: "Shown at the top of the page.",
+    }),
+    intro: z.string().meta({
+      title: "Intro",
+      description:
+        "The first words of the page, shown above the rest of its text. A visitor reads this sentence first, so keep it short and say plainly what the page is about, for the person who lands on it from a search engine.",
     }),
     blocks: z.array(
       z.discriminatedUnion("type", [
