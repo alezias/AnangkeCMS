@@ -3,6 +3,16 @@
 import type { FieldNode } from 'cms-contract';
 import { referenceIdOf } from './reference-choices.ts';
 
+/** Whether a field's tag may stand alone on the corner of the preview, for a field with no place on the page: not an
+ *  image, which the page can show without the preview knowing where, nor a body (a Markdown field). */
+export function standsAloneOf(node: FieldNode): boolean {
+  return (
+    node.kind !== 'image' &&
+    node.kind !== 'markdown' &&
+    !(node.kind === 'string' && node.publicImage === true)
+  );
+}
+
 /** The text of a field's tag for a value: the label, then the value after a colon, an empty value leaving the label alone.
  *  A switch reads as its yes or no in lower case; a reference as the name of its document, or its id while the name is not
  *  known; a text or a number as it is. A value longer than 40 characters, counted as characters, not UTF-16 units, is cut

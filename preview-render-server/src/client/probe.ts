@@ -167,6 +167,8 @@ export function startProbe(deps: {
   let renderHtml: string | undefined;
   let probeHtml = '';
   let renderHashes: Map<string, number> | undefined;
+  /** The documents the page reads in the render that landed last. */
+  let pageReads: readonly string[] = [];
 
   const rebuildIndex = (): void => {
     byLocator = new Map();
@@ -1117,6 +1119,18 @@ export function startProbe(deps: {
       why,
       found?.relative ? marked?.tag : undefined,
     );
+    // A field with no place and no section: its tag stands alone on the corner, once the page reads its document and a
+    // probe has answered for the render (`located`), with none due.
+    outline?.corner(
+      found?.element === undefined &&
+        marked?.tag !== undefined &&
+        pageReads.includes(marked.document) &&
+        located !== undefined &&
+        lastProbedKey === currentKey &&
+        !probeDue()
+        ? marked.tag
+        : undefined,
+    );
     return found?.element;
   };
 
@@ -1200,6 +1214,7 @@ export function startProbe(deps: {
     if (path !== optionsPath) probeOptions = undefined;
     renderHtml = html;
     renderHashes = undefined;
+    pageReads = readDocuments;
     const previousKey = currentKey;
     const previous = overlay.documents;
     const changed: string[] = [];

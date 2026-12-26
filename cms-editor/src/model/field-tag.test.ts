@@ -1,6 +1,6 @@
 import type { FieldNode } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
-import { tagTextOf } from './field-tag.ts';
+import { standsAloneOf, tagTextOf } from './field-tag.ts';
 
 /** A field node of the given kind, with the flags the test sets. */
 function node(part: Record<string, unknown> & { kind: FieldNode['kind'] }) {
@@ -103,5 +103,35 @@ describe('the value of a tag', () => {
     const reference = node({ kind: 'reference', collection: 'pages' });
     expect(tagTextOf(reference, '', WORDS, () => 'x')).toBe('Ancla');
     expect(tagTextOf(reference, null, WORDS, () => 'x')).toBe('Ancla');
+  });
+});
+
+describe('standsAloneOf', () => {
+  it.each([
+    'string',
+    'text',
+    'number',
+    'boolean',
+    'date',
+    'enum',
+    'reference',
+    'json',
+  ] as const)(
+    'lets a %s field stand alone on the corner of the preview',
+    (kind) => {
+      expect(standsAloneOf(node({ kind }))).toBe(true);
+    },
+  );
+
+  it('keeps an image, a body and a public image off the corner, and a plain string on it', () => {
+    expect(standsAloneOf(node({ kind: 'image' }))).toBe(false);
+    expect(standsAloneOf(node({ kind: 'markdown' }))).toBe(false);
+    expect(standsAloneOf(node({ kind: 'string', publicImage: true }))).toBe(
+      false,
+    );
+    expect(standsAloneOf(node({ kind: 'string', publicImage: false }))).toBe(
+      true,
+    );
+    expect(standsAloneOf(node({ kind: 'string' }))).toBe(true);
   });
 });

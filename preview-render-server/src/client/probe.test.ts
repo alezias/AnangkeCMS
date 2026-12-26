@@ -58,6 +58,8 @@ const outlined = vi.hoisted(() => ({
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
   /** The tag each show was given, in the order of `calls`. */
   texts: [] as (string | undefined)[],
+  /** The text each corner tag was given: undefined for a hide. */
+  corners: [] as (string | undefined)[],
   tints: [] as [string, boolean | undefined][],
   ended: 0,
 }));
@@ -74,6 +76,9 @@ vi.mock('./outline.ts', async (importOriginal) => {
         ) => {
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
+        },
+        corner: (text: string | undefined) => {
+          outlined.corners.push(text);
         },
         itemOf: actual.createOutline(win, (element) => element).itemOf,
         end: () => {
@@ -7035,12 +7040,15 @@ describe('startProbe: the highlight', () => {
     vi.restoreAllMocks();
   });
 
-  /** A page whose probe has answered. */
-  async function probed(): Promise<Harness> {
+  /** A page whose probe has answered, with the answer `answer` gives (the page's own by default). */
+  async function probed(
+    answer: () => Response = () => answerWith(PROBED, tokens),
+  ): Promise<Harness> {
     outlined.made = 0;
     outlined.calls.length = 0;
+    outlined.corners.length = 0;
     const h = setup();
-    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    h.fetch.mockResolvedValue(answer());
     document.body.innerHTML = BODY;
     h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
     h.idle();
@@ -7135,6 +7143,95 @@ describe('startProbe: the highlight', () => {
       select('h1'),
       'field',
     ]);
+  });
+
+  it('shows the tag of a field with no place alone on the corner, and none on a box', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    expect(
+      await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' }),
+    ).toStrictEqual([undefined, 'field']);
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+    // A field of the page with a place of its own: no corner.
+    await highlight(h, { ...editing(['title']), tag: 'Title: Hello' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('shows the tag of a field in the head only alone on the corner', async () => {
+    const h = await probed(() =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head><title>xcms4x Guía</title></head><body>${PROBED}</body></html>`,
+        probe: {
+          tokens: { ...tokens, xcms4x: titleToken(['meta']) },
+          capped: false,
+        },
+      }),
+    );
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+  });
+
+  it('shows the tag of a switch the page does not show, which no token stands for, alone on the corner', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+  });
+
+  it('keeps the tag of a field in a section on its section, and gives the corner none', async () => {
+    const h = await probed();
+    await highlight(h, {
+      ...editing(['links', 0, 'anchor']),
+      tag: 'Ancla: por-que',
+    });
+    expect(outlined.texts.at(-1)).toBe('Ancla: por-que');
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('follows the typing of a field with no place on the corner, and goes when the focus leaves it or the page resets', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    const field = editing(['meta']);
+    await highlight(h, { ...field, tag: 'Meta título: Gu' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Gu');
+    await highlight(h, { ...field, tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+    await highlight(h, { kind: 'none' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    await highlight(h, { ...field, tag: 'Meta título: Guía' });
+    h.probe.reset();
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('gives no corner tag for a document the page does not read', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    await highlight(h, {
+      kind: 'editing',
+      document: 'blog/other',
+      path: ['meta'],
+      tag: 'Meta título: Guía',
+    });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('gives no corner tag before the probe has answered, and shows it once the answer shows the field has no place', async () => {
+    outlined.corners.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    h.idle();
+    await vi.waitFor(() =>
+      expect(outlined.corners.at(-1)).toBe('Meta título: Guía'),
+    );
   });
 
   it('starts the outline over for the same path in another document', async () => {

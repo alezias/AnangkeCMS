@@ -524,3 +524,45 @@ describe('the item of a list and its tint', () => {
     });
   });
 });
+
+describe('the corner tag', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('avc-tag, avc-outline').forEach((node) => {
+      node.remove();
+    });
+  });
+
+  /** The tags on the page with no box: the corner tags, which are appended to the document element. */
+  const corners = (): HTMLElement[] =>
+    Array.from(document.querySelectorAll<HTMLElement>('avc-tag')).filter(
+      (tag) => tag.parentElement === document.documentElement,
+    );
+
+  it('shows its text alone on the top left corner of the view, fixed, with no box, line or icon, hidden from assistive technology', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Guía');
+    const [tag] = corners();
+    expect(tag?.textContent).toBe('Meta título: Guía');
+    expect(tag?.style.position).toBe('fixed');
+    expect(tag?.style.left).toBe('0px');
+    expect(tag?.style.top).toBe('0px');
+    expect(tag?.style.display).toBe('block');
+    expect(tag?.style.pointerEvents).toBe('none');
+    expect(tag?.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelectorAll('avc-outline, avc-moved')).toHaveLength(0);
+  });
+
+  it('takes each new text in the same tag, and hides it for undefined', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Gu');
+    outline.corner('Meta título: Guía');
+    expect(corners().map((tag) => tag.textContent)).toStrictEqual([
+      'Meta título: Guía',
+    ]);
+    outline.corner(undefined);
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    outline.corner('Publicada: no');
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['block']);
+  });
+});

@@ -441,6 +441,31 @@
       ]
     }
   },
+  "fixtures-meta": {
+    "loader": {
+      "kind": "glob",
+      "pattern": "**/*.json",
+      "base": "src/content/fixtures-meta"
+    },
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "metaTitle": {
+          "type": "string",
+          "title": "Meta título"
+        },
+        "published": {
+          "type": "boolean",
+          "title": "Publicada"
+        }
+      },
+      "required": [
+        "metaTitle",
+        "published"
+      ]
+    }
+  },
   "homepage": {
     "loader": {
       "kind": "glob",

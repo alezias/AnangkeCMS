@@ -38,6 +38,8 @@ const TAG_STYLE =
   'all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:#1d5c63;color:#fff;font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid #fff;border-bottom:0;border-radius:5px 5px 0 0';
 /** The room a tag needs above its box: its height and the box's white edge. Without it, the tag goes inside the corner. */
 const TAG_ROOM = 26;
+/** A tag with no box: fixed on the top left corner of the view, so that it stays there while the page scrolls. */
+const CORNER_STYLE = `${TAG_STYLE};position:fixed;left:0;top:0;border:0;border-radius:0 0 5px 0;z-index:2147483647`;
 
 /** The box around the visible part of an element: its rectangle cut to each clip, then grown by the gap and kept inside
  *  the sides of the view. Undefined when no part of the element is left. */
@@ -96,6 +98,9 @@ export interface Outline {
   tint(place: readonly number[], up?: boolean): Element | undefined;
   /** Removes a tint that still runs: its place is one of the page that goes. */
   end(): void;
+  /** Shows `text` alone on the top left corner of the view, where it stays while the page scrolls: for a field with no
+   *  place on the page. Undefined hides it. There is no box, line or icon, and nothing scrolls to it. */
+  corner(text: string | undefined): void;
 }
 
 /** The ancestors that cut off what overflows them. */
@@ -103,10 +108,10 @@ type Cutters = { node: Element; x: boolean; y: boolean }[];
 
 /** A tag, for a box to hold: an element with the look of a tag, hidden from assistive technology, which the form already
  *  says. Its text is set by the caller, and `placeTag` puts it on the box. */
-function tagOf(doc: Document): HTMLElement {
+function tagOf(doc: Document, style: string): HTMLElement {
   const tag = doc.createElement('avc-tag');
   tag.setAttribute('aria-hidden', 'true');
-  tag.style.cssText = TAG_STYLE;
+  tag.style.cssText = style;
   return tag;
 }
 
@@ -132,8 +137,10 @@ export function createOutline(
   const doc = win.document;
   const box = doc.createElement('avc-outline');
   box.style.cssText = STYLE;
-  const tagEl = tagOf(doc);
+  const tagEl = tagOf(doc, TAG_STYLE);
   box.append(tagEl);
+  /** The tag shown with no box, appended to the page on its first use. */
+  const cornerEl = tagOf(doc, CORNER_STYLE);
   let element: Element | undefined;
   /** The text of the tag on the box, from the last show that named an element. Undefined for no tag. */
   let tagText: string | undefined;
@@ -339,5 +346,11 @@ export function createOutline(
       return tint.block;
     },
     end: endTint,
+    corner(text) {
+      cornerEl.style.display = text === undefined ? 'none' : 'block';
+      if (text === undefined) return;
+      cornerEl.textContent = text;
+      if (!cornerEl.isConnected) doc.documentElement.append(cornerEl);
+    },
   };
 }

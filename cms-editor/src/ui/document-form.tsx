@@ -40,11 +40,12 @@ import {
 import {
   canShow,
   fieldMarkOf,
+  hasBodyLocator,
   locatorsOf,
   type PreviewPath,
   type ShownFields,
 } from '../model/field-map.ts';
-import { tagTextOf } from '../model/field-tag.ts';
+import { standsAloneOf, tagTextOf } from '../model/field-tag.ts';
 import {
   dataOf,
   fieldPathOf,
@@ -1391,8 +1392,14 @@ function FieldView({
     fieldMap.documentKey,
     previewPath,
   ).body;
+  /** An image or a body with no such relative gets no tag, since the page may show it where the preview does not know.
+   *  Any other field with no place gets one, which the page may show alone on the corner of the view. */
   const tagWith = (next: unknown): string | undefined =>
-    ownBody ? undefined : tagTextOf(node, next, strings, fieldMap.nameOf);
+    ownBody ||
+    (!standsAloneOf(node) &&
+      !hasBodyLocator(fieldMap.shown, fieldMap.documentKey, previewPath))
+      ? undefined
+      : tagTextOf(node, next, strings, fieldMap.nameOf);
   const preview: FieldPreview = {
     mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
     hasBody,

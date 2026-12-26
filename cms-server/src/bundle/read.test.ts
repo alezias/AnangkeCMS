@@ -70,6 +70,7 @@ describe('readBundle', () => {
       'fixtures-help',
       'fixtures-strict',
       'fixtures-sections',
+      'fixtures-meta',
       'homepage',
       'authors',
       'testimonials',

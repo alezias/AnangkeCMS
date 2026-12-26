@@ -559,6 +559,45 @@ describe('the preview map in the field rows', () => {
     );
   });
 
+  it('gives no tag to an image or a body with no place of its own, which the page may show where the preview does not know', async () => {
+    const onHighlight = vi.fn();
+    const body = await formOf('pages/md', { onHighlight });
+    onHighlight.mockClear();
+    body.root.querySelector<HTMLTextAreaElement>('#body-field')?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/md', ['body']);
+    const image = await formOf('pages/one', { onHighlight });
+    onHighlight.mockClear();
+    fieldRow(image.root, 'Image')
+      .querySelector<HTMLElement>('input, button')
+      ?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', ['image']);
+  });
+
+  it('gives an image with a nearby field of its section the tag, which the page draws on the section', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      {
+        'pages/one': {
+          body: [['title']],
+          head: [],
+          relative: [['image']],
+        },
+      },
+      true,
+    );
+    const onHighlight = vi.fn();
+    const { root } = await formOf('pages/one', { shown, onHighlight });
+    onHighlight.mockClear();
+    fieldRow(root, 'Image')
+      .querySelector<HTMLElement>('input, button')
+      ?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['image'],
+      'Image',
+    );
+  });
+
   it('gives the outline the tag of the value that Undo puts back', async () => {
     const onHighlight = vi.fn();
     const { root } = await formOf('pages/one', { onHighlight });
