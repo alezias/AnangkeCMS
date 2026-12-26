@@ -486,10 +486,17 @@ button.drawer-open {
   border-radius: 8px;
 }
 
-.conflict p {
+.conflict p,
+.conflict ul {
   flex: 1 1 100%;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The fields to choose between, each a button that opens it. */
+.conflict ul {
+  padding: 0;
+  list-style: none;
 }
 
 .save-actions {

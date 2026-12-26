@@ -775,7 +775,7 @@ export function App({
     if (workflow?.busy.peek()) return false;
     // A conflicted draft is discarded by the save workflow, which also clears its conflict.
     if (workflow?.conflicts.peek().some((item) => item.key === key)) {
-      await workflow.resolve(key, 'discard');
+      await workflow.resolve(key, 'drop');
       // The workflow drops the conflict only when the discard succeeds; its Save marks go only then.
       if (workflow.conflicts.peek().some((item) => item.key === key))
         return false;
@@ -844,9 +844,42 @@ export function App({
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
             <div class="conflict" key={conflict.key}>
-              <p>
-                {conflict.key}: {strings.draftChanged}
+              <p role="alert">
+                {conflict.fields
+                  ? strings.conflictFields(
+                      nameOf?.(conflict.key) ?? conflict.key,
+                    )
+                  : `${conflict.key}: ${strings.draftChanged}`}
               </p>
+              {conflict.fields && (
+                <ul>
+                  {conflict.fields.map(({ path, crumbs }) => (
+                    <li key={pathKeyOf(path)}>
+                      <button
+                        type="button"
+                        class="btn-text"
+                        onClick={() => {
+                          invalidateSearch();
+                          void openAndReveal(
+                            { document: conflict.key, path },
+                            clickSeq.current,
+                            'form',
+                            () => [],
+                          );
+                        }}
+                      >
+                        {strings.fieldPathLabel(
+                          crumbs.map((step) =>
+                            typeof step === 'number'
+                              ? strings.breadcrumbItem(step + 1)
+                              : step,
+                          ),
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <button
                 type="button"
                 disabled={workflow.busy.value}

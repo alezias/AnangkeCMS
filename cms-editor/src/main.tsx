@@ -145,6 +145,11 @@ if (root) {
     persist: persistDraft,
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
+    treeOf: (key, value) => session.treeOf(key, value),
+    joined: (key, revision, saved) => {
+      session.joined?.(key, revision, saved);
+      shell.draftsChanged();
+    },
     discarded: (key) => session.discarded?.(key),
     nameOf: (key) => names.nameOf(key),
     reverted: (key) => {

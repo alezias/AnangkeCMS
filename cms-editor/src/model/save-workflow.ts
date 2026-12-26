@@ -4,7 +4,11 @@ import {
   type Signal,
   signal,
 } from '@preact/signals';
-import type { ChangedDocument, ConflictingDocument } from 'cms-contract';
+import type {
+  ChangedDocument,
+  ConflictingDocument,
+  FieldTree,
+} from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
 import {
   type FetchLike,
@@ -31,7 +35,11 @@ import {
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
-import type { DraftEntry, DraftStore } from './draft-store.ts';
+import { conflictCrumbsOf, type FieldCrumbs } from './conflict-fields.ts';
+import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
+import { discriminatorsOf } from './layout-kept.ts';
+import { mergeValues } from './merge.ts';
+import type { FieldPath } from './paths.ts';
 
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 2500;
@@ -49,6 +57,17 @@ export type PublishBlock =
  *  is saved. */
 export type ChangesState = 'unknown' | 'known' | 'failed';
 
+/** A field that the draft and a change saved elsewhere both touched. */
+interface ConflictField {
+  readonly path: FieldPath;
+  readonly crumbs: FieldCrumbs;
+}
+
+interface Conflict extends ConflictingDocument {
+  /** The fields to choose between. Without them the choice is for the whole document. */
+  readonly fields?: readonly ConflictField[];
+}
+
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
@@ -62,7 +81,7 @@ export interface SaveWorkflow {
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly changesState: ReadonlySignal<ChangesState>;
-  readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
+  readonly conflicts: ReadonlySignal<readonly Conflict[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
   changed(): void;
@@ -75,7 +94,9 @@ export interface SaveWorkflow {
    *  can change them. */
   changesetCounted(size: number | null): void;
   addConflict(conflict: ConflictingDocument): void;
-  resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
+  /** `keep` and `discard` choose a side for the fields both changed, and join every other; `drop` discards the whole
+   *  draft. */
+  resolve(key: string, choice: 'keep' | 'discard' | 'drop'): Promise<void>;
   /** Takes saved changes back to the published version: the named documents, or every saved change with `'all'`. Their
    *  unsaved changes go too. True when the undo happened; a refusal says why in the messages, and a list out of date is read
    *  again. Not while a save or a publish runs. */
@@ -101,6 +122,11 @@ function stillSubmitted(
   const entry = submitted.get(document);
   return entry !== undefined && store.entry(document)?.peek() === entry;
 }
+
+const at = (level: Message['level'], text: string): Message => ({
+  level,
+  text,
+});
 
 /** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
 function scheduleTimeout(run: () => void, ms: number): () => void {
@@ -130,6 +156,19 @@ export function createSaveWorkflow(deps: {
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
+  /** The field tree of a draft, which names the fields of a conflict. */
+  readonly treeOf?: (
+    key: string,
+    value: unknown,
+  ) => Promise<
+    { readonly tree: FieldTree; readonly format: string } | undefined
+  >;
+  /** A change saved elsewhere was joined into a draft, which now stands on `saved`. */
+  readonly joined?: (
+    key: string,
+    revision: string | null,
+    saved: unknown,
+  ) => void;
   /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped. */
   readonly discarded?: (key: string) => void;
   /** A document was deleted: called when the delete commits, so its form closes. */
@@ -164,14 +203,117 @@ export function createSaveWorkflow(deps: {
   let readOwed = false;
   /** A read the user asked for is still owed its failure alert: a background read that supersedes it must not hide it. */
   let alertOwed = false;
-  const conflicts = signal<readonly ConflictingDocument[]>([]);
+  const conflicts = signal<readonly Conflict[]>([]);
+  /** Something saved elsewhere was taken into a draft, and the user has not been told. */
+  let joinedElsewhere = false;
   /** The key whose delete is in flight, or undefined: its open form takes no edit until the answer. */
   const removingKey = signal<string | undefined>(undefined);
-  const addConflict = (conflict: ConflictingDocument) => {
+  function put(conflict: Conflict) {
     conflicts.value = [
       ...conflicts.peek().filter((item) => item.key !== conflict.key),
       conflict,
     ];
+  }
+  function dropConflict(key: string) {
+    conflicts.value = conflicts.peek().filter((item) => item.key !== key);
+  }
+  /** The line that says what was joined, once. */
+  function joinedLine(): Message[] {
+    if (!joinedElsewhere) return [];
+    joinedElsewhere = false;
+    return [at('ok', strings().joinedElsewhere)];
+  }
+  /** The saved copy of a conflicted document, read when the refusal did not bring its value. */
+  async function savedCopy({ key, revision, value }: ConflictingDocument) {
+    if (revision === null || value !== undefined)
+      return { ok: true as const, body: { revision, value } };
+    return getDocument(deps.fetchImpl, key);
+  }
+  /** Joins the draft of a document with its saved copy, preferring one side for the fields both changed. */
+  async function compare(
+    key: string,
+    saved: unknown,
+    prefer: 'mine' | 'theirs',
+  ) {
+    const value = deps.store.entry(key)?.peek().value;
+    const described = await deps.treeOf?.(key, value);
+    return {
+      described,
+      // The draft as it is after the wait: it may have been edited meanwhile.
+      ...mergeValues(
+        deps.store.startedFrom(key),
+        deps.store.entry(key)?.peek().value,
+        saved,
+        prefer,
+        described && discriminatorsOf(described.tree),
+      ),
+    };
+  }
+  /** A conflict has ended: the draft is stored, and the form is told. */
+  function done(key: string) {
+    deps.persist(key);
+    dropConflict(key);
+    deps.resolved?.(key);
+  }
+  /** The draft now stands on the saved copy. */
+  function take(
+    key: string,
+    revision: string | null,
+    saved: unknown,
+    value: unknown,
+  ) {
+    deps.store.rebase(key, revision, saved, value);
+    deps.joined?.(key, revision, saved);
+    done(key);
+  }
+  /** Compares a conflicted draft with what is saved now. With no field both changed, the two are joined; else the conflict
+   *  names those fields. A deleted document is left as it is. True when nothing is left to ask. */
+  async function settle(conflict: ConflictingDocument): Promise<boolean> {
+    const { key } = conflict;
+    // Without a saved copy and a draft there is nothing to compare: the choice is for the whole document.
+    const answer =
+      conflict.revision === null || deps.store.entry(key) === undefined
+        ? undefined
+        : await savedCopy(conflict);
+    if (!answer?.ok || answer.body.value === undefined) {
+      put(conflict);
+      return false;
+    }
+    const { revision, value: saved } = answer.body;
+    const started = deps.store.startedFrom(key);
+    const { value, asked, described } = await compare(key, saved, 'mine');
+    if (asked.length === 0) {
+      joinedElsewhere ||= !sameValue(started, saved);
+      take(key, revision, saved, value);
+      changed();
+      return true;
+    }
+    const fields = described
+      ? asked
+          .filter((path) => path.length > 0)
+          .map((path) => ({
+            path,
+            crumbs: conflictCrumbsOf(
+              described.tree,
+              described.format,
+              value,
+              path,
+            ),
+          }))
+      : [];
+    put({
+      key,
+      revision,
+      value: saved,
+      ...(fields.length > 0 && { fields }),
+    });
+    return false;
+  }
+  /** A conflict found outside a Save, such as a restored draft of a document that changed. */
+  const addConflict = (conflict: ConflictingDocument) => {
+    void settle(conflict).then((joined) => {
+      if (joined) messages.value = [...messages.peek(), ...joinedLine()];
+    });
   };
   /** A read the user did not ask for leaves the message of their last action when it fails, unless a read the user asked for
    *  is owed its alert: that one is shown when the newest read fails. */
@@ -339,6 +481,132 @@ export function createSaveWorkflow(deps: {
     return undefined;
   });
   const canPublish = computed(() => publishBlock.value === undefined);
+  /** A save is done. */
+  async function accepted(rebuild: boolean) {
+    changesOutdated();
+    changed();
+    if (!disposed) saveConfirmation.show();
+    if (rebuild) deps.onRebuildAsked?.();
+    await deps.refresh();
+    await refreshChanges();
+  }
+  /** One save of the dirty documents. True when it was refused only for changes that are now joined, so it can be sent
+   *  again; `first` is false for that second try, which does not ask for a third. */
+  async function send(first: boolean): Promise<boolean> {
+    const failed = new Set(deps.renderFailed?.peek() ?? []);
+    const dirty = [...deps.store.entries()].filter(([, entry]) => entry.dirty);
+    // A document of a page whose newest render failed is not saved: the preview has no render of its value.
+    const refusals = dirty
+      .filter(([document]) => failed.has(document))
+      .map(([document]) =>
+        marked(ofValue, renderFailedMessage(document, strings())),
+      );
+    // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
+    const candidates = dirty.filter(([document]) => !failed.has(document));
+    // Without a check there is nothing to wait for, so the request starts at once.
+    const verdicts =
+      deps.requiredEmpty === undefined
+        ? []
+        : await Promise.all(
+            candidates.map(([document, entry]) =>
+              deps.requiredEmpty?.(document, entry.value),
+            ),
+          );
+    const empty = candidates
+      .filter((_, index) => verdicts[index] === true)
+      .map(([document]) => document);
+    const unchecked = candidates
+      .filter(
+        (_, index) =>
+          deps.requiredEmpty !== undefined && verdicts[index] === undefined,
+      )
+      .map(([document]) => document);
+    refusals.push(
+      ...empty.map((document) =>
+        marked(ofRequired, requiredEmptyMessage(document, strings())),
+      ),
+      ...unchecked.map((document) =>
+        marked(ofValue, requiredUncheckedMessage(document, strings())),
+      ),
+    );
+    const sent = dirty.filter(
+      ([document]) =>
+        !failed.has(document) &&
+        !empty.includes(document) &&
+        !unchecked.includes(document),
+    );
+    const changes = sent.map(([document, entry]) => ({
+      document,
+      baseRevision: entry.baseRevision,
+      data: entry.value,
+    }));
+    // The entry object each document is sent with: its version, checked when the answer comes.
+    const submitted = new Map(sent);
+    if (changes.length === 0) {
+      messages.value = [...refusals, ...joinedLine()];
+      // The draft that was to be sent again is now what is saved: the save is done.
+      if (!first && refusals.length === 0) await accepted(false);
+      return false;
+    }
+    const answer = await saveChanges(deps.fetchImpl, { changes });
+    if (!answer.ok) {
+      // A create the server refuses as a conflict is the `exists` refusal: a new document has no saved value to keep or discard.
+      const created = new Set(
+        changes
+          .filter((change) => change.baseRevision === null)
+          .map((change) => change.document),
+      );
+      let again = false;
+      if (answer.failure.code === 'conflict') {
+        const { documents } = answer.failure.body;
+        const found = documents.filter(({ key }) => !created.has(key));
+        const settled: boolean[] = [];
+        for (const conflict of found) settled.push(await settle(conflict));
+        again =
+          found.length > 0 &&
+          found.length === documents.length &&
+          !settled.includes(false);
+        if (again && first) return true;
+      }
+      if (answer.failure.code === 'invalid')
+        deps.onInvalid?.(
+          answer.failure.body.errors
+            // A document edited during the request is no longer the value that was refused: its mark would be stale,
+            // and the document stays dirty for the next Save to check.
+            .filter((issue) => stillSubmitted(deps.store, submitted, issue.key))
+            .map((issue) => ({
+              key: issue.key,
+              path: [...issue.path],
+              message: issue.message,
+            })),
+        );
+      const answered = saveFailureMessages(answer.failure, created, strings());
+      if (answer.failure.code === 'invalid')
+        for (const message of answered) ofValue.add(message);
+      messages.value = [
+        ...refusals,
+        ...answered,
+        ...(again ? [at('error', strings().saveChangedAgain)] : []),
+        ...joinedLine(),
+      ];
+      return false;
+    }
+    messages.value = [
+      ...refusals,
+      ...saveMessages(answer.body, strings()),
+      ...joinedLine(),
+    ];
+    for (const change of changes) {
+      if (!Object.hasOwn(answer.body.revisions, change.document)) continue;
+      const revision = answer.body.revisions[change.document];
+      if (revision === undefined) continue;
+      deps.store.saved(change.document, revision, change.data);
+      deps.persist(change.document);
+    }
+    deps.onAccepted?.(changes.map((change) => change.document));
+    await accepted(answer.body.rebuild);
+    return false;
+  }
   return {
     busy,
     canSave,
@@ -369,24 +637,26 @@ export function createSaveWorkflow(deps: {
       if (conflict === undefined || busy.peek()) return;
       busy.value = true;
       try {
-        let { revision, value } = conflict;
-        if (revision !== null && value === undefined) {
-          const answer = await getDocument(deps.fetchImpl, key);
-          if (!answer.ok) {
-            messages.value = failureMessages(answer.failure, strings());
-            return;
-          }
-          revision = answer.body.revision;
-          value = answer.body.value;
+        const answer = await savedCopy(conflict);
+        if (!answer.ok) {
+          messages.value = failureMessages(answer.failure, strings());
+          return;
         }
-        deps.store.saved(key, revision, value);
-        if (choice === 'discard') {
-          deps.store.discard(key);
-          deps.discarded?.(key);
+        const { revision, value } = answer.body;
+        if (
+          choice === 'drop' ||
+          revision === null ||
+          value === undefined ||
+          deps.store.entry(key) === undefined
+        ) {
+          deps.store.saved(key, revision, value);
+          if (choice !== 'keep') deps.store.discard(key);
+          done(key);
+        } else {
+          const side = choice === 'keep' ? 'mine' : 'theirs';
+          take(key, revision, value, (await compare(key, value, side)).value);
         }
-        deps.persist(key);
-        conflicts.value = conflicts.peek().filter((item) => item.key !== key);
-        deps.resolved?.(key);
+        if (choice !== 'keep') deps.discarded?.(key);
         changed();
         await deps.refresh();
       } finally {
@@ -480,112 +750,10 @@ export function createSaveWorkflow(deps: {
       busy.value = true;
       saveConfirmation.end();
       saveState.value = 'running';
+      joinedElsewhere = false;
       try {
-        const failed = new Set(deps.renderFailed?.peek() ?? []);
-        const dirty = [...deps.store.entries()].filter(
-          ([, entry]) => entry.dirty,
-        );
-        // A document of a page whose newest render failed is not saved: the preview has no render of its value.
-        const refusals = dirty
-          .filter(([document]) => failed.has(document))
-          .map(([document]) =>
-            marked(ofValue, renderFailedMessage(document, strings())),
-          );
-        // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
-        const candidates = dirty.filter(([document]) => !failed.has(document));
-        // Without a check there is nothing to wait for, so the request starts at once.
-        const verdicts =
-          deps.requiredEmpty === undefined
-            ? []
-            : await Promise.all(
-                candidates.map(([document, entry]) =>
-                  deps.requiredEmpty?.(document, entry.value),
-                ),
-              );
-        const empty = candidates
-          .filter((_, index) => verdicts[index] === true)
-          .map(([document]) => document);
-        const unchecked = candidates
-          .filter(
-            (_, index) =>
-              deps.requiredEmpty !== undefined && verdicts[index] === undefined,
-          )
-          .map(([document]) => document);
-        refusals.push(
-          ...empty.map((document) =>
-            marked(ofRequired, requiredEmptyMessage(document, strings())),
-          ),
-          ...unchecked.map((document) =>
-            marked(ofValue, requiredUncheckedMessage(document, strings())),
-          ),
-        );
-        const sent = dirty.filter(
-          ([document]) =>
-            !failed.has(document) &&
-            !empty.includes(document) &&
-            !unchecked.includes(document),
-        );
-        const changes = sent.map(([document, entry]) => ({
-          document,
-          baseRevision: entry.baseRevision,
-          data: entry.value,
-        }));
-        // The entry object each document is sent with: its version, checked when the answer comes.
-        const submitted = new Map(sent);
-        if (changes.length === 0) {
-          messages.value = refusals;
-          return;
-        }
-        const answer = await saveChanges(deps.fetchImpl, { changes });
-        if (!answer.ok) {
-          // A create the server refuses as a conflict is the `exists` refusal: a new document has no saved value to keep or discard.
-          const created = new Set(
-            changes
-              .filter((change) => change.baseRevision === null)
-              .map((change) => change.document),
-          );
-          if (answer.failure.code === 'conflict')
-            for (const conflict of answer.failure.body.documents)
-              if (!created.has(conflict.key)) addConflict(conflict);
-          if (answer.failure.code === 'invalid')
-            deps.onInvalid?.(
-              answer.failure.body.errors
-                // A document edited during the request is no longer the value that was refused: its mark would be stale,
-                // and the document stays dirty for the next Save to check.
-                .filter((issue) =>
-                  stillSubmitted(deps.store, submitted, issue.key),
-                )
-                .map((issue) => ({
-                  key: issue.key,
-                  path: [...issue.path],
-                  message: issue.message,
-                })),
-            );
-          const answered = saveFailureMessages(
-            answer.failure,
-            created,
-            strings(),
-          );
-          if (answer.failure.code === 'invalid')
-            for (const message of answered) ofValue.add(message);
-          messages.value = [...refusals, ...answered];
-          return;
-        }
-        messages.value = [...refusals, ...saveMessages(answer.body, strings())];
-        for (const change of changes) {
-          if (!Object.hasOwn(answer.body.revisions, change.document)) continue;
-          const revision = answer.body.revisions[change.document];
-          if (revision === undefined) continue;
-          deps.store.saved(change.document, revision, change.data);
-          deps.persist(change.document);
-        }
-        deps.onAccepted?.(changes.map((change) => change.document));
-        changesOutdated();
-        changed();
-        if (!disposed) saveConfirmation.show();
-        if (answer.body.rebuild) deps.onRebuildAsked?.();
-        await deps.refresh();
-        await refreshChanges();
+        // Refused over changes that could all be joined: the save goes on by itself, once.
+        if (await send(true)) await send(false);
       } finally {
         settled();
         // A Save that did not finish (refused, failed, or with nothing to send) is an error: its button is idle again.
@@ -612,11 +780,14 @@ export function createSaveWorkflow(deps: {
             ],
           });
           if (!answer.ok) {
-            // A stale base is a conflict the page resolves, as a save's is: after keep or discard, the next Delete sends the current revision.
+            // A stale base is a conflict, joined or asked as a save's is: the next Delete sends the current revision.
             if (answer.failure.code === 'conflict')
               for (const conflict of answer.failure.body.documents)
-                addConflict(conflict);
-            messages.value = deleteFailureMessages(answer.failure, strings());
+                await settle(conflict);
+            messages.value = [
+              ...deleteFailureMessages(answer.failure, strings()),
+              ...joinedLine(),
+            ];
             return;
           }
           rebuild = answer.body.rebuild;

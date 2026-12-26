@@ -39,7 +39,20 @@ From the top: the line with the back button and the trail, the document's name, 
 4. **Save.** Save checks the dirty documents against the schema (a required field left empty is refused at once: the form marks the empty field and a message next to the document says to fill it in) and sends them to the CMS server, which writes them to its clone. Nothing leaves the machine yet. An edit of a document takes away what Save said of its values: the message of a refusal by the site goes at once and the next Save asks again, and the one of an empty required field stays while a field is still empty.
 5. **Publish.** Publish sends the saved changes; the server turns them into one commit on the site's remote. The status bar shows what the server says, including the first line of a failed build.
 
-Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it. The buttons, their reason lines, the action line and the one-line messages of a save or a publish sit in the **save bar**, pinned to the bottom of the panel under the scroll area, so they are in view in both of the panel's views. Above them are the two drawers. Unsaved changes that conflict with a change made elsewhere show at the top of the scroll area, with Keep mine and Discard mine, because they need the room.
+Save and Publish show their state in words (saving, saved, publishing, published), so it is clear when a save has started a rebuild and Publish is waiting for it. The buttons, their reason lines, the action line and the one-line messages of a save or a publish sit in the **save bar**, pinned to the bottom of the panel under the scroll area, so they are in view in both of the panel's views. Above them are the two drawers. Unsaved changes of a document that was also saved elsewhere (another tab, another person, or a sync) are joined with what was saved; see [A document changed elsewhere](#a-document-changed-elsewhere). Only what needs a choice shows at the top of the scroll area, with Keep mine and Discard mine, because it needs the room.
+
+## A document changed elsewhere
+
+Save refuses a document that changed since its unsaved changes began. The editor then compares three values: the one the unsaved changes started from, the unsaved one and the saved one (`model/merge.ts`). The same happens when a reload or an open finds that a document changed.
+
+- A field that one side changed takes that side. A field that both changed to the same value is no conflict.
+- A list that only one side changed takes that side. When both changed it, it is joined item by item while neither added, removed or moved an item; else the whole list is one field. A text is one field, the body too.
+- With nothing to choose, Save sends the joined document again by itself, once, and a line in the save bar says that changes made elsewhere were joined. A second refusal asks you to press Save again. A value the site refuses after joining shows as any refused Save.
+- Else the notice names each field both changed by its label, as a button that opens it. **Keep mine** and **Discard mine** choose for those fields only; every other field is joined either way.
+- A document deleted on one side has one choice for the whole of it. So has a draft stored before the editor kept the value it started from.
+- A delete that is refused this way is not sent again: press Delete once more.
+
+Discarding a document from the **Unsaved changes** drawer drops all of its unsaved changes.
 
 ## Filling in a form
 
@@ -136,5 +149,5 @@ From then on, any change that adds an editor string adds its text in every langu
 - Chromium-based browsers only. Safari shows no preview, and the editor says so.
 - Data documents (`data:` entries) have no schema: they get a typed form inferred from the saved value, with no enum, image, reference or required rule. A field that is null, empty or of mixed kinds gets the JSON box.
 - Free text from the server stays English (see above).
-- Two tabs on one document: unsaved changes live in `localStorage`, which both tabs share. There is no locking: the last tab to write wins. A tab that holds a document dirty shows "This document is being edited in another tab" on its form when another tab writes that document's unsaved changes, and the notice goes when this tab's copy is saved, discarded or deleted. Another tab's removal of the unsaved changes (its save or discard) shows the notice too.
+- Two tabs on one document: unsaved changes live in `localStorage`, which both tabs share. There is no locking: the last tab to write an unsaved change is the one that is stored, and saved work is joined as [above](#a-document-changed-elsewhere). A tab that holds a document dirty shows "This document is being edited in another tab" on its form when another tab writes that document's unsaved changes, and the notice goes when this tab's copy is saved, discarded or deleted. Another tab's removal of the unsaved changes (its save or discard) shows the notice too.
 - The crosshair in **Edit** covers the page's own document. It does not reach into an embedded frame (a map or a video, whose page sets its own pointer), nor into a shadow root, open or closed: a component that sets its own pointer inside one keeps it. A site rule marked `!important` keeps its own pointer when its selector is anything but `*`, and so does an inline `!important` declaration. A site script that assigns `document.adoptedStyleSheets` as a whole drops the crosshair until you switch to Browse and back, or the preview loads another page.

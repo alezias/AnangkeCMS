@@ -219,7 +219,12 @@ describe('DocumentForm: Clear on an image field', () => {
     const { cover: _cover, ...rest } = FULL;
     const expected = { ...rest, hero: { title: 'T' } };
     expect(readStoredDrafts('site', localStorage)).toStrictEqual([
-      { documentKey: 'blog/a', baseRevision: 'r1', value: expected },
+      {
+        documentKey: 'blog/a',
+        baseRevision: 'r1',
+        value: expected,
+        base: FULL,
+      },
     ]);
     const reloaded = await editorOf(FULL);
     expect(reloaded.session.value.value).toStrictEqual(expected);

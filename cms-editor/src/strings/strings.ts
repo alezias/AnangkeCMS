@@ -201,7 +201,14 @@ export interface Strings {
   readonly saveRenderRefused: string;
   readonly saveRequiredEmpty: string;
   readonly saveRequiredUnchecked: string;
-  readonly saveConflict: string;
+  /** A delete refused because the document changed elsewhere. */
+  readonly deleteChanged: string;
+  /** A second conflict of one Save, with nothing left to choose. */
+  readonly saveChangedAgain: string;
+  /** Changes saved elsewhere were joined into unsaved changes with nothing to choose. */
+  readonly joinedElsewhere: string;
+  /** Heads the fields that the unsaved changes and a change saved elsewhere both touched. */
+  readonly conflictFields: (name: string) => string;
   /** The note on a saved document of a fixed collection, which says why the form has no Delete. */
   readonly fixedDocumentNote: string;
   /** The server's `fixed-collection` refusal: the document sits in a collection whose set of documents is fixed. */

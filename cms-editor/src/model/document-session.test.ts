@@ -675,6 +675,25 @@ describe('createDocumentSession.rebuildTree', () => {
   });
 });
 
+describe('createDocumentSession.joined', () => {
+  it('builds the open tree again from the draft, and only for the open document', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.write(['data', 'title'], 3);
+    session.joined?.('blog/other', 'r2', {});
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('string');
+    session.joined?.('blog/a', 'r2', { data: { title: 3 }, body: '' });
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('json');
+  });
+
+  it('keeps the saved copy for a tree asked for later', async () => {
+    const { session } = sessionWith(fakeFetch());
+    session.joined?.('blog/a', 'r2', {});
+    await session.open('blog/a');
+    expect(session.current.value?.key).toBe('blog/a');
+  });
+});
+
 describe('createDocumentSession: the open in flight, and the generations', () => {
   /** A fetch whose answer for `blog/a` waits until `release` is called. */
   function gatedAboutA() {

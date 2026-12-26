@@ -31,6 +31,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   newDocumentId: { args: ['id-probe'] },
   confirmDelete: { args: ['blog/delete-probe'] },
   breadcrumbItem: { args: [41] },
+  conflictFields: { args: ['conflict-name-probe'] },
   itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
   notCmsOrigin: { args: ['http://cms.localhost:4400/'] },

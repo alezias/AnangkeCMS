@@ -179,8 +179,10 @@ export const en: Strings = {
   saveRequiredEmpty: 'a required field is empty; fill it in before you save',
   saveRequiredUnchecked:
     'the required fields could not be checked; try Save again',
-  saveConflict:
-    'Changed since you opened it. Reload to take the saved version, or keep yours.',
+  deleteChanged: 'Not deleted: it changed elsewhere.',
+  saveChangedAgain: 'It changed again. Press Save.',
+  joinedElsewhere: 'Changes made elsewhere were joined.',
+  conflictFields: (name) => `Also changed elsewhere in “${name}”:`,
   fixedDocumentNote:
     "This document is part of the site's fixed set: it can be edited, not deleted.",
   saveFixedCollection: (key) =>
@@ -264,8 +266,7 @@ export const en: Strings = {
   closeDocument: 'Close',
   documentFailed: (text) => `Could not open the document: ${text}`,
   draftChanged: 'This document changed since you started editing it.',
-  editedInAnotherTab:
-    'This document is being edited in another tab. The tab that saves last wins.',
+  editedInAnotherTab: 'This document is being edited in another tab.',
   readOnlyCollection:
     'This collection is read-only: its documents are shown, and cannot be changed here.',
   readOnlyFormat:

@@ -763,7 +763,7 @@ describe('App: the workflow, the actions and the discard', () => {
     });
     await discardFromDrawer(root, 'blog/a');
     await settle();
-    expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(resolved.resolve).toHaveBeenCalledWith('blog/a', 'drop');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
     expect(drafts.discard).not.toHaveBeenCalled();
   });
@@ -785,7 +785,7 @@ describe('App: the workflow, the actions and the discard', () => {
     });
     await discardFromDrawer(root, 'blog/a');
     await settle();
-    expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(kept.resolve).toHaveBeenCalledWith('blog/a', 'drop');
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
   });
 
@@ -806,7 +806,7 @@ describe('App: the workflow, the actions and the discard', () => {
     // The conflict of blog/b stays, but the draft's own conflict is gone: the draft is reported discarded.
     expect(shell.draftDiscarded).toHaveBeenCalledWith('blog/a');
     await settle();
-    expect(both.resolve).toHaveBeenCalledWith('blog/a', 'discard');
+    expect(both.resolve).toHaveBeenCalledWith('blog/a', 'drop');
   });
 
   it('does not treat a draft as conflicted when a conflict names another document', async () => {
@@ -2010,7 +2010,7 @@ describe('App', () => {
       root,
     );
     await discardFromDrawer(root, 'landing/product');
-    expect(resolve.mock.calls).toEqual([['landing/product', 'discard']]);
+    expect(resolve.mock.calls).toEqual([['landing/product', 'drop']]);
     expect(restoration.discard).not.toHaveBeenCalled();
     expect(shell.draftDiscarded).not.toHaveBeenCalled();
   });
@@ -2052,7 +2052,7 @@ describe('App', () => {
     );
     await discardFromDrawer(root, 'landing/product');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'discard');
+    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'drop');
     expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
   });
 
@@ -2402,6 +2402,8 @@ function mountedApp(
     resolved: (key) => session.resolved?.(key),
     discarded: (key) => session.discarded?.(key),
     removed: (key) => session.removed(key),
+    treeOf: (key, value) => session.treeOf(key, value),
+    joined: (key, revision, saved) => session.joined?.(key, revision, saved),
   });
   const session = createDocumentSession({
     fetchImpl,
@@ -2552,7 +2554,14 @@ describe('the new-document paths through the real session and workflow', () => {
       app.root.querySelector<HTMLElement>('[data-tree-id="document:blog/a"]'),
     ).click();
     await settle();
+    // The draft holds another title than the one saved meanwhile, so there is one field to choose between.
+    app.session.write(['data', 'title'], 'Mine');
+    await settle();
     await deleteFromForm(app.root);
+    expect(app.root.querySelector('.conflict p')?.textContent).toBe(
+      en.conflictFields('blog/a'),
+    );
+    expect(app.root.querySelector('.conflict li button')).not.toBeNull();
     expect(buttonWith(app.root, en.keepMine)).toBeDefined();
     expect(buttonWith(app.root, en.discardMine)).toBeDefined();
     // Keep mine is tonal (no kind class); Discard mine is a text button.

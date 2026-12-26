@@ -139,6 +139,8 @@ export interface DocumentSession {
    *  is dropped. Returns whether the write was made. */
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
+  /** A change saved elsewhere was joined into a document's draft: the open form is built again from it. */
+  joined?(key: string, revision: string | null, saved: unknown): void;
   /** A discarded draft was put back: it is stored again and sent to the preview. The form of the document is drawn from it
    *  again when it is the open one; a new document, whose discard closed its form, opens again. */
   reinstated?(key: string): void;
@@ -552,6 +554,12 @@ export function createDocumentSession(
       // A new document has no saved copy to show: its discard closed the form, so the draft opens it again.
       if (open === undefined && entry.baseRevision === null)
         void session.open(key, { pinned: true });
+    },
+    joined(key, revision, saved) {
+      const doc = records.get(key);
+      if (doc !== undefined)
+        records.set(key, { ...doc, revision, value: saved });
+      if (current.peek()?.key === key) session.rebuildTree?.();
     },
     resolved(key) {
       changedDrafts.delete(key);
