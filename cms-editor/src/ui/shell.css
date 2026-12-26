@@ -3005,7 +3005,7 @@ dialog.picker p {
 
 /* What stays at the top is in view already: its own focus scrolls nothing. */
 .see-on button,
-.form-bar button {
+.form-bar :is(button, li) {
   scroll-margin-top: -9rem;
 }
 

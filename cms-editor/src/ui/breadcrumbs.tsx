@@ -56,7 +56,13 @@ export function Breadcrumbs({ session, strings, at }: BreadcrumbsProps) {
   useEffect(() => {
     const onFocusIn = (event: FocusEvent): void => {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest(FORM) === null) return;
+      // The line's own steps are no field.
+      if (
+        !(target instanceof Element) ||
+        target.closest(FORM) === null ||
+        target.closest('.breadcrumbs') !== null
+      )
+        return;
       const path = focusedPathOf(target);
       if (path !== undefined)
         setSeen({ generation: session.current.peek()?.generation, path });
