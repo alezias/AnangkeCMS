@@ -1984,3 +1984,38 @@ describe('switchOf', () => {
     });
   });
 });
+
+describe('createDocumentSession.usersOf', () => {
+  const places = [
+    {
+      document: 'blog/b',
+      title: 'Second post',
+      path: ['author'],
+    },
+  ];
+
+  it('gives the places the server names, asked for by the key of the document', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () => Response.json({ places }));
+    const session = createDocumentSession({
+      fetchImpl,
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await expect(session.usersOf('blog/a')).resolves.toStrictEqual(places);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toStrictEqual([
+      '/api/documents/usage?key=blog%2Fa',
+    ]);
+  });
+
+  it.each([
+    ['a server error', 500, { error: 'changes-unavailable', message: 'no' }],
+    ['a missing answer', 404, { error: 'unknown-document', message: 'no' }],
+  ])('gives nothing when the server gives %s', async (_name, status, body) => {
+    const session = createDocumentSession({
+      fetchImpl: async () => Response.json(body, { status }),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await expect(session.usersOf('blog/a')).resolves.toBeUndefined();
+  });
+});

@@ -23,6 +23,7 @@ import {
 } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
+import type { ClickTarget } from '../model/click-to-edit.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { sameValue } from '../model/draft-store.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
@@ -83,6 +84,7 @@ import {
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
+import { usageButtonsOf } from '../model/usage-places.ts';
 import type { ScrollAsk, ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { cardOf, pulseArrival } from './arrival-pulse.ts';
@@ -116,6 +118,8 @@ export interface DocumentFormProps {
   readonly session: DocumentSession;
   /** Deletes the open document, once the user confirms. Without it the form offers no delete. */
   readonly onRemove?: ((key: string) => void) | undefined;
+  /** Opens the field a place of a delete names: the shell reveals it as a click does. */
+  readonly onOpenPlace?: ((target: ClickTarget) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
   /** The open document has a page of its own, so its switch speaks of the page. */
@@ -184,6 +188,7 @@ const BODY_PREVIEW_PATH: PreviewPath = ['body'];
 export function DocumentForm({
   session,
   onRemove,
+  onOpenPlace,
   errors,
   images = NO_IMAGE_STATE,
   previewOrigin,
@@ -696,6 +701,13 @@ export function DocumentForm({
           documentKey={open.key}
           nameOf={nameOf}
           onRemove={onRemove}
+          onOpen={onOpenPlace}
+          usersOf={(key) =>
+            usageButtonsOf(session, key, {
+              item: strings.itemTitle,
+              join: strings.fieldPathLabel,
+            })
+          }
           strings={strings}
         />
       )}

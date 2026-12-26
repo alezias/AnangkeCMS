@@ -1686,9 +1686,27 @@ footer select:hover {
   border-top: 1px solid var(--rule);
 }
 
-.form-delete > p {
+.form-delete > p,
+.form-delete > ul {
   flex: 1 1 100%;
   margin: 0;
+}
+
+/* The places, one to a line; the line of the rest is muted. */
+.form-delete > ul {
+  padding: 0;
+  /* An empty marker, not none: Safari drops the list, and its count, when there is no marker at all. */
+  list-style: "";
+  color: var(--ink-muted);
+}
+
+/* A place: a text button drawn as a link, from the start of its line. */
+.form-delete .delete-place {
+  justify-content: flex-start;
+  min-height: 1.5rem;
+  padding-inline: 0;
+  text-align: start;
+  text-decoration: underline;
 }
 
 .field .note {

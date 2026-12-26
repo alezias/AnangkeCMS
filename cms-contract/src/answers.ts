@@ -396,3 +396,20 @@ export const mediaUsageAnswerSchema = z.object({
 });
 
 export type MediaUsageBody = z.infer<typeof mediaUsageAnswerSchema>;
+
+// GET /api/documents/usage?key=: the places that name a document, each a field of another document that points at it. `path`
+// is the field's path as the editor opens it (a Markdown or MDX document's fields are under `data`). The editor names each
+// place from the field's document and its tree, so the answer carries no labels of its own.
+export const documentUsageAnswerSchema = z.object({
+  places: z
+    .array(
+      z.object({
+        document: z.string(),
+        title: z.string(),
+        path: z.array(pathSegmentSchema).readonly(),
+      }),
+    )
+    .readonly(),
+});
+
+export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;

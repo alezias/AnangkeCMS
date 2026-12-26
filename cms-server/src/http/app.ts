@@ -10,6 +10,7 @@ import { type Actor, actorMiddleware } from './actor.ts';
 import { registerBundleRoutes } from './bundle-routes.ts';
 import { registerChangeRoutes, type SaveRouteDeps } from './changes-routes.ts';
 import { registerDiagnosticsRoutes } from './diagnostics-routes.ts';
+import { registerDocumentUsageRoutes } from './document-usage-routes.ts';
 import { type EditorRouteDeps, editorRoutes } from './editor-routes.ts';
 import { errorJson } from './errors.ts';
 import { rejectForeignOrigin, rejectUnlessHostAllowed } from './guard.ts';
@@ -111,6 +112,15 @@ export function createApp(deps: AppDeps): Hono {
   // GET /api/media/usage: which documents name each image. Without a repo it reads the bundle's documents alone.
   if (deps.bundle !== undefined && deps.workingCopy !== undefined)
     registerMediaUsageRoutes(app, deps.bundle, deps.workingCopy, deps.repo);
+  // GET /api/documents/usage: the fields that name one document, which the editor shows before it offers a delete.
+  if (deps.bundle !== undefined && deps.workingCopy !== undefined)
+    registerDocumentUsageRoutes(
+      app,
+      deps.bundle,
+      deps.workingCopy,
+      deps.collections,
+      deps.repo,
+    );
   if (
     deps.bundle !== undefined &&
     deps.workingCopy !== undefined &&
