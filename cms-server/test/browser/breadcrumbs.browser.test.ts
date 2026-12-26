@@ -277,7 +277,30 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
               `.list-row[data-path='["data","feature","features",0]'] > .row-head > .row-toggle`,
             )
             .click();
-          await page.locator('#field-feature-features-0-name').focus();
+          // The trail shows on the bar, once the heading has scrolled away.
+          await page
+            .locator('#field-feature-features-0-name')
+            .evaluate((el: HTMLElement) => {
+              el.focus();
+              el.scrollIntoView({ block: 'start' });
+            });
+          // A line with room for every step but the current one folds, and does not clip the current one.
+          await nav.evaluate((el) => {
+            el.style.flex = '0 0 1000px';
+            el.style.minWidth = '0';
+          });
+          await browserExpect(nav.getByRole('listitem')).toHaveCount(4);
+          await nav.evaluate((el) => {
+            const before = [...el.querySelectorAll('li')].slice(0, -1);
+            const room = before.reduce(
+              (sum, item) => sum + item.getBoundingClientRect().width,
+              8,
+            );
+            el.style.flex = `0 0 ${room}px`;
+          });
+          await browserExpect(
+            nav.getByRole('button', { name: 'Show the steps in between' }),
+          ).toBeVisible();
           await nav.evaluate((el) => {
             el.style.flex = '0 0 150px';
           });
