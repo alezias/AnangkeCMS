@@ -16,6 +16,9 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const STRICT_FILE = 'src/content/fixtures/strict/valid.yaml';
+/** The in-use line: the document's name, then the sentence the editor says in English. */
+const IN_USE_LINE =
+  /^.+ is in use\. Before you delete, remove its reference from here and save:$/;
 
 let browser: Browser | undefined;
 
@@ -58,9 +61,9 @@ function deleteArea(page: Page) {
   return page.locator('.form-delete');
 }
 
-/** The buttons that list the places, in place of Delete. */
+/** The buttons that list the places, one to an item of the list, in place of Delete. */
 function placeButtons(page: Page) {
-  return deleteArea(page).locator('.delete-place');
+  return deleteArea(page).locator('ul > li > .delete-place');
 }
 
 /** Presses Delete in the open form, and waits for the places or the question. */
@@ -100,7 +103,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         await pressDelete(page);
 
         await browserExpect(deleteArea(page).getByRole('alert')).toHaveText(
-          'In use. Before you delete, remove it here and save:',
+          IN_USE_LINE,
         );
         await browserExpect(placeButtons(page)).toHaveText([
           'What you need to know about Photography (blog/blog-1) › Author',
@@ -194,7 +197,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         await pressDelete(page);
 
         await browserExpect(deleteArea(page).getByRole('alert')).toHaveText(
-          'In use. Before you delete, remove it here and save:',
+          IN_USE_LINE,
         );
         await browserExpect(placeButtons(page)).toHaveText([
           'How to make toys from old Olarpaper › Author',

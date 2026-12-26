@@ -34,6 +34,7 @@ export function DocumentDelete({
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [places, setPlaces] = useState<UsageButtons | undefined>(undefined);
+  const name = nameOf?.(documentKey) ?? documentKey;
   async function ask(): Promise<void> {
     setAsking(true);
     const found = await usersOf(documentKey);
@@ -45,17 +46,21 @@ export function DocumentDelete({
     <div class="form-delete">
       {places !== undefined ? (
         <>
-          <p role="alert">{strings.deleteInUse}</p>
-          {places.buttons.map((place) => (
-            <button
-              type="button"
-              class="btn-cta delete-place"
-              onClick={() => onOpen?.(place.target)}
-            >
-              {place.label}
-            </button>
-          ))}
-          {places.more > 0 && <p>{strings.placesMore(places.more)}</p>}
+          <p role="alert">{strings.deleteInUse(name)}</p>
+          <ul>
+            {places.buttons.map((place) => (
+              <li>
+                <button
+                  type="button"
+                  class="btn-text delete-place"
+                  onClick={() => onOpen?.(place.target)}
+                >
+                  {place.label}
+                </button>
+              </li>
+            ))}
+            {places.more > 0 && <li>{strings.placesMore(places.more)}</li>}
+          </ul>
           <p>
             <button
               type="button"
@@ -68,9 +73,7 @@ export function DocumentDelete({
         </>
       ) : confirming ? (
         <>
-          <p role="alert">
-            {strings.confirmDelete(nameOf?.(documentKey) ?? documentKey)}
-          </p>
+          <p role="alert">{strings.confirmDelete(name)}</p>
           <button
             type="button"
             class="btn-cta btn-danger-filled"

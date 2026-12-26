@@ -1595,15 +1595,26 @@ footer select:hover {
   border-top: 1px solid var(--rule);
 }
 
-.form-delete > p {
+.form-delete > p,
+.form-delete > ul {
   flex: 1 1 100%;
   margin: 0;
 }
 
-/* A place's button reads from the start: a long name wraps at its start, not centred under the edge. */
+/* The places, one to a line; the line of the rest is muted. */
+.form-delete > ul {
+  padding: 0;
+  list-style: none;
+  color: var(--ink-muted);
+}
+
+/* A place: a text button drawn as a link, from the start of its line. */
 .form-delete .delete-place {
   justify-content: flex-start;
+  min-height: 1.5rem;
+  padding-inline: 0;
   text-align: start;
+  text-decoration: underline;
 }
 
 .field .note {

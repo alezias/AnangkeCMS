@@ -384,9 +384,9 @@ describe('en', () => {
 });
 
 describe('the in-use text of a delete', () => {
-  it('says the document is in use, and to save once its references are removed', () => {
-    expect(en.deleteInUse).toBe(
-      'In use. Before you delete, remove it here and save:',
+  it('names the document, says it is in use, and to save once its references are removed', () => {
+    expect(en.deleteInUse('A post')).toBe(
+      'A post is in use. Before you delete, remove its reference from here and save:',
     );
   });
 });

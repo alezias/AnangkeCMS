@@ -249,7 +249,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           .getByRole('button', { name: 'Delete', exact: true })
           .click();
         await browserExpect(
-          page.getByRole('alert').filter({ hasText: 'In use.' }),
+          page.getByRole('alert').filter({ hasText: 'is in use.' }),
         ).toBeVisible();
         const places = page.locator('.form-delete .delete-place');
         await browserExpect(places).toHaveCount(3);

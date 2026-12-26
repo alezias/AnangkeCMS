@@ -162,7 +162,7 @@ describe('DocumentDelete', () => {
     click(en.deleteDocument);
     await settled();
     expect(buttons()).toEqual([en.confirmDeleteAction, en.cancel]);
-    expect(root.textContent).not.toContain(en.deleteInUse);
+    expect(root.textContent).not.toContain(en.deleteInUse('blog/a'));
   });
 
   it('lists each place by its document name and its item or field, with no Delete, in place of the question', async () => {
@@ -172,8 +172,13 @@ describe('DocumentDelete', () => {
     });
     click(en.deleteDocument);
     await settled();
-    expect(root.querySelector('p')?.textContent).toBe(en.deleteInUse);
+    expect(root.querySelector('p')?.textContent).toBe(en.deleteInUse('blog/a'));
     expect(buttons()).toEqual([...BOTH_PLACES, en.cancel]);
+    expect(
+      [...root.querySelectorAll('ul > li > button')].map(
+        (button) => button.className,
+      ),
+    ).toEqual(['btn-text delete-place', 'btn-text delete-place']);
     expect(root.textContent).not.toContain(en.confirmDelete('blog/a'));
   });
 
@@ -200,9 +205,9 @@ describe('DocumentDelete', () => {
       en.fieldPathLabel([`Post ${at + 1}`, 'Author']),
     );
     expect(buttons()).toEqual([...shown, en.cancel]);
-    expect(
-      [...root.querySelectorAll('p')].map((line) => line.textContent),
-    ).toContain(en.placesMore(2));
+    expect(root.querySelector('ul > li:last-child')?.textContent).toBe(
+      en.placesMore(2),
+    );
     const read = requests.map((url) =>
       decodeURIComponent(url.split('key=')[1] ?? ''),
     );
@@ -254,6 +259,26 @@ describe('DocumentDelete', () => {
     await settled();
     expect(unnamed.root.querySelector('p')?.textContent).toBe(
       en.confirmDelete('blog/a'),
+    );
+  });
+
+  it('names the document in the in-use line by its readable name, or by its key while it has none', async () => {
+    const named = mount({ status: 200, body: { places: PLACES } }, (key) =>
+      key === 'blog/a' ? 'A post' : undefined,
+    );
+    named.click(en.deleteDocument);
+    await settled();
+    expect(named.root.querySelector('p')?.textContent).toBe(
+      en.deleteInUse('A post'),
+    );
+    const unnamed = mount(
+      { status: 200, body: { places: PLACES } },
+      () => undefined,
+    );
+    unnamed.click(en.deleteDocument);
+    await settled();
+    expect(unnamed.root.querySelector('p')?.textContent).toBe(
+      en.deleteInUse('blog/a'),
     );
   });
 

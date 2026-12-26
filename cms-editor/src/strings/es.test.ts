@@ -30,6 +30,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   contentNoMatches: { args: ['query-probe'] },
   newDocumentId: { args: ['id-probe'] },
   confirmDelete: { args: ['blog/delete-probe'] },
+  deleteInUse: { args: ['in-use-probe'] },
   placesMore: { args: [47], shows: ['47'] },
   breadcrumbItem: { args: [41] },
   itemTitle: { args: [43] },
@@ -461,9 +462,9 @@ describe('es: form polish', () => {
 });
 
 describe('the in-use text of a delete', () => {
-  it('says the document is in use, and to save once its references are removed', () => {
-    expect(es.deleteInUse).toBe(
-      'En uso. Antes de borrar, quita la referencia aquí y guarda:',
+  it('names the document, says it is in use, and to save once its references are removed', () => {
+    expect(es.deleteInUse('Una entrada')).toBe(
+      'Una entrada está en uso. Antes de borrar, quita su referencia de aquí y guarda:',
     );
   });
 });
