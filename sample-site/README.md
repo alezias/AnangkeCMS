@@ -7,8 +7,10 @@ at commit `4b40e8e` (2026-06-27), MIT licensed (see `LICENSE`).
 Changes from upstream: removed deploy config (Cloudflare, Netlify), the
 Sitepins CMS config, Google Tag Manager, ESLint, Prettier and `@astrojs/check`;
 other package managers’ files were dropped; Astro and its integrations were
-moved to the versions of this workspace. CMS-specific configuration does not
-live here but in `preview-render-server/sites/`.
+moved to the versions of this workspace. The CMS configuration is in
+`preview-render-server/sites/`; `anangke.json` and the field titles in
+`src/content.config.ts` are the site's own part of it, as
+[the site guidelines](../docs/site-guidelines.md) describe.
 
 ## Images
 

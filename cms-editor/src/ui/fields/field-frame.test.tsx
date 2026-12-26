@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
 import { FieldFrame, type FieldFrameProps } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -66,5 +66,134 @@ describe('the Go to this page button of a field', () => {
       button?.click();
     });
     expect(onGoToPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the help text of a field: at most two drawn lines', () => {
+  // Lines of 18 px: a text of 36 px is two lines, one of 54 px is three.
+  const TWO_LINES = 36;
+  const THREE_LINES = 54;
+  let resized: ResizeObserverCallback = () => undefined;
+
+  beforeEach(() => {
+    vi.stubGlobal('getComputedStyle', () => ({ lineHeight: '18px' }));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function drawnHeight(height: number) {
+    return vi
+      .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockReturnValue(height);
+  }
+
+  it('draws no button for a text of two lines', async () => {
+    drawnHeight(TWO_LINES);
+    const root = await mount(propsOf({ description: 'Two lines.' }));
+    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('.field-description')?.className).toBe(
+      'field-description',
+    );
+  });
+
+  it('folds a text of three lines behind a button named with the label, outside the text', async () => {
+    drawnHeight(THREE_LINES);
+    const root = await mount(propsOf({ description: 'Three lines.' }));
+    const text = root.querySelector('[id="address%help"]');
+    const button = root.querySelector<HTMLButtonElement>('button');
+    expect(root.querySelector('.field-description')?.className).toBe(
+      'field-description is-folded',
+    );
+    expect(text?.textContent).toBe('Three lines.');
+    expect(text?.className).toBe('field-description-text');
+    expect(text?.contains(button ?? null)).toBe(false);
+    expect(button?.textContent).toBe('Show more');
+    expect(button?.getAttribute('aria-label')).toBe('Show more: Address');
+    expect(button?.getAttribute('aria-expanded')).toBe('false');
+    expect(button?.getAttribute('aria-controls')).toBe('address%help');
+  });
+
+  it('opens the whole text on the button, and folds it again', async () => {
+    drawnHeight(THREE_LINES);
+    const root = await mount(propsOf({ description: 'Three lines.' }));
+    const button = root.querySelector<HTMLButtonElement>('button');
+    await act(() => {
+      button?.click();
+    });
+    expect(button?.textContent).toBe('Show less');
+    expect(button?.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('.field-description')?.className).toBe(
+      'field-description is-open',
+    );
+    await act(() => {
+      button?.click();
+    });
+    expect(button?.textContent).toBe('Show more');
+    expect(root.querySelector('.field-description')?.className).toBe(
+      'field-description is-folded',
+    );
+  });
+
+  it('counts the lines again when the width changes', async () => {
+    const height = drawnHeight(THREE_LINES);
+    const root = await mount(propsOf({ description: 'Text.' }));
+    expect(root.querySelector('button')).not.toBeNull();
+    height.mockReturnValue(TWO_LINES);
+    await act(() => {
+      resized([], {} as ResizeObserver);
+    });
+    expect(root.querySelector('button')).toBeNull();
+    height.mockReturnValue(THREE_LINES);
+    await act(() => {
+      resized([], {} as ResizeObserver);
+    });
+    expect(root.querySelector('button')?.textContent).toBe('Show more');
+  });
+
+  it('draws no button for a hidden text, and keeps it for aria-describedby', async () => {
+    drawnHeight(THREE_LINES);
+    const root = await mount(
+      propsOf({ description: 'Three lines.', descriptionHidden: true }),
+    );
+    expect(
+      root.querySelector('.field-description')?.hasAttribute('hidden'),
+    ).toBe(true);
+    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('[id="address%help"]')?.textContent).toBe(
+      'Three lines.',
+    );
+  });
+
+  it('keeps the required mark and the error beside a folded text', async () => {
+    drawnHeight(THREE_LINES);
+    const root = await mount(
+      propsOf({
+        description: 'Three lines.',
+        required: true,
+        error: 'Required.',
+      }),
+    );
+    expect(root.querySelector('.required')?.textContent).toBe('*');
+    expect(root.querySelector('.error')?.textContent).toBe('Required.');
+  });
+
+  it('counts the lines once when the browser has no ResizeObserver', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    drawnHeight(THREE_LINES);
+    const root = await mount(propsOf({ description: 'Three lines.' }));
+    expect(root.querySelector('button')?.textContent).toBe('Show more');
   });
 });

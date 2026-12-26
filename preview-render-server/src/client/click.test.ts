@@ -148,12 +148,10 @@ describe('the field a click stands for', () => {
       at: (element: Element) => candidates.get(element),
       trustedElement: (locator: Locator) => elementAt(locator),
       trusted: () => true,
-      drop: () => {},
       ...over,
     };
     const trusted = vi.fn(page.trusted);
-    const drop = vi.fn(page.drop);
-    return { ...page, trusted, drop };
+    return { ...page, trusted };
   };
 
   it('names the field of the clicked element or of the nearest one around it', () => {
@@ -182,14 +180,13 @@ describe('the field a click stands for', () => {
     expect(resolveClick(page, at('a'), null)?.path).toEqual(['label']);
   });
 
-  it('drops a position that no longer holds and takes the next one there', () => {
+  it('passes over a position that does not hold and takes the next one there', () => {
     const page = pageOf('<div id="t">x</div>', {
       one: [token(['old']), 't'],
       two: [token(['new']), 't'],
     });
     page.trusted.mockReturnValueOnce(false);
     expect(resolveClick(page, at('t'), null)?.path).toEqual(['new']);
-    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
   });
 
   it('stops at a position of which nothing holds, so no element around it answers', () => {
@@ -199,16 +196,14 @@ describe('the field a click stands for', () => {
     });
     page.trusted.mockReturnValueOnce(false);
     expect(resolveClick(page, at('t'), null)).toBeUndefined();
-    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
   });
 
-  it('drops a position whose token is not known', () => {
+  it('takes no position whose token is not known', () => {
     const page = pageOf('<div id="t">x</div>', {
       one: [token(['title']), 't'],
     });
     delete page.tokens.one;
     expect(resolveClick(page, at('t'), null)).toBeUndefined();
-    expect(page.drop.mock.calls.map(([key]) => key)).toEqual(['one']);
   });
 
   const article =
@@ -320,7 +315,6 @@ describe('the fields around a clicked element', () => {
       },
       trusted: () => true,
       trustedElement: (locator) => elements.get(locator),
-      drop: () => {},
     };
   };
   const path = (page: ClickPage, id: string) =>

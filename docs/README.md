@@ -4,6 +4,7 @@
 | --- | --- |
 | Try the editor on the sample site | [Getting started](getting-started.md) |
 | Run it on your own site | [Run the CMS on your own site](own-site.md), then [Configuration reference](configuration.md) |
+| Build a site that edits well | [Site guidelines](site-guidelines.md) |
 | Put it in a container | [Container image](docker.md) |
 | Understand the design | [How it works](how-it-works.md), then [Decisions](decisions.md) |
 | See the packages, and the memory the CMS uses | [Packages and memory](packages-and-memory.md) |

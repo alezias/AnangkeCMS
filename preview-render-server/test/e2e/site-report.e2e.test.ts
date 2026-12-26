@@ -35,10 +35,40 @@ describe('site:report on the sample site', () => {
     );
     expect(run.status, run.stderr).toBe(0);
     const lines = run.stdout.split('\n');
-    expect(lines).toContain('Settings file: none (anangke.json).');
     expect(lines).toContain(
-      '  blog: tier 3, as it comes (6 of 6 entries have a page of their own)',
+      'Settings file: anangke.json, as this bundle was built with it.',
     );
+    // The level of each collection. The fixture collections are test-only and the settings file does not name them.
+    const level = (line: string) => /^ {2}([\w-]+): tier (\d)/.exec(line);
+    expect(
+      Object.fromEntries(
+        lines.flatMap((line) => {
+          const [, name, tier] = level(line) ?? [];
+          return name === undefined ? [] : [[name, Number(tier)]];
+        }),
+      ),
+    ).toStrictEqual({
+      authors: 1,
+      blog: 1,
+      contact: 1,
+      faq: 1,
+      fixtures: 3,
+      'fixtures-help': 3,
+      'fixtures-strict': 3,
+      'fixtures-union': 3,
+      homepage: 1,
+      landing: 1,
+      pages: 1,
+      partners: 1,
+      pricing: 1,
+      stats: 1,
+      testimonials: 1,
+    });
+    // Nothing is listed as missing under a collection at tier 1: the next line is the next collection's.
+    const blog = lines.indexOf(
+      '  blog: tier 1, built for it; its texts on the pages were not checked (6 of 6 entries have a page of their own)',
+    );
+    expect(lines[blog + 1]).toMatch(/^ {2}contact: tier 1/);
     expect(lines).toContain('  /blog: blog');
     expect(run.stdout).not.toContain('Not known:');
     expect(run.stdout).not.toContain('The list is not complete');

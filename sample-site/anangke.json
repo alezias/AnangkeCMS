@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/alezias/AnangkeCMS/main/docs/anangke.schema.json",
+  "version": 1,
+  "collections": {
+    "authors": { "label": "Authors" },
+    "blog": { "label": "Blog" },
+    "contact": { "label": "Contact" },
+    "faq": { "label": "FAQ" },
+    "homepage": { "label": "Homepage" },
+    "landing": { "label": "Landing" },
+    "pages": { "label": "Pages" },
+    "partners": { "label": "Partners" },
+    "pricing": { "label": "Pricing" },
+    "stats": { "label": "Stats" },
+    "testimonials": { "label": "Testimonials" }
+  }
+}
