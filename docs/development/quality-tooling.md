@@ -210,7 +210,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     rows draw no label of their own, the list of lists whose row keeps its own
     buttons, the changed word that the dot of a simple value adds to its name, and
     the buttons that wrap to the right edge of their row: 456 B on top of the
-    121285 B of origin/main then.
+    121285 B of origin/main then, 6 B above the 450 B agreed for that change and
+    accepted.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
