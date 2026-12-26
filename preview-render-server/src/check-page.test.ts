@@ -17,6 +17,11 @@ function pageOf(pattern: string): RouteRecord {
   };
 }
 
+/** A catch-all page (`[...slug]`), which also serves the home address, built per test. */
+function catchAllOf(pattern: string): RouteRecord {
+  return { ...pageOf(pattern), params: ['slug'], restParams: ['slug'] };
+}
+
 function rulesOf(
   base: string,
   trailingSlash: UrlRules['trailingSlash'] = 'ignore',
@@ -95,13 +100,38 @@ describe('checkJobOf', () => {
     });
   });
 
-  it('keeps the root check job when the routes give no page, under a base too', () => {
+  it('checks the home address under a base when the routes give no page', () => {
     expect(checkJobOf([], rulesOf('/'))).toEqual(CHECK_JOB);
-    expect(checkJobOf([], rulesOf('/docs', 'always'))).toEqual(CHECK_JOB);
-    const onlyDynamic: RouteRecord[] = [
+    expect(checkJobOf([], rulesOf('/docs', 'always'))).toEqual({
+      ...CHECK_JOB,
+      page: '/docs/',
+      url: '/__preview/render?path=%2Fdocs%2F',
+    });
+  });
+
+  it('checks the home address when the only page takes a parameter, which does not match the home', () => {
+    const routes: RouteRecord[] = [
       pageOf('/[lang]'),
       { ...pageOf('/x'), type: 'fallback' },
     ];
-    expect(checkJobOf(onlyDynamic, rulesOf('/docs'))).toEqual(CHECK_JOB);
+    expect(checkJobOf(routes, rulesOf('/docs'))).toEqual({
+      ...CHECK_JOB,
+      page: '/docs',
+      url: '/__preview/render?path=%2Fdocs',
+    });
+  });
+
+  it('checks a catch-all home page at the root, not the fixed page beside it', () => {
+    const routes = [pageOf('/en'), catchAllOf('/[...slug]')];
+    expect(checkJobOf(routes, rulesOf('/'))).toEqual(CHECK_JOB);
+  });
+
+  it('checks a catch-all home page under a base with no fixed page', () => {
+    const routes = [catchAllOf('/[...slug]')];
+    expect(checkJobOf(routes, rulesOf('/docs', 'always'))).toEqual({
+      ...CHECK_JOB,
+      page: '/docs/',
+      url: '/__preview/render?path=%2Fdocs%2F',
+    });
   });
 });
