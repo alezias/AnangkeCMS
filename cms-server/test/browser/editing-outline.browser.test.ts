@@ -436,4 +436,53 @@ describe('the tag of a field with no place on the page', () => {
       }
     });
   }, 180_000);
+
+  it('keeps its tag through a switch turned on and then off, takes the new text each time, and never hides in between', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/fixtures/meta',
+          META,
+        );
+        const published = page.locator('#field-published');
+        await published.focus();
+        await cornerReads(frame, 'Publicada: no');
+        // Every change of the corner tag's display is recorded from here on, with the display it has then.
+        await frame.evaluate(() => {
+          const shown: string[] = [];
+          Object.assign(window, { cornerDisplay: shown });
+          new MutationObserver(() => {
+            shown.push(
+              document.documentElement.querySelector<HTMLElement>(
+                ':scope > avc-tag',
+              )?.style.display ?? 'none',
+            );
+          }).observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          });
+        });
+        await published.click();
+        await cornerReads(frame, 'Publicada: yes');
+        await published.click();
+        await cornerReads(frame, 'Publicada: no');
+        const shown = await frame.evaluate(
+          () =>
+            (window as unknown as { cornerDisplay: string[] }).cornerDisplay,
+        );
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown).not.toContain('none');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });

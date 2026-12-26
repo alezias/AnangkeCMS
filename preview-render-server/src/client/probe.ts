@@ -1119,17 +1119,17 @@ export function startProbe(deps: {
       why,
       found?.relative ? marked?.tag : undefined,
     );
-    // A field with no place and no section: its tag stands alone on the corner, once the page reads its document and a
-    // probe has answered for the render (`located`), with none due.
+    // A field with no place and no section: its tag stands alone on the corner, once the page reads its document. Its
+    // positions are known once a probe has answered for the render (`located`), with none due; the outline waits for
+    // them only for a new field.
     outline?.corner(
       found?.element === undefined &&
         marked?.tag !== undefined &&
-        pageReads.includes(marked.document) &&
-        located !== undefined &&
-        lastProbedKey === currentKey &&
-        !probeDue()
+        pageReads.includes(marked.document)
         ? marked.tag
         : undefined,
+      located !== undefined && lastProbedKey === currentKey && !probeDue(),
+      why,
     );
     return found?.element;
   };

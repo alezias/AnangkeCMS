@@ -541,7 +541,7 @@ describe('the corner tag', () => {
 
   it('shows its text alone on the top left corner of the view, fixed, with no box, line or icon, hidden from assistive technology', () => {
     const outline = createOutline(window as Window & typeof globalThis, boxOf);
-    outline.corner('Meta título: Guía');
+    outline.corner('Meta título: Guía', true);
     const [tag] = corners();
     expect(tag?.textContent).toBe('Meta título: Guía');
     expect(tag?.style.position).toBe('fixed');
@@ -555,14 +555,40 @@ describe('the corner tag', () => {
 
   it('takes each new text in the same tag, and hides it for undefined', () => {
     const outline = createOutline(window as Window & typeof globalThis, boxOf);
-    outline.corner('Meta título: Gu');
-    outline.corner('Meta título: Guía');
+    outline.corner('Meta título: Gu', true);
+    outline.corner('Meta título: Guía', true);
     expect(corners().map((tag) => tag.textContent)).toStrictEqual([
       'Meta título: Guía',
     ]);
-    outline.corner(undefined);
+    outline.corner(undefined, true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
-    outline.corner('Publicada: no');
+    outline.corner('Publicada: no', true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['block']);
+  });
+
+  it('keeps a tag that shows through a change of its text while the positions are not known, with the new text', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Publicada: no', true, 'positions');
+    outline.corner('Publicada: Sí', false);
+    expect(
+      corners().map((tag) => [tag.textContent, tag.style.display]),
+    ).toStrictEqual([['Publicada: Sí', 'block']]);
+  });
+
+  it('gives a new field no tag while its positions are not known, and shows it once they are', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Publicada: no', true, 'positions');
+    outline.corner('Meta título: Guía', false, 'field');
+    expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    outline.corner('Meta título: Guía', true, 'positions');
+    expect(
+      corners().map((tag) => [tag.textContent, tag.style.display]),
+    ).toStrictEqual([['Meta título: Guía', 'block']]);
+  });
+
+  it('shows no tag, and appends none, for a text whose positions are not known and that is not shown yet', () => {
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    outline.corner('Meta título: Guía', false);
+    expect(corners().every((tag) => tag.style.display === 'none')).toBe(true);
   });
 });
