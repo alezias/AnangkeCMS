@@ -36,12 +36,12 @@ function isReachable(control: HTMLElement, container: HTMLElement): boolean {
   return true;
 }
 
-/** The first control of a container that can take the focus, not counting the toggle and the buttons of a list row; else its
- *  own summary, legend or row toggle, which takes it by script. */
+/** The first control of a container that can take the focus, not counting the toggle and the buttons of a list row, nor the
+ *  field's Undo, which a press of Enter would use; else its own summary, legend or row toggle, which takes it by script. */
 function firstControlOf(container: HTMLElement): HTMLElement | undefined {
   const found = [...container.querySelectorAll<HTMLElement>(CONTROLS)].find(
     (control) =>
-      control.closest('.row-head') === null &&
+      control.closest('.row-head, .undo') === null &&
       (control.parentElement !== container || control.tagName !== 'SUMMARY')
         ? isReachable(control, container)
         : false,
@@ -111,7 +111,7 @@ export function targetOf(
   if (row !== undefined) {
     const control = row.matches(CONTROLS)
       ? row
-      : row.querySelector<HTMLElement>(CONTROLS);
+      : row.querySelector<HTMLElement>(`:is(${CONTROLS}):not(.undo)`);
     if (control !== null) return answerOf(root, control);
   }
   const jsonControls = [

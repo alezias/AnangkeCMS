@@ -26,6 +26,7 @@ const EMPTY: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: undefined,
   documents: [],
   pageReads: [],
@@ -97,7 +98,9 @@ function sessionStub(): DocumentSession {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    heldValue: () => undefined,
     listed: async () => false,
+    usersOf: async () => undefined,
     savedAt: () => undefined,
     savedValue: () => signal<unknown>(undefined),
   };

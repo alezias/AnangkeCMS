@@ -1,6 +1,13 @@
 import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { hasRowBody, rowTitleOf } from './row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowNameOf,
+  rowTitleOf,
+  sameNameOf,
+} from './row-title.ts';
 
 /** A visible field of an object, with the kind and the extras a test names. */
 function field(
@@ -59,6 +66,28 @@ describe('hasRowBody', () => {
   ] as const)('%s: %s', (kind, expected) => {
     const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
     expect(hasRowBody(node)).toBe(expected);
+  });
+});
+
+describe('hasFieldFrame', () => {
+  // A field frame draws the buttons of a row of one value; every kind the form draws without one is a container.
+  it.each([
+    ['string', true],
+    ['text', true],
+    ['markdown', true],
+    ['enum', true],
+    ['number', true],
+    ['boolean', true],
+    ['date', true],
+    ['image', true],
+    ['reference', true],
+    ['json', true],
+    ['list', false],
+    ['group', false],
+    ['union', false],
+  ] as const)('%s: %s', (kind, expected) => {
+    const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
+    expect(hasFieldFrame(node)).toBe(expected);
   });
 });
 
@@ -208,5 +237,73 @@ describe('rowTitleOf of an item with no fields', () => {
   it('is empty', () => {
     const item = field('title', 'string');
     expect(rowTitleOf(item, 'A title')).toBe('');
+  });
+});
+
+describe('blockTagOf', () => {
+  it('is the title of the block, trimmed, when it has one', () => {
+    expect(
+      blockTagOf({ type: 'howToOrder', title: ' Precio ', fields: [] }),
+    ).toBe('Precio');
+  });
+
+  it('is the type as words when the block has no title, or a blank one', () => {
+    expect(blockTagOf({ type: 'howToOrder', fields: [] })).toBe('How to order');
+    expect(blockTagOf({ type: 'howToOrder', title: '  ', fields: [] })).toBe(
+      'How to order',
+    );
+  });
+
+  it.each([
+    ['blog_post', 'Blog post'],
+    ['item2Name', 'Item2 name'],
+    ['URLPath', 'URL path'],
+    ['spacer', 'Spacer'],
+  ])('reads the type %s as "%s"', (type, words) => {
+    expect(blockTagOf({ type, fields: [] })).toBe(words);
+  });
+
+  it('is undefined for no block, and for a type with no words', () => {
+    expect(blockTagOf(undefined)).toBeUndefined();
+    expect(blockTagOf({ type: '', fields: [] })).toBeUndefined();
+    expect(blockTagOf({ type: '', title: ' ', fields: [] })).toBeUndefined();
+  });
+});
+
+describe('sameNameOf', () => {
+  it('reads two names the same when they differ only in case and accents', () => {
+    expect(sameNameOf('Precio', 'precio')).toBe(true);
+    expect(sameNameOf('Canción', 'CANCION')).toBe(true);
+  });
+
+  it('reads two names apart when a letter or a word differs', () => {
+    expect(sameNameOf('Precio', 'Precios')).toBe(false);
+    expect(sameNameOf('How to order', 'How to ordr')).toBe(false);
+    expect(sameNameOf('Item 2', 'Item 3')).toBe(false);
+  });
+});
+
+describe('rowNameOf', () => {
+  const itemTitle = (position: number) => `Item ${position}`;
+
+  it('names a row by its title', () => {
+    expect(
+      rowNameOf(
+        group([field('heading', 'string')]),
+        { heading: 'Hi' },
+        2,
+        itemTitle,
+      ),
+    ).toBe('Hi');
+  });
+
+  it('names a block row by the words of its block when its title is empty', () => {
+    expect(
+      rowNameOf(union(), { type: 'hero', heading: '' }, 1, itemTitle),
+    ).toBe('Hero');
+  });
+
+  it('names a row with no text and no block by its position', () => {
+    expect(rowNameOf(group([]), {}, 3, itemTitle)).toBe('Item 3');
   });
 });

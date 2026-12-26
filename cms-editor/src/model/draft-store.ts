@@ -29,10 +29,11 @@ interface ServerDocument {
   readonly value: unknown;
 }
 
-/** A draft as persist.ts keeps it: the revision it was started from, and its value. */
+/** A draft as persist.ts keeps it: the revision it was started from, its value, and the value of that revision. */
 export interface StoredDraft {
   readonly baseRevision: string | null;
   readonly value: unknown;
+  readonly base?: unknown;
 }
 
 /** What `open` found. `fresh`: no stored draft. `restored`: the stored draft is on the server's revision.
@@ -82,6 +83,16 @@ export interface DraftStore {
   forget(documentKey: string): void;
   /** Accept a saved snapshot as the new base, preserving edits made during the request. */
   saved(documentKey: string, revision: string | null, value: unknown): void;
+  /** Accepts `saved` as the new base and `value` as the draft: the draft joined with what was saved elsewhere. */
+  rebase(
+    documentKey: string,
+    revision: string | null,
+    saved: unknown,
+    value: unknown,
+  ): void;
+  /** The value the draft started from, which is what a change made elsewhere is measured against. Undefined when it is
+   *  not known, or the document is not open. */
+  startedFrom(documentKey: string): unknown;
   /** Every open document's entry, dirty or not. */
   entries(): ReadonlyMap<string, DraftEntry>;
   /** The keys of the documents that differ from their base. */
@@ -95,6 +106,8 @@ interface OpenDocument {
   /** The server's copy. A signal, so a mark of a changed field follows a save, which moves the base. */
   readonly base: Signal<ServerDocument>;
   readonly entry: Signal<DraftEntry>;
+  /** The value of the draft's base revision: the server's, unless a restored draft is older than it. */
+  started: unknown;
 }
 
 /** The saved value of a document that is not open: none, and it does not change. */
@@ -132,16 +145,20 @@ export function createDraftStore(): DraftStore {
       value: draft.value,
       dirty: !sameValue(draft.value, base.value),
     };
+    const started =
+      draft.baseRevision === base.revision ? base.value : draft.base;
     const existing = documents.get(documentKey);
     if (existing === undefined) {
       documents.set(documentKey, {
         base: signal(base),
         entry: signal(entry),
+        started,
       });
       membership.value += 1;
       return;
     }
     // Reopening keeps the same signal, so subscribers see the new value.
+    existing.started = started;
     batch(() => {
       existing.base.value = base;
       existing.entry.value = entry;
@@ -153,7 +170,31 @@ export function createDraftStore(): DraftStore {
     membership.value += 1;
   }
 
+  function rebase(
+    documentKey: string,
+    revision: string | null,
+    saved: unknown,
+    value: unknown,
+  ): void {
+    const doc = openedDocument(documentKey);
+    doc.started = saved;
+    batch(() => {
+      doc.base.value = { revision, value: saved };
+      doc.entry.value = {
+        baseRevision: revision,
+        value,
+        dirty: !sameValue(value, saved),
+      };
+    });
+  }
+
   return {
+    rebase,
+
+    startedFrom(documentKey) {
+      return documents.get(documentKey)?.started;
+    },
+
     open(documentKey, server, stored) {
       if (stored === undefined) {
         put(documentKey, server, {
@@ -230,6 +271,7 @@ export function createDraftStore(): DraftStore {
         forgetDocument(documentKey);
         return discarded;
       }
+      doc.started = base.value;
       doc.entry.value = {
         baseRevision: base.revision,
         value: base.value,
@@ -251,16 +293,8 @@ export function createDraftStore(): DraftStore {
     forget: forgetDocument,
 
     saved(documentKey, revision, value) {
-      const doc = openedDocument(documentKey);
-      const current = doc.entry.peek().value;
-      batch(() => {
-        doc.base.value = { revision, value };
-        doc.entry.value = {
-          baseRevision: revision,
-          value: current,
-          dirty: !sameValue(current, value),
-        };
-      });
+      const current = openedDocument(documentKey).entry.peek().value;
+      rebase(documentKey, revision, value, current);
     },
 
     entries() {

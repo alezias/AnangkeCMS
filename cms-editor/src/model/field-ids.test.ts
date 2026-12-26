@@ -4,6 +4,7 @@ import {
   idOfBlockDescription,
   idOfChild,
   idOfDescription,
+  idOfItemDescription,
   idOfPath,
   idOfRow,
   idOfRowBody,
@@ -57,6 +58,10 @@ describe('the ids of the help text', () => {
   it('builds the id of a field`s help text and of a block`s, from the field`s id', () => {
     expect(idOfDescription('field-greeting')).toBe('field-greeting%help');
     expect(idOfBlockDescription('field-blocks-0')).toBe('field-blocks-0%block');
+  });
+
+  it('builds the id of the help text a list of simple values draws once for its items', () => {
+    expect(idOfItemDescription('field-tags')).toBe('field-tags%item');
   });
 
   it('never meets the id of another control, whatever the key', () => {

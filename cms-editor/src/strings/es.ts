@@ -83,6 +83,9 @@ export const es: Strings = {
   deleteDocument: 'Borrar',
   confirmDelete: (name) => `¿Borrar ${name}? Su archivo se quitará del sitio.`,
   confirmDeleteAction: 'Sí, borrar',
+  deleteInUse: (name) =>
+    `${name} está en uso. Antes de borrar, quita su referencia de aquí y guarda:`,
+  placesMore: (count) => `y ${count} más`,
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeHidden: 'Oculto',
@@ -123,6 +126,9 @@ export const es: Strings = {
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
   keepMine: 'Conservar los míos',
   discardMine: 'Descartar los míos',
+  useTheirs: 'Usar los otros',
+  otherVersion: (value) => `Otra versión: ${value}`,
+  emptyValue: 'vacío',
   changeStates: {
     created: 'Creado',
     modified: 'Modificado',
@@ -188,8 +194,10 @@ export const es: Strings = {
     'hay un campo obligatorio vacío; complétalo antes de guardar',
   saveRequiredUnchecked:
     'no se pudieron comprobar los campos obligatorios; vuelve a intentar guardar',
-  saveConflict:
-    'Cambió desde que lo abriste. Recarga para tomar la versión guardada, o conserva la tuya.',
+  deleteChanged: 'No se borró: cambió en otra parte.',
+  saveChangedAgain: 'Volvió a cambiar. Pulsa Guardar.',
+  joinedElsewhere: 'Se unieron los cambios hechos en otra parte.',
+  conflictFields: (name) => `En «${name}» también cambió en otra parte:`,
   fixedDocumentNote:
     'Este documento forma parte del conjunto fijo del sitio: se puede editar, no borrar.',
   saveFixedCollection: (key) =>
@@ -275,8 +283,7 @@ export const es: Strings = {
   closeDocument: 'Cerrar',
   documentFailed: (text) => `No se pudo abrir el documento: ${text}`,
   draftChanged: 'Este documento cambió desde que empezaste a editarlo.',
-  editedInAnotherTab:
-    'Este documento se está editando en otra pestaña. Gana la pestaña que guarde al final.',
+  editedInAnotherTab: 'Este documento se está editando en otra pestaña.',
   readOnlyCollection:
     'Esta colección es de solo lectura: sus documentos se muestran, pero no se pueden cambiar aquí.',
   readOnlyFormat:

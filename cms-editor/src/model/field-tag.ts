@@ -1,7 +1,7 @@
 // The text of the tag that the preview draws on the outline of a field with no position of its own (`preview:highlight`):
 // the field's label and its value as the form shows them, the value cut at 40 characters.
 import type { FieldNode } from 'cms-contract';
-import { referenceIdOf } from './reference-choices.ts';
+import { formTextOf } from './form-text.ts';
 
 /** The text of a field's tag for a value: the label, then the value after a colon, an empty value leaving the label alone.
  *  A switch reads as its yes or no in lower case; a reference as the name of its document, or its id while the name is not
@@ -21,6 +21,8 @@ export function tagTextOf(
   return `${node.label}: ${cut}`;
 }
 
+/** The value's line in the form, or '' when it has none. A switch reads in lower case, and one with nothing set is off
+ *  unless it may be empty. */
 function shownOf(
   node: FieldNode,
   value: unknown,
@@ -28,16 +30,10 @@ function shownOf(
   nameOf?: (key: string) => string | undefined,
 ): string {
   if (node.kind === 'boolean') {
-    if (value === true) return words.yes.toLowerCase();
-    return value === false || node.nullable !== true
-      ? words.no.toLowerCase()
-      : '';
+    if (value !== true && value !== false && node.nullable === true) return '';
+    return (value === true ? words.yes : words.no).toLowerCase();
   }
-  if (node.kind === 'reference') {
-    const id = referenceIdOf(value) ?? '';
-    return id === '' ? '' : (nameOf?.(`${node.collection}/${id}`) ?? id);
-  }
-  return typeof value === 'string' || typeof value === 'number'
-    ? String(value)
-    : '';
+  // A value of another type than its field is no text.
+  if (typeof value === 'boolean') return '';
+  return formTextOf(node, value, words, nameOf) ?? '';
 }

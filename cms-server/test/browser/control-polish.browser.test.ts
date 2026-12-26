@@ -77,10 +77,10 @@ async function visibilityOf(locator: Locator): Promise<string> {
   return locator.evaluate((node) => getComputedStyle(node).visibility);
 }
 
-/** A row's own up or down arrow: in its header, or in its actions when it is an inline row. */
+/** A row's own up or down arrow: in its header, in the end of its control, or in its actions when it is a list of lists. */
 function arrowOf(row: Locator, kind: 'up' | 'down'): Locator {
   return row.locator(
-    `:scope > .row-head > .row-actions > .row-${kind}, :scope > .row-actions > .row-${kind}`,
+    `:scope > .row-head > .row-actions > .row-${kind}, :scope > .row-actions > .row-${kind}, :scope > .row-field > .row-end > .row-actions > .row-${kind}`,
   );
 }
 
@@ -138,6 +138,32 @@ async function openHome(page: Page, cmsOrigin: string): Promise<void> {
   await home.waitFor({ timeout: 60_000 });
   await home.click();
   await page.locator(`section.form[data-document="${HOME}"]`).waitFor();
+}
+
+/** The editor on the blog post of the page /blog/blog-1, with its document open in the form. */
+async function openPost(
+  page: Page,
+  cmsOrigin: string,
+  previewOrigin: string,
+): Promise<void> {
+  await page.goto(`${cmsOrigin}/editor/`);
+  await page
+    .locator('footer p[data-level="ok"]')
+    .filter({ hasText: /^Page \/ rendered in |^Página \/ renderizada en / })
+    .waitFor({ state: 'attached' });
+  const frame = page
+    .frames()
+    .find((item) => item.url().startsWith(previewOrigin));
+  if (frame === undefined) throw new Error('no preview frame');
+  await frame.evaluate(() => {
+    location.assign('/blog/blog-1');
+  });
+  await frame.waitForURL('**/blog/blog-1');
+  await page
+    .locator('aside li[data-key="blog/blog-1"] > button')
+    .first()
+    .click();
+  await page.locator('section.form[data-document="blog/blog-1"]').waitFor();
 }
 
 /** The list of the form with two rows or more: its rows are the list's own. */
@@ -385,7 +411,7 @@ describe('the controls of the panel (Chromium)', () => {
           .locator(':scope > .list-row')
           .nth(1);
         const nestedTrash = nestedRow.locator(
-          ':scope > .row-actions > .row-remove',
+          ':scope > .row-actions > .row-remove, :scope > .row-field > .row-end > .row-actions > .row-remove',
         );
         // The rows get a Show in preview line when the preview answers, which moves the rows below: the pointer waits for it.
         await nestedRow
@@ -398,6 +424,69 @@ describe('the controls of the panel (Chromium)', () => {
           .poll(() => colorNow(nestedTrash))
           .toBe(PALETTE.light.danger);
         expect(await colorNow(outerTrash)).toBe(PALETTE.light.muted);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 300_000);
+
+  it('wraps the buttons of a row of one value under its control when the panel is narrow, and keeps them at the right edge of every row', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        // The panel's minimum width: a control of a row of one value is narrower than its 140 px, so the buttons wrap.
+        await context.addInitScript(() => {
+          if (location.hostname === 'cms.localhost')
+            localStorage.setItem('avc:v1:panel-width', '320');
+        });
+        const page = await context.newPage();
+        await openPost(page, cmsOrigin, previewOrigin);
+        const rows = page
+          .getByRole('group', { name: 'Tags' })
+          .locator(':scope > .list-rows > .list-row');
+        const count = await rows.count();
+        expect(count).toBeGreaterThanOrEqual(2);
+        for (let index = 0; index < count; index += 1) {
+          const placed = await rows.nth(index).evaluate((row) => {
+            const field = row.querySelector(':scope > .row-field');
+            const control = field?.querySelector(':scope > .row-control');
+            const end = field?.querySelector(':scope > .row-end');
+            if (!field || !control || !end)
+              throw new Error('no row of one value');
+            return {
+              controlBottom: control.getBoundingClientRect().bottom,
+              endTop: end.getBoundingClientRect().top,
+              endRight: end.getBoundingClientRect().right,
+              fieldRight: field.getBoundingClientRect().right,
+            };
+          });
+          expect(
+            placed.endTop,
+            `row ${index + 1} wraps`,
+          ).toBeGreaterThanOrEqual(placed.controlBottom - 1);
+          expect(
+            placed.endRight,
+            `row ${index + 1} at the right edge`,
+          ).toBeCloseTo(placed.fieldRight, 0);
+        }
+        // A checkbox in such a control keeps its own width: the stretch of the text fields is not for it. No list of
+        // checkboxes is in the sample site, so one is put in the first row's control for the measure, and taken out again.
+        const checkbox = await rows.nth(0).evaluate((row) => {
+          const control = row.querySelector(
+            ':scope > .row-field > .row-control',
+          );
+          if (!control) throw new Error('no control');
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          control.append(box);
+          const width = Number.parseFloat(getComputedStyle(box).width);
+          const controlWidth = control.getBoundingClientRect().width;
+          box.remove();
+          return { width, controlWidth };
+        });
+        expect(checkbox.width).toBeLessThan(checkbox.controlWidth / 2);
       } finally {
         await context.close();
       }

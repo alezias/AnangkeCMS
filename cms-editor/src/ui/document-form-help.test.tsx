@@ -3,10 +3,14 @@
 // heading, and under the form for the type of a root union. Each control names its note in aria-describedby; a field with no
 // description has neither the note nor the attribute. A title in the schema is the label.
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from '../model/document-session.ts';
-import { createDraftStore } from '../model/draft-store.ts';
+import {
+  createDocumentSession,
+  type DocumentSession,
+} from '../model/document-session.ts';
+import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -138,6 +142,47 @@ const DOCUMENTS: Record<string, unknown> = {
     buildTime: false,
     value: { type: 'cta', buttonLabel: 'Join' },
   },
+  // The codes of its help text: `store` reads a field of another document (its saved value, as the answer gives it), and
+  // `qty` a field that the answer gives no text for.
+  // The same, with the code read from a field of this document: the draft of the field is what the code draws.
+  'pages/self': {
+    key: 'pages/self',
+    format: 'json',
+    editable: true,
+    revision: 'r6',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Welcome' },
+    placeholders: {
+      store: { from: 'pages/self#headline', text: 'Welcome' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
+  // The codes of its help text read the headline of pages/home: the draft of that headline, when this session has one, is
+  // what the code draws.
+  'pages/shelf': {
+    key: 'pages/shelf',
+    format: 'json',
+    editable: true,
+    revision: 'r7',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Shelf' },
+    placeholders: {
+      store: { from: 'pages/home#headline', text: 'Welcome' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
+  'pages/codes': {
+    key: 'pages/codes',
+    format: 'json',
+    editable: true,
+    revision: 'r5',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Welcome' },
+    placeholders: {
+      store: { from: 'shop/info#name', text: 'Shop' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
 };
 
 function fakeFetch(): FetchLike {
@@ -171,15 +216,22 @@ function servicesStub(): FieldServices {
   };
 }
 
-async function formOf(
+async function sessionAndForm(
   key: string,
   nameOf?: (key: string) => string | undefined,
-): Promise<HTMLElement> {
+  beforeOpen?: (session: DocumentSession) => Promise<void>,
+): Promise<{
+  root: HTMLElement;
+  session: DocumentSession;
+  store: DraftStore;
+}> {
+  const store = createDraftStore();
   const session = createDocumentSession({
     fetchImpl: fakeFetch(),
-    store: createDraftStore(),
+    store,
     changed: vi.fn(),
   });
+  await beforeOpen?.(session);
   await session.open(key);
   const root = document.createElement('div');
   render(
@@ -193,7 +245,14 @@ async function formOf(
     />,
     root,
   );
-  return root;
+  return { root, session, store };
+}
+
+async function formOf(
+  key: string,
+  nameOf?: (key: string) => string | undefined,
+): Promise<HTMLElement> {
+  return (await sessionAndForm(key, nameOf)).root;
 }
 
 /** The text of the notes an element names in `aria-describedby`, in that order. */
@@ -389,20 +448,96 @@ describe('DocumentForm: the help text of a group, a list and a block', () => {
 });
 
 describe('DocumentForm: the help text of a list of simple values', () => {
-  it('shows the note of an item on the first item only, and names it on every item', async () => {
+  it("draws the note of the items once, under the list's own, and names it on every item", async () => {
     const root = await formOf('pages/many');
     const rows = [...root.querySelectorAll('.list-row.inline')];
     expect(rows.length).toBe(3);
+    // Each row keeps its note hidden, for its control to name; the list draws the note once, under its heading.
     expect(
       rows.map((row) =>
         row.querySelector('.field-description')?.hasAttribute('hidden'),
       ),
-    ).toStrictEqual([false, true, true]);
-    expect(
-      rows.map((row) => row.querySelector('.field-description')?.textContent),
-    ).toStrictEqual(['Tag note', 'Tag note', 'Tag note']);
+    ).toStrictEqual([true, true, true]);
     expect(
       rows.map((row) => describedBy(root, row.querySelector('input'))),
     ).toStrictEqual([['Tag note'], ['Tag note'], ['Tag note']]);
+    const list = rows[0]?.closest('fieldset');
+    expect(
+      [...(list?.querySelectorAll(':scope > .field-description') ?? [])].map(
+        (note) => [note.textContent, note.hasAttribute('hidden')],
+      ),
+    ).toStrictEqual([
+      ['Tags note', false],
+      ['Tag note', false],
+    ]);
+  });
+});
+
+describe('DocumentForm: the codes of a help text', () => {
+  it('draws a code with the saved value its document gave when the form opened, and a code with none as written', async () => {
+    const root = await formOf('pages/codes');
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Shop and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code with the unsaved draft of the document it reads from, when that document is not the open one', async () => {
+    const { root } = await sessionAndForm(
+      'pages/shelf',
+      undefined,
+      async (session) => {
+        await session.open('pages/home');
+        await act(() => {
+          session.write(['headline'], 'Hello');
+        });
+      },
+    );
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code with the value its document holds after a save and after a discard, not the value the form opened with', async () => {
+    const { root, session, store } = await sessionAndForm('pages/shelf');
+    await act(async () => {
+      await session.open('pages/home');
+    });
+    await act(() => {
+      session.write(['headline'], 'Hello');
+    });
+    // What a save leaves: the saved value is the held one, and the draft is clean.
+    store.saved('pages/home', 'r2', session.value.value);
+    await act(async () => {
+      await session.open('pages/shelf');
+    });
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
+    await act(async () => {
+      await session.open('pages/home');
+    });
+    await act(() => {
+      session.write(['headline'], 'Bye');
+    });
+    store.discard('pages/home');
+    await act(async () => {
+      await session.open('pages/shelf');
+    });
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code of the open document with its draft value, as the form changes it', async () => {
+    const { root, session } = await sessionAndForm('pages/self');
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Welcome and {qty} as they are.',
+    ]);
+    await act(() => {
+      session.write(['headline'], 'Hello');
+    });
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
   });
 });

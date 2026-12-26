@@ -391,6 +391,7 @@ describe('the shell and the node', () => {
       frameLoads: 0,
       frameText: 'The preview opens when the preview node is ready.',
       unanswered: false,
+      loading: false,
       path: undefined,
       documents: [],
       pageReads: [],
@@ -4138,6 +4139,200 @@ describe('the shell stops', () => {
     const h = harness();
     h.shell.start();
     expect(h.listenedTo).toStrictEqual(['message']);
+  });
+});
+
+describe('the Reload preview turn', () => {
+  /** A started shell whose frame has its URL: the first load is on its way, and the turn runs. */
+  async function loadingShell(replies?: (url: string) => Reply) {
+    const h = harness({
+      status: statusBody('ready'),
+      ...(replies === undefined ? {} : { replies }),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    return h;
+  }
+
+  /** A started shell whose page has answered: the turn is over. */
+  async function onScreen() {
+    const h = await loadingShell();
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/') });
+    return h;
+  }
+
+  it('turns from the first load until the page answers', async () => {
+    const h = harness({ status: statusBody('ready') });
+    expect(h.shell.view.value.loading).toBe(false);
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.view.value.loading).toBe(true);
+    h.shell.frameLoaded();
+    expect(h.shell.view.value.loading).toBe(true);
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/') });
+    expect(h.shell.view.value.loading).toBe(false);
+  });
+
+  it('starts at once when Reload preview is pressed, and a second press loads again', async () => {
+    const h = await onScreen();
+    h.shell.reload();
+    expect(h.shell.view.value.loading).toBe(true);
+    h.shell.reload();
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    expect(h.shell.view.value.loading).toBe(true);
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/') });
+    expect(h.shell.view.value.loading).toBe(false);
+  });
+
+  it('starts nothing for a press while the node is not ready', async () => {
+    const h = await onScreen();
+    h.setStatus(statusBody('starting'));
+    await vi.waitFor(() => {
+      h.fireTimers();
+      expect(h.shell.view.value.frameText).toBeDefined();
+    });
+    const asked = urlCalls(h).length;
+    h.shell.reload();
+    await settle();
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(urlCalls(h)).toHaveLength(asked);
+  });
+
+  it('starts for a page asked for, and not for the page the frame is on', async () => {
+    const h = await onScreen();
+    h.shell.showPage('/');
+    expect(h.shell.view.value.loading).toBe(false);
+    h.shell.openPage('/blog/a');
+    expect(h.shell.view.value.loading).toBe(true);
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog/a') });
+    expect(h.shell.view.value.loading).toBe(false);
+  });
+
+  it('does not start for a draft: typing sends it to the frame and asks for no page', async () => {
+    const h = await onScreen();
+    const asked = urlCalls(h).length;
+    h.shell.draftsChanged();
+    await settle();
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(urlCalls(h)).toHaveLength(asked);
+  });
+
+  it('stops when the node is no longer ready, and the frame says why', async () => {
+    const h = await loadingShell();
+    expect(h.shell.view.value.loading).toBe(true);
+    h.setStatus(statusBody('starting'));
+    await vi.waitFor(() => {
+      h.fireTimers();
+      expect(h.shell.view.value.loading).toBe(false);
+    });
+    expect(h.shell.view.value.frameText).toBeDefined();
+  });
+
+  it('stops when the preview URL cannot be asked for', async () => {
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) =>
+        url.startsWith('/api/preview-url')
+          ? { status: 500, body: { message: 'no token' } }
+          : standardReplies(() => statusBody('ready'))(url),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(1));
+    await settle();
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.frameSrc).toBeUndefined();
+    expect(h.shell.view.value.message?.level).toBe('error');
+  });
+
+  it('stops on another origin, where the editor shows its one message', async () => {
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) =>
+        url.startsWith('/api/preview-url')
+          ? {
+              status: 403,
+              body: {
+                error: 'cross-origin',
+                message: 'not origins.cms',
+                cmsOrigin: 'http://cms.localhost:4400',
+              },
+            }
+          : standardReplies(() => statusBody('ready'))(url),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(1));
+    await settle();
+    expect(h.shell.view.value.originOnly).toBe(true);
+    expect(h.shell.view.value.loading).toBe(false);
+  });
+
+  it('stops when the frame does not answer within five seconds of its load', async () => {
+    const h = await loadingShell();
+    h.shell.frameLoaded();
+    expect(h.shell.view.value.loading).toBe(true);
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(true);
+    expect(h.shell.view.value.loading).toBe(false);
+  });
+
+  it('stops for a page the node does not have', async () => {
+    const h = await loadingShell();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:missing', path: '/gone' },
+    });
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.noPage).toBe(true);
+  });
+
+  it('stops for a page that throws when it is loaded', async () => {
+    const h = await loadingShell();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:failed', path: '/broken', message: 'boom' },
+    });
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.renderFailure).toBe('boom');
+  });
+
+  it('stops for a page whose bridge speaks another protocol version', async () => {
+    const h = await loadingShell();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { ...readyOf('/'), protocol: PROTOCOL_VERSION + 1 },
+    });
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.message?.level).toBe('error');
+  });
+
+  it('stops for a render the server refused with an error', async () => {
+    const h = await loadingShell();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/',
+        status: 500,
+        message: '{"message":"title is not a string"}',
+      },
+    });
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.message?.level).toBe('error');
+  });
+
+  it('stops for a page the changes remove', async () => {
+    const h = await loadingShell();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:error', path: '/', status: 404, message: '' },
+    });
+    expect(h.shell.view.value.loading).toBe(false);
+    expect(h.shell.view.value.pageMissing).toBe(true);
   });
 });
 

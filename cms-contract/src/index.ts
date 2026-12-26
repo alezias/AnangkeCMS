@@ -9,6 +9,7 @@ export * from './errors.ts';
 export * from './field-tree.ts';
 export * from './fixed-set.ts';
 export * from './mark.ts';
+export * from './placeholders.ts';
 export * from './refused-keys.ts';
 export * from './requests.ts';
 export * from './shapes.ts';
