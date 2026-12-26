@@ -381,6 +381,66 @@
       ]
     }
   },
+  "fixtures-sections": {
+    "loader": {
+      "kind": "glob",
+      "pattern": "**/*.json",
+      "base": "src/content/fixtures-sections"
+    },
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "sections": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "title": "Título"
+              },
+              "note": {
+                "type": "string",
+                "title": "Nota"
+              },
+              "anchor": {
+                "type": "string",
+                "title": "Ancla"
+              },
+              "hidden": {
+                "default": false,
+                "type": "boolean",
+                "title": "Oculta"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "dark",
+                  "light"
+                ],
+                "title": "Tono"
+              }
+            },
+            "required": [
+              "title",
+              "note",
+              "anchor",
+              "tone"
+            ]
+          }
+        }
+      },
+      "required": [
+        "title",
+        "sections"
+      ]
+    }
+  },
   "homepage": {
     "loader": {
       "kind": "glob",
