@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { FieldNode } from 'cms-contract';
+import { type FieldNode, fieldTree } from 'cms-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
@@ -8,6 +8,10 @@ import { createDocumentSession } from '../model/document-session.ts';
 import { splitDocuments } from '../model/document-split.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
+import {
+  createPreviewCopies,
+  type PreviewCopies,
+} from '../model/preview-copy.ts';
 import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
 import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
@@ -111,6 +115,7 @@ function harness(
     replies?: (url: string) => Reply;
     frameMissing?: boolean;
     drafts?: DraftStore;
+    copies?: PreviewCopies;
     pageRendered?: (documents: readonly string[]) => void;
     pageChanged?: (asked: boolean) => void;
     clickToField?: boolean;
@@ -163,6 +168,7 @@ function harness(
     },
     schedule,
     ...(options.drafts === undefined ? {} : { drafts: options.drafts }),
+    ...(options.copies === undefined ? {} : { copies: options.copies }),
     ...(options.pageRendered === undefined
       ? {}
       : { pageRendered: options.pageRendered }),
@@ -5276,5 +5282,242 @@ describe('the shell and a page that could not be rendered', () => {
     send(message);
     expect(failedOf(h)).toEqual([]);
     expect(h.shell.view.value.renderFailure).toBeUndefined();
+  });
+});
+
+describe('what the site refuses of a draft is held back from the preview', () => {
+  const KEY = 'pages/a';
+  const old = { name: 'Old', code: 'A1' };
+  const text = { type: 'string' };
+
+  /** A ready shell on page `/`, with a draft of a page whose rows have a name and a code, and its copies. */
+  async function heldShell(rows: readonly unknown[]) {
+    const drafts = createDraftStore();
+    drafts.open(KEY, { revision: 'r1', value: { title: 'T', rows: [old] } });
+    drafts.set(KEY, ['rows'], rows);
+    const row = {
+      type: 'object',
+      properties: { name: text, code: text },
+      required: ['name', 'code'],
+    };
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { title: text, rows: { type: 'array', items: row } },
+          required: ['title', 'rows'],
+        },
+      },
+    });
+    const copies = createPreviewCopies({
+      treeOf: async () => ({ tree, format: 'json', unreadable: false }),
+      savedOf: (key) => drafts.savedAt(key, []),
+      firstOf: async () => undefined,
+    });
+    const h = harness({ status: statusBody('ready'), drafts, copies });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const page = (data: unknown): void =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    page(readyOf('/'));
+    /** Sends the copies made so far. */
+    const sent = async (): Promise<void> => {
+      await vi.waitFor(() =>
+        expect(
+          h.timers.some(
+            (timer) =>
+              !timer.cancelled && !timer.done && timer.ms === DRAFT_PAUSE_MS,
+          ),
+        ).toBe(true),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      for (const timer of h.timers)
+        if (!timer.cancelled && !timer.done && timer.ms === DRAFT_PAUSE_MS) {
+          timer.done = true;
+          timer.run();
+        }
+    };
+    const posted = (type: string) =>
+      h.frame.postMessage.mock.calls
+        .map(([message]) => message)
+        .filter((message) => message.type === type);
+    const refuse = (path: (string | number)[], key = KEY): void =>
+      page({
+        type: 'preview:error',
+        path: '/',
+        status: 422,
+        message: 'Unsaved changes do not fit the schema',
+        errors: [{ key, path, message: 'no' }],
+        draftId: posted('preview:draft').at(-1)?.draftId,
+      });
+    const render = (): void =>
+      page(renderedOf('/', [KEY], [], posted('preview:draft').at(-1)?.draftId));
+    /** The rows of the newest draft the page got. */
+    const rowsSent = () => posted('preview:draft').at(-1)?.documents[KEY]?.rows;
+    await sent();
+    return { h, page, sent, posted, refuse, render, rowsSent, drafts };
+  }
+
+  it('sends the samples, then the draft without the refused row, with nothing said', async () => {
+    const held = await heldShell([{ name: '', code: '' }, old]);
+    expect(held.rowsSent()).toStrictEqual([
+      { name: 'Name', code: 'Code' },
+      old,
+    ]);
+    held.refuse(['rows', 0, 'code']);
+    expect(held.h.shell.view.value.lastValid).toBe(false);
+    expect(held.h.shell.view.value.message).toBeUndefined();
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([old]);
+    held.render();
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([]);
+    expect(held.h.shell.view.value.renderedPath).toBe('/');
+  });
+
+  it('marks a refused value while its last good one is shown', async () => {
+    const held = await heldShell([{ name: 'New', code: 'A2' }]);
+    held.render();
+    held.drafts.set(KEY, ['rows', 0, 'code'], 'x');
+    held.h.shell.draftsChanged();
+    await held.sent();
+    held.refuse(['rows', 0, 'code']);
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([{ name: 'New', code: 'A2' }]);
+    held.render();
+    expect(held.h.shell.view.value.lastValid).toBe(false);
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([
+      { key: KEY, path: ['rows', 0, 'code'], message: 'no' },
+    ]);
+  });
+
+  it('corrects the copies of one change twice at most, and again after the next change', async () => {
+    const row = (name: string) => ({ name, code: 'x' });
+    const held = await heldShell([row('B'), row('C'), row('D'), old]);
+    for (const _ of [1, 2]) {
+      held.refuse(['rows', 0, 'code']);
+      expect(held.h.shell.view.value.lastValid).toBe(false);
+      await held.sent();
+    }
+    expect(held.rowsSent()).toStrictEqual([row('D'), old]);
+    held.refuse(['rows', 0, 'code']);
+    expect(held.h.shell.view.value.lastValid).toBe(true);
+    // The mark is on the row of the draft.
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([
+      { key: KEY, path: ['rows', 2, 'code'], message: 'no' },
+    ]);
+    held.drafts.set(KEY, ['title'], 'U');
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([old]);
+    held.render();
+    expect(held.h.shell.view.value.lastValid).toBe(false);
+  });
+
+  it('says that the last valid version is shown when nothing can be held back', async () => {
+    const held = await heldShell([old, { name: 'New', code: 'A2' }]);
+    held.refuse(['title'], 'pages/b');
+    expect(held.h.shell.view.value.lastValid).toBe(true);
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([
+      { key: 'pages/b', path: ['title'], message: 'no' },
+    ]);
+  });
+
+  it('names a field to the page, and reads it from the page, by the place each side has it at', async () => {
+    const held = await heldShell([{ name: 'New', code: 'x' }, old]);
+    const { shell } = held.h;
+    held.refuse(['rows', 0, 'code']);
+    await held.sent();
+    held.render();
+
+    void shell.scrollTo(KEY, ['rows', 1, 'name']);
+    expect(held.posted('preview:scroll-to').at(-1)?.path).toStrictEqual([
+      'rows',
+      0,
+      'name',
+    ]);
+    expect(await shell.scrollTo(KEY, ['rows', 0, 'name'])).toBe('no');
+    shell.highlight(KEY, ['rows', 1, 'name']);
+    expect(held.posted('preview:highlight').at(-1)).toStrictEqual({
+      type: 'preview:highlight',
+      kind: 'editing',
+      document: KEY,
+      path: ['rows', 0, 'name'],
+    });
+    shell.highlight(KEY, ['rows', 0, 'name']);
+    expect(held.posted('preview:highlight').at(-1)).toStrictEqual({
+      type: 'preview:highlight',
+      kind: 'none',
+    });
+
+    const place = { text: 'Old', tag: 'p', x: 1, y: 1, target: 'text' };
+    held.page({
+      type: 'preview:click',
+      document: KEY,
+      path: ['rows', 0, 'name'],
+      ...place,
+    });
+    expect(shell.click.value?.path).toStrictEqual(['rows', 1, 'name']);
+    held.page({ type: 'preview:click', ...place });
+    expect(shell.click.value).toStrictEqual({
+      type: 'preview:click',
+      ...place,
+    });
+    const hovered = vi.fn(async () => 'Name');
+    shell.onHover(hovered);
+    held.page({
+      type: 'preview:hover',
+      document: KEY,
+      path: ['rows', 0, 'name'],
+    });
+    expect(hovered).toHaveBeenCalledWith({
+      kind: 'hover',
+      document: KEY,
+      path: ['rows', 1, 'name'],
+    });
+    await vi.waitFor(() =>
+      expect(held.posted('preview:hover-name')).toStrictEqual([
+        {
+          type: 'preview:hover-name',
+          document: KEY,
+          path: ['rows', 0, 'name'],
+          name: 'Name',
+        },
+      ]),
+    );
+    held.page({
+      type: 'preview:shown',
+      path: '/',
+      documents: {
+        [KEY]: {
+          body: [['rows', 0, 'name']],
+          head: [['title']],
+          landmarks: { main: [['rows', 0, 'name']] },
+        },
+      },
+      complete: true,
+      draftId: held.posted('preview:draft').at(-1)?.draftId,
+    });
+    const shown = shell.shown.value?.documents.get(KEY);
+    expect(shown?.body).toStrictEqual([['rows', 1, 'name']]);
+    expect(shown?.head).toStrictEqual([['title']]);
+    expect(shown?.places).toStrictEqual(['main']);
+  });
+
+  it('tells a move by the place the page has the row at, and the one it will have', async () => {
+    const more = { name: 'More', code: 'A3' };
+    const held = await heldShell([{ name: 'New', code: 'x' }, old, more]);
+    held.refuse(['rows', 0, 'code']);
+    await held.sent();
+    held.render();
+    held.drafts.set(KEY, ['rows'], [{ name: 'New', code: 'x' }, more, old]);
+    held.h.shell.moved(KEY, ['rows', 1], ['rows', 2]);
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(held.posted('preview:highlight').at(-1)).toMatchObject({
+      kind: 'moved',
+      path: ['rows', 0],
+      from: ['rows', 1],
+    });
   });
 });

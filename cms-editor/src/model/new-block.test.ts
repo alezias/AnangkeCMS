@@ -163,7 +163,7 @@ describe('newBlockOf: the block a new row of a branch starts as', () => {
     });
     expect(newBlockOf(node, branchNamed(node, 'count'))).toStrictEqual({
       type: 'count',
-      count: 0,
+      count: '',
     });
   });
 
@@ -441,7 +441,7 @@ describe('startOf: what a new item holds, as the schema asks for it', () => {
           item: { ...item, kind: 'number' },
         },
       }),
-    ).toStrictEqual([[0]]);
+    ).toStrictEqual([['']]);
     expect(startOf(blocksUnion())).toBeNull();
   });
 

@@ -14,13 +14,14 @@ import { keyOf } from './new-block.ts';
 
 type Path = readonly FieldSegment[];
 
-/** A list's item as a field of its own: an item that the site refuses empty (an image, a reference, a date, a text with a
- *  rule) is required, as a field is. */
+/** A list's item as a field of its own: an item that the site refuses empty (an image, a reference, a date, a number, a
+ *  text with a rule) is required, as a field is. */
 export function asItem(item: FieldNode): FieldNode {
   const needed =
     item.kind === 'image' ||
     item.kind === 'reference' ||
     item.kind === 'date' ||
+    (item.kind === 'number' && item.inferred !== true) ||
     ((item.kind === 'string' ||
       item.kind === 'text' ||
       item.kind === 'markdown') &&

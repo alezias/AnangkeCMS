@@ -76,14 +76,14 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block', 
     return { type: 'text', fields: [discriminatorOf(), ...fields] };
   }
 
-  it('is the first required field that holds no value: an empty text, not a number at zero', () => {
+  it('is the first required field that holds no value: an empty text, and a number not written yet', () => {
     const node = blocksUnion();
     expect(
       firstEmptyRequiredOf(node, node.branches[0] as UnionBranch),
     ).toStrictEqual(['title']);
     expect(
       firstEmptyRequiredOf(node, node.branches[1] as UnionBranch),
-    ).toBeUndefined();
+    ).toStrictEqual(['count']);
   });
 
   it('names a required field by its own key, dots included, not by the last part of its path', () => {
@@ -101,7 +101,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block', 
     expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['a.b']);
   });
 
-  it('skips a required field that holds a value (zero, false, an enum option) and an optional empty one', () => {
+  it('skips a required field that holds a value (false, an enum option) and an optional empty one', () => {
     const node = blocksUnion();
     const branch = branchWith([
       {
@@ -110,7 +110,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block', 
         label: 'Count',
         hidden: false,
         required: true,
-        kind: 'number',
+        kind: 'boolean',
       },
       {
         path: 'blocks[].flag',
@@ -224,7 +224,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block', 
             label: 'Count',
             hidden: false,
             required: true,
-            kind: 'number',
+            kind: 'boolean',
           },
         ],
       },
@@ -249,7 +249,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block', 
         label: 'Count',
         hidden: false,
         required: true,
-        kind: 'number',
+        kind: 'boolean',
       },
     ]);
     expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();

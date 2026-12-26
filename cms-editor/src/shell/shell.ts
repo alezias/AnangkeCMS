@@ -7,6 +7,7 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
 import {
   type ClickMessage,
+  type EditorMessage,
   type FieldError,
   isImagePlaceholderLimit,
   type OwnDocument,
@@ -33,6 +34,7 @@ import type { PageHover } from '../model/hover-name.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { samePage } from '../model/page-owner.ts';
+import type { PreviewCopies } from '../model/preview-copy.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
@@ -149,6 +151,8 @@ export interface ShellDeps {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The drafts that go to the preview on top of the overlay. Undefined: none. */
   readonly drafts?: Pick<DraftStore, 'entries'>;
+  /** Makes the copies of the drafts that the preview is sent. Undefined: the drafts go as they are. */
+  readonly copies?: PreviewCopies;
   /** Called after each newest successful render, with the documents it read. A failed render, and an answer to an older
    *  draft, do not call it. */
   readonly pageRendered?: (documents: readonly string[]) => void;
@@ -258,8 +262,53 @@ function probeKeyOf(path: string, reads: readonly string[]): string {
   return JSON.stringify([path, [...reads].sort()]);
 }
 
+/** The most renders that one change of a draft asks for beside its own, each with more of what the site refuses held back. */
+const MOST_CORRECTIONS = 2;
+
+/** A message with its field paths as the page has them: an element that is held back has no place there. */
+function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
+  if (!('document' in message)) return message;
+  const { document } = message;
+  const moved =
+    message.type === 'preview:highlight' && message.kind === 'moved';
+  const path = copies.toPage(document, message.path, moved);
+  const from = moved ? copies.toPage(document, message.from) : [];
+  if (path === undefined || from === undefined)
+    return { type: 'preview:highlight', kind: 'none' };
+  return moved
+    ? { ...message, path: [...path], from: [...from] }
+    : { ...message, path: [...path] };
+}
+
+/** An event with its field paths as the drafts have them. */
+function ofDraft(event: PreviewEvent, copies: PreviewCopies): PreviewEvent {
+  if (event.kind === 'shown')
+    return {
+      ...event,
+      documents: Object.fromEntries(
+        Object.entries(event.documents).map(([key, found]) => [
+          key,
+          Object.fromEntries(
+            Object.entries(found).map(([name, paths]) => [
+              name,
+              Array.isArray(paths)
+                ? paths.map((path) => copies.toDraft(key, path))
+                : paths,
+            ]),
+          ) as typeof found,
+        ]),
+      ),
+    };
+  return (event.kind === 'click' || event.kind === 'hover') &&
+    event.document !== undefined &&
+    event.path !== undefined
+    ? { ...event, path: [...copies.toDraft(event.document, event.path)] }
+    : event;
+}
+
 export function createShell(deps: ShellDeps): Shell {
-  const { fetchImpl, strings, timeZone, frameWindow, win, schedule } = deps;
+  const { fetchImpl, strings, timeZone, frameWindow, win, schedule, copies } =
+    deps;
   const drafts = deps.drafts ?? NO_DRAFTS;
   const initial: ShellView = {
     originOnly: false,
@@ -422,11 +471,18 @@ export function createShell(deps: ShellDeps): Shell {
   /** The pages the site marks to reload, read from GET /api/site. Empty until that read answers (or when it fails). */
   let reloadPaths: readonly string[] = [];
 
+  /** How many times in a row the copies of the same drafts were corrected after a refusal. */
+  let corrections = 0;
+
   const controller = createPreviewController({
     post(message) {
       const target = frameWindow();
+      if (message.type === 'preview:draft') copies?.posted();
       if (target !== undefined && previewOrigin !== undefined)
-        target.postMessage(message, previewOrigin);
+        target.postMessage(
+          copies === undefined ? message : forPage(message, copies),
+          previewOrigin,
+        );
     },
     schedule,
     // A page marked to reload gets a longer pause before the draft is sent, so typing ends in one reload.
@@ -682,7 +738,8 @@ export function createShell(deps: ShellDeps): Shell {
           forgetNegativeClaims();
         observeRender(true, event.draftId, key);
         latestRender = { draftId: event.draftId, key, reads: event.documents };
-        renderErrors = [];
+        copies?.accepted(event.documents);
+        renderErrors = copies?.marks() ?? [];
         markPage(event.path);
         imageState.value = nextImage;
         limits = {
@@ -717,6 +774,15 @@ export function createShell(deps: ShellDeps): Shell {
           return;
         }
         retry.settled();
+        if (event.status === 422 && copies !== undefined) {
+          const { again, errors } = copies.refused(event.errors ?? []);
+          if (again && corrections < MOST_CORRECTIONS) {
+            sendDrafts(corrections + 1);
+            return;
+          }
+          showFailure({ ...event, errors });
+          return;
+        }
         showFailure(event);
     }
   }
@@ -880,19 +946,25 @@ export function createShell(deps: ShellDeps): Shell {
     )
       return;
     const found = controller.handle(event.data);
-    if (found !== undefined) react(found);
+    if (found !== undefined)
+      react(copies === undefined ? found : ofDraft(found, copies));
   }
 
   /** Sends the overlay the shell last read, with the drafts and the uploads on top, to the controller. Nothing is sent before a read. */
-  function sendDrafts(): void {
-    if (overlayBody !== undefined)
-      controller.setEnvelope(
-        mergeOverlay(
-          overlayBody,
-          drafts.entries(),
-          Object.fromEntries(stagedMedia),
-        ),
-      );
+  function sendDrafts(corrected = 0): void {
+    corrections = corrected;
+    const send = (entries: Parameters<typeof mergeOverlay>[1]): void => {
+      if (overlayBody !== undefined)
+        controller.setEnvelope(
+          mergeOverlay(overlayBody, entries, Object.fromEntries(stagedMedia)),
+        );
+    };
+    if (copies === undefined || overlayBody === undefined)
+      send(drafts.entries());
+    else
+      void copies.make(drafts.entries()).then((entries) => {
+        if (entries !== undefined) send(entries);
+      });
   }
 
   /** Uploads an image (`POST /api/media`). The staged image is registered with the preview here, before the caller writes its URL
@@ -1103,7 +1175,11 @@ export function createShell(deps: ShellDeps): Shell {
       controller.setEditClicks(on);
     },
     scrollTo(document, path, ask) {
-      if (frameWindow() === undefined || previewOrigin === undefined)
+      if (
+        frameWindow() === undefined ||
+        previewOrigin === undefined ||
+        (copies !== undefined && copies.toPage(document, path) === undefined)
+      )
         return Promise.resolve('no');
       const requestId = controller.scrollTo(document, path, ask);
       if (requestId === undefined) return Promise.resolve('no');

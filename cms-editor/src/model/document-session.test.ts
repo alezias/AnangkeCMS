@@ -1748,7 +1748,7 @@ describe('createDocumentSession.create: a collection whose root is a union', () 
     });
     expect(store.entry('pages/tally')?.peek().value).toStrictEqual({
       kind: 'count',
-      total: 0,
+      total: '',
     });
   });
 

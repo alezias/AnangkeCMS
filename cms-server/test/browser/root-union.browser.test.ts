@@ -35,8 +35,8 @@ const TYPES: readonly {
   },
   {
     type: 'count',
-    fill: [],
-    written: ['"kind":"count"', '"total":0'],
+    fill: [['total', '7']],
+    written: ['"kind":"count"', '"total":7'],
     titled: false,
   },
   {

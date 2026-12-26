@@ -1723,12 +1723,12 @@ describe('DocumentForm: groups and lists, their notes, ids and rows', () => {
     buttonsOf(listOf(root, 'Entries'), 'Add to Entries')[0]?.click();
     expect(storedOf(session, 'entries')).toStrictEqual(['']);
     buttonsOf(listOf(root, 'Numbers'), 'Add to Numbers')[0]?.click();
-    expect(storedOf(session, 'numbers')).toStrictEqual([0]);
+    expect(storedOf(session, 'numbers')).toStrictEqual(['']);
   });
 
   it.each<[string, string, unknown]>([
     ['entries', 'Entries', ['e1', 'e2', 'e3', '']],
-    ['numbers', 'Numbers', [1, 0]],
+    ['numbers', 'Numbers', [1, '']],
     ['flags', 'Flags', [true, false]],
     ['choices', 'Choices', ['first', 'first']],
     ['objects', 'Objects', [{ name: 'x' }, {}]],
@@ -2123,14 +2123,14 @@ describe('DocumentForm: blocks of a union', () => {
       { type: 'text', text: 'hi', tags: ['a'] },
       { type: 'count', count: 3 },
       { type: 'text', text: '' },
-      { type: 'count', count: 0 },
+      { type: 'count', count: '' },
     ]);
     ownButtonsOf(variants, 'Remove')[0]?.click();
     await settled();
     expect(storedOf(session, 'variants')).toStrictEqual([
       { type: 'count', count: 3 },
       { type: 'text', text: '' },
-      { type: 'count', count: 0 },
+      { type: 'count', count: '' },
     ]);
   });
 

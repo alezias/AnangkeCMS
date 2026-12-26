@@ -29,11 +29,13 @@ import {
   persistDraftOf,
   readStoredDrafts,
 } from './model/persist.ts';
+import { createPreviewCopies } from './model/preview-copy.ts';
 import {
   type PreviewSettings,
   readPreviewSettings,
   writePreviewSettings,
 } from './model/preview-width.ts';
+import { choicesOf } from './model/reference-choices.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createSiteSchema, loadWhenReady } from './model/site-schema.ts';
@@ -89,6 +91,16 @@ if (root) {
     win: window,
     schedule: scheduleTimeout,
     drafts,
+    copies: createPreviewCopies({
+      treeOf: (key, value) => session.treeOf(key, value),
+      savedOf: (key) => drafts.savedAt(key, []),
+      firstOf: async (collection) => {
+        const answer = await names.list(collection);
+        return answer.ok
+          ? choicesOf(collection, answer.body.documents)[0]?.id
+          : undefined;
+      },
+    }),
     pageRendered: (documents) => session.pageRead(documents),
     pageChanged: (asked) => {
       // The form may close: a number typed and not yet written goes to the draft first.
