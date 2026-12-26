@@ -465,7 +465,8 @@ button.drawer-open {
 }
 
 /* One line is always kept under the buttons, so the bar keeps its height when a reason goes. */
-/* The slot holds the taller of its two lines, the action line (14 px at 1.5), so the bar does not grow when that line shows. */
+/* The slot holds the taller of its two lines, the action line (14 px, line height one and a half), so the bar does not grow when
+   that line shows. */
 .bar-reasons {
   display: grid;
   min-height: calc(0.875rem * 1.5);
