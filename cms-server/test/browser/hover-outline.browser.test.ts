@@ -7,6 +7,7 @@ import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { chooseClicks } from './clicks-choice.ts';
 import { clickInFrame, pointInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -44,10 +45,7 @@ async function opened(page: Page, cmsOrigin: string, previewOrigin: string) {
     });
   });
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
