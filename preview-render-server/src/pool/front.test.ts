@@ -877,12 +877,71 @@ describe('POST /__preview/render with an address book', () => {
     );
   });
 
-  it('stands over one the request sent', async () => {
-    const sent =
-      '{"documents":{},"booked":{"route":"/","document":"x","rule":"read"}} ';
-    const given = JSON.parse((await bodyFor(bookOf(), '/blog/a', sent)) ?? '');
-    expect(given.booked).toStrictEqual({ route: '/blog/[slug]', ...own });
+  const SENT =
+    '{"documents":{},"booked":{"route":"/","document":"x","rule":"read"}}';
+
+  it('gives its own in place of one the request sent', async () => {
+    expect(await bodyFor(bookOf(), '/blog/a', SENT)).toBe(
+      `{"documents":{},${BOOKED}}`,
+    );
   });
+
+  it.each([
+    ['the book has nothing for the address', bookOf(), '/blog/c', SENT],
+    [
+      'the book is not complete',
+      bookOf('/blog/a', 'building'),
+      '/blog/a',
+      SENT,
+    ],
+    [
+      'the one sent is of no use',
+      bookOf(),
+      '/blog/c',
+      '{"documents":{},"booked":1}',
+    ],
+    [
+      'its name is written with an escape',
+      bookOf(),
+      '/blog/c',
+      '{"documents":{},"\\u0062ooked":1}',
+    ],
+  ])('takes out one the request sent when %s', async (_, book, page, sent) => {
+    expect(await bodyFor(book, page, sent)).toBe('{"documents":{}}');
+  });
+
+  it('keeps the other keys of a body it takes one out of', async () => {
+    const sent = '{"documents":{"__proto__":null},"booked":1}';
+    expect(await bodyFor(bookOf(), '/blog/c', sent)).toBe(
+      '{"documents":{"__proto__":null}}',
+    );
+  });
+
+  it('takes one out of a body that is no envelope', async () => {
+    expect(await bodyFor(bookOf(), '/blog/a', '{"booked":1}')).toBe('{}');
+  });
+
+  it.each(['not json', 'null', '[1]'])(
+    'leaves the body %s as it is',
+    async (sent) => {
+      expect(await bodyFor(bookOf(), '/blog/a', sent)).toBe(sent);
+    },
+  );
+
+  it.each(['/__preview/render?path=%2F', '/__preview/addresses'])(
+    'takes it out without a book: %s',
+    async (route) => {
+      const pool = fakePool();
+      await fetch(`${await start(pool)}${route}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: SENT,
+      });
+      expect(pool.jobs.map(({ body }) => body)).toStrictEqual([
+        '{"documents":{}}',
+      ]);
+    },
+  );
 
   it.each(['building', 'unavailable'] as const)(
     'adds nothing while the book is %s',
@@ -918,7 +977,7 @@ describe('POST /__preview/render with an address book', () => {
   it('gives the reload marks the body as the request sent it', async () => {
     const reload = createReloadMarks({ paths: [], builtPage: () => '' });
     const mark = vi.spyOn(reload, 'mark');
-    await bodyFor(bookOf(), '/blog/a', '{"documents":{}}', reload);
-    expect(mark.mock.calls[0]?.[0].request).toBe('{"documents":{}}');
+    await bodyFor(bookOf(), '/blog/a', SENT, reload);
+    expect(mark.mock.calls[0]?.[0].request).toBe(SENT);
   });
 });

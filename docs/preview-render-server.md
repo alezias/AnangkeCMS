@@ -456,7 +456,7 @@ collection.
 When no rule finds one, a render takes the document that
 [the address book](#the-address-book-srcbook) holds for the address, with the
 rule the book found it by: the node's front puts it in the body it gives the
-render worker. Only a `complete` book says anything, only for the route that
+render worker, and takes out any `booked` a request sends. Only a `complete` book says anything, only for the route that
 listed the address, and only while the drafts have not deleted the document. A
 paginated page takes none.
 
