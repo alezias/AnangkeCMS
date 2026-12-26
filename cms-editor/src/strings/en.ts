@@ -284,6 +284,8 @@ export const en: Strings = {
   goToPage: 'Go to this page',
   hiddenOnPage: 'hidden on this page',
   notFoundOnPage: 'not found on this page',
+  showMore: 'Show more',
+  showLess: 'Show less',
   alsoLabel: 'Also:',
   addressName: 'Address',
   nothingToEdit: 'Not editable',

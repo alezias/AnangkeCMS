@@ -452,6 +452,7 @@ export function DocumentForm({
           <VisibilitySwitch
             key={open.key}
             id={idOf(visibility.field)}
+            label={lifted?.label ?? visibility.field}
             path={fieldPathOf(markdown, visibility.field)}
             source={fieldMap}
             shown={!isHidden(visibility, dataOf(markdown, value))}
@@ -501,7 +502,13 @@ export function DocumentForm({
           tree.description === undefined ? undefined : ROOT_DESCRIPTION_ID
         }
       >
-        <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
+        <RootDescription
+          id={ROOT_DESCRIPTION_ID}
+          text={tree.description}
+          documentKey={open.key}
+          nameOf={nameOf}
+          strings={strings}
+        />
         {hasRequiredField({ ...tree, fields: bodyFields }) && (
           <p class={legendClass}>{strings.requiredLegend}</p>
         )}
@@ -646,6 +653,8 @@ interface FieldViewProps {
   /** The field is the item of a list row that holds fields: the row draws the header and the wrapper, so this draws the notes and
    *  the item's fields only. */
   readonly bare?: boolean;
+  /** The item of a list of simple values after its first: its description is named by the control but not drawn. */
+  readonly repeated?: boolean;
   readonly services: FieldServices;
   /** True while a list above is rearranged: nothing inside it has an Undo button. */
   readonly covered?: ReadonlySignal<boolean> | undefined;
@@ -656,6 +665,31 @@ interface FieldViewProps {
 /** The items of a list value: a value that is not an array has none. */
 function arrayOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : [];
+}
+
+/** The form's own help text, its button named with the document's readable name. It reads the name itself, so a name that
+ *  arrives draws this text again and not the whole form. */
+function RootDescription({
+  id,
+  text,
+  documentKey,
+  nameOf,
+  strings,
+}: {
+  readonly id: string;
+  readonly text: string | undefined;
+  readonly documentKey: string;
+  readonly nameOf: DocumentFormProps['nameOf'];
+  readonly strings: Strings;
+}) {
+  return (
+    <FieldDescription
+      id={id}
+      text={text}
+      label={nameOf?.(documentKey) ?? documentKey}
+      strings={strings}
+    />
+  );
 }
 
 /** One field: its widget, with the props its node and value give it. */
@@ -677,6 +711,7 @@ function FieldView({
   inAbsentGroup = false,
   fresh = false,
   bare = false,
+  repeated = false,
   services,
   covered,
   putBack = 0,
@@ -853,7 +888,12 @@ function FieldView({
     const inside = (
       <>
         {bare && order}
-        <FieldDescription id={idOfDescription(id)} text={node.description} />
+        <FieldDescription
+          id={idOfDescription(id)}
+          text={node.description}
+          label={node.label}
+          strings={strings}
+        />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1020,7 +1060,12 @@ function FieldView({
           </span>
           {undo}
         </legend>
-        <FieldDescription id={idOfDescription(id)} text={node.description} />
+        <FieldDescription
+          id={idOfDescription(id)}
+          text={node.description}
+          label={node.label}
+          strings={strings}
+        />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1067,6 +1112,7 @@ function FieldView({
                     covered={below}
                     putBack={putBackNow()}
                     bare={withBody}
+                    repeated={!withBody && index > 0}
                     value={item}
                     messages={messages?.within.get(index)}
                     disabled={blocked}
@@ -1142,11 +1188,18 @@ function FieldView({
     const inside = (
       <>
         {!bare && (
-          <FieldDescription id={idOfDescription(id)} text={node.description} />
+          <FieldDescription
+            id={idOfDescription(id)}
+            text={node.description}
+            label={node.label}
+            strings={strings}
+          />
         )}
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
+          label={strings.blockType(block.type)}
+          strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -1243,6 +1296,7 @@ function FieldView({
     preview,
     label: node.label,
     description: node.description,
+    descriptionHidden: repeated,
     mark,
     value,
     required: node.required === true,

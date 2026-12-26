@@ -108,7 +108,7 @@ describe('a 422 on a field of a list item at /editor/ on the CMS origin', () => 
         await yearly.blur();
         const field = form
           .locator('.field')
-          .filter({ has: page.locator('.label', { hasText: /^Price yearly/ }) })
+          .filter({ has: page.locator('.label', { hasText: /^Yearly price/ }) })
           .first();
         await browserExpect(field).toHaveAttribute('data-invalid', 'true', {
           timeout: 30_000,

@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
 import {
   VisibilitySwitch,
@@ -15,6 +15,7 @@ function drawn(props: Partial<VisibilitySwitchProps> = {}) {
   render(
     <VisibilitySwitch
       id="field-draft"
+      label="Draft"
       path={['draft']}
       source={{
         documentKey: 'blog/a',
@@ -93,6 +94,16 @@ describe('VisibilitySwitch', () => {
     expect(box?.hasAttribute('data-field-path')).toBe(true);
   });
 
+  it('carries no error and no bubble state at rest', () => {
+    const { root } = drawn();
+    expect(root.querySelector('.visibility-row')?.className).toBe(
+      'visibility-row',
+    );
+    const box = root.querySelector('.visibility');
+    expect(box?.hasAttribute('data-invalid')).toBe(false);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('marks a changed value beside the switch, outside its name', () => {
     const { root, button } = drawn({
       source: {
@@ -113,8 +124,19 @@ describe('VisibilitySwitch', () => {
 });
 
 describe("VisibilitySwitch's bubble", () => {
+  // Lines of 18 px and a text of 54 px: a help text of three lines, which folds behind its button.
+  const LONG = 'A help text of three drawn lines.';
+
+  beforeEach(() => {
+    vi.stubGlobal('getComputedStyle', () => ({ lineHeight: '18px' }));
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(54);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
   });
 
   /** The switch in the page, its effects run, with the timers under the test's control. */
@@ -125,6 +147,8 @@ describe("VisibilitySwitch's bubble", () => {
       view = drawn(props);
     });
     if (view === undefined) throw new Error('not drawn');
+    // Focus only moves inside the page, so the switch is put there.
+    document.body.append(view.root);
     const row = view.root.querySelector('.visibility-row');
     const pass = (ms: number): void => {
       void act(() => {
@@ -148,10 +172,12 @@ describe("VisibilitySwitch's bubble", () => {
   it('holds the state, then the field help, apart from the button', () => {
     const { root } = drawn({ description: 'Help' });
     const bubble = root.querySelector('.visibility-row > .visibility-bubble');
-    expect([...(bubble?.children ?? [])].map((child) => child.id)).toEqual([
-      'field-draft-state',
-      'field-draft-help',
-    ]);
+    // The help text's id is on the text inside its paragraph, so the button is not part of what it names.
+    expect(
+      [...(bubble?.children ?? [])].map(
+        (child) => child.querySelector('[id]')?.id ?? child.id,
+      ),
+    ).toEqual(['field-draft-state', 'field-draft-help']);
   });
 
   it('shows for 4 seconds after a press, counted from the newest one', () => {
@@ -183,6 +209,52 @@ describe("VisibilitySwitch's bubble", () => {
       button.dispatchEvent(new FocusEvent('focus'));
     });
     expect(has('is-dismissed')).toBe(false);
+  });
+
+  it('shows the bubble again when focus moves into it after Escape', () => {
+    const { root, has, press, pressEscape } = mounted({ description: LONG });
+    press();
+    pressEscape();
+    expect(has('is-dismissed')).toBe(true);
+    const toggle = root.querySelector<HTMLButtonElement>(
+      '.field-description-toggle',
+    );
+    void act(() => toggle?.focus());
+    expect(document.activeElement).toBe(toggle);
+    expect(has('is-dismissed')).toBe(false);
+  });
+
+  it('moves the focus from the bubble to the switch on Escape, and leaves the bubble hidden', () => {
+    const { root, button, has, press, pressEscape } = mounted({
+      description: LONG,
+    });
+    press();
+    const toggle = root.querySelector<HTMLButtonElement>(
+      '.field-description-toggle',
+    );
+    void act(() => toggle?.focus());
+    pressEscape();
+    expect(document.activeElement).toBe(button);
+    expect(has('is-dismissed')).toBe(true);
+    expect(has('is-pressed')).toBe(false);
+  });
+
+  it('keeps the bubble while its help text is open, and counts 4 seconds after it folds again', () => {
+    const { root, has, press, pass } = mounted({ description: LONG });
+    press();
+    pass(4000);
+    expect(has('is-pressed')).toBe(false);
+    const toggle = root.querySelector<HTMLButtonElement>(
+      '.field-description-toggle',
+    );
+    void act(() => toggle?.click());
+    pass(10_000);
+    expect(has('is-pressed')).toBe(true);
+    void act(() => toggle?.click());
+    pass(3999);
+    expect(has('is-pressed')).toBe(true);
+    pass(1);
+    expect(has('is-pressed')).toBe(false);
   });
 
   it('leaves no timer behind when it goes away', () => {

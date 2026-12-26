@@ -15,6 +15,8 @@ const BUBBLE_MS = 4000;
 export interface VisibilitySwitchProps {
   /** The field's id: the switch takes it, and the lines under it derive theirs from it. */
   readonly id: string;
+  /** The field's name, which its help text's button is named with. */
+  readonly label: string;
   /** Where the field sits in the draft. */
   readonly path: FieldPath;
   readonly source: MarkSource;
@@ -32,6 +34,7 @@ export interface VisibilitySwitchProps {
 
 export function VisibilitySwitch({
   id,
+  label,
   path,
   source,
   shown,
@@ -55,13 +58,26 @@ export function VisibilitySwitch({
     : shown
       ? strings.shownOnSite(hasPage)
       : strings.hiddenOnSite(hasPage);
-  // The bubble stays for a while after a press, and Escape hides it until the pointer, the focus or a press comes back.
+  // The bubble stays for a while after a press, and an open help text keeps it until the text folds again. Escape hides it
+  // until the pointer, the focus or a press comes back.
   const [pressed, setPressed] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const textOpen = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rowEl = useRef<HTMLDivElement>(null);
+  const switchEl = useRef<HTMLButtonElement>(null);
+  const hideSoon = (): void => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPressed(false), BUBBLE_MS);
+  };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
+      // Focus moves to the switch first: its focus would show the bubble again, and the dismissal below must win.
+      const bubble = rowEl.current?.querySelector('.visibility-bubble');
+      if (bubble?.contains(document.activeElement) === true) {
+        switchEl.current?.focus();
+      }
       setPressed(false);
       setDismissed(true);
     };
@@ -71,13 +87,21 @@ export function VisibilitySwitch({
       clearTimeout(timer.current);
     };
   }, []);
+  // Focus anywhere in the row brings the bubble back, the switch's and its help text's button's alike.
   const recall = (): void => setDismissed(false);
   const press = (): void => {
     recall();
     setPressed(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPressed(false), BUBBLE_MS);
+    if (textOpen.current) clearTimeout(timer.current);
+    else hideSoon();
     if (!locked) onChange(!shown);
+  };
+  const onTextOpen = (open: boolean): void => {
+    textOpen.current = open;
+    if (open) {
+      clearTimeout(timer.current);
+      setPressed(true);
+    } else hideSoon();
   };
   return (
     <div
@@ -86,6 +110,7 @@ export function VisibilitySwitch({
       data-invalid={error === undefined ? undefined : 'true'}
     >
       <div
+        ref={rowEl}
         class={[
           'visibility-row',
           pressed ? 'is-pressed' : '',
@@ -93,9 +118,11 @@ export function VisibilitySwitch({
         ]
           .filter(Boolean)
           .join(' ')}
+        onFocusCapture={recall}
       >
         {/* aria-disabled, not disabled: the switch keeps the focus, and its line says why it cannot be turned off. */}
         <button
+          ref={switchEl}
           type="button"
           role="switch"
           id={id}
@@ -106,7 +133,6 @@ export function VisibilitySwitch({
             help === undefined ? stateId : `${stateId} ${helpId}`
           }
           onClick={press}
-          onFocus={recall}
           onPointerEnter={recall}
         >
           <span class="switch-track" aria-hidden="true" />
@@ -117,7 +143,13 @@ export function VisibilitySwitch({
           <p class="visibility-state" id={stateId}>
             {state}
           </p>
-          <FieldDescription id={helpId} text={help} />
+          <FieldDescription
+            id={helpId}
+            text={help}
+            label={label}
+            strings={strings}
+            onOpenChange={onTextOpen}
+          />
         </div>
       </div>
       {error !== undefined && (

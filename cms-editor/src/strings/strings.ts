@@ -308,6 +308,9 @@ export interface Strings {
   readonly goToPage: string;
   readonly hiddenOnPage: string;
   readonly notFoundOnPage: string;
+  /** The button that opens a help text longer than two lines, and the one that folds it again. */
+  readonly showMore: string;
+  readonly showLess: string;
   /** Before the other fields a click could have opened, in the line under the one it opened. */
   readonly alsoLabel: string;
   /** The name, in that line, of an address field whose only label is its key. */
