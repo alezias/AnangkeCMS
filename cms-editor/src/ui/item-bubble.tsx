@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { notePlaceOf } from '../model/note-place.ts';
 import { Icon, type IconName } from './icons.tsx';
 
-export interface BubbleChoice {
+interface BubbleChoice {
   readonly label: string;
   readonly hint: string;
   readonly run: () => void;
