@@ -25,7 +25,7 @@ import {
 } from 'preview-protocol';
 
 import type { aimClick, resolveClick } from './click.ts';
-import { boxOf, revealElement } from './landing.ts';
+import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
   elementHash,
@@ -877,7 +877,7 @@ export function startProbe(deps: {
   };
 
   /** The element that shows a field, and how it was found: the field itself, or, with `relative`, the nearest field of
-   *  the same list item or group that the page shows. `head` says that the field is in the head only. After a structural
+   *  the same list item or group that the page shows; `shared` is then the path of the part both are in. `head` says that the field is in the head only. After a structural
    *  change the paths of a document can name other items, so no relative is used until the next probe. */
   const find = (
     document: string,
@@ -887,6 +887,7 @@ export function startProbe(deps: {
   ): {
     element?: Element;
     via?: 'self' | 'head' | 'relative' | undefined;
+    shared?: FieldPath;
   } => {
     const stale = invalidatedDocuments.has(document);
     // More than any relative can have.
@@ -902,10 +903,14 @@ export function startProbe(deps: {
     for (const [token, entry] of Object.entries(tokens ?? {}).sort(
       ([, a], [, b]) => near(b) - near(a),
     )) {
-      const self = near(entry) === own;
-      if (near(entry) === 0 || (!self && via)) break;
+      const depth = near(entry);
+      const self = depth === own;
+      if (depth === 0 || (!self && via)) break;
       const element = elementOf(token, entry, keep);
-      if (element) return { element, via: self ? 'self' : 'relative' };
+      if (element)
+        return self
+          ? { element, via: 'self' }
+          : { element, via: 'relative', shared: path.slice(0, depth) };
       if (self && located?.get(token)?.head) via = 'head';
     }
     return { via };
@@ -914,8 +919,13 @@ export function startProbe(deps: {
   /** Brings a field into view and answers how it was found. A field that is only in the head moves nothing. With `wait`,
    *  a request that the next probe may answer better is held for it. */
   const scrollTo = (request: ScrollRequest, wait: boolean): void => {
-    const { requestId, document, path, relative } = request;
-    const { element, via } = find(document, path, relative);
+    const { requestId, document, path, relative, ifAway } = request;
+    const found = find(document, path, relative);
+    // A list item or group asked for as itself has no token: what holds its fields stands for it.
+    const part =
+      relative || found.element ? undefined : holderOf(document, path);
+    const element = found.element ?? part;
+    const via = part ? 'self' : found.via;
     // Not found, or a relative was not looked for.
     if (
       wait &&
@@ -932,7 +942,11 @@ export function startProbe(deps: {
     const hidden = element ? isHidden(element) : via === 'head';
     const target =
       element && boxOf(hidden ? visibleAncestor(element) : element, true);
-    if (target) revealElement(target, win);
+    // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
+    const seen =
+      ifAway && target && boxOf(markedElement(document, path) ?? target, true);
+    if (target && !(seen && isInView(seen, win)))
+      revealElement(target, win, part !== undefined);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
   };
 
@@ -950,24 +964,31 @@ export function startProbe(deps: {
     return holder ?? undefined;
   };
 
+  /** The element the mark goes round: the field's own, or what holds the fields of a list item or group. For a field
+   *  found through a relative it holds the whole part both are in, so the box says no text is that field's. A box around
+   *  the whole page would mark nothing. */
+  const markedElement = (
+    document: string,
+    path: FieldPath,
+  ): Element | undefined => {
+    let element =
+      find(document, path, false, true).element ?? holderOf(document, path);
+    if (!element) {
+      const { shared } = find(document, path, true, true);
+      element = shared && holderOf(document, shared);
+    }
+    if (element && isHidden(element)) element = visibleAncestor(element);
+    return element === doc.body ? undefined : element;
+  };
+
   /** The field the editor has marked, and the box that marks it: loaded on the first mark. */
   let marked: { document: string; path: FieldPath } | undefined;
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
-  /** Puts the box on the marked field, by the same rule as a scroll to it. */
+  /** Puts the box on the marked field. */
   const mark = (why?: 'field' | 'positions'): void => {
-    if (outline === undefined) return;
-    let element: Element | undefined;
-    if (marked !== undefined) {
-      const { document, path } = marked;
-      element =
-        find(document, path, true, true).element ?? holderOf(document, path);
-      if (element && isHidden(element)) element = visibleAncestor(element);
-      // A box around the whole page would mark nothing.
-      if (element === doc.body) element = undefined;
-    }
-    outline.show(element, why);
+    outline?.show(marked && markedElement(marked.document, marked.path), why);
   };
 
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */

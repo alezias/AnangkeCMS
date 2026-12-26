@@ -1050,9 +1050,7 @@ export function App({
                   }}
                   images={shell.imageState.value}
                   shown={shell.shown.value}
-                  onScrollTo={(document, path) =>
-                    shell.scrollTo(document, path)
-                  }
+                  onScrollTo={shell.scrollTo}
                   onHighlight={shell.highlight}
                   onMoved={shell.moved}
                   previewOrigin={originOf(view.frameSrc)}

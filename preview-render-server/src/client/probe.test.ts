@@ -32,11 +32,22 @@ const probes: ProbeBridge[] = [];
 // element the probe chose (the visible ancestor of a hidden one); where the page moves is tested in landing.test.ts.
 const revealed = vi.hoisted(() => ({
   sink: undefined as Element[] | undefined,
+  /** Whether each reveal was of a whole list item or group. */
+  whole: [] as (boolean | undefined)[],
+  /** What the view check answers, and what it was asked about. */
+  inView: false,
+  checked: [] as Element[],
 }));
 vi.mock('./landing.ts', () => ({
-  boxOf: (element: Element) => element,
-  revealElement: (element: Element) => {
+  boxOf: (element: Element) =>
+    element === element.ownerDocument.body ? undefined : element,
+  isInView: (element: Element) => {
+    revealed.checked.push(element);
+    return revealed.inView;
+  },
+  revealElement: (element: Element, _win: unknown, whole?: boolean) => {
     revealed.sink?.push(element);
+    revealed.whole.push(whole);
   },
 }));
 
@@ -169,6 +180,9 @@ afterEach(() => {
   probes.length = 0;
   harness = undefined;
   revealed.sink = undefined;
+  revealed.inView = false;
+  revealed.whole.length = 0;
+  revealed.checked.length = 0;
   document.body.innerHTML = '';
 });
 
@@ -6842,10 +6856,151 @@ describe('startProbe: the highlight', () => {
     expect(element).toBe(select('h1'));
   });
 
-  it('shows the relative of a field that has no position of its own', async () => {
+  it('goes round the whole list item for each of its fields that has no position, and not round the first text', async () => {
     const h = await probed();
-    const [element] = (await highlight(h, editing(['links', 0, 'icon']))) ?? [];
-    expect(element).toBe(select('b'));
+    for (const name of ['anchor', 'variant']) {
+      const [element] = (await highlight(h, editing(['links', 0, name]))) ?? [];
+      expect(element).toBe(select('li'));
+    }
+    expect(select('li')).not.toBe(select('b'));
+  });
+
+  /** A page whose probe answered for these fields. `markup` has the text of each token's field where `{token}` is. */
+  async function pageWith(
+    markup: string,
+    paths: Record<string, (string | number)[]>,
+  ): Promise<Harness> {
+    outlined.calls.length = 0;
+    const h = setup();
+    const answered = Object.fromEntries(
+      Object.entries(paths).map(([token, path]) => [token, titleToken(path)]),
+    );
+    h.fetch.mockResolvedValue(
+      answerWith(markup.replace(/\{(\w+)\}/g, '$1 $1'), answered),
+    );
+    document.body.innerHTML = markup.replace(/\{(\w+)\}/g, '$1');
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    return h;
+  }
+
+  const shownFor = async (h: Harness, path: (string | number)[]) =>
+    (await highlight(h, editing(path)))?.[0];
+
+  it.each([
+    [
+      'the one located field of a group',
+      '<div><h2>{xcms1x}</h2></div><p>Other</p>',
+      { xcms1x: ['seo', 'title'] },
+      'h2',
+    ],
+    [
+      'what holds a group that is shown in two far parts of the page',
+      '<main><header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer></main>',
+      { xcms1x: ['seo', 'title'], xcms2x: ['seo', 'note'] },
+      'main',
+    ],
+    [
+      'what is visible around a hidden section',
+      '<main><section hidden><b>{xcms1x}</b><i>{xcms2x}</i></section></main>',
+      { xcms1x: ['seo', 'title'], xcms2x: ['seo', 'note'] },
+      'main',
+    ],
+  ])('goes round %s', async (_name, markup, paths, selector) => {
+    const h = await pageWith(markup, paths);
+    expect(await shownFor(h, ['seo', 'anchor'])).toBe(select(selector));
+  });
+
+  it('draws no box when only the page holds a group shown in two far parts', async () => {
+    const h = await pageWith(
+      '<header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer>',
+      { xcms1x: ['seo', 'title'], xcms2x: ['seo', 'note'] },
+    );
+    expect(await shownFor(h, ['seo', 'anchor'])).toBeUndefined();
+    // A field with a position of its own keeps its box.
+    expect(await shownFor(h, ['seo', 'note'])).toBe(select('p'));
+  });
+
+  describe('a scroll request', () => {
+    const SECTIONS =
+      '<section><h2>{xcms1x}</h2><div><a>{xcms2x}</a><a>{xcms3x}</a></div></section>';
+    const paths = {
+      xcms1x: ['links', 0, 'name'],
+      xcms2x: ['links', 0, 'cta', 'label'],
+      xcms3x: ['links', 0, 'cta', 'href'],
+    };
+
+    async function asked(request: object) {
+      const h = await pageWith(SECTIONS, paths);
+      const found: Element[] = [];
+      revealed.sink = found;
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'blog/a',
+        relative: true,
+        ...request,
+      });
+      return { found, answer: h.sent.at(-1) };
+    }
+
+    it('moves to what holds a list item or group asked for as itself, landing it whole', async () => {
+      const { found, answer } = await asked({
+        path: ['links', 0, 'cta'],
+        relative: false,
+      });
+      expect(found).toStrictEqual([select('div')]);
+      expect(revealed.whole).toStrictEqual([true]);
+      expect(answer).toStrictEqual({
+        type: 'preview:scroll-result',
+        requestId: 1,
+        found: 'yes',
+        via: 'self',
+      });
+    });
+
+    it('moves nothing for a list item the page does not show', async () => {
+      const { found, answer } = await asked({
+        path: ['links', 4],
+        relative: false,
+      });
+      expect(found).toStrictEqual([]);
+      expect(answer).toStrictEqual({
+        type: 'preview:scroll-result',
+        requestId: 1,
+        found: 'no',
+      });
+    });
+
+    it('lands a field by its own element, not as a whole', async () => {
+      const { found } = await asked({ path: ['links', 0, 'name'] });
+      expect(found).toStrictEqual([select('h2')]);
+      expect(revealed.whole).toStrictEqual([false]);
+      expect(revealed.checked).toStrictEqual([]);
+    });
+
+    it('with `ifAway`, stays while part of what the mark goes round is in view', async () => {
+      revealed.inView = true;
+      const { found, answer } = await asked({
+        path: ['links', 0, 'anchor'],
+        ifAway: true,
+      });
+      expect(found).toStrictEqual([]);
+      expect(revealed.checked).toStrictEqual([select('section')]);
+      expect(answer).toMatchObject({ found: 'yes', via: 'relative' });
+    });
+
+    it('with `ifAway`, moves as a scroll does once nothing of it is in view', async () => {
+      const { found } = await asked({
+        path: ['links', 0, 'name'],
+        ifAway: true,
+      });
+      expect(revealed.checked).toStrictEqual([select('h2')]);
+      expect(found).toStrictEqual([select('h2')]);
+    });
   });
 
   it('shows the smallest element that holds every field of a list item', async () => {

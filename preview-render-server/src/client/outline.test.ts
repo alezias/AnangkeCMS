@@ -32,13 +32,13 @@ const box = (
 describe('outlineBox', () => {
   it('grows the element by the gap on each side', () => {
     expect(outlineBox(box(20, 30, 120, 60), [], 800)).toStrictEqual(
-      box(14, 24, 126, 66),
+      box(13, 23, 127, 67),
     );
   });
 
   it('keeps the white edge inside the sides of the view, and not inside its top and bottom', () => {
     expect(outlineBox(box(0, 0, 800, 40), [], 800)).toStrictEqual(
-      box(2, -6, 798, 46),
+      box(3, -7, 797, 47),
     );
   });
 
@@ -49,7 +49,7 @@ describe('outlineBox', () => {
         [box(50, -Infinity, 200, Infinity), box(-Infinity, 40, Infinity, 70)],
         800,
       ),
-    ).toStrictEqual(box(44, 34, 206, 76));
+    ).toStrictEqual(box(43, 33, 207, 77));
   });
 
   it.each([
@@ -127,14 +127,23 @@ describe('createOutline', () => {
     expect(drawn()?.style.position).toBe('fixed');
     expect(geometry()).toStrictEqual([
       'block',
-      '14px',
-      '24px',
-      '112px',
-      '42px',
+      '13px',
+      '23px',
+      '114px',
+      '44px',
     ]);
     expect(document.body.outerHTML).toBe(before);
     show(title);
     expect(document.querySelectorAll('avc-outline')).toHaveLength(1);
+  });
+
+  it('draws a 3 px line with a white edge of 3 px, and 4 px between the element and the line', () => {
+    const { title, show, drawn } = made();
+    show(title, 'field');
+    expect(drawn()?.style.cssText).toContain('3px solid');
+    expect(drawn()?.style.cssText).toContain('0 0 0 3px');
+    // The element starts at 20: the line is 3 px wide and 4 px from it.
+    expect(drawn()?.style.left).toBe('13px');
   });
 
   it('follows its element on each frame, until it is cleared', () => {
@@ -145,10 +154,10 @@ describe('createOutline', () => {
     frames.at(-1)?.(0);
     expect(geometry()).toStrictEqual([
       'block',
-      '14px',
-      '124px',
-      '112px',
-      '42px',
+      '13px',
+      '123px',
+      '114px',
+      '44px',
     ]);
     const asked = frames.length;
     show(undefined, 'field');
@@ -252,7 +261,7 @@ describe('createOutline', () => {
     document.body.append(section);
     section.append(title);
     show(title, 'field');
-    expect(geometry()).toStrictEqual(['block', '14px', '24px', '72px', '32px']);
+    expect(geometry()).toStrictEqual(['block', '13px', '23px', '74px', '34px']);
   });
 });
 
@@ -403,12 +412,12 @@ describe('the item of a list and its tint', () => {
     const drawn = () =>
       document.querySelector<HTMLElement>('avc-outline')?.style;
     outline.show(wrapped('<li data-top="100">Two</li>'), 'field');
-    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '94px']);
+    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '93px']);
     const list = document.querySelector('ul') as Element;
     list.setAttribute('data-top', '40');
     list.lastElementChild!.innerHTML = '<b>One</b><i>Two</i>';
     outline.show(list.lastElementChild!, 'field');
-    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '34px']);
+    expect([drawn()?.display, drawn()?.top]).toStrictEqual(['block', '33px']);
     document.body.innerHTML =
       '<div style="display:contents"><b>One</b><i>Two</i></div>';
     outline.show(document.body.firstElementChild!, 'field');
