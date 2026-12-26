@@ -14,6 +14,8 @@ export interface DocumentHeadingProps {
   /** The data of the document as it was opened, which names it until `nameOf` knows its name (its title, else its id made
    *  readable). Without it the id alone names the document. */
   readonly fields?: unknown;
+  /** What stays at the top of the form once the heading has scrolled away, given the document's name. */
+  readonly bar?: ((name: string) => ComponentChildren) | undefined;
   /** The switch between the page the person was on and the document's own page, under the name. */
   readonly pageSwitch?: ComponentChildren;
   readonly strings: Strings;
@@ -25,6 +27,7 @@ export function DocumentHeading({
   documentKey,
   nameOf,
   fields,
+  bar,
   pageSwitch,
   strings,
   children,
@@ -32,6 +35,7 @@ export function DocumentHeading({
   const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
     <>
+      {bar?.(name)}
       <div class="doc-title">
         <h2 tabIndex={-1} data-document-heading title={name}>
           {name}

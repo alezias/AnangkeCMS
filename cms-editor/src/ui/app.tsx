@@ -886,10 +886,22 @@ export function App({
             (key) => nameOf?.(key),
             strings.homeName,
           );
-  const goBack = (): void => {
-    session.close();
-    if (returnTo !== undefined) showPage(returnTo.path);
-  };
+  /** The back button, of the heading and of the bar; `bare` is the arrow alone. */
+  const backButton = (kind: string, bare = false) => (
+    <button
+      type="button"
+      class={`${kind} btn-text`}
+      aria-label={strings.backToList(listLabel)}
+      title={listLabel}
+      onClick={() => {
+        session.close();
+        if (returnTo !== undefined) showPage(returnTo.path);
+      }}
+    >
+      <span class="back-mark" aria-hidden="true" />
+      {!bare && <span class="panel-back-name">{listLabel}</span>}
+    </button>
+  );
   // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
   // document, and that document is the page's own or a data file. Another entry the page only lists would lose its edit for
   // nothing. A page with no document of its own offers it for any document it reads.
@@ -1005,18 +1017,7 @@ export function App({
                 {siteName}
               </span>
             </h1>
-            {formOpen && (
-              <button
-                type="button"
-                class="panel-back btn-text"
-                aria-label={strings.backToList(listLabel)}
-                title={listLabel}
-                onClick={goBack}
-              >
-                <span class="back-mark" aria-hidden="true" />
-                <span class="panel-back-name">{listLabel}</span>
-              </button>
-            )}
+            {formOpen && backButton('panel-back')}
           </header>
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
@@ -1248,11 +1249,8 @@ export function App({
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
                 hasPage={namedPage !== undefined}
-                back={{
-                  name: strings.backToList(listLabel),
-                  label: listLabel,
-                  press: goBack,
-                }}
+                // Under the page switch, which names the page, the bar's button is its arrow alone.
+                back={backButton('bar-back', seeOn !== undefined)}
                 seeOn={seeOn}
                 goToPage={(text) => {
                   const address = pageAddressOf(text, {

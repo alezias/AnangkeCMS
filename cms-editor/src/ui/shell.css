@@ -2826,8 +2826,14 @@ dialog.picker p {
     background: CanvasText;
   }
 
-  .switch[aria-checked="true"] .switch-track {
+  .switch[aria-checked="true"] .switch-track,
+  .see-on button[aria-current] {
     background: Highlight;
+  }
+
+  .see-on button[aria-current] {
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 
   .switch[aria-checked="true"] .switch-track::before {
@@ -3004,16 +3010,17 @@ dialog.picker p {
   height: 0.875rem;
 }
 
-/* A field that is focused or revealed must not end under what stays at the top; a reveal reads the same number. */
-.editor-pane {
+/* A field that is focused or revealed must not end under what stays at the top; a reveal reads the same number. The pane
+   scrolls the form, or the page does where the layout is one column. */
+:root {
   --see-on: 4rem;
 }
 
-.pane-scroll:has(.form-bar-slot) {
+:is(html, .pane-scroll):has(.form-bar-slot) {
   scroll-padding-top: 48px;
 }
 
-.pane-scroll:has(.see-on) {
+:is(html, .pane-scroll):has(.see-on) {
   scroll-padding-top: calc(48px + var(--see-on));
 }
 
@@ -3027,7 +3034,7 @@ dialog.picker p {
 }
 
 @media (pointer: coarse) {
-  .editor-pane {
+  :root {
     --see-on: 4.75rem;
   }
 
@@ -3044,23 +3051,6 @@ dialog.picker p {
 
   .see-on {
     top: 44px;
-  }
-
-  html:has(.form-bar-slot) {
-    scroll-padding-top: 48px;
-  }
-
-  html:has(.see-on) {
-    --see-on: 4rem;
-    scroll-padding-top: calc(48px + var(--see-on));
-  }
-}
-
-@media (forced-colors: active) {
-  .see-on button[aria-current] {
-    color: HighlightText;
-    background: Highlight;
-    forced-color-adjust: none;
   }
 }
 

@@ -310,6 +310,22 @@ describe('App: the page switch', () => {
     expect(session.current.peek()?.key).toBe('blog/sleep');
   });
 
+  it('has the arrow alone as the back button of the bar under the switch', async () => {
+    const { open, root } = mount();
+    await open('blog/sleep');
+    const title = root.querySelector<HTMLElement>('.doc-title') as HTMLElement;
+    title.getBoundingClientRect = () =>
+      ({ top: -30, height: 20, bottom: -10 }) as DOMRect;
+    void act(() => {
+      document.dispatchEvent(new Event('scroll'));
+    });
+    const bar = root.querySelector('.bar-back');
+    expect([bar?.textContent, bar?.getAttribute('aria-label')]).toEqual([
+      '',
+      en.backToList('Latest news'),
+    ]);
+  });
+
   it.each(['/docs/news', '/docs/blog/sleep'])(
     'closes the form and brings the preview back to the page the person was on, from %s',
     async (path) => {

@@ -54,7 +54,7 @@ function at(element: Element | null, top: number, height: number): void {
     ({ top, height, bottom: top + height }) as DOMRect;
 }
 
-async function mounted(switched = false) {
+async function mounted() {
   const session = createDocumentSession({
     fetchImpl,
     store: createDraftStore(),
@@ -71,8 +71,11 @@ async function mounted(switched = false) {
           session={session}
           strings={en}
           name="First post"
-          back={{ name: 'Back to Home', label: 'Home', press }}
-          switched={switched}
+          back={
+            <button type="button" class="bar-back" onClick={press}>
+              Home
+            </button>
+          }
         />
         <div class="doc-title">
           <h2>First post</h2>
@@ -102,6 +105,7 @@ async function mounted(switched = false) {
   const steps = () =>
     [...root.querySelectorAll('nav li')].map((item) => item.textContent);
   at(part('.form-bar-slot'), 0, 0);
+  at(root, 0, 700);
   return { root, part, bar, scroll, focus, steps, press };
 }
 
@@ -123,11 +127,6 @@ describe('FormBar', () => {
     scroll();
     expect(bar().hidden).toBe(false);
     const back = part('.bar-back') as HTMLButtonElement;
-    expect([
-      back.textContent,
-      back.getAttribute('aria-label'),
-      back.title,
-    ]).toEqual(['Home', 'Back to Home', 'Home']);
     expect(part('.bar-name')?.textContent).toBe('First post');
     expect(part('.bar-name')?.title).toBe('First post');
     back.click();
@@ -135,14 +134,6 @@ describe('FormBar', () => {
     at(part('.doc-title'), 30, 20);
     scroll();
     expect(bar().hidden).toBe(true);
-  });
-
-  it('has the arrow alone as its back button under the page switch', async () => {
-    const { part, scroll } = await mounted(true);
-    at(part('.doc-title'), -2, 20);
-    scroll();
-    expect(part('.bar-back')?.textContent).toBe('');
-    expect(part('.bar-back')?.getAttribute('aria-label')).toBe('Back to Home');
   });
 
   it("shows the focused field's trail while the field is in view, else that of what is at the top", async () => {

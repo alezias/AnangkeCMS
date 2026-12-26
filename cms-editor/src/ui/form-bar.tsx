@@ -2,33 +2,23 @@
 // the section the person is in. It lies over the form from a slot of no height, so nothing in the form moves when it comes or
 // goes, and while it does not show it is out of the tab order and hidden from assistive technology.
 import type { FieldSegment } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusedPathOf } from '../model/breadcrumbs.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
-import { scrollerOf } from './reveal-target.ts';
 
 /** The bar's height, as the stylesheet sets it. */
 export const BAR_HEIGHT = 44;
-
-/** The way back from the form to the list, or to the page the person was on. */
-export interface BackLink {
-  /** The button's name, which says where it goes. */
-  readonly name: string;
-  /** The place it goes to, as the button's text and tooltip. */
-  readonly label: string;
-  readonly press: () => void;
-}
 
 export interface FormBarProps {
   readonly session: DocumentSession;
   readonly strings: Strings;
   /** The document's name. */
   readonly name: string;
-  readonly back: BackLink;
-  /** The page switch is under the bar: it names the page, so the back button is its arrow alone. */
-  readonly switched: boolean;
+  /** The way back from the form. */
+  readonly back: ComponentChildren;
 }
 
 /** What the bar shows: nothing, the trail of the focused field, or the trail of a path (as `pathKeyOf` writes it). */
@@ -49,11 +39,11 @@ function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
     top + BAR_HEIGHT,
     form.querySelector('.see-on')?.getBoundingClientRect().bottom ?? 0,
   );
-  const scroller = scrollerOf(slot);
-  const bottom =
-    scroller === document.documentElement
-      ? window.innerHeight
-      : scroller.getBoundingClientRect().bottom;
+  // The pane's bottom, or the window's where the page is what scrolls.
+  const bottom = Math.min(
+    window.innerHeight,
+    form.parentElement?.getBoundingClientRect().bottom ?? 0,
+  );
   if (focused?.isConnected) {
     const box = focused.getBoundingClientRect();
     if (box.bottom > covered && box.top < bottom) return '';
@@ -68,13 +58,7 @@ function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
   return at?.getAttribute('data-path') ?? '[]';
 }
 
-export function FormBar({
-  session,
-  strings,
-  name,
-  back,
-  switched,
-}: FormBarProps) {
+export function FormBar({ session, strings, name, back }: FormBarProps) {
   const slot = useRef<HTMLDivElement>(null);
   const focused = useRef<Element | undefined>(undefined);
   const [shown, setShown] = useState<Shown>(undefined);
@@ -115,16 +99,7 @@ export function FormBar({
       <div class="form-bar" hidden={shown === undefined}>
         {shown !== undefined && (
           <>
-            <button
-              type="button"
-              class="bar-back btn-text"
-              aria-label={back.name}
-              title={back.label}
-              onClick={back.press}
-            >
-              <span class="back-mark" aria-hidden="true" />
-              {!switched && <span class="panel-back-name">{back.label}</span>}
-            </button>
+            {back}
             <span class="bar-name" title={name}>
               {name}
             </span>
