@@ -196,6 +196,7 @@ stages media.
    outside regions: the markup of <body> with regions blanked out;
      changed → morph the whole <body>
    finish entrance animations
+   something changed → dispatch `cms:updated` on document
 ```
 
 - **Morph, not `innerHTML`.** idiomorph keeps unchanged nodes, which gives

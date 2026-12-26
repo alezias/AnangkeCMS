@@ -1,0 +1,32 @@
+---
+// Test-only (browser suite): a price that the site's own script formats, and formats again on cms:updated. The price and
+// the label are fields of the define-vars fixture entry, so a draft to that entry changes them.
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+const entry = await getEntry("fixtures", "define-vars");
+const price = entry?.data.price ?? 0;
+const label = entry?.data.label ?? "";
+---
+
+<Base title="Price fixture">
+  <section class="container">
+    <p id="fixture-label">{label}</p>
+    <p id="price" data-amount={price}>{price}</p>
+  </section>
+</Base>
+
+<script>
+  // The site's script. It writes each price from its `data-amount`, so running it again on its own output gives the same
+  // text. It runs on load and on every cms:updated. `priceRuns` counts its runs for the test.
+  const counted = window as Window & { priceRuns?: number };
+  const format = () => {
+    for (const element of document.querySelectorAll<HTMLElement>("[data-amount]")) {
+      const amount = Number(element.dataset.amount);
+      element.textContent = `€${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+    }
+    counted.priceRuns = (counted.priceRuns ?? 0) + 1;
+  };
+  format();
+  document.addEventListener("cms:updated", format);
+</script>

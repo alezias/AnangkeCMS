@@ -186,7 +186,7 @@ describe('the test-only fixtures of the sample site', () => {
     });
   });
 
-  it('a build with SAMPLE_SITE_FIXTURES=1 has the three fixtures collections, the six fixture routes and the flag fixed in the code', async () => {
+  it('a build with SAMPLE_SITE_FIXTURES=1 has the three fixtures collections, the seven fixture routes and the flag fixed in the code', async () => {
     vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
     const { schema, warnings } = await buildSample();
     expect(
@@ -203,6 +203,7 @@ describe('the test-only fixtures of the sample site', () => {
       '/fixtures/json-lookup',
       '/fixtures/load-failure',
       '/fixtures/post-list',
+      '/fixtures/price',
       '/fixtures/sorted',
     ]);
     expect(setup.define).toStrictEqual({

@@ -114,6 +114,26 @@ describe('head', () => {
       ).changed,
     ).toEqual([]);
   });
+
+  it('keeps a light and a dark theme-color apart, and a render that repeats them changes nothing', () => {
+    const head = (light: string) =>
+      `<title>t</title><meta name="theme-color" media="(prefers-color-scheme: light)" content="${light}"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000">`;
+    const themed = (light: string) =>
+      page(head(light), region('a', '<p>x</p>'));
+    load(head('#fff'), region('a', '<p>x</p>'));
+
+    expect(patcher.patch(themed('#eee')).changed).toEqual(['head']);
+    expect(
+      Array.from(
+        document.querySelectorAll('meta[name="theme-color"]'),
+        (meta) => meta.outerHTML,
+      ),
+    ).toEqual([
+      '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eee">',
+      '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000">',
+    ]);
+    expect(patcher.patch(themed('#eee')).changed).toEqual([]);
+  });
 });
 
 describe('outside the regions', () => {
@@ -1009,5 +1029,114 @@ describe('carousels', () => {
     expect(liveCarousel().querySelector('.swiper-slide')!.textContent).toBe(
       'two',
     );
+  });
+});
+
+describe('the cms:updated event', () => {
+  // What a listener saw each time the event came: the title, the header and the inline scripts of the body, at that time.
+  let heard: Array<{
+    title: string | null;
+    header: string | null;
+    scripts: string[];
+  }>;
+  const listener = () =>
+    heard.push({
+      title: document.getElementById('t')?.textContent ?? null,
+      header: document.querySelector('header')?.textContent ?? null,
+      scripts: Array.from(
+        document.body.querySelectorAll('script:not([src])'),
+        (script) => script.textContent ?? '',
+      ),
+    });
+  const titled = (title: string, header = 'nav', extra = '') =>
+    page(
+      '<title>Old</title>',
+      `<header>${header}</header>${region('a', `<h1 id="t">${title}</h1>`)}${region('b', '<p>B</p>')}<footer>foot</footer>${extra}`,
+    );
+
+  beforeEach(() => {
+    heard = [];
+    document.addEventListener('cms:updated', listener);
+    load(
+      '<title>Old</title>',
+      `<header>nav</header>${region('a', '<h1 id="t">Title</h1>')}${region('b', '<p>B</p>')}<footer>foot</footer>`,
+    );
+  });
+  afterEach(() => {
+    document.removeEventListener('cms:updated', listener);
+  });
+
+  it('is sent once for a changed region, and the region already has its new markup', () => {
+    expect(patcher.patch(titled('New')).changed).toEqual(['region:a']);
+    expect(heard).toEqual([{ title: 'New', header: 'nav', scripts: [] }]);
+  });
+
+  it('is sent once for a change outside the regions, after the body is morphed', () => {
+    expect(patcher.patch(titled('Title', 'Start')).changed).toEqual(['body']);
+    expect(heard).toEqual([{ title: 'Title', header: 'Start', scripts: [] }]);
+  });
+
+  it('is sent once for a changed title', () => {
+    const next = titled('Title').replace(
+      '<title>Old</title>',
+      '<title>New</title>',
+    );
+    expect(patcher.patch(next).changed).toEqual(['head']);
+    expect(heard).toHaveLength(1);
+  });
+
+  it("is sent after the render's new inline scripts are in place", () => {
+    expect(
+      patcher.patch(titled('New', 'nav', '<script>window.fresh = 1;</script>'))
+        .changed,
+    ).toEqual(['region:a', 'script']);
+    expect(heard).toEqual([
+      { title: 'New', header: 'nav', scripts: ['window.fresh = 1;'] },
+    ]);
+  });
+
+  it('is not sent for a render that changed nothing, including the first render after load', () => {
+    expect(patcher.patch(titled('Title')).changed).toEqual([]);
+    expect(heard).toEqual([]);
+  });
+
+  it('is not sent again for a repeat of the render that was patched', () => {
+    patcher.patch(titled('New'));
+    expect(patcher.patch(titled('New')).changed).toEqual([]);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('is not sent after a reset, when the next render is compared with the live page and matches it', () => {
+    patcher.patch(titled('New'));
+    patcher.reset();
+    expect(patcher.patch(titled('New')).changed).toEqual([]);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('does not send astro:page-load', () => {
+    const pageLoad = vi.fn();
+    document.addEventListener('astro:page-load', pageLoad);
+    patcher.patch(titled('New'));
+    document.removeEventListener('astro:page-load', pageLoad);
+    expect(pageLoad).not.toHaveBeenCalled();
+    expect(heard).toHaveLength(1);
+  });
+
+  // happy-dom rethrows an error from a listener out of dispatchEvent, where a browser reports it and returns. The patch
+  // is done before the event, so the page has its new markup either way; the browser suite checks the browser's side.
+  it('a listener that throws runs after the page is patched', () => {
+    const seen: Array<string | null> = [];
+    const thrower = () => {
+      seen.push(document.getElementById('t')!.textContent);
+      throw new Error('site script failed');
+    };
+    document.addEventListener('cms:updated', thrower);
+    try {
+      expect(() => patcher.patch(titled('New'))).toThrow('site script failed');
+      expect(seen).toEqual(['New']);
+      expect(document.getElementById('t')!.textContent).toBe('New');
+    } finally {
+      document.removeEventListener('cms:updated', thrower);
+    }
   });
 });
