@@ -33,7 +33,8 @@ function shownOf(
     if (value !== true && value !== false && node.nullable === true) return '';
     return (value === true ? words.yes : words.no).toLowerCase();
   }
-  // A value of another type than its field is no text.
+  // The tag is one short line: it takes neither an object of JSON nor a yes or no in a field that is no switch.
   if (typeof value === 'boolean') return '';
+  if (node.kind === 'json' && typeof value === 'object') return '';
   return formTextOf(node, value, words, nameOf) ?? '';
 }
