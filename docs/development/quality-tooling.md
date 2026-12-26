@@ -109,7 +109,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   a limit:
   - *Bridge size* (`src/client/bridge-size.test.ts`, a unit test): the bridge
     is bundled and gzipped; it must stay under its byte budget (measured
-    6642 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
+    6640 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
-    mouse in Edit, stays under 2550 B gzipped (measured 2535 B, with the field's
+    mouse in Edit, stays under 2550 B gzipped (measured 2538 B, with the field's
     tag and the tag that stands alone on the corner of the view; raised from
     2500 for the box under the pointer).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the

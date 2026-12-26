@@ -730,6 +730,16 @@ describe('createOutline: the box under a resting pointer', () => {
     expect(shown()).toBe(false);
   });
 
+  it.each([[null], [undefined], ['text']])(
+    'takes no harm from a message that is no object: %j',
+    (message) => {
+      const { outline, draw, shown } = made();
+      draw();
+      outline.hear(message);
+      expect(shown()).toBe(true);
+    },
+  );
+
   it('draws nothing for an answer that no question waits for', () => {
     const { answer, shown } = made();
     answer();

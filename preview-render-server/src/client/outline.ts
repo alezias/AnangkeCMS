@@ -1,7 +1,8 @@
 // What the bridge draws over the previewed page: a box around an element (an orange line with a thin dark edge, and a brief
-// fill when what the element shows changes), and a tint with an arrow on a block that was moved. Each is one element
-// outside <body> that takes no pointer events, so the site's elements stay as they are and the recorded positions do not
-// shift. Loaded on the first highlight that draws.
+// fill when what the element shows changes), a tint with an arrow on a block that was moved, and a soft teal box with the
+// field's name under a resting mouse pointer. Each is one element outside <body> that takes no pointer events, so the
+// site's elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws, or
+// on the first movement of a mouse in Edit.
 
 /** The edges of a box in the viewport. */
 export interface Box {
@@ -358,7 +359,7 @@ export function createOutline(
       }, REST_MS);
     },
     hear(data) {
-      const { type, document, path, name } = data as {
+      const { type, document, path, name } = (data ?? {}) as {
         type?: unknown;
         document?: unknown;
         path?: unknown;
