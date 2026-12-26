@@ -956,7 +956,9 @@ export function startProbe(deps: {
       element && boxOf(hidden ? visibleAncestor(element) : element, true);
     // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
     const seen =
-      ifAway && target && boxOf(markedElement(document, path) ?? target, true);
+      ifAway &&
+      target &&
+      boxOf(markedElement(document, path).element ?? target, true);
     if (target && !(seen && isInView(seen, win)))
       revealElement(target, win, part !== undefined);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
@@ -982,25 +984,32 @@ export function startProbe(deps: {
   const markedElement = (
     document: string,
     path: FieldPath,
-  ): Element | undefined => {
+  ): { element: Element | undefined; relative: boolean } => {
     let element =
       find(document, path, false).element ?? holderOf(document, path);
+    let relative = false;
     if (!element) {
       const { shared } = find(document, path, true);
       element = shared && holderOf(document, shared);
+      relative = true;
     }
     if (element && isHidden(element)) element = visibleAncestor(element);
-    return element === doc.body ? undefined : element;
+    return { element: element === doc.body ? undefined : element, relative };
   };
 
-  /** The field the editor has marked, and the box that marks it: loaded on the first mark. */
-  let marked: { document: string; path: FieldPath } | undefined;
+  /** The field the editor has marked, and the box that marks it: loaded on the first mark. `tag` is the text of its tag. */
+  let marked: { document: string; path: FieldPath; tag?: string } | undefined;
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
-  /** Puts the box on the marked field. */
+  /** Puts the box on the marked field, and its tag when the field was found through a relative. */
   const mark = (why?: 'field' | 'positions'): void => {
-    outline?.show(marked && markedElement(marked.document, marked.path), why);
+    const found = marked && markedElement(marked.document, marked.path);
+    outline?.show(
+      found?.element,
+      why,
+      found?.relative ? marked?.tag : undefined,
+    );
   };
 
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
@@ -1135,9 +1144,15 @@ export function startProbe(deps: {
           void loadOutline();
           return;
         }
+        // The same field again (a tag that follows typing) keeps the box's state, so a burst of changes still flashes once.
+        const again =
+          data.kind === 'editing' &&
+          marked?.document === data.document &&
+          samePath(marked.path, data.path);
         marked = data.kind === 'editing' ? data : undefined;
         // Clearing a mark that was never drawn loads nothing.
-        if (marked !== undefined) void loadOutline().then(() => mark('field'));
+        if (marked !== undefined)
+          void loadOutline().then(() => mark(again ? undefined : 'field'));
         else void loading?.then(() => mark('field'));
         return;
       }

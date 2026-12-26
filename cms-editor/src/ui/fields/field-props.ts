@@ -32,6 +32,9 @@ export interface FieldPreview {
   readonly hasBody: boolean;
   readonly result: ScrollOutcome | undefined;
   readonly onShow: () => void;
+  /** The text of the tag the page draws on the field's outline, for a field with no position in the body; undefined for
+   *  the others. */
+  readonly tag?: string | undefined;
 }
 
 /** What a widget shows and does for one field. The form fills it from the node, the draft value and the messages; a widget

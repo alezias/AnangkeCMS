@@ -428,6 +428,8 @@ describe('the editor-side messages', () => {
   it.each([
     { type: 'preview:highlight', kind: 'none' },
     { ...mark, kind: 'editing' },
+    { ...mark, kind: 'editing', tag: 'Ancla: por-que' },
+    { ...mark, kind: 'editing', tag: '' },
     moved,
     { type: 'preview:probe-options', options: {} },
     { type: 'preview:probe-options', options: { json: false } },
@@ -443,6 +445,8 @@ describe('the editor-side messages', () => {
     { ...mark, kind: 'moved-to' },
     { type: 'preview:highlight', kind: 'editing' },
     { ...mark, kind: 'editing', document: 1 },
+    { ...mark, kind: 'editing', tag: 1 },
+    { ...mark, kind: 'editing', tag: null },
     { ...mark, kind: 'changed', path: 'x' },
     { ...moved, from: undefined },
     { ...moved, from: [null] },

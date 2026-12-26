@@ -2,10 +2,9 @@
 import type { FieldNode, FieldTree } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
 import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
-import { dateInputOf } from './date-value.ts';
 import type { DocumentNames } from './document-names.ts';
+import { formTextOf } from './form-text.ts';
 import { type FieldPath, getPath } from './paths.ts';
-import { fileNameOf } from './public-images.ts';
 import { referenceIdOf } from './reference-choices.ts';
 
 /** A step is a label, or the position of an item of a list (from 0), which the view names in its language. */
@@ -28,31 +27,17 @@ function otherVersionOf(
   node: FieldNode | undefined,
   value: unknown,
 ): OtherVersion | undefined {
-  const kind = node?.kind;
-  if (kind === 'list' || kind === 'group' || kind === 'union') return undefined;
-  if (value === undefined || value === null || value === '')
-    return (strings) => strings.emptyValue;
-  if (node?.kind === 'reference') {
-    const id = referenceIdOf(value);
-    if (id === undefined) return undefined;
-    const key = `${node.collection}/${id}`;
-    return (_, names) => {
-      names?.ensure([key]);
-      return names?.nameOf(key) ?? id;
-    };
-  }
-  let text: string;
-  if (kind === 'json') text = JSON.stringify(value);
-  else if (typeof value === 'boolean')
-    return (strings) => strings[value ? 'yes' : 'no'];
-  else if (typeof value === 'object') return undefined;
-  else text = String(value);
-  // The text of a date input, which the form of the value decides.
-  if (kind === 'date')
-    text = dateInputOf(value, false).input.replace('T', ' ') || text;
-  if (kind === 'image' || (node?.kind === 'string' && node.publicImage))
-    text = fileNameOf(text);
-  return () => text;
+  if (formTextOf(node, value, { yes: '', no: '' }) === undefined)
+    return undefined;
+  return (strings, names) => {
+    if (node?.kind === 'reference') {
+      const id = referenceIdOf(value);
+      if (id !== undefined && id !== '')
+        names?.ensure([`${node.collection}/${id}`]);
+    }
+    const text = formTextOf(node, value, strings, (key) => names?.nameOf(key));
+    return text || strings.emptyValue;
+  };
 }
 
 /** The field at a path of the saved value. A step the tree does not know keeps its key. */
