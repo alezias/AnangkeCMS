@@ -5,6 +5,8 @@
 import { computed, type ReadonlySignal } from '@preact/signals';
 import {
   branchOf,
+  codeSourceOf,
+  codeTextOf,
   type FieldNode,
   type FieldSegment,
   type FieldTree,
@@ -88,7 +90,7 @@ import { BodyGate } from './body-gate.tsx';
 import { DocumentDelete } from './document-delete.tsx';
 import { DocumentHeading } from './document-heading.tsx';
 import { useChangedMark } from './draft-mark.tsx';
-import { FieldDescription } from './fields/field-frame.tsx';
+import { CodeContext, FieldDescription } from './fields/field-frame.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -290,6 +292,23 @@ export function DocumentForm({
 
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
+  // A code's value is the one the session holds for the document it reads from (its draft, or its saved value, once this
+  // session has read it), else the value that document had when this one opened (the server's answer).
+  const codeText = (name: string): string | undefined => {
+    const code = Object.hasOwn(open.placeholders ?? {}, name)
+      ? open.placeholders?.[name]
+      : undefined;
+    if (code === undefined) return undefined;
+    const source = codeSourceOf(code.from);
+    const path = source.path.split('.');
+    if (source.key === open.key)
+      return codeTextOf(getPath(dataOf(markdown, value), path));
+    const held = session.heldValue(source.key);
+    if (held === undefined) return code.text;
+    return codeTextOf(
+      getPath(dataOf(isMarkdown(held.format), held.value), path),
+    );
+  };
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
@@ -487,7 +506,7 @@ export function DocumentForm({
     ? undefined
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
-  return (
+  const form = (
     <section
       class="form"
       data-document={open.key}
@@ -682,6 +701,7 @@ export function DocumentForm({
       )}
     </section>
   );
+  return <CodeContext.Provider value={codeText}>{form}</CodeContext.Provider>;
 }
 
 interface FieldViewProps {
