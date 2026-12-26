@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -45,11 +46,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
     .find((item) => item.url().startsWith(previewOrigin));
   if (frame === undefined) throw new Error('no preview frame');
   return frame;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
@@ -110,13 +106,13 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, PATH);
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         await page
           .locator('aside li', { hasText: PAGE })
           .getByRole('button')
@@ -209,14 +205,14 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await frameOf(page, previewOrigin).evaluate(() => {
           location.assign('/blog/blog-1');
         });
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await page
@@ -265,7 +261,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         try {
           const page = await context.newPage();
           await page.goto(`${cmsOrigin}/editor/`);
-          await statusLine(page, /^Page \/ rendered in /).waitFor({
+          await renderedAt(page, '/').waitFor({
             state: 'attached',
           });
           await page

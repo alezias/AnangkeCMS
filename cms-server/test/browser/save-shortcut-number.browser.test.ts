@@ -10,6 +10,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -35,11 +36,6 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The row of a field of the open form, by the start of its label. */
 function fieldRow(page: Page, label: RegExp) {
   return page
@@ -55,7 +51,7 @@ async function openFromTree(
   key: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await page.getByRole('tab', { name: 'All site content' }).click();

@@ -25,7 +25,7 @@ import {
   issueText,
   type Message,
   publishFailureMessages,
-  publishMessages,
+  publishWarnings,
   renderFailedMessage,
   requiredEmptyMessage,
   requiredUncheckedMessage,
@@ -40,13 +40,21 @@ import { hiddenDepthOf } from './breadcrumbs.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { pathKeyOf } from './expand-state.ts';
+import { isMarkdown } from './field-values.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
 import type { FieldPath } from './paths.ts';
 import { refusalLine } from './refusal.ts';
 
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
-export const CONFIRM_MS = 2500;
+export const CONFIRM_MS = 4000;
+
+/** What a publish said under the buttons, until the next edit, save, publish, delete, discard or undo: the commit it made (null
+ *  when there was nothing to publish) and the time its answer came, as an ISO date. */
+export interface PublishedNote {
+  readonly commit: string | null;
+  readonly at: string;
+}
 
 /** Why Publish is off, or the reasons it can be: the first that applies, in the order the user can act on them. */
 export type PublishBlock =
@@ -77,11 +85,14 @@ export interface SaveWorkflow {
   /** Where the last Publish is, with the same phases. */
   readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
+  /** The last publish's line under the buttons, until an edit or another action ends it; undefined when none. */
+  readonly published: ReadonlySignal<PublishedNote | undefined>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly changesState: ReadonlySignal<ChangesState>;
   readonly conflicts: ReadonlySignal<readonly Conflict[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
+  /** Ends the publish line: a discard calls it, as the edits and the other actions do. */
   changed(): void;
   /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
   clearErrors(key: string): void;
@@ -197,6 +208,7 @@ export function createSaveWorkflow(deps: {
   const saveState = signal<ActionPhase>('idle');
   const publishState = signal<ActionPhase>('idle');
   const messages = signal<readonly Message[]>([]);
+  const publishedNote = signal<PublishedNote | undefined>(undefined);
   const changes = signal<readonly ChangedDocument[]>([]);
   const changesState = signal<ChangesState>('unknown');
   /** The newest read of the saved changes: the answer of an older one is dropped. */
@@ -425,16 +437,23 @@ export function createSaveWorkflow(deps: {
   ): Promise<Message[]> {
     if (refused.length === 0) return [];
     const described = await deps.treeOf?.(key, value);
-    return refused.map(({ path, message }) =>
-      described === undefined
-        ? otherwise(message)
-        : {
-            level: 'error' as const,
-            field: key,
-            path,
-            text: refusalLine(described, value, path, message, strings()),
-          },
-    );
+    return refused.map(({ path: given, message }) => {
+      if (described === undefined) return otherwise(message);
+      // The site names a field of a Markdown document inside its front matter; the value holds it under `data`.
+      const path =
+        message !== undefined &&
+        given.length > 0 &&
+        given[0] !== 'data' &&
+        isMarkdown(described.format)
+          ? ['data', ...given]
+          : given;
+      return {
+        level: 'error' as const,
+        field: key,
+        path,
+        text: refusalLine(described, value, path, message, strings()),
+      };
+    });
   }
   /** Drops the error messages next to one document: a discard or an undo supersedes the save error it had. */
   function dropErrorsOf(key: string) {
@@ -498,6 +517,8 @@ export function createSaveWorkflow(deps: {
   const changed = () => {
     // An edit after a save puts Save back: there is something new to save.
     saveConfirmation.end();
+    // The publish line goes with any change of the drafts: an edit, a discard, or an accepted save, delete, undo or conflict.
+    publishedNote.value = undefined;
     version.value += 1;
   };
   const canSave = computed(() => {
@@ -712,6 +733,7 @@ export function createSaveWorkflow(deps: {
     removing: removingKey,
     changed,
     clearErrors: dropErrorsOf,
+    published: publishedNote,
     edited,
     addConflict,
     refreshChanges,
@@ -921,15 +943,24 @@ export function createSaveWorkflow(deps: {
       busy.value = true;
       publishConfirmation.end();
       publishState.value = 'running';
+      // The strip starts empty: the messages of the last action are old news, and a publish's own answer replaces them.
+      messages.value = [];
+      publishedNote.value = undefined;
       try {
         const answer = await publishChanges(
           deps.fetchImpl,
           deps.failedReads?.(),
         );
-        messages.value = answer.ok
-          ? publishMessages(answer.body, strings())
+        const own = answer.ok
+          ? publishWarnings(answer.body, strings())
           : publishFailureMessages(answer.failure, strings());
+        messages.value = own;
         if (answer.ok) {
+          // The commit, or nothing to publish, is said under the buttons, not in the strip.
+          publishedNote.value = {
+            commit: answer.body.commit,
+            at: new Date().toISOString(),
+          };
           forgetCount();
           // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation.
           if (answer.body.commit === null) publishState.value = 'idle';

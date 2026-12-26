@@ -11,6 +11,7 @@ import {
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -65,15 +66,13 @@ async function openClickToEdit(
     });
   });
   await page.goto(`${cmsOrigin}/editor/`);
-  const status = (text: RegExp) =>
-    page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-  await status(/^Page \/ rendered in /).waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = frameOf(page, previewOrigin);
   await frame.evaluate((next) => {
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await status(new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
   await page.waitForFunction(

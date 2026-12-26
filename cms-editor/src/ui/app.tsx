@@ -65,7 +65,11 @@ import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import { saveNoticeOf } from '../model/save-notice.ts';
-import type { PublishBlock, SaveWorkflow } from '../model/save-workflow.ts';
+import type {
+  PublishBlock,
+  PublishedNote,
+  SaveWorkflow,
+} from '../model/save-workflow.ts';
 import {
   isApplePlatform,
   keyshortcutsOf,
@@ -199,6 +203,8 @@ export function App({
   useEffect(() => () => undo?.dispose(), [undo]);
   const saveButton = useRef<HTMLButtonElement>(null);
   const paneScroll = useRef<HTMLDivElement>(null);
+  // The last publish's line that the screen reader has read: a line that comes back is not read a second time.
+  const heardNote = useRef<PublishedNote | undefined>(undefined);
   // The bar grows when a drawer gains a row or shows a question: the focused field stays in view.
   useEffect(() => {
     const pane = paneScroll.current;
@@ -803,8 +809,11 @@ export function App({
   // The line that tells what the preview is doing, or that a discard can be undone, is a candidate for the one notice under the
   // buttons. The others only read out: the button shows the same words.
   const offered = undo?.offered.value;
+  const published = workflow?.published.value;
   const feedback =
-    actions.line === 'savedUpdating' || actions.line === 'waiting';
+    actions.line === 'savedUpdating' ||
+    actions.line === 'waiting' ||
+    actions.line === 'publishing';
   const openKey = session.current.value?.key;
   /** The page the open document's permalink names, when its collection has one. */
   const namedPage =
@@ -850,7 +859,16 @@ export function App({
     busy: actions.save.busy || actions.publish.busy,
     unsaved: publishBlock === 'unsaved',
     restoring: publishBlock === 'restoring',
+    published: published !== undefined,
   });
+  // What the last publish said: the commit's time (or nothing to publish), with the commit as its tooltip.
+  const publishedText =
+    published?.commit === null
+      ? strings.publishNothing
+      : published && strings.publishedAt(published.at);
+  // The line is read out once, when it appears; a line that comes back, or a change of language, is not read again.
+  const announced = notice === 'published' && heardNote.current === published;
+  if (notice === 'published') heardNote.current = published;
   /** Discards a document's draft, from a drawer or from the cover, where it can be undone. True when the draft is gone. */
   const discardDraft = async (
     key: string,
@@ -1228,6 +1246,7 @@ export function App({
                   <p
                     key={`${index}:${message.text}`}
                     role={message.level === 'error' ? 'alert' : 'status'}
+                    title={message.title}
                   >
                     {message.field === undefined
                       ? message.text
@@ -1295,14 +1314,19 @@ export function App({
                   </p>
                 )}
                 <p
-                  aria-live="polite"
+                  aria-live={announced ? 'off' : 'polite'}
                   className={
-                    notice === 'feedback'
+                    notice === 'feedback' || notice === 'published'
                       ? 'action-line'
                       : 'action-line visually-hidden'
                   }
+                  title={
+                    notice === 'published' && published?.commit
+                      ? strings.publishDone(published.commit.slice(0, 7))
+                      : undefined
+                  }
                 >
-                  {lines[actions.line]}
+                  {notice === 'published' ? publishedText : lines[actions.line]}
                   {offered !== undefined && notice === 'feedback' && (
                     <>
                       {actions.line !== 'none' && ' '}
@@ -1371,7 +1395,7 @@ export function App({
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
-        detailsLabel={strings.detailsLabel}
+        noPageLine={view.noPage === true ? strings.noPageAt : undefined}
         product={
           version === undefined ? undefined : strings.productVersion(version)
         }

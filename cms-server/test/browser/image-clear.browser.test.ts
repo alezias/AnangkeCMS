@@ -5,6 +5,7 @@ import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { git } from '../helpers/git.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -43,10 +44,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the editor on a post's page, and the post's form. */
 async function openPost(
   page: Page,
@@ -55,13 +52,13 @@ async function openPost(
   id: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, `/blog/${id}`);
-  await statusLine(page, new RegExp(`^Page /blog/${id} rendered in `)).waitFor({
+  await renderedAt(page, `/blog/${id}`).waitFor({
     state: 'attached',
   });
   await page

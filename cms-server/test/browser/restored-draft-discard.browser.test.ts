@@ -10,6 +10,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const DRAFT_KEY = 'homepage/-index';
@@ -35,11 +36,6 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** The status line of the footer whose text matches (its `ok` or `error` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level]').filter({ hasText: text });
-}
-
 /** The stored drafts of every document of the page's site. */
 function storedDrafts(page: Page): Promise<string[]> {
   return page.evaluate(
@@ -55,7 +51,7 @@ async function restoreBrokenDraft(
   cmsOrigin: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await page.evaluate(
@@ -87,7 +83,10 @@ describe('a restored draft that breaks the render on /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await restoreBrokenDraft(page, cmsOrigin);
-        await statusLine(page, /^Could not render \//).waitFor();
+        await page
+          .locator('footer p[data-level="error"]')
+          .filter({ hasText: /^Could not render \// })
+          .waitFor();
         const site =
           (await page.locator('#app').getAttribute('data-site')) ?? '';
         expect(await storedDrafts(page)).toEqual([
@@ -104,7 +103,7 @@ describe('a restored draft that breaks the render on /editor/ on the CMS origin'
         expect(await storedDrafts(page)).toEqual([]);
 
         await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         expect(await storedDrafts(page)).toEqual([]);

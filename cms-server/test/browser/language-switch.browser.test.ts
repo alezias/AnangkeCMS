@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -42,11 +43,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
     .find((item) => item.url().startsWith(previewOrigin));
   if (frame === undefined) throw new Error('no preview frame');
   return frame;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 function pageLang(page: Page): Promise<string> {
@@ -89,18 +85,13 @@ async function settledRenders(page: Page): Promise<number> {
   }
 }
 
-/** The text of the status bar's message line. */
-function messageText(page: Page): Promise<string | null> {
-  return page.locator('footer p[data-level]').textContent();
-}
-
 /** The page picker's button, once it carries this name. */
 function pageName(page: Page, name: string) {
   return page.locator('.page-button').filter({ hasText: name });
 }
 
 describe('the language of the editor at /editor/', () => {
-  it('switches to Spanish and back from the status bar, without a reload, and writes the render line again without a render', async () => {
+  it('switches to Spanish and back from the status bar, without a reload and without a render', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         locale: 'en-US',
@@ -111,7 +102,7 @@ describe('the language of the editor at /editor/', () => {
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await pageName(page, 'Home').waitFor();
@@ -120,22 +111,13 @@ describe('the language of the editor at /editor/', () => {
         await page.evaluate(() => {
           (window as unknown as { languageMark: number }).languageMark = 1;
         });
-        // The render line of the last render, once no other render follows it for a second.
+        // The renders so far, once no other render follows one for a second.
         const renders = await settledRenders(page);
-        const english = (await messageText(page)) ?? '';
-        const ms = /^Page \/ rendered in ([\d,.]+) ms$/.exec(english)?.[1];
-        if (ms === undefined) throw new Error(`no render line: ${english}`);
-        const spanishMs = new Intl.NumberFormat('es').format(
-          Number(ms.replaceAll(',', '')),
-        );
 
         await page.getByLabel('Language').selectOption('es');
         await pageName(page, 'Inicio').waitFor();
         expect(await pageLang(page)).toBe('es');
-        // The same render, written again in Spanish: no render happened since.
-        expect(await messageText(page)).toBe(
-          `Página / renderizada en ${spanishMs} ms`,
-        );
+        // The switch writes the bar's texts again, and no render happened since.
         expect(await rendersOf(page)).toBe(renders);
         await page
           .getByRole('button', { name: 'Guardar', exact: true })
@@ -154,7 +136,6 @@ describe('the language of the editor at /editor/', () => {
         await pageName(page, 'Home').waitFor();
         expect(await pageLang(page)).toBe('en');
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).waitFor();
-        expect(await messageText(page)).toBe(english);
         expect(await rendersOf(page)).toBe(renders);
         expect(
           await page.evaluate(
@@ -190,7 +171,7 @@ describe('the language of the editor at /editor/', () => {
             logged.push(message.text());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await page.getByLabel('Language').selectOption('es');
@@ -232,7 +213,7 @@ describe('the language of the editor at /editor/', () => {
         });
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Página \/ renderizada en /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await pageName(page, 'Inicio').waitFor();
@@ -258,17 +239,14 @@ describe('the language of the editor at /editor/', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Página \/ renderizada en /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await frameOf(page, previewOrigin).evaluate(() => {
           location.assign('/blog/blog-1');
         });
         await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
-        await statusLine(
-          page,
-          /^Página \/blog\/blog-1 renderizada en /,
-        ).waitFor({ state: 'attached' });
+        await renderedAt(page, '/blog/blog-1').waitFor({ state: 'attached' });
         await page
           .locator('aside li', { hasText: POST })
           .getByRole('button')

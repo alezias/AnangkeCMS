@@ -1,6 +1,7 @@
 // Keystroke to the patched title on the 44-block page, using timestamps from both browser frames.
 import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 it('typing-lag (measure)', async () => {
@@ -19,20 +20,14 @@ it('typing-lag (measure)', async () => {
         if (mode !== undefined) modes.push(mode);
       });
       await page.goto(`${cmsOrigin}/editor/`);
-      await page
-        .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Page \/ rendered in / })
-        .waitFor({ state: 'attached' });
+      await renderedAt(page, '/').waitFor({ state: 'attached' });
       const frame = page
         .frames()
         .find((item) => item.url().startsWith(previewOrigin));
       if (frame === undefined) throw new Error('no preview frame');
       await frame.evaluate(() => location.assign('/landing/long'));
       await frame.waitForURL('**/landing/long');
-      await page
-        .locator('footer p[data-level="ok"]')
-        .filter({ hasText: /^Page \/landing\/long rendered in / })
-        .waitFor({ state: 'attached' });
+      await renderedAt(page, '/landing/long').waitFor({ state: 'attached' });
       await page
         .locator('aside li', { hasText: 'landing/long' })
         .getByRole('button')
