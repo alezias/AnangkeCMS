@@ -46,7 +46,7 @@ Build your site the way the Astro docs show, and the CMS will understand most of
 | Name the document of each fixed page (home, contact) in `pages` | The page's own document may not be first in the list |
 | Mark a collection of site-wide settings `shared` | Settings may mix with the page's own texts |
 | Give each collection a `label`. Write `{ "many": …, "one": … }` when one item has another name | Editors see names made from your folder names |
-| Set `permalink` where the report shows entries with no page of their own although they have one, and `permalink: false` for entries with no page | "View this page" may be missing |
+| Set `permalink` where the report shows entries with no page of their own although they have one, and `permalink: false` for entries with no page | The switch to the entry's page may be missing |
 | Mark collections whose files your build needs as `fixed` | An editor can delete a page your build requires |
 | List pages whose scripts keep data in memory in `reload` | The preview shows old values after an edit. The live site is not affected |
 

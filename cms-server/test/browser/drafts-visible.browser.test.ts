@@ -132,7 +132,7 @@ describe('visible drafts, on the sample site', () => {
         const topLine = () =>
           page.evaluate(
             () =>
-              document.querySelector('.form-top')?.getBoundingClientRect()
+              document.querySelector('.editor-header')?.getBoundingClientRect()
                 .height,
           );
         const before = await topLine();

@@ -439,7 +439,7 @@ describe('es', () => {
       'Los visitantes no lo verán cuando publiques.',
     );
     expect(es.alwaysShown).toBe('El sitio siempre muestra esta página.');
-    expect(es.viewThisPage).toBe('Ver esta página');
+    expect(es.seeItOn).toBe('Verlo en');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

@@ -1,5 +1,5 @@
-// The trail on the form's top line: the steps of the focused field, `field › field`, empty until a field has the focus. The
-// back button beside it goes to the list, and the document's name is under it. A field step calls `reveal` of the shared
+// The trail on the form's top bar: the steps of the focused field, `field › field`, empty until a field has the focus. The
+// document's name is before it. A field step calls `reveal` of the shared
 // expand state (opens the containers above it, scrolls, focuses the first control). The last step is where you are, so it is
 // plain text with `aria-current`, not a link.
 // A field is shown on the page from its own "Show in preview" button in the form, which asks the shell to scroll the frame.
@@ -26,6 +26,9 @@ import type { Strings } from '../strings/strings.ts';
 export interface BreadcrumbsProps {
   readonly session: DocumentSession;
   readonly strings: Strings;
+  /** The path the line shows in place of the focused field's: what is at the top of the view, while the focused field is
+   *  out of it. */
+  readonly at?: readonly FieldSegment[] | undefined;
 }
 
 /** The form the focus is in, found by the class the form's section carries. */
@@ -46,7 +49,7 @@ interface Seen {
 
 const NO_PATH: readonly FieldSegment[] = [];
 
-export function Breadcrumbs({ session, strings }: BreadcrumbsProps) {
+export function Breadcrumbs({ session, strings, at }: BreadcrumbsProps) {
   const open = session.current.value;
   // The path is kept with the open it was seen in: another open (even of the same key) shows the document alone again.
   const [seen, setSeen] = useState<Seen | undefined>(undefined);
@@ -63,9 +66,10 @@ export function Breadcrumbs({ session, strings }: BreadcrumbsProps) {
   }, [session]);
   if (open === undefined) return null;
   const focused =
-    seen !== undefined && seen.generation === open.generation
+    at ??
+    (seen !== undefined && seen.generation === open.generation
       ? seen.path
-      : NO_PATH;
+      : NO_PATH);
   // The switch sits in the form's heading, not in its body, so the focus on it adds no step.
   const onSite = switchOf(open);
   const onSwitch =
