@@ -208,6 +208,7 @@ interface EdgeView {
   readonly box: Rectangle;
   readonly frame: Rectangle;
   readonly stage: Rectangle;
+  readonly tools: Rectangle;
   readonly sideways: boolean;
 }
 
@@ -216,7 +217,8 @@ function edgeOf(page: Page): Promise<EdgeView> {
     const box = document.querySelector<HTMLElement>('.preview-box');
     const stage = document.querySelector<HTMLElement>('.preview-stage');
     const frame = document.querySelector<HTMLIFrameElement>('#preview');
-    if (box === null || stage === null || frame === null)
+    const tools = document.querySelector<HTMLElement>('.preview-tools');
+    if (box === null || stage === null || frame === null || tools === null)
       throw new Error('no preview stage');
     const edge = getComputedStyle(box, '::after');
     const rect = (element: Element) => {
@@ -234,6 +236,7 @@ function edgeOf(page: Page): Promise<EdgeView> {
       box: rect(box),
       frame: rect(frame),
       stage: rect(stage),
+      tools: rect(tools),
       sideways: stage.scrollWidth > stage.clientWidth,
     };
   });
@@ -814,6 +817,12 @@ describe('the preview toolbar', () => {
         expect(fitted.offset).toBe('0px');
         expect(fitted.width).toBe(5);
         expect(insideOf(fitted.box, fitted.frame)).toBe(true);
+        // The edge sits the pane's gap of 8 px below the toolbar; the page is 5 px further in.
+        expect(fitted.box.top - fitted.width - fitted.tools.bottom).toBeCloseTo(
+          8,
+          0,
+        );
+        expect(fitted.frame.top - fitted.tools.bottom).toBeCloseTo(13, 0);
         expect(
           insideOf(fitted.stage, {
             left: fitted.box.left - fitted.width,

@@ -569,7 +569,7 @@ section[aria-label] {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  padding: 1rem;
+  padding: calc(1rem - 5px) 1rem 1rem;
   /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
   background: var(--surface);
 }
@@ -742,9 +742,10 @@ button > svg {
   min-height: 0;
   overflow: auto;
   /* The room the Edit edge is drawn in, around the frame's box. The padding is inside the scroll area, so overflow does not clip
-     the edge, and the negative margin leaves the page where it was. frame.tsx takes this room out of the size it measures. */
+     the edge. The negative margin on the sides and the bottom leaves the page where it was; the top has none, because the pane's
+     top padding is 5 px less instead, which moves the toolbar up 5 px. frame.tsx takes this room out of the size it measures. */
   padding: 5px;
-  margin: -5px;
+  margin: 0 -5px -5px;
 }
 
 .preview-box {
