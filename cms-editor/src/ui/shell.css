@@ -1623,13 +1623,20 @@ footer select:hover {
   overflow: hidden;
 }
 
+/* The button of the global rules is a tonal pill of 32 px: here it is a line of the text, with the text's line height and baseline. */
 .field-description-toggle {
+  display: inline-block;
+  min-height: 0;
+  margin: 0;
   padding: 0 0 0 0.375rem;
+  border: 0;
+  border-radius: 0;
   font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
   color: var(--accent);
   text-decoration: underline;
   background: none;
-  border: 0;
   cursor: pointer;
 }
 
@@ -2410,7 +2417,7 @@ dialog.picker p {
 
 .visibility-bubble {
   position: absolute;
-  bottom: calc(100% + 0.125rem);
+  bottom: 100%;
   left: 0;
   z-index: 3;
   box-sizing: border-box;
@@ -2432,19 +2439,24 @@ dialog.picker p {
   color: inherit;
 }
 
+/* While it shows, the bubble takes the pointer and the focus, so the button of a folded help text can be pressed. */
 .switch:focus-visible ~ .visibility-bubble,
-.visibility-row.is-pressed > .visibility-bubble {
+.visibility-row.is-pressed > .visibility-bubble,
+.visibility-bubble:has(:focus-visible) {
   opacity: 1;
+  pointer-events: auto;
 }
 
 @media (hover: hover) {
-  .switch:hover ~ .visibility-bubble {
+  .visibility-row:hover > .visibility-bubble {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
 .visibility-row.is-dismissed > .visibility-bubble {
   opacity: 0;
+  pointer-events: none;
 }
 
 .switch {

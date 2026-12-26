@@ -346,8 +346,11 @@ describe('siteReport: pages', () => {
         },
         {
           renders: new Map([
-            ['/docs', { documents: [], collections: ['blog', 'tags'] }],
-            ['/docs/about', { documents: ['p/a'], collections: [] }],
+            [
+              '/docs',
+              { documents: [], collections: ['blog', 'tags'], marks: [] },
+            ],
+            ['/docs/about', { documents: ['p/a'], collections: [], marks: [] }],
           ]),
         },
       ),
@@ -369,7 +372,7 @@ describe('siteReport: pages', () => {
   });
 
   it('leaves a page with a document of its own out of those with nothing to edit', () => {
-    const nothing = { documents: [], collections: [] };
+    const nothing = { documents: [], collections: [], marks: [] };
     const made = report(
       factsOf({ collections: { p: schemaOf({}) }, keys: ['p/a', 'p/b'] }),
       observedOf(

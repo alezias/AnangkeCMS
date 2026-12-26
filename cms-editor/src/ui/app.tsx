@@ -5,6 +5,7 @@ import { effect, type ReadonlySignal } from '@preact/signals';
 import {
   collectionOfKey,
   documentName,
+  MARK_NONE,
   underBase,
   withBase,
   withoutBase,
@@ -28,7 +29,11 @@ import {
   besideTargetsOf,
   entryOf,
 } from '../model/click-also.ts';
-import { type ClickTarget, targetsOfClick } from '../model/click-to-edit.ts';
+import {
+  type ClickTarget,
+  targetOfMark,
+  targetsOfClick,
+} from '../model/click-to-edit.ts';
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
@@ -341,6 +346,22 @@ export function App({
     if (body) session.expand.revealBody(origin);
     else session.expand.reveal([...path], origin);
   }
+  /** Opens a document from a click on a mark that names no field of it, at its top. */
+  async function openAtTop(documentKey: string, seq: number): Promise<void> {
+    if (!canOpen() || clickSeq.current !== seq) return;
+    if (openedFrom.current !== documentKey) openedFrom.current = undefined;
+    shell.noteOpened(documentKey);
+    await session.open(documentKey);
+    if (clickSeq.current !== seq) return;
+    if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
+  }
+  const showNote = (
+    { x, y }: { readonly x: number; readonly y: number },
+    why: Pick<ClickPoint, 'unsearched' | 'calculated' | 'several'>,
+  ): void => {
+    noteCount.current += 1;
+    setNote({ x, y, id: noteCount.current, ...why });
+  };
   const alsoLabels = {
     item: strings.breadcrumbItem,
     address: strings.addressName,
@@ -353,57 +374,81 @@ export function App({
     forgetClick();
     void (async () => {
       if (!canOpen()) return;
-      const openKey = session.current.peek()?.key;
-      const evidence = shell.evidence.peek();
-      const listedRows = pageGroupsOf({
-        documents: view.documents,
-        dirtyDocuments: changedKeys,
-        evidence,
-        openDocument: openKey,
-        own: pageKey,
-        named: view.pageNamed,
-        elsewhere,
-        sharedCollections,
-      });
+      // The site's mark comes before everything else the click says.
+      if (click.mark === MARK_NONE) {
+        showNote(click, { calculated: true });
+        return;
+      }
+      const named =
+        click.mark === undefined
+          ? undefined
+          : // The page wrote the key: only a document the page read, or one the CMS lists, is asked for.
+            await targetOfMark(click.mark, async (key) =>
+              view.documents.includes(key) || (await session.listed(key))
+                ? session.searchable(key)
+                : undefined,
+            );
+      if (clickSeq.current !== seq) return;
+      // A mark of a whole document gives way to a field the page located below the marked element.
+      const marked =
+        named?.path.length === 0 && click.path !== undefined
+          ? undefined
+          : named;
+      if (marked !== undefined && marked.path.length === 0) {
+        await openAtTop(marked.document, seq);
+        return;
+      }
       let cut = false;
       let several = false;
-      const targets = await targetsOfClick(click, {
-        documents: view.documents,
-        read: (key) => session.searchable(key),
-        openKey,
-        ownKey: pageKey,
-        likely: new Set([
-          ...listedRows.thisPage,
-          ...listedRows.shared,
-          ...listedRows.metadata,
-          ...changedKeys,
-          ...(changes?.map((change) => change.key) ?? []),
-        ]),
-        shown: evidence ?? shell.shown.peek(),
-        leftOut: () => {
-          cut = true;
-        },
-        linked: linkedDocumentOf(click.href, {
-          frameSrc: view.frameSrc,
-          path: view.path,
-          base: base?.value,
-          liveOrigin: liveOrigin?.value,
-          pages: namedPages,
+      let targets: readonly ClickTarget[];
+      if (marked !== undefined) targets = [marked];
+      else {
+        const openKey = session.current.peek()?.key;
+        const evidence = shell.evidence.peek();
+        const listedRows = pageGroupsOf({
           documents: view.documents,
-          permalinks: permalinkMap,
-        }),
-        tied: () => {
-          several = true;
-        },
-      });
+          dirtyDocuments: changedKeys,
+          evidence,
+          openDocument: openKey,
+          own: pageKey,
+          named: view.pageNamed,
+          elsewhere,
+          sharedCollections,
+        });
+        targets = await targetsOfClick(click, {
+          documents: view.documents,
+          read: (key) => session.searchable(key),
+          openKey,
+          ownKey: pageKey,
+          likely: new Set([
+            ...listedRows.thisPage,
+            ...listedRows.shared,
+            ...listedRows.metadata,
+            ...changedKeys,
+            ...(changes?.map((change) => change.key) ?? []),
+          ]),
+          shown: evidence ?? shell.shown.peek(),
+          leftOut: () => {
+            cut = true;
+          },
+          linked: linkedDocumentOf(click.href, {
+            frameSrc: view.frameSrc,
+            path: view.path,
+            base: base?.value,
+            liveOrigin: liveOrigin?.value,
+            pages: namedPages,
+            documents: view.documents,
+            permalinks: permalinkMap,
+          }),
+          tied: () => {
+            several = true;
+          },
+        });
+      }
       if (clickSeq.current !== seq) return;
       const [first] = targets;
       if (first === undefined) {
-        noteCount.current += 1;
-        setNote({
-          x: click.x,
-          y: click.y,
-          id: noteCount.current,
+        showNote(click, {
           unsearched: cut || shell.shown.peek()?.failed,
           several,
         });
@@ -411,9 +456,10 @@ export function App({
       }
       const { path } = click;
       if (
-        path !== undefined &&
-        click.document === first.document &&
-        sameFieldPath(first.path, path)
+        marked !== undefined ||
+        (path !== undefined &&
+          click.document === first.document &&
+          sameFieldPath(first.path, path))
       ) {
         // The page named the field: the ones beside it are read from the document as it opens.
         await openAndReveal(first, seq, 'page', (open) => {

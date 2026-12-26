@@ -300,6 +300,7 @@ export const es: Strings = {
   alsoLabel: 'También:',
   addressName: 'Dirección',
   nothingToEdit: 'No editable',
+  calculatedBySite: 'Lo calcula el sitio',
   pageNotSearched: 'No se encontró. Búscalo en la lista.',
   severalDocuments: 'Esto está en varios documentos. Elige uno en la lista.',
   fieldPathLabel: (labels) => labels.join(' › '),

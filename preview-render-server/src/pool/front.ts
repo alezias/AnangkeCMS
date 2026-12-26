@@ -1,11 +1,16 @@
 // The front server's part of the render pool: POST /__preview/render goes to the pool instead of the main
 // thread's adapter, and POST /__preview/warm is answered here (under `fresh` without warming the node's own renderer).
+// A path with a `__preview` segment goes on only when it is exactly one of the node's own routes; any other writing
+// of it is answered 404 here, since the adapter would run it in this process.
 // Every `/__preview/` answer carries `x-avc-render-mode` once the mode is known, so cms-server can show it.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isObject } from 'preview-protocol';
 import type { AddressBook } from '../book/types.ts';
+import { OWN_ROUTES } from '../own-routes.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
 import { parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
+import { pathSegments } from '../render/match-route.ts';
 import { rejectCrossSite, rejectUnlessContentType } from '../request-guard.ts';
 import { errorResponse, PoolError } from './errors.ts';
 import type { RenderPool } from './pool.ts';
@@ -16,15 +21,59 @@ const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
 
-/** Whether the render request body is a probe render: its validated envelope carries `probe`. A body that is not
- *  JSON, or whose envelope does not parse, is not a probe (the render route answers it 400/422, which the marks ignore). */
-function isProbeBody(body: string): boolean {
-  try {
-    const parsed = parseEnvelope(JSON.parse(body));
-    return parsed.ok && parsed.probe !== undefined;
-  } catch {
-    return false;
+/** How often a path is percent-decoded: one encoded deeper than this is no page of a site. */
+const MAX_DECODES = 8;
+
+/** Whether a path has a `__preview` segment, however it is written: percent-decoded until nothing changes, split at
+ *  `/` or `\`, in any letter case. A path encoded too deep to read counts as one. */
+function namesPreview(path: string): boolean {
+  let decoded = path;
+  for (let round = 0; round < MAX_DECODES; round += 1) {
+    const next = decoded.replace(/%([\da-f]{2})/gi, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+    if (next === decoded) {
+      return decoded
+        .toLowerCase()
+        .split(/[/\\?#]/)
+        .includes('__preview');
+    }
+    decoded = next;
   }
+  return true;
+}
+
+/** A request body as a worker may have it, and the JSON it holds. `booked` is this server's own word to its workers, so
+ *  one the request sent is taken out. A body that is not JSON goes as it is: the worker answers it 400. */
+function workerBody(sent: string): { body: string; json: unknown } {
+  let json: unknown;
+  try {
+    json = JSON.parse(sent);
+  } catch {
+    return { body: sent, json: undefined };
+  }
+  if (!isObject(json) || !Object.hasOwn(json, 'booked'))
+    return { body: sent, json };
+  const { booked: _, ...rest } = json;
+  return { body: JSON.stringify(rest), json: rest };
+}
+
+/** A URL path as two writings of it compare: no query, no slash at the end, escaped letters read. */
+const addressOf = (path: string): string =>
+  // Every path is under the root.
+  (pathSegments(path.split(/[?#]/, 1)[0] as string, '/') as string[]).join('/');
+
+/** The body of an envelope with what a complete address book holds for the page, for a render that finds no own
+ *  document. A book that is not complete says nothing, and neither does it about a route it could not list. */
+function withBooked(body: string, page: string, book: AddressBook): string {
+  if (book.state !== 'complete') return body;
+  const address = addressOf(page);
+  const found = book.addresses.find(({ path }) => addressOf(path) === address);
+  if (found?.own === undefined) return body;
+  const booked = JSON.stringify({ route: found.route, ...found.own });
+  const added = `${body.slice(0, body.lastIndexOf('}'))},"booked":${booked}}`;
+  // The worker refuses a body over the cap.
+  return Buffer.byteLength(added) > MAX_BODY_BYTES ? body : added;
 }
 
 /** The request headers the site's render route reads: all a worker is given of the request. */
@@ -140,14 +189,14 @@ async function serveAsk(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const body = await acceptBody(req, res);
-  if (body === undefined) return;
+  const sent = await acceptBody(req, res);
+  if (sent === undefined) return;
   try {
     const answer = await pool.render({
       page: '/__preview/addresses',
       url: '/__preview/addresses',
       headers: forwardedHeaders(req),
-      body,
+      body: workerBody(sent).body,
     });
     advertise(pool, res, answer.mode);
     res.writeHead(answer.status, {
@@ -165,16 +214,19 @@ async function serveRender(
   req: IncomingMessage,
   res: ServerResponse,
   reload: ReloadMarks | undefined,
+  addressBook: (() => AddressBook) | undefined,
 ): Promise<void> {
-  const body = await acceptBody(req, res);
-  if (body === undefined) return;
+  const sent = await acceptBody(req, res);
+  if (sent === undefined) return;
   const url = req.url ?? '';
   const page = new URLSearchParams(url.split('?')[1] ?? '').get('path') ?? '';
   // The frame that asked, and the ticket of this request as it is accepted: a completion of an older request keeps nothing.
   const frame = req.headers[FRAME_HEADER];
   const frameId = typeof frame === 'string' ? frame : '';
   // Isolation follows the validated body, not a header: a probe body without the header must still skip the marks.
-  const probe = isProbeBody(body);
+  const { body, json } = workerBody(sent);
+  const envelope = parseEnvelope(json);
+  const probe = envelope.ok && envelope.probe !== undefined;
   // A probe render never touches the reload marks: its token-bearing HTML must not replace the kept render.
   const ticket = probe
     ? undefined
@@ -188,7 +240,10 @@ async function serveRender(
       page,
       url,
       headers: forwardedHeaders(req),
-      body,
+      body:
+        envelope.ok && addressBook
+          ? withBooked(body, page, addressBook())
+          : body,
     });
     // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
     const reply = probe
@@ -198,7 +253,7 @@ async function serveRender(
           cookie: req.headers.cookie,
           frame: frameId,
           path: page,
-          request: body,
+          request: sent,
           status: answer.status,
           body: answer.body,
         }) ?? answer.body);
@@ -230,8 +285,9 @@ async function serveWarm(
 }
 
 /**
- * Handles the requests the pool owns. Returns false for any other request, which goes on to the adapter (a GET of the render
- * route, for one, gets its 405 there). A `/__preview/` request that goes on carries the mode header when the mode is known.
+ * Handles the requests the pool owns, and answers 404 to a path under `__preview` that is not one of OWN_ROUTES as
+ * written. Returns false for any other request, which goes on to the adapter (a GET of the render route, for one, gets
+ * its 405 there). A `/__preview/` request that goes on carries the mode header when the mode is known.
  */
 export async function handlePoolRoute(
   pool: RenderPool,
@@ -240,10 +296,15 @@ export async function handlePoolRoute(
   reload?: ReloadMarks,
   addressBook?: () => AddressBook,
 ): Promise<boolean> {
-  const pathname = (req.url ?? '').split('?')[0];
-  if (!pathname?.startsWith('/__preview/')) return false;
+  const [pathname = ''] = (req.url ?? '').split('?', 1);
+  if (!namesPreview(pathname)) return false;
+  if (!OWN_ROUTES.has(pathname)) {
+    advertise(pool, res);
+    await writeResponse(res, new Response('Not Found', { status: 404 }));
+    return true;
+  }
   if (req.method === 'POST' && pathname === '/__preview/render') {
-    await serveRender(pool, req, res, reload);
+    await serveRender(pool, req, res, reload, addressBook);
     return true;
   }
   if (req.method === 'POST' && pathname === '/__preview/addresses') {

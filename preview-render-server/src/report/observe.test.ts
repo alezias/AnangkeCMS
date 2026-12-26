@@ -67,6 +67,7 @@ describe('observe', () => {
           documents: ['blog/a', 3],
           collections: ['blog'],
           named: ['blog/a'],
+          html: '<p data-cms="blog/a#title">x</p>',
         }),
       ),
     );
@@ -85,7 +86,14 @@ describe('observe', () => {
       },
     ]);
     expect([...observed.renders]).toStrictEqual([
-      ['/a', { documents: ['blog/a'], collections: ['blog'] }],
+      [
+        '/a',
+        {
+          documents: ['blog/a'],
+          collections: ['blog'],
+          marks: ['blog/a#title'],
+        },
+      ],
     ]);
     expect(observed.problems).toStrictEqual([]);
     expect(observed.book.state).toBe('complete');
@@ -108,7 +116,7 @@ describe('observe', () => {
       createWorker,
     });
     expect([...observed.renders]).toStrictEqual([
-      ['/a', { documents: [], collections: [] }],
+      ['/a', { documents: [], collections: [], marks: [] }],
     ]);
   });
 

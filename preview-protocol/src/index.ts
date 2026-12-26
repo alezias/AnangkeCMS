@@ -256,6 +256,10 @@ export interface ClickMessage {
   offset?: number;
   /** The address of the link the click is on, as the page wrote it. */
   href?: string;
+  /** The `data-cms` mark of the clicked element or of the nearest one around it, as the page wrote it. Absent for an
+   *  unmarked click, and from a bundle built before it existed. With a mark of a whole document (no `#`), `path` is only
+   *  of a field located below the marked element. */
+  mark?: string;
 }
 
 /** page -> editor: the answer to a `preview:scroll-to`. */
@@ -547,6 +551,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
         Number.isFinite(data.y) &&
         isOneOf(data.target, ['text', 'image', 'other']) &&
         (data.href === undefined || typeof data.href === 'string') &&
+        (data.mark === undefined || typeof data.mark === 'string') &&
         (data.offset === undefined ||
           (Number.isInteger(data.offset) && Number(data.offset) >= 0))
       );

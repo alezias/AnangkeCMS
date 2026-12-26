@@ -65,6 +65,48 @@ function fold(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+/** A Markdown link, which a page shows by its text: `[text](address)`. */
+const LINK = /\[([^[\]\n]*)\]\([^()\n]*\)/gu;
+/** An HTML tag, which a page does not show. */
+const TAG = /<\/?[A-Za-z][^<>\n]*>/gu;
+/**
+ * A pair of marks around its text, which a page shows without the marks. A sign opens only before a character that is
+ * not a space, and closes only after one, so `2 * 3 * 4` is not formatting. An underscore does not pair inside a word, so
+ * `snake_case_names` is not formatting either. Each pattern takes no mark of its own kind inside, so it is linear.
+ */
+const MARKS = [
+  /\*\*(?=[^\s*])([^*\n]*)(?<=[^\s*])\*\*/gu,
+  /(?<![\p{L}\p{M}\p{N}])__(?=[^\s_])([^_\n]*)(?<=[^\s_])__(?![\p{L}\p{M}\p{N}])/gu,
+  /~~(?=[^\s~])([^~\n]*)(?<=[^\s~])~~/gu,
+  /`([^`\n]+)`/gu,
+  /\*(?=[^\s*])([^*\n]*)(?<=[^\s*])\*/gu,
+  /(?<![\p{L}\p{M}\p{N}])_(?=[^\s_])([^_\n]*)(?<=[^\s_])_(?![\p{L}\p{M}\p{N}])/gu,
+];
+
+/** A value with its formatting taken out: links keep their text, and the marks and tags a page does not show are gone.
+ *  An address is returned as it is, since its underscores and stars are part of it. */
+function unformatted(value: string): string {
+  if (isAddress(value)) return value;
+  let plain = value.replace(LINK, '$1');
+  // A tag can show only once the tag inside it is gone (`<<b>x</b>>`), so tags are taken out until none is left.
+  let before: string;
+  do {
+    before = plain;
+    plain = plain.replace(TAG, '');
+  } while (plain !== before);
+  // A pair that holds another pair (bold italic) waits for the inner one, so the marks are taken out in two rounds.
+  for (let round = 0; round < 2; round += 1)
+    for (const mark of MARKS) plain = plain.replace(mark, '$1');
+  return plain;
+}
+
+/** The folded text a comparison reads from a value: with its formatting taken out when that holds `needle`, as
+ *  written otherwise. The value itself is not changed. */
+function comparedOf(value: string, needle: string): string {
+  const plain = fold(unformatted(value));
+  return plain.includes(needle) ? plain : fold(value);
+}
+
 type Visit = (
   node: FieldNode,
   value: unknown,
@@ -117,8 +159,8 @@ function isText(node: FieldNode): boolean {
   );
 }
 
-/** The string fields of `documents` whose value equals `text` or contains it, in document and field order. A body also
- *  matches when its text does once the Markdown formatting is taken out. */
+/** The string fields of `documents` whose value equals `text` or contains it, in document and field order, as written or
+ *  with its formatting taken out. A body also matches when its text does once the Markdown formatting is taken out. */
 export function textMatchesOf(
   documents: readonly SearchableDocument[],
   text: string,
@@ -131,7 +173,7 @@ export function textMatchesOf(
       if (
         isText(node) &&
         typeof value === 'string' &&
-        fold(value).includes(needle)
+        comparedOf(value, needle).includes(needle)
       )
         matches.push({
           document: document.key,
@@ -158,11 +200,12 @@ export function textMatchesOf(
 const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
 const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
 
-/** How closely a value holds a text: 0 when it is the text, 1 when it holds it as whole words, 2 only as part of a word.
- *  A value that does not hold it letter for letter is a body that holds it through its formatting: whole words. */
+/** How closely a value holds a text: 0 when it is the text, as written or with its formatting taken out, 1 when it holds
+ *  it as whole words, 2 only as part of a word. A value that does not hold it letter for letter is a body that holds it
+ *  through its formatting: whole words. */
 export function closenessOf(value: string, text: string): 0 | 1 | 2 {
-  const whole = fold(value);
   const needle = fold(text);
+  const whole = comparedOf(value, needle);
   if (whole === needle) return 0;
   let at = whole.indexOf(needle);
   if (at < 0) return 1;
@@ -180,9 +223,17 @@ export function closenessOf(value: string, text: string): 0 | 1 | 2 {
 const PLACEHOLDER = /%[sd]|%?\{\{[^{}]*\}\}|%?\{[^{}]*\}/;
 const LETTER = /\p{L}/u;
 
-/** Whether a text is a template with each of its places filled: its fixed words in order, with something in each place. */
+/** Whether a text is a template with each of its places filled, as written or with its formatting taken out. */
 function fills(template: string, text: string): boolean {
-  const [first = '', ...rest] = fold(template).split(PLACEHOLDER);
+  return (
+    filledBy(fold(template), text) ||
+    filledBy(fold(unformatted(template)), text)
+  );
+}
+
+/** Whether a text fills a folded template: its fixed words in order, with something in each place. */
+function filledBy(template: string, text: string): boolean {
+  const [first = '', ...rest] = template.split(PLACEHOLDER);
   const last = rest.pop();
   if (last === undefined || !LETTER.test([first, ...rest, last].join('')))
     return false;

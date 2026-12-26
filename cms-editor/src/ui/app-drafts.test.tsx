@@ -118,6 +118,7 @@ function sessionOf(store: DraftStore, open?: string) {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    listed: async () => false,
     savedAt: () => undefined,
     savedValue: () => signal<unknown>(undefined),
     discarded: vi.fn(),

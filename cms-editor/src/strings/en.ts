@@ -289,6 +289,7 @@ export const en: Strings = {
   alsoLabel: 'Also:',
   addressName: 'Address',
   nothingToEdit: 'Not editable',
+  calculatedBySite: 'Calculated by the site',
   pageNotSearched: 'Could not find this. Look for it in the list.',
   severalDocuments: 'This is in several documents. Choose one in the list.',
   fieldPathLabel: (labels) => labels.join(' › '),

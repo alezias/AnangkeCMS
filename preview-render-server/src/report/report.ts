@@ -3,6 +3,7 @@
 import type { BundleFacts } from './bundle.ts';
 import { entriesOf, isComplete, onDemandRoutes, siteAddress } from './facts.ts';
 import type { Pair } from './fixed-pages.ts';
+import { unnamedMarks } from './marks.ts';
 import type { Observed } from './observe.ts';
 import { schemaNotes } from './schema-notes.ts';
 
@@ -46,6 +47,8 @@ export interface SiteReport {
   /** Listed fixed pages with no document of their own. */
   fixedWithoutDocument: string[];
   sets: string[];
+  /** The marks of the rendered pages that name nothing, each with one of its pages. */
+  marks: { path: string; mark: string }[];
 }
 
 /** A settings warning that says a name matches nothing. `--strict` fails on these. */
@@ -209,5 +212,9 @@ export function siteReport(
       )
       .map(({ path }) => address(path)),
     sets: setNotes(facts),
+    marks: unnamedMarks(facts, renders).map(({ path, mark }) => ({
+      path: address(path),
+      mark,
+    })),
   };
 }

@@ -131,6 +131,7 @@ export async function readEnvelope(
         ...(parsed.probe === undefined ? {} : { probe: parsed.probe }),
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
         ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
+        ...(parsed.booked === undefined ? {} : { booked: parsed.booked }),
       }
     : new Response(parsed.message, { status: 400 });
 }
@@ -254,12 +255,18 @@ export async function handleRender(
   const html = stripSourceScripts(page.html);
   const renderMs = Math.round((performance.now() - started) * 10) / 10;
   const builtDocuments = deps.builtDocuments();
+  // The book's word is for one route: another one may answer the address of a route it could not list.
+  const booked =
+    envelope.booked?.route === page.route
+      ? { document: envelope.booked.document, rule: envelope.booked.rule }
+      : undefined;
   const own = ownDocumentOf({
     evidence: page.evidence,
     pages: deps.declaredPages(),
     named: context.named,
     built: builtDocuments,
     overlay: envelope.documents,
+    booked,
   });
   const probed =
     context.probeState === undefined

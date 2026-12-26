@@ -14,6 +14,11 @@ export interface ListedAddress extends Address {
   render: boolean;
 }
 
+/** What the book holds for the address of a render, with the route that listed it. */
+export interface BookedOwn extends OwnDocument {
+  route: string;
+}
+
 export interface RouteSample {
   route: string;
   /** How many addresses the route has. */

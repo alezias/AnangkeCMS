@@ -30,6 +30,7 @@ import previewRenderServer, {
   wrapperSource,
   writeRegionWrappers,
 } from './integration.ts';
+import { OWN_ROUTES } from './own-routes.ts';
 import type { SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
 
@@ -684,6 +685,32 @@ describe('previewRenderServer hooks', () => {
     integration['astro:build:done']!({ logger: { warn: vi.fn() } });
     expect(manifest('bundle.json')).toMatchObject({ base: '/docs' });
   });
+
+  it.each([
+    ['always', 'always'],
+    ['never', undefined],
+    ['ignore', undefined],
+  ])(
+    'records trailingSlash in bundle.json only when it is always: %s',
+    (trailingSlash, recorded) => {
+      const integration = previewRenderServer(
+        hookSite,
+        siteAstro,
+        'slash-bundle',
+      ).hooks as unknown as Record<string, Hook>;
+      integration['astro:config:done']!({
+        config: {
+          cacheDir: new URL(`file:///${posix(path.join(tmp, 'no-cache'))}/`),
+          base: '/',
+          trailingSlash,
+        },
+      });
+      integration['astro:build:done']!({ logger: { warn: vi.fn() } });
+      const bundle = bundleJsonSchema.parse(manifest('bundle.json'));
+      expect(bundle.trailingSlash).toBe(recorded);
+      expect('trailingSlash' in bundle).toBe(recorded !== undefined);
+    },
+  );
 
   it('lists the images under src/ in path order, relative to the site root', () => {
     const integration = hooksOf(hookSite);
@@ -1454,6 +1481,14 @@ describe('previewRenderServer setup', () => {
     ]);
   });
 
+  it('injects exactly the routes the front server passes on under __preview', async () => {
+    const { injectRoute } = await runSetup({ ...site, ...outputs() });
+    const patterns = injectRoute.mock.calls.map(
+      ([route]) => (route as { pattern: string }).pattern,
+    );
+    expect(new Set(patterns)).toStrictEqual(new Set(OWN_ROUTES));
+  });
+
   it('adds the development routes only with PREVIEW_DEV=1', async () => {
     vi.stubEnv('PREVIEW_DEV', '1');
     try {
@@ -2030,6 +2065,13 @@ describe('previewRenderServer survivors', () => {
     const { updateConfig } = await runSetup({ ...site, ...outputs() });
     expect(updateConfig.mock.calls[0]![0].vite.build).toStrictEqual({
       emptyOutDir: false,
+    });
+  });
+
+  it('tells the site that this is the preview build', async () => {
+    const { updateConfig } = await runSetup({ ...site, ...outputs() });
+    expect(updateConfig.mock.calls[0]![0].vite.define).toStrictEqual({
+      'import.meta.env.CMS_PREVIEW': 'true',
     });
   });
 

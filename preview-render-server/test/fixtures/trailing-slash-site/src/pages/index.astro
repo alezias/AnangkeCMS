@@ -1,0 +1,16 @@
+---
+import { getCollection } from 'astro:content';
+
+const posts = await getCollection('posts');
+---
+<html lang="en">
+  <head><title>Posts</title></head>
+  <body>
+    <h1>Posts</h1>
+    <ul>
+      {posts.map((post) => (
+        <li><a href={`${Astro.url.pathname}posts/${post.id}/`}>{post.data.title}</a></li>
+      ))}
+    </ul>
+  </body>
+</html>
