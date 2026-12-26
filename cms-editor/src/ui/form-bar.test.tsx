@@ -78,7 +78,9 @@ async function mounted() {
           }
         />
         <div class="doc-title">
-          <h2>First post</h2>
+          <h2 tabIndex={-1} data-document-heading>
+            First post
+          </h2>
         </div>
         <div class="see-on" />
         <div data-path={pathKeyOf(['seo'])}>
@@ -137,6 +139,28 @@ describe('FormBar', () => {
     expect(bar().hidden).toBe(true);
   });
 
+  it("moves a focus on the bar to the document's name when the bar hides, without scrolling", async () => {
+    const { part, bar, scroll, focus } = await mounted();
+    const heading = part('[data-document-heading]') as HTMLElement;
+    const moved = vi.spyOn(heading, 'focus');
+    at(part('.doc-title'), -200, 20);
+    at(part('#title'), 100, 20);
+    focus('#title');
+    scroll();
+    for (const control of ['.bar-back', '#title']) {
+      at(part('.doc-title'), -200, 20);
+      scroll();
+      focus(control);
+      at(part('.doc-title'), 30, 20);
+      scroll();
+      expect(bar().hidden).toBe(true);
+      expect(document.activeElement).toBe(
+        control === '#title' ? part('#title') : heading,
+      );
+    }
+    expect(moved.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
   it("shows the focused field's trail while the field is in view, else that of what is at the top", async () => {
     const { part, scroll, focus, steps } = await mounted();
     at(part('.doc-title'), -200, 20);
@@ -172,6 +196,11 @@ describe('FormBar', () => {
     focus('#title');
     scroll();
     focus('.bar-back');
+    expect(steps()).toEqual(['Title']);
+    // Nor does the trail's own scrolling.
+    void act(() => {
+      part('nav ol')?.dispatchEvent(new Event('scroll'));
+    });
     expect(steps()).toEqual(['Title']);
   });
 

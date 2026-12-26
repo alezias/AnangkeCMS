@@ -176,17 +176,16 @@ export function landInBand(
 ): void {
   const scroller = scrollerOf(control);
   const page = scroller === control.ownerDocument.documentElement;
-  const full: Extent = page
+  const view: Extent = page
     ? { top: 0, height: window.innerHeight }
     : scroller.getBoundingClientRect();
   // What stays at the top of the scroller covers that much of it: the stylesheet says how much.
   const cover =
     Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
-  const view: Extent = { top: full.top + cover, height: full.height - cover };
   const whole =
     card?.contains(control) === true &&
-    fitsBand(card.getBoundingClientRect(), view);
+    fitsBand(card.getBoundingClientRect(), view, cover);
   const landed = whole ? card : control;
-  const shift = landingShift(landed.getBoundingClientRect(), view);
+  const shift = landingShift(landed.getBoundingClientRect(), view, cover);
   if (shift !== 0) scroller.scrollTop += shift;
 }

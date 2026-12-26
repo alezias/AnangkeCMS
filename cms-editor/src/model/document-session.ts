@@ -54,6 +54,9 @@ export interface OpenDocument {
   readonly pinned?: boolean;
   /** Counts the opens of the session: each open is a new generation, even of the same key. */
   readonly generation: number;
+  /** Which open brought the document, as `openCount` counts them. A form drawn again (after a discard, an undo or a
+   *  rebuild) keeps it. */
+  readonly opened?: number;
   readonly format: DocumentBody['format'];
   readonly tree: FieldTree;
   /** The file that holds the document, from the site folder; absent for one that no file holds yet. */
@@ -397,7 +400,7 @@ export function createDocumentSession(
 
     async open(key, options) {
       const pinned = options?.pinned === true;
-      openStarts += 1;
+      const opened = ++openStarts;
       const seq = ++openSeq;
       pendingKey = key;
       pendingPinned = pinned;
@@ -445,6 +448,7 @@ export function createDocumentSession(
       const next: OpenDocument = {
         key: doc.key,
         generation: ++openCount,
+        opened,
         format: doc.format,
         tree,
         file: doc.file,

@@ -13,7 +13,7 @@ export interface SeenPage {
 export interface PageMemory {
   readonly key: string;
   /** The open the memory was last read in. */
-  readonly generation: number;
+  readonly opened: number | undefined;
   /** The page the preview was on when the document opened; undefined once forgotten. */
   readonly from: SeenPage | undefined;
 }
@@ -38,24 +38,26 @@ export function ownPagePathOf(
  */
 export function pageMemoryOf(
   memory: PageMemory | undefined,
-  open: { readonly key: string; readonly generation: number } | undefined,
+  open:
+    | { readonly key: string; readonly opened?: number | undefined }
+    | undefined,
   shown: SeenPage | undefined,
   ownPath: string | undefined,
   before: SeenPage | undefined = shown,
 ): PageMemory | undefined {
   if (open === undefined) return undefined;
-  const { key, generation } = open;
+  const { key, opened } = open;
   if (
     memory?.key !== key ||
-    (memory.from === undefined && memory.generation !== generation)
+    (memory.from === undefined && memory.opened !== opened)
   )
-    return { key, generation, from: before };
+    return { key, opened, from: before };
   const third =
     memory.from !== undefined &&
     shown !== undefined &&
     !samePage(shown.path, memory.from.path) &&
     (ownPath === undefined || !samePage(shown.path, ownPath));
-  return { key, generation, from: third ? undefined : memory.from };
+  return { key, opened, from: third ? undefined : memory.from };
 }
 
 /** The names of the two pages; two equal names are told apart by their addresses. */

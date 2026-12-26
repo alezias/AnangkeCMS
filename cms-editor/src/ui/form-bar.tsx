@@ -10,7 +10,7 @@ import type { Strings } from '../strings/strings.ts';
 import { Breadcrumbs } from './breadcrumbs.tsx';
 
 /** The bar's height, as the stylesheet sets it. */
-export const BAR_HEIGHT = 44;
+const BAR_HEIGHT = 44;
 
 export interface FormBarProps {
   readonly session: DocumentSession;
@@ -67,21 +67,30 @@ export function FormBar({ session, strings, name, back }: FormBarProps) {
   const slot = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<Shown>(undefined);
   const update = (): void => {
-    if (slot.current !== null) setShown(shownOf(slot.current));
+    const own = slot.current;
+    if (own === null) return;
+    const next = shownOf(own);
+    // Hiding the bar would drop a focus that is on it to the body.
+    if (next === undefined && own.contains(document.activeElement))
+      own
+        .closest('section.form')
+        ?.querySelector<HTMLElement>('[data-document-heading]')
+        ?.focus({ preventScroll: true });
+    setShown(next);
   };
   // Another document, or a name that arrived, is read again.
   useLayoutEffect(update, [name]);
   useEffect(() => {
-    // Captured: a scroll of an element does not bubble, and the form scrolls in its pane or with the page.
-    document.addEventListener('scroll', update, true);
-    // A focus on the bar's own buttons changes nothing: a press would lose the step it is on.
-    const onFocusIn = (event: FocusEvent): void => {
+    // A focus or a scroll inside the bar changes nothing: a press would lose the step it is on.
+    const outside = (event: Event): void => {
       if (!slot.current?.contains(event.target as Node)) update();
     };
-    document.addEventListener('focusin', onFocusIn);
+    // Captured: a scroll of an element does not bubble, and the form scrolls in its pane or with the page.
+    document.addEventListener('scroll', outside, true);
+    document.addEventListener('focusin', outside);
     return () => {
-      document.removeEventListener('scroll', update, true);
-      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('scroll', outside, true);
+      document.removeEventListener('focusin', outside);
     };
   }, []);
   const at: readonly FieldSegment[] | undefined = shown

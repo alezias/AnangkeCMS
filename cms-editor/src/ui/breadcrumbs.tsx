@@ -163,6 +163,8 @@ function Trail({ steps, strings }: TrailProps) {
       aria-current={index === last ? 'location' : undefined}
       class={index === last ? undefined : 'crumb-step'}
       title={index === last ? step.label : undefined}
+      // A trail shown in full can be wider than its line: a Tab to the current step scrolls to it.
+      tabIndex={expanded && index === last ? 0 : undefined}
     >
       {index === last ? (
         step.label

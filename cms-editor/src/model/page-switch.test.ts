@@ -7,12 +7,12 @@ import {
 } from './page-switch.ts';
 
 const news = { path: '/news', own: 'pages/news' };
-const open = { key: 'blog/sleep', generation: 1 };
-const again = { key: 'blog/sleep', generation: 2 };
+const open = { key: 'blog/sleep', opened: 1 };
+const again = { key: 'blog/sleep', opened: 2 };
 
-const held = (from: PageMemory['from'], generation = 1): PageMemory => ({
+const held = (from: PageMemory['from'], opened = 1): PageMemory => ({
   key: 'blog/sleep',
-  generation,
+  opened,
   from,
 });
 
@@ -62,11 +62,11 @@ describe('pageMemoryOf', () => {
   });
 
   it('takes it again for another document', () => {
-    const other = { key: 'blog/tea', generation: 2 };
+    const other = { key: 'blog/tea', opened: 2 };
     const shown = { path: '/blog/sleep', own: 'blog/sleep' };
     expect(pageMemoryOf(held(news), other, shown, '/blog/tea')).toEqual({
       key: 'blog/tea',
-      generation: 2,
+      opened: 2,
       from: shown,
     });
   });
