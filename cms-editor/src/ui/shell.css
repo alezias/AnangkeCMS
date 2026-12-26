@@ -1318,7 +1318,7 @@ footer .language {
   white-space: nowrap;
 }
 
-/* The block type before the title: quiet, and it keeps its width while the title folds. */
+/* The block's tag after the title: quiet, and it keeps its width while the title folds. */
 .row-block {
   flex: none;
   padding: 0 0.5rem;

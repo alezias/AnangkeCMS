@@ -153,7 +153,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await nav.evaluate((el) => {
           el.style.flex = '0 0 150px';
         });
-        await browserExpect(steps).toHaveText(['blocks', '…', 'label']);
+        await browserExpect(steps).toHaveText(['Blocks', '…', 'Label']);
         await steadyTrail(page);
         await steps.first().getByRole('button').focus();
         await page.keyboard.press('Tab');
@@ -162,10 +162,10 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         ).toBeFocused();
         await page.keyboard.press('Enter');
         await browserExpect(steps).toHaveText([
-          'blocks',
+          'Blocks',
           'Item 1',
-          'button',
-          'label',
+          'Button',
+          'Label',
         ]);
         await browserExpect(
           nav.getByRole('button', { name: 'Item 1' }),
@@ -177,7 +177,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
           el.open = false;
         });
         await browserExpect(group).not.toHaveAttribute('open', '');
-        await nav.getByRole('button', { name: 'button', exact: true }).click();
+        await nav.getByRole('button', { name: 'Button', exact: true }).click();
         await browserExpect(group).toHaveAttribute('open', '');
         await browserExpect(label).toBeFocused();
 
@@ -323,7 +323,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
             };
           });
           expect(shape?.overflow).toBeLessThanOrEqual(0);
-          expect(shape?.texts.at(-1)).toBe('name');
+          expect(shape?.texts.at(-1)).toBe('Name');
           expect(shape?.fold).toBe(true);
           // The current step is not clipped, not even by a fraction of a pixel (which would show as an ellipsis).
           expect(shape?.currentWhole).toBe(true);

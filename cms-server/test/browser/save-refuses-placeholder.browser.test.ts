@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS, ROW_WORDS } from './block-words.ts';
 import { chooseButtonIn, chooseImage } from './public-image.ts';
 import { withRig } from './rig.ts';
 
@@ -100,7 +101,7 @@ async function addBlock(
   type: 'cta' | 'workflow',
 ): Promise<Locator> {
   const blocks = page.getByRole('group', { name: /^Blocks/ });
-  const legends = blocks.locator('.row-block');
+  const legends = blocks.locator(BLOCK_WORDS);
   const before = await legends.count();
   await blocks
     .getByRole('button', { name: `Add ${type} block`, exact: true })
@@ -327,7 +328,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           .getByRole('group', { name: /^Blocks/ })
           .locator('.list-row')
           .filter({
-            has: page.locator('.row-block', { hasText: /^services$/ }),
+            has: page.locator(ROW_WORDS, { hasText: /^Services$/ }),
           })
           .first();
         // The blocks of a document that was just opened are closed rows: the services block opens from its toggle.

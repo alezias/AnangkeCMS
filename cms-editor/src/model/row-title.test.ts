@@ -1,6 +1,12 @@
 import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { hasFieldFrame, hasRowBody, rowTitleOf } from './row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowTitleOf,
+  sameNameOf,
+} from './row-title.ts';
 
 /** A visible field of an object, with the kind and the extras a test names. */
 function field(
@@ -230,5 +236,48 @@ describe('rowTitleOf of an item with no fields', () => {
   it('is empty', () => {
     const item = field('title', 'string');
     expect(rowTitleOf(item, 'A title')).toBe('');
+  });
+});
+
+describe('blockTagOf', () => {
+  it('is the title of the block, trimmed, when it has one', () => {
+    expect(
+      blockTagOf({ type: 'howToOrder', title: ' Precio ', fields: [] }),
+    ).toBe('Precio');
+  });
+
+  it('is the type as words when the block has no title, or a blank one', () => {
+    expect(blockTagOf({ type: 'howToOrder', fields: [] })).toBe('How to order');
+    expect(blockTagOf({ type: 'howToOrder', title: '  ', fields: [] })).toBe(
+      'How to order',
+    );
+  });
+
+  it.each([
+    ['blog_post', 'Blog post'],
+    ['item2Name', 'Item2 name'],
+    ['URLPath', 'URL path'],
+    ['spacer', 'Spacer'],
+  ])('reads the type %s as "%s"', (type, words) => {
+    expect(blockTagOf({ type, fields: [] })).toBe(words);
+  });
+
+  it('is undefined for no block, and for a type with no words', () => {
+    expect(blockTagOf(undefined)).toBeUndefined();
+    expect(blockTagOf({ type: '', fields: [] })).toBeUndefined();
+    expect(blockTagOf({ type: '', title: ' ', fields: [] })).toBeUndefined();
+  });
+});
+
+describe('sameNameOf', () => {
+  it('reads two names the same when they differ only in case and accents', () => {
+    expect(sameNameOf('Precio', 'precio')).toBe(true);
+    expect(sameNameOf('Canción', 'CANCION')).toBe(true);
+  });
+
+  it('reads two names apart when a letter or a word differs', () => {
+    expect(sameNameOf('Precio', 'Precios')).toBe(false);
+    expect(sameNameOf('How to order', 'How to ordr')).toBe(false);
+    expect(sameNameOf('Item 2', 'Item 3')).toBe(false);
   });
 });

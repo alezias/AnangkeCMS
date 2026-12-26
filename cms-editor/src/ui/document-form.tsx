@@ -72,7 +72,12 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
-import { hasFieldFrame, hasRowBody, rowTitleOf } from '../model/row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowTitleOf,
+} from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
@@ -1157,10 +1162,10 @@ function FieldView({
                   id={rowId}
                   index={index}
                   count={items.length}
-                  blockType={
+                  blockTag={
                     unionItem === undefined
                       ? undefined
-                      : branchOf(unionItem, item)?.type
+                      : blockTagOf(branchOf(unionItem, item))
                   }
                   describedBy={rowDescribedBy(node.item, item, rowId)}
                   disabled={blocked}
@@ -1259,7 +1264,9 @@ function FieldView({
             >
               <Icon name="plus" />
               {branch.title === undefined
-                ? strings.addBlock(branch.type)
+                ? strings.addBlock(
+                    lowerInitial(blockTagOf(branch) ?? branch.type),
+                  )
                 : strings.addTitledItem(lowerInitial(branch.title))}
             </button>
           ))
@@ -1282,7 +1289,9 @@ function FieldView({
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
-          label={strings.blockType(block.type)}
+          label={strings.blockType(
+            lowerInitial(blockTagOf(block) ?? block.type),
+          )}
           strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
@@ -1341,7 +1350,7 @@ function FieldView({
         }
       >
         <legend>
-          {strings.blockType(block.type)}
+          {strings.blockType(lowerInitial(blockTagOf(block) ?? block.type))}
           {mark}
         </legend>
         {inside}
@@ -1388,7 +1397,8 @@ function FieldView({
     rowEnd: row?.end,
     mark,
     value,
-    required: node.required === true,
+    // A field in an optional group that holds nothing is not marked: Save checks none of it either.
+    required: node.required === true && !inAbsentGroup,
     textShape: chosen.shape,
     nullable: node.nullable === true,
     // An item of a list ends its path with its index: it is emptied, never taken away.
