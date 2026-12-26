@@ -43,6 +43,14 @@ export function builtBase(
   return readBundle(manifestDir, readText)?.base;
 }
 
+/** `'always'` for a build of a site with `trailingSlash: 'always'`, or undefined for any other build. */
+export function builtTrailingSlash(
+  manifestDir: string,
+  readText: (file: string) => string = readUtf8,
+): 'always' | undefined {
+  return readBundle(manifestDir, readText)?.trailingSlash;
+}
+
 const readUtf8 = (file: string): string => fs.readFileSync(file, 'utf8');
 
 function readBundle(

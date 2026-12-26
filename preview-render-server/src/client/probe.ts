@@ -57,6 +57,8 @@ const PROBE_TIMEOUT_MS = 5000;
  *  stopped worker, a draft that does not fit the schema) say nothing about the values. */
 const PAGE_FAILED = [404, 500];
 const PROBE_RETRY_DELAY_MS = 5000;
+/** The minimum wait between two probes that a click or a scroll request starts after a failed one. */
+const ASK_AGAIN_MS = 30_000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
 /** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
@@ -156,6 +158,9 @@ export function startProbe(deps: {
   const invalidatedDocuments = new Set<string>();
   let retryTimer: number | undefined;
   let retryUsed = false;
+  /** The key of the page whose probe failed last; empty after a probe that answered. */
+  let failedKey: string | undefined = '';
+  let mayAskAgain = true;
 
   /** The HTML of the render that landed last, and the hash of the text it has at each located position. The hashes
    *  are made on the first check after a render or a probe and dropped with either, so typing costs nothing here. */
@@ -174,13 +179,6 @@ export function startProbe(deps: {
         byLocator.set(key, list);
       }
     }
-  };
-
-  const dropLocator = (token: string, locator: Locator): void => {
-    const field = located?.get(token);
-    if (field === undefined) return;
-    field.locators = field.locators.filter((item) => item !== locator);
-    rebuildIndex();
   };
 
   /** A structural, unmappable, image or block-signature change can move any
@@ -515,6 +513,22 @@ export function startProbe(deps: {
   const probeDue = (): boolean =>
     structuralTimer !== undefined || scheduled || probing;
 
+  /** A click or a scroll request that found no position gives a failed probe one more chance, when none is due. */
+  const askAgain = (): void => {
+    if (
+      !mayAskAgain ||
+      failedKey !== currentKey ||
+      probeDue() ||
+      retryTimer !== undefined
+    )
+      return;
+    mayAskAgain = false;
+    win.setTimeout(() => {
+      mayAskAgain = true;
+    }, ASK_AGAIN_MS);
+    schedule();
+  };
+
   /** Answers a waiting click or scroll request with what is known now. */
   const release = (kind: 'click' | 'scroll', dropped?: boolean): void => {
     const answer = held.get(kind);
@@ -578,8 +592,10 @@ export function startProbe(deps: {
     const fail = (): void => {
       if (settled) return;
       // A failure of a page that has moved on is moot: the newer page still owes its probe.
-      if (id === probeSeq && key === currentKey)
+      if (id === probeSeq && key === currentKey) {
+        failedKey = key;
         sendShown(path, {}, false, draftId);
+      }
       settle(false);
       scheduleRetry();
     };
@@ -654,6 +670,7 @@ export function startProbe(deps: {
       renderHashes = undefined;
       // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidatedDocuments.clear();
+      failedKey = '';
       rebuildIndex();
       sendShown(path, answer.shown, !answer.capped, draftId);
       retryUsed = false;
@@ -737,7 +754,6 @@ export function startProbe(deps: {
           byLocator.get(elementKey(node.tagName, indexesOf(doc.body, node))),
         trusted,
         trustedElement,
-        drop: dropLocator,
       },
       element,
       caret,
@@ -776,6 +792,7 @@ export function startProbe(deps: {
       };
       const field = fieldAt(element, caret);
       // Without the click module no probe can make a click's answer better.
+      if (field === undefined && clicks) askAgain();
       if (field === undefined && clicks && probeDue()) {
         // Only new positions are worth a second look: the old ones have given their answer.
         const seen = located;
@@ -833,14 +850,9 @@ export function startProbe(deps: {
   };
 
   /** The element on the page that shows a token's field, if one can be trusted. After a change of structure the text the
-   *  field had can stand at another item, so it is not looked for while a probe is due. A position that no longer holds is
-   *  dropped, unless `keep`: the mark looks at every render, and a render that differs for a moment must not cost the
-   *  position that a scroll or a click would use. */
-  const elementOf = (
-    token: string,
-    entry: ProbeToken,
-    keep?: boolean,
-  ): Element | undefined => {
+   *  field had can stand at another item, so it is not looked for while a probe is due. A position that does not hold is
+   *  passed over, not forgotten: the page can show its text there again. */
+  const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
     const field = located?.get(token);
     if (field === undefined) return undefined;
     if (!invalidatedDocuments.has(entry.document)) {
@@ -850,7 +862,6 @@ export function startProbe(deps: {
       )) {
         const element = trustedElement(locator, entry);
         if (element) return element;
-        if (!keep) dropLocator(token, locator);
       }
     } else if (probeDue()) return undefined;
     if (
@@ -883,7 +894,6 @@ export function startProbe(deps: {
     document: string,
     path: FieldPath,
     relative: boolean,
-    keep?: boolean,
   ): {
     element?: Element;
     via?: 'self' | 'head' | 'relative' | undefined;
@@ -906,7 +916,7 @@ export function startProbe(deps: {
       const depth = near(entry);
       const self = depth === own;
       if (depth === 0 || (!self && via)) break;
-      const element = elementOf(token, entry, keep);
+      const element = elementOf(token, entry);
       if (element)
         return self
           ? { element, via: 'self' }
@@ -930,14 +940,16 @@ export function startProbe(deps: {
     if (
       wait &&
       !element &&
-      (!via || (relative && invalidatedDocuments.has(document))) &&
-      probeDue()
+      (!via || (relative && invalidatedDocuments.has(document)))
     ) {
-      hold('scroll', (dropped) => {
-        if (dropped) sendScroll(requestId, 'no');
-        else scrollTo(request, false);
-      });
-      return;
+      askAgain();
+      if (probeDue()) {
+        hold('scroll', (dropped) => {
+          if (dropped) sendScroll(requestId, 'no');
+          else scrollTo(request, false);
+        });
+        return;
+      }
     }
     const hidden = element ? isHidden(element) : via === 'head';
     const target =
@@ -955,7 +967,7 @@ export function startProbe(deps: {
     const inside = Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
       entry.document === document &&
       samePath(entry.path.slice(0, path.length), path)
-        ? (elementOf(token, entry, true) ?? [])
+        ? (elementOf(token, entry) ?? [])
         : [],
     );
     let holder = inside[0] ?? null;
@@ -972,9 +984,9 @@ export function startProbe(deps: {
     path: FieldPath,
   ): Element | undefined => {
     let element =
-      find(document, path, false, true).element ?? holderOf(document, path);
+      find(document, path, false).element ?? holderOf(document, path);
     if (!element) {
-      const { shared } = find(document, path, true, true);
+      const { shared } = find(document, path, true);
       element = shared && holderOf(document, shared);
     }
     if (element && isHidden(element)) element = visibleAncestor(element);

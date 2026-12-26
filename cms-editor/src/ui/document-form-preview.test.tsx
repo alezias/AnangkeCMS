@@ -850,6 +850,23 @@ describe('opening a list item or a group', () => {
     expect(marked(onHighlight)).toStrictEqual([]);
   });
 
+  it('asks a page whose check failed for nothing, on a press, a change or an opening', async () => {
+    const onScrollTo = vi.fn(async (): Promise<ScrollOutcome> => 'yes');
+    const { root } = await formOf('tree/one', {
+      shown: shownFieldsOf('/tree/one', {}, false),
+      onScrollTo,
+    });
+    const input = fieldRow(root, 'Title').querySelector('input');
+    if (input === null) throw new Error('no title input');
+    input.focus();
+    input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    input.value = 'Changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    toggleOf(root).click();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+  });
+
   it('does nothing on a focus of a closed one, or for one that a reveal opens', async () => {
     const { root, session, onScrollTo, onHighlight } = await treeForm();
     toggleOf(root).focus();

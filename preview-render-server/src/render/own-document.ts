@@ -4,6 +4,7 @@
 //   props: the one collection entry in the props of getStaticPaths;
 //   read:  an entry read by name while the page rendered, whose id matches a param;
 //   param: an entry of a collection getStaticPaths read whole, matching a param.
+// When none does, the one the address book holds for the address, under the rule the book found it by.
 // A paginated page is about its list, so only the settings file gives it one.
 import { settingsManifestSchema } from 'preview-contract';
 import { isObject, type OwnDocument } from 'preview-protocol';
@@ -185,6 +186,7 @@ export function ownDocumentOf({
   named,
   built,
   overlay,
+  booked,
 }: {
   evidence: PageEvidence;
   /** declaredPagesOf the build. */
@@ -194,6 +196,8 @@ export function ownDocumentOf({
   /** documents.json, if the build wrote it. */
   built: DocumentRecord[] | undefined;
   overlay: Record<string, unknown>;
+  /** What the address book holds for this address and route. */
+  booked?: OwnDocument | undefined;
 }): OwnDocument | undefined {
   const builtKeys = new Set(built?.map((document) => document.key));
   const exists = (key: string) =>
@@ -231,5 +235,7 @@ export function ownDocumentOf({
     ),
     inParams,
   );
-  return listed === undefined ? undefined : { document: listed, rule: 'param' };
+  if (listed !== undefined) return { document: listed, rule: 'param' };
+  // The book is of the saved site: a draft may have deleted its document since.
+  return booked && exists(booked.document) ? booked : undefined;
 }

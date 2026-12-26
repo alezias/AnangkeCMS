@@ -19,8 +19,6 @@ export interface ClickPage {
   trusted(element: Element, locator: Locator, token: ProbeToken): boolean;
   /** The element at a position, when it can be trusted. */
   trustedElement(locator: Locator, token: ProbeToken): Element | undefined;
-  /** Forgets a position that no longer holds. */
-  drop(token: string, locator: Locator): void;
 }
 
 /** What a click's answer says of the field: a click in a body also carries the clicked block's text. */
@@ -226,9 +224,9 @@ function textsInside(page: ClickPage, element: Element): ProbeToken[] {
   return [...texts.values()];
 }
 
-/** The field a click's element maps to, if any. A locator whose element no longer shows the field's current value is
- *  dropped, and the click falls back to its text. Inside an element marked with a whole document, only a field located
- *  below the marked element counts: the mark stands before any other. */
+/** The field a click's element maps to, if any. A locator whose element does not show the field's current value is
+ *  passed over, and with no other there the click falls back to its text. Inside an element marked with a whole
+ *  document, only a field located below the marked element counts: the mark stands before any other. */
 export function resolveClick(
   page: ClickPage,
   element: Element,
@@ -260,7 +258,6 @@ export function resolveClick(
               ? blockOf(element, firstBlock(node, entry.list))
               : undefined,
           );
-        page.drop(token, locator);
       }
       return undefined;
     }

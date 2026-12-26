@@ -1623,8 +1623,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       { type: 'preview:click', text: 'Another field', tag: 'H1' },
     ]);
 
-    // The failed locator was dropped, so even after the old text returns the
-    // click is not mapped by that stale locator.
+    // The render that landed had not this text at the position, so it does not
+    // count there.
     document.body.innerHTML = '<h1>Hello edited</h1>';
     click(document.querySelector('h1')!);
     expect(clicksOf(h)).toHaveLength(2);
@@ -2081,7 +2081,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ).toMatchObject({ found: 'no' });
   });
 
-  it('scroll-to drops a failed locator and tries the next locator of the field', async () => {
+  it('scroll-to passes over a failed locator and tries the next locator of the field', async () => {
     const answer = () =>
       Response.json({
         html: '<html><head></head><body><p>xcms1x Hello</p><p>xcms1x Hello</p></body></html>',
@@ -3302,7 +3302,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(3);
 
+    // The first click starts one more probe, which times out too.
     click(document.getElementById('b-title')!);
+    h.idle();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.fetch).toHaveBeenCalledTimes(4);
     click(document.getElementById('b-image')!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'Hello', tag: 'H1' },
@@ -3356,7 +3360,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await vi.advanceTimersByTimeAsync(1000);
     h.idle();
     await flush();
-    expect(h.fetch).toHaveBeenCalledTimes(4);
+    expect(h.fetch).toHaveBeenCalledTimes(5);
     click(document.getElementById('b-title')!);
     click(document.getElementById('b-image')!);
     expect(clicksOf(h).slice(2)).toEqual([
@@ -3484,7 +3488,222 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
   });
 
-  it('drops a failed inner locator without climbing to a valid ancestor locator', async () => {
+  describe('a click or a scroll request after a failed probe', () => {
+    const busy = () => Promise.resolve(new Response('busy', { status: 503 }));
+
+    /** A page whose first probe failed: it has no positions. */
+    async function failed(): Promise<Harness> {
+      const h = setup();
+      h.fetch.mockImplementationOnce(busy);
+      const answer = answerFor('<h1>xcms1x Hello</h1><p>Other</p>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      });
+      h.fetch.mockImplementation(() => Promise.resolve(answer()));
+      h.probe.handle({ type: 'preview:edit-clicks', on: true });
+      document.body.innerHTML = '<h1>Hello</h1><p>Other</p>';
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { title: 'Hello' } },
+        media: {},
+      });
+      h.idle();
+      await flush();
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+      return h;
+    }
+
+    /** Runs the probe that is due. */
+    const answerProbe = async (h: Harness): Promise<void> => {
+      h.idle();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    const heading = () => document.querySelector('h1')!;
+    const mapped = {
+      type: 'preview:click',
+      document: 'blog/a',
+      path: ['title'],
+      text: 'Hello',
+      tag: 'H1',
+    };
+
+    it('starts one more probe for a click and answers the click with it', async () => {
+      const h = await failed();
+      click(heading());
+      expect(clicksOf(h)).toEqual([]);
+      expect(h.idleCallbacks).toHaveLength(1);
+      await answerProbe(h);
+
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+      expect(clicksOf(h)).toEqual([mapped]);
+    });
+
+    it('starts one more probe for a scroll request and answers it with it', async () => {
+      const h = await failed();
+      visibleLayout();
+      scrollSpy();
+      scrollToTitle(h, 4);
+      expect(h.idleCallbacks).toHaveLength(1);
+      await answerProbe(h);
+
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+      expect(h.sent.at(-1)).toEqual({
+        type: 'preview:scroll-result',
+        requestId: 4,
+        found: 'yes',
+        via: 'self',
+      });
+    });
+
+    it('starts no more probes for a request of a field edited or a group opened than for any other', async () => {
+      const h = await failed();
+      h.fetch.mockImplementationOnce(busy);
+      const ask = (requestId: number, request: object): void => {
+        h.probe.handle({
+          type: 'preview:scroll-to',
+          requestId,
+          document: 'blog/a',
+          ...request,
+        });
+      };
+      ask(1, { path: ['title'], relative: true, ifAway: true });
+      expect(h.idleCallbacks).toHaveLength(1);
+      await answerProbe(h);
+
+      ask(2, { path: ['seo'], relative: false });
+      ask(3, { path: ['title'], relative: true, ifAway: true });
+
+      expect(h.idleCallbacks).toHaveLength(0);
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+      expect(
+        h.sent.filter((message) => message.type === 'preview:scroll-result'),
+      ).toEqual(
+        [1, 2, 3].map((requestId) => ({
+          type: 'preview:scroll-result',
+          requestId,
+          found: 'no',
+        })),
+      );
+    });
+
+    it('asks again at most once in 30 s', async () => {
+      const h = await failed();
+      h.fetch.mockImplementationOnce(busy);
+      click(heading());
+      await answerProbe(h);
+      expect(clicksOf(h)).toEqual([
+        { type: 'preview:click', text: 'Hello', tag: 'H1' },
+      ]);
+
+      await vi.advanceTimersByTimeAsync(29_999);
+      click(heading());
+      expect(h.idleCallbacks).toHaveLength(0);
+      expect(clicksOf(h)).toHaveLength(2);
+
+      await vi.advanceTimersByTimeAsync(1);
+      click(heading());
+      expect(h.idleCallbacks).toHaveLength(1);
+      await answerProbe(h);
+      expect(h.fetch).toHaveBeenCalledTimes(3);
+      expect(clicksOf(h)[2]).toEqual(mapped);
+    });
+
+    it('asks nothing once a probe has answered', async () => {
+      const h = await failed();
+      click(heading());
+      await answerProbe(h);
+      await vi.advanceTimersByTimeAsync(30_000);
+      click(document.querySelector('p')!);
+
+      expect(h.idleCallbacks).toHaveLength(0);
+      expect(clicksOf(h).at(-1)).toEqual({
+        type: 'preview:click',
+        text: 'Other',
+        tag: 'P',
+      });
+    });
+
+    it('asks nothing while the retry of the failed probe waits', async () => {
+      const h = await pendingRetry();
+      document.body.innerHTML = '<p>Other</p>';
+      click(document.querySelector('p')!);
+
+      expect(h.idleCallbacks).toHaveLength(0);
+      expect(clicksOf(h)).toEqual([
+        { type: 'preview:click', text: 'Other', tag: 'P' },
+      ]);
+    });
+  });
+
+  const titleShown = {
+    type: 'preview:click',
+    document: 'blog/a',
+    path: ['title'],
+    text: 'Words of the week',
+    tag: 'H1',
+  };
+
+  async function headingChanged(): Promise<Harness> {
+    const h = await armed(
+      { 'blog/a': { title: 'Words of the *week*' } },
+      answerFor('<h1>xcms1x</h1>', {
+        xcms1x: { document: 'blog/a', path: ['title'], kind: 'string' },
+      }),
+    );
+    h.page('<h1>Words of the <em>week</em></h1>');
+    document.querySelector('h1')!.textContent = 'Wor';
+    return h;
+  }
+
+  const scrollToTitle = (h: Harness, requestId: number): void => {
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      relative: true,
+      requestId,
+      document: 'blog/a',
+      path: ['title'],
+    });
+  };
+
+  it('keeps a position through a moment where the element shows another text, with no new probe', async () => {
+    const h = await headingChanged();
+    visibleLayout();
+    scrollSpy();
+    const heading = document.querySelector('h1')!;
+    click(heading);
+    scrollToTitle(h, 1);
+    heading.innerHTML = 'Words of the <em>week</em>';
+    click(heading);
+    scrollToTitle(h, 2);
+
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Wor', tag: 'H1' },
+      titleShown,
+    ]);
+    expect(h.sent.filter((m) => m.type === 'preview:scroll-result')).toEqual([
+      { type: 'preview:scroll-result', requestId: 1, found: 'no' },
+      {
+        type: 'preview:scroll-result',
+        requestId: 2,
+        found: 'yes',
+        via: 'self',
+      },
+    ]);
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.idleCallbacks).toHaveLength(0);
+  });
+
+  it('never opens the field of an element whose text stays changed', async () => {
+    const h = await headingChanged();
+    const heading = document.querySelector('h1')!;
+    click(heading);
+    click(heading);
+    expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Wor', tag: 'H1' },
+      { type: 'preview:click', text: 'Wor', tag: 'H1' },
+    ]);
+  });
+
+  it('does not climb from a failed inner locator to climbing to a valid ancestor locator', async () => {
     const h = await armed(
       { 'blog/a': { inner: 'Expected', outer: 'Parent' } },
       answerFor('<div>xcms2x Parent<span>xcms1x Wrong</span></div>', {
@@ -3493,8 +3712,11 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       }),
     );
     document.body.innerHTML = '<div>Parent<span>Wrong</span></div>';
+    // The second click gets the answer of the first.
+    click(document.querySelector('span')!);
     click(document.querySelector('span')!);
     expect(clicksOf(h)).toEqual([
+      { type: 'preview:click', text: 'Wrong', tag: 'SPAN' },
       { type: 'preview:click', text: 'Wrong', tag: 'SPAN' },
     ]);
   });
@@ -3954,7 +4176,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
   });
 
-  it('drops an invalid scroll locator so a later matching element is not used', async () => {
+  it('uses a scroll locator again once its element is back', async () => {
     const h = await armed(
       { 'blog/a': { cover: '/a.png' } },
       answerFor('<img src="/a.png#xcms2x">', {
@@ -3989,7 +4211,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 51,
       ),
-    ).toEqual({ type: 'preview:scroll-result', requestId: 51, found: 'no' });
+    ).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 51,
+      found: 'yes',
+      via: 'self',
+    });
   });
 
   it('does not schedule a probe for repeated or off edit-clicks messages after probing', async () => {
@@ -4857,7 +5084,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps an earlier locator for a token when a later locator fails validation', async () => {
+  it('keeps both locators of a token when one of them fails validation for a time', async () => {
     const answer = answerFor(
       '<main><p>xcms1x Hello</p><p>xcms1x Hello</p></main>',
       {
@@ -4883,6 +5110,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     click(document.getElementById('second')!);
     expect(clicksOf(h)[2]).toEqual({
       type: 'preview:click',
+      document: 'blog/a',
+      path: ['title'],
       text: 'Hello',
       tag: 'P',
     });
@@ -5199,6 +5428,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         path: ['title'],
       }),
     ).not.toThrow();
+    // The request starts one more probe and waits for it; none runs here.
+    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 74,
@@ -5238,6 +5469,8 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         path: ['title'],
       }),
     ).not.toThrow();
+    // The request starts one more probe and waits for it; none runs here.
+    await vi.advanceTimersByTimeAsync(5000);
     expect(
       h.sent.find(
         (m) => m.type === 'preview:scroll-result' && m.requestId === 75,
@@ -5446,7 +5679,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       },
     ]);
     document.body.innerHTML = '<main><p>Hello</p><p>World</p></main>';
-    click(document.querySelectorAll('p')[1]!);
+    await clickUnanswered(document.querySelectorAll('p')[1]!);
     expect(clicksOf(h)).toEqual([
       { type: 'preview:click', text: 'World', tag: 'P' },
     ]);

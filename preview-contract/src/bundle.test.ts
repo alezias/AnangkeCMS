@@ -47,6 +47,19 @@ describe('bundleJsonSchema: the optional site', () => {
     expect(bundleJsonSchema.parse(withBase)).toEqual(withBase);
   });
 
+  it("accepts a record of a site with trailingSlash 'always'", () => {
+    const slashed = { ...bundleOf(), trailingSlash: 'always' };
+    expect(bundleJsonSchema.parse(slashed)).toEqual(slashed);
+  });
+
+  it.each(['never', 'ignore', true])(
+    'refuses a record where trailingSlash is %s',
+    (trailingSlash) => {
+      const record = { ...bundleOf(), trailingSlash };
+      expect(bundleJsonSchema.safeParse(record).success).toBe(false);
+    },
+  );
+
   it.each([
     ['site is a number', 42],
     ['site is null', null],
