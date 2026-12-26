@@ -8,6 +8,8 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
+const LONG_TITLE =
+  'The first tab gave this post a title far longer than one line of the panel can hold';
 
 let browser: Browser | undefined;
 
@@ -87,7 +89,7 @@ describe('two tabs on one document', () => {
 
         // Both change the title now, and the second also the description, which the first did not touch again.
         await openPost(first, cmsOrigin);
-        await field(first, /^Title/).fill('First title');
+        await field(first, /^Title/).fill(LONG_TITLE);
         await saveOf(first).click();
         await first.getByText('Saved.', { exact: true }).waitFor();
         await field(second, /^Title/).fill('Second title');
@@ -95,6 +97,15 @@ describe('two tabs on one document', () => {
         await saveOf(second).click();
         const notice = second.locator('.pane-scroll > .conflict');
         await browserExpect(notice.locator('li button')).toHaveText(['Title']);
+        // What the first tab saved shows under the name, cut to one line that does not widen the panel.
+        await browserExpect(notice.locator('li p')).toHaveText(
+          `Other version: ${LONG_TITLE}`,
+        );
+        expect(
+          await second
+            .locator('.pane-scroll')
+            .evaluate((pane) => pane.scrollWidth - pane.clientWidth),
+        ).toBe(0);
         await notice.getByRole('button', { name: 'Title' }).click();
         await browserExpect(field(second, /^Title/)).toBeFocused();
         await notice.getByRole('button', { name: 'Keep mine' }).click();

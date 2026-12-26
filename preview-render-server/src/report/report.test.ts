@@ -78,8 +78,6 @@ const collectionOf = (facts: BundleFacts, observed = observedOf()) =>
 
 const NO_ENTRY =
   'no entry in anangke.json: its name and pages come from the code';
-const NO_NEW =
-  'no "new" label: the button for a new one does not use the site\'s words';
 
 describe('siteReport: levels', () => {
   const blog = { blog: schemaOf({ title: titled('Title') }) };
@@ -113,7 +111,7 @@ describe('siteReport: levels', () => {
     const facts = factsOf({
       collections: blog,
       settings: {
-        collections: { blog: { label: { one: 'Post', new: 'New post' } } },
+        collections: { blog: { label: { one: 'Post' } } },
       },
     });
     expect(report(facts, observedOf()).settings).toBe('read');
@@ -129,7 +127,7 @@ describe('siteReport: levels', () => {
       collections: blog,
       settings: { collections: { blog: { label } } },
     });
-    expect(collectionOf(facts)).toMatchObject({ level: 1, missing: [NO_NEW] });
+    expect(collectionOf(facts)).toMatchObject({ level: 1, missing: [] });
   });
 
   it.each([
@@ -156,7 +154,7 @@ describe('siteReport: levels', () => {
     const facts = factsOf({
       collections: { blog: schemaOf(fields) },
       settings: {
-        collections: { blog: { label: { one: 'P', new: 'N' } } },
+        collections: { blog: { label: 'P' } },
       },
     });
     expect(collectionOf(facts)).toMatchObject({
@@ -184,7 +182,7 @@ describe('siteReport: levels', () => {
         authors: schemaOf({}),
       },
       settings: {
-        collections: { blog: { label: { one: 'P', new: 'N' } } },
+        collections: { blog: { label: 'P' } },
       },
     });
     expect(report(facts, observedOf()).collections[1]).toMatchObject({
@@ -200,7 +198,7 @@ describe('siteReport: levels', () => {
     const facts = factsOf({
       collections: { blog: {} },
       settings: {
-        collections: { blog: { label: { one: 'P', new: 'N' } } },
+        collections: { blog: { label: 'P' } },
       },
     });
     expect(collectionOf(facts)).toMatchObject({
@@ -221,7 +219,7 @@ describe('siteReport: levels', () => {
       const facts = factsOf({
         collections: blog,
         settings: {
-          collections: { blog: { label: { one: 'P', new: 'N' } } },
+          collections: { blog: { label: 'P' } },
         },
         warnings: [warning],
       });
@@ -236,7 +234,7 @@ describe('siteReport: levels', () => {
     const settings: SiteSettings = {
       collections: {
         blog: {
-          label: { one: 'P', new: 'N' },
+          label: 'P',
           visibility: { field: 'titel', hiddenWhen: true },
         },
       },
@@ -256,7 +254,7 @@ describe('siteReport: levels', () => {
     const facts = factsOf({
       collections: blog,
       settings: {
-        collections: { blog: { label: { one: 'P', new: 'N' } } },
+        collections: { blog: { label: 'P' } },
       },
       warnings: [
         'anangke.json: pages["/"] names "bolg/x", which is no document; the nearest is "blog/x"',

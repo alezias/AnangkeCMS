@@ -38,6 +38,7 @@ import {
   DRAFT_PAUSE_MS,
   type PreviewController,
   type PreviewEvent,
+  type ScrollAsk,
   type ScrollOutcome,
 } from '../preview/controller.ts';
 import { isMarkedPage, RELOAD_PAUSE_MS } from '../preview/reload-pause.ts';
@@ -199,6 +200,7 @@ export interface Shell {
   scrollTo(
     document: string,
     path: readonly (string | number)[],
+    ask?: ScrollAsk,
   ): Promise<ScrollOutcome>;
   /** Outlines the field being edited in the page, or with no path clears the outline. */
   highlight: PreviewController['highlight'];
@@ -1082,10 +1084,10 @@ export function createShell(deps: ShellDeps): Shell {
       deps.saveClickToField?.(on);
       controller.setEditClicks(on);
     },
-    scrollTo(document, path) {
+    scrollTo(document, path, ask) {
       if (frameWindow() === undefined || previewOrigin === undefined)
         return Promise.resolve('no');
-      const requestId = controller.scrollTo(document, path);
+      const requestId = controller.scrollTo(document, path, ask);
       if (requestId === undefined) return Promise.resolve('no');
       return new Promise<ScrollOutcome>((resolve) => {
         pendingScrolls.set(requestId, resolve);

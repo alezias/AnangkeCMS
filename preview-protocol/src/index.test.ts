@@ -395,6 +395,12 @@ describe('the editor-side messages', () => {
     expect(isScrollToMessage({ ...scrollTo, relative: false })).toBe(true);
     expect(isScrollToMessage(scrollTo)).toBe(false);
     expect(isScrollToMessage({ ...scrollTo, relative: 'yes' })).toBe(false);
+    expect(
+      isScrollToMessage({ ...scrollTo, relative: true, ifAway: true }),
+    ).toBe(true);
+    expect(
+      isScrollToMessage({ ...scrollTo, relative: true, ifAway: 'yes' }),
+    ).toBe(false);
   });
 
   it('isEditorMessage accepts the draft, the toggle and the scroll request', () => {

@@ -79,7 +79,7 @@ describe('targetsOf', () => {
 describe('the reference index on the sample schemas', () => {
   it('lists the posts that name an author, as a string or as { id }', async () => {
     const index = createReferenceIndex(await sampleSchemaOf());
-    // Trimmed copies of sample-site/src/content/blog: the author is a string, or { id }. The authors list is plain strings.
+    // Trimmed copies of sample-site/src/content/blog: the author is a string, or { id }. A list of plain strings, such as `authors`, is no reference.
     index.rebuild([
       {
         key: 'blog/blog-1',

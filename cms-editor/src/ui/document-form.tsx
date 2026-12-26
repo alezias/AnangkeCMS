@@ -74,7 +74,7 @@ import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
-import type { ScrollOutcome } from '../preview/controller.ts';
+import type { ScrollAsk, ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { cardOf, pulseArrival } from './arrival-pulse.ts';
 import { BodyGate } from './body-gate.tsx';
@@ -129,6 +129,7 @@ export interface DocumentFormProps {
   readonly onScrollTo?: (
     document: string,
     path: PreviewPath,
+    ask?: ScrollAsk,
   ) => Promise<ScrollOutcome>;
   /** Outlines the field with the focus in the page; with no path, clears the outline. */
   readonly onHighlight?: (document: string, path?: PreviewPath) => void;
@@ -154,7 +155,9 @@ interface FieldMapProps extends RowSource, UndoSource {
   readonly shown: ShownFields | undefined;
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
-  readonly onScroll: (path: PreviewPath, previewPathKey: string) => void;
+  readonly onScroll: (path: PreviewPath) => void;
+  /** A field's control wrote a change. */
+  readonly edited: (path: PreviewPath, previewPathKey: string) => void;
   /** The list item at `from` is at `path` now. */
   readonly moved: (path: PreviewPath, from: PreviewPath) => void;
 }
@@ -197,6 +200,8 @@ export function DocumentForm({
   // it if the field the reveal named is not in the form.
   const headed = useRef<string | undefined>(undefined);
   const headingOwed = useRef(false);
+  // When the field with the focus changed last. Changes less than 1.5 s apart are one burst, as for the outline's flash.
+  const changedAt = useRef(-Infinity);
   // The side a reveal comes from, held only while the reveal moves the focus: the focus event it causes is answered by it.
   const revealOrigin = useRef<Origin | undefined>(undefined);
   const openKey = open?.key;
@@ -316,9 +321,10 @@ export function DocumentForm({
   const scrollPreview = (
     documentKey: string,
     previewPath: PreviewPath,
-    previewPathKey: string,
     generation: number,
+    ask?: ScrollAsk,
   ): void => {
+    const previewPathKey = pathKeyOf(previewPath);
     const request = onScrollTo;
     if (
       request === undefined ||
@@ -326,7 +332,9 @@ export function DocumentForm({
     )
       return;
     setScrollState((previous) => {
+      // Asked again while the field is edited, the answer it has stays until another comes.
       if (
+        ask ||
         previous.generation !== generation ||
         !previous.results.has(previewPathKey)
       )
@@ -335,7 +343,7 @@ export function DocumentForm({
       next.delete(previewPathKey);
       return { generation, results: next };
     });
-    void request(documentKey, previewPath).then((result) => {
+    void request(documentKey, previewPath, ask).then((result) => {
       // The page scrolls to a relative only while the positions of its last probe still hold, so for a field with no
       // position of its own a 'no' does not say that the page lacks the field.
       if (result === 'no' && !locatorsOf(shown, documentKey, previewPath).body)
@@ -345,11 +353,17 @@ export function DocumentForm({
           previous.generation === generation
             ? new Map(previous.results)
             : new Map<string, ScrollOutcome>();
+        // An answer that shows nothing new draws no form again: this runs while the user types.
+        if (ask && (next.get(previewPathKey) ?? 'yes') === result)
+          return previous;
         next.set(previewPathKey, result);
         return { generation, results: next };
       });
     });
   };
+  /** Asks the page to come back to the field being edited, if the user scrolled it out of view. */
+  const comeBack = (path: PreviewPath): void =>
+    scrollPreview(open.key, path, open.generation, { ifAway: true });
   const fieldMap: FieldMapProps = {
     draft: session.value,
     saved: session.savedValue(open.key),
@@ -367,8 +381,16 @@ export function DocumentForm({
     titleAt: (path, item) =>
       computed(() => rowTitleOf(item, getPath(session.value.value, path))),
     resultOf: (previewPathKey) => results.get(previewPathKey),
-    onScroll: (previewPath, previewPathKey) =>
-      scrollPreview(open.key, previewPath, previewPathKey, open.generation),
+    onScroll: (previewPath) =>
+      scrollPreview(open.key, previewPath, open.generation),
+    edited: (previewPath, previewPathKey) => {
+      // An upload can end after the focus went elsewhere: the preview stays with the user.
+      const row = document.activeElement?.closest('.field');
+      if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
+      const at = performance.now();
+      if (at - changedAt.current >= 1500) comeBack(previewPath);
+      changedAt.current = at;
+    },
   };
   /** The field row a focus is in, by its preview path; undefined for anything else in the form. */
   const focusedPath = (target: EventTarget | null): PreviewPath | undefined => {
@@ -383,13 +405,42 @@ export function DocumentForm({
   const onFocusIn = (event: FocusEvent): void => {
     const path = focusedPath(event.target);
     onHighlight?.(open.key, path);
+    changedAt.current = -Infinity;
     if (
       path === undefined ||
       !pageFollows(revealOrigin.current ?? 'form') ||
       (event.target as Element).closest('[data-preview-action]') !== null
     )
       return;
-    scrollPreview(open.key, path, pathKeyOf(path), open.generation);
+    scrollPreview(open.key, path, open.generation);
+  };
+  /** A press in the field that has the focus already brings no focus event. */
+  const onPointerDown = (event: PointerEvent): void => {
+    const target = event.target as HTMLElement;
+    const path = focusedPath(target);
+    // Show in preview asks for its own scroll.
+    if (
+      path &&
+      !target.dataset.previewAction &&
+      target.closest('.field')?.contains(document.activeElement)
+    )
+      comeBack(path);
+  };
+  /** A press or a key that opens a list item or a group shows the whole of it in the page, when the page shows a field
+   *  of it. Read before the toggle acts, so it is still closed. */
+  const onToggleOpen = (event: Event): void => {
+    const toggle = (event.target as Element).closest(
+      'details[data-path]:not([open])>summary,.row-toggle[aria-expanded=false]',
+    );
+    const path = previewPathOf(
+      toggle?.closest('[data-path]')?.getAttribute('data-path') ?? null,
+    );
+    const inside = shown?.documents
+      .get(open.key)
+      ?.body.some((item) => path?.every((part, i) => item[i] === part));
+    if (!path || !inside) return;
+    onHighlight?.(open.key, path);
+    void onScrollTo?.(open.key, path, { relative: false });
   };
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
@@ -433,6 +484,8 @@ export function DocumentForm({
       ref={formEl}
       onFocusIn={onFocusIn}
       onFocusOut={() => onHighlight?.(open.key)}
+      onPointerDown={onPointerDown}
+      onClickCapture={onToggleOpen}
     >
       {failure !== undefined && (
         <p role="alert">{strings.documentFailed(failure)}</p>
@@ -448,6 +501,7 @@ export function DocumentForm({
           <VisibilitySwitch
             key={open.key}
             id={idOf(visibility.field)}
+            label={lifted?.label ?? visibility.field}
             path={fieldPathOf(markdown, visibility.field)}
             source={fieldMap}
             shown={!isHidden(visibility, dataOf(markdown, value))}
@@ -497,7 +551,13 @@ export function DocumentForm({
           tree.description === undefined ? undefined : ROOT_DESCRIPTION_ID
         }
       >
-        <FieldDescription id={ROOT_DESCRIPTION_ID} text={tree.description} />
+        <RootDescription
+          id={ROOT_DESCRIPTION_ID}
+          text={tree.description}
+          documentKey={open.key}
+          nameOf={nameOf}
+          strings={strings}
+        />
         {hasRequiredField({ ...tree, fields: bodyFields }) && (
           <p class={legendClass}>{strings.requiredLegend}</p>
         )}
@@ -642,6 +702,8 @@ interface FieldViewProps {
   /** The field is the item of a list row that holds fields: the row draws the header and the wrapper, so this draws the notes and
    *  the item's fields only. */
   readonly bare?: boolean;
+  /** The item of a list of simple values after its first: its description is named by the control but not drawn. */
+  readonly repeated?: boolean;
   readonly services: FieldServices;
   /** True while a list above is rearranged: nothing inside it has an Undo button. */
   readonly covered?: ReadonlySignal<boolean> | undefined;
@@ -652,6 +714,31 @@ interface FieldViewProps {
 /** The items of a list value: a value that is not an array has none. */
 function arrayOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : [];
+}
+
+/** The form's own help text, its button named with the document's readable name. It reads the name itself, so a name that
+ *  arrives draws this text again and not the whole form. */
+function RootDescription({
+  id,
+  text,
+  documentKey,
+  nameOf,
+  strings,
+}: {
+  readonly id: string;
+  readonly text: string | undefined;
+  readonly documentKey: string;
+  readonly nameOf: DocumentFormProps['nameOf'];
+  readonly strings: Strings;
+}) {
+  return (
+    <FieldDescription
+      id={id}
+      text={text}
+      label={nameOf?.(documentKey) ?? documentKey}
+      strings={strings}
+    />
+  );
 }
 
 /** One field: its widget, with the props its node and value give it. */
@@ -673,6 +760,7 @@ function FieldView({
   inAbsentGroup = false,
   fresh = false,
   bare = false,
+  repeated = false,
   services,
   covered,
   putBack = 0,
@@ -849,7 +937,12 @@ function FieldView({
     const inside = (
       <>
         {bare && order}
-        <FieldDescription id={idOfDescription(id)} text={node.description} />
+        <FieldDescription
+          id={idOfDescription(id)}
+          text={node.description}
+          label={node.label}
+          strings={strings}
+        />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1016,7 +1109,12 @@ function FieldView({
           </span>
           {undo}
         </legend>
-        <FieldDescription id={idOfDescription(id)} text={node.description} />
+        <FieldDescription
+          id={idOfDescription(id)}
+          text={node.description}
+          label={node.label}
+          strings={strings}
+        />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1063,6 +1161,7 @@ function FieldView({
                     covered={below}
                     putBack={putBackNow()}
                     bare={withBody}
+                    repeated={!withBody && index > 0}
                     value={item}
                     messages={messages?.within.get(index)}
                     disabled={blocked}
@@ -1138,11 +1237,18 @@ function FieldView({
     const inside = (
       <>
         {!bare && (
-          <FieldDescription id={idOfDescription(id)} text={node.description} />
+          <FieldDescription
+            id={idOfDescription(id)}
+            text={node.description}
+            label={node.label}
+            strings={strings}
+          />
         )}
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
+          label={strings.blockType(block.type)}
+          strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -1213,7 +1319,7 @@ function FieldView({
     mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
     hasBody: hasBodyLocator(fieldMap.shown, fieldMap.documentKey, previewPath),
     result: fieldMap.resultOf(previewPathKey),
-    onShow: () => fieldMap.onScroll(previewPath, previewPathKey),
+    onShow: () => fieldMap.onScroll(previewPath),
   };
   const widget = widgetOf(node);
   const Widget = WIDGETS[widget];
@@ -1230,6 +1336,10 @@ function FieldView({
           }
         : onChange;
   writeValue.current = change;
+  const edit = (next: unknown): void => {
+    change(next);
+    fieldMap.edited(previewPath, previewPathKey);
+  };
   const props: FieldProps = {
     undo,
     putBack: putBackNow(),
@@ -1239,6 +1349,7 @@ function FieldView({
     preview,
     label: node.label,
     description: node.description,
+    descriptionHidden: repeated,
     mark,
     value,
     required: node.required === true,
@@ -1263,7 +1374,7 @@ function FieldView({
     previewOrigin,
     services,
     strings,
-    onChange: refused ? () => undefined : change,
+    onChange: refused ? () => undefined : edit,
   };
   return <Widget {...props} />;
 }

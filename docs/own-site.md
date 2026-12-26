@@ -110,6 +110,8 @@ Publishing pushes your saved changes as one commit to `refs/heads/<branch>` of `
 
 The other fields and their defaults are in the [configuration reference](configuration.md). `npm run doctor` checks this file against the schema in step 6.
 
+What describes the site itself, such as the names of its collections, can go in [`anangke.json`](#settings-the-site-keeps-itself-anangkejson) in your site's repository instead; you need none for a first run. To shape your site so that it edits well, see [build a site that edits well](site-guidelines.md).
+
 Check: this prints the object you wrote.
 
 ```sh
@@ -242,7 +244,7 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | Key | Value |
 | --- | --- |
 | `version` | Required. `1`. |
-| `collections.<name>.label` | A name, or `{ one, many, new }`. The editor uses the name, or `many`. |
+| `collections.<name>.label` | A name, or `{ one, many, new }`. The editor uses the name, or `many`; `one` names one item in the bubble of a click on it. |
 | `collections.<name>.permalink` | As `collections.permalink` of [`cms.config.ts`](configuration.md), or `false` for a collection whose documents have no page. |
 | `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |

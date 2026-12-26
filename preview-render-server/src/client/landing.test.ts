@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { horizontalShift, revealElement, verticalShift } from './landing.ts';
+import {
+  horizontalShift,
+  isInView,
+  revealElement,
+  verticalShift,
+} from './landing.ts';
 
 // A view 1000 tall: the band runs from 150 to 750, 600 tall.
 const VIEW = { top: 0, height: 1000 };
@@ -216,6 +221,116 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
   document.body.removeAttribute('style');
   document.body.innerHTML = '';
+});
+
+describe('revealElement of a whole list item or group', () => {
+  /** Reveals a box of the given top and height, under a heading of its parent section, and returns the page's scroll. */
+  function revealed(top: number, height: number): Mock {
+    document.body.innerHTML =
+      '<section><h2 id="h">Before</h2><div id="t">Part</div></section>';
+    const page = pageScrolls();
+    place(el('h'), { top: top - 40, height: 30 });
+    place(el('t'), { top, height });
+    revealElement(el('t'), windowOf(), true);
+    return page;
+  }
+
+  it.each([
+    ['a short one', 160, 100],
+    ['one that ends below the band', 700, 250],
+    ['a tall one', 300, 2000],
+  ])('moves nothing for %s whose top is in the band', (_name, top, height) => {
+    expect(revealed(top, height)).not.toHaveBeenCalled();
+  });
+
+  it('puts the top of a box taller than the band at the top of the band', () => {
+    expect(revealed(1200, 900)).toHaveBeenCalledExactlyOnceWith({
+      top: 1050,
+      left: 0,
+      behavior: 'auto',
+    });
+  });
+
+  it('centers a short box that is below the band, with no heading of its section', () => {
+    expect(revealed(1200, 100)).toHaveBeenCalledExactlyOnceWith({
+      top: 800,
+      left: 0,
+      behavior: 'auto',
+    });
+  });
+
+  it('moves at once for a visitor who prefers reduced motion', () => {
+    document.body.innerHTML = '<div id="t">Part</div>';
+    const page = pageScrolls();
+    place(el('t'), { top: 1200, height: 900 });
+    revealElement(el('t'), windowOf({ reduced: true }), true);
+    expect(page).toHaveBeenCalledWith({
+      top: 1050,
+      left: 0,
+      behavior: 'instant',
+    });
+  });
+});
+
+describe('isInView', () => {
+  /** Puts an element's edges where a test needs them. */
+  function edges(
+    element: Element,
+    top: number,
+    bottom: number,
+    left = 0,
+    right = 100,
+  ): void {
+    stub(element, 'getBoundingClientRect', () => ({
+      top,
+      bottom,
+      left,
+      right,
+      width: right - left,
+      height: bottom - top,
+    }));
+  }
+
+  it.each([
+    ['inside', 100, 200, true],
+    ['at the bottom edge of the view', 999, 1100, true],
+    ['at the top edge of the view', -100, 1, true],
+    ['taller than the view, around it', -500, 3000, true],
+    ['just below the view', 1000, 1100, false],
+    ['just above the view', -100, 0, false],
+  ])('says for an element %s: %s to %s', (_name, top, bottom, seen) => {
+    document.body.innerHTML = '<p id="t">Target</p>';
+    pageScrolls();
+    edges(el('t'), top, bottom);
+    expect(isInView(el('t'), windowOf())).toBe(seen);
+  });
+
+  it('counts the sides of the view', () => {
+    document.body.innerHTML = '<p id="t">Target</p>';
+    pageScrolls();
+    edges(el('t'), 100, 200, 1000, 1100);
+    expect(isInView(el('t'), windowOf())).toBe(false);
+  });
+
+  it('counts a scroll box of the page around the element', () => {
+    document.body.innerHTML =
+      '<div id="box" style="overflow: auto"><p id="t">Target</p></div>';
+    pageScrolls();
+    scrolls(el('box'), { clientHeight: 200, scrollHeight: 900 });
+    edges(el('box'), 100, 300, 0, 500);
+    stub(el('box'), 'clientTop', 0);
+    stub(el('box'), 'clientLeft', 0);
+    edges(el('t'), 300, 400);
+    expect(isInView(el('t'), windowOf())).toBe(false);
+    edges(el('t'), 299, 400);
+    expect(isInView(el('t'), windowOf())).toBe(true);
+  });
+
+  it('keeps a fixed element inside the window, which its scroll containers do not reach', () => {
+    document.body.innerHTML = '<p id="t" style="position: fixed">Target</p>';
+    edges(el('t'), 1200, 1300);
+    expect(isInView(el('t'), windowOf())).toBe(false);
+  });
 });
 
 describe('revealElement', () => {

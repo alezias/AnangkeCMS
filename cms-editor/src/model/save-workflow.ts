@@ -35,11 +35,10 @@ import {
 import { en } from '../strings/en.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
-import { conflictCrumbsOf, type FieldCrumbs } from './conflict-fields.ts';
+import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
-import type { FieldPath } from './paths.ts';
 
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 2500;
@@ -56,12 +55,6 @@ export type PublishBlock =
  *  files that cannot be listed. Only a known list may be counted: an empty one that is not known says nothing about what
  *  is saved. */
 export type ChangesState = 'unknown' | 'known' | 'failed';
-
-/** A field that the draft and a change saved elsewhere both touched. */
-interface ConflictField {
-  readonly path: FieldPath;
-  readonly crumbs: FieldCrumbs;
-}
 
 interface Conflict extends ConflictingDocument {
   /** The fields to choose between. Without them the choice is for the whole document. */
@@ -291,15 +284,9 @@ export function createSaveWorkflow(deps: {
     const fields = described
       ? asked
           .filter((path) => path.length > 0)
-          .map((path) => ({
-            path,
-            crumbs: conflictCrumbsOf(
-              described.tree,
-              described.format,
-              value,
-              path,
-            ),
-          }))
+          .map((path) =>
+            conflictFieldOf(described.tree, described.format, saved, path),
+          )
       : [];
     put({
       key,

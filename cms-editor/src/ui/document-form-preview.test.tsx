@@ -42,7 +42,34 @@ const POSTS_SCHEMA = {
   },
 };
 
+const TREE_SCHEMA = {
+  type: 'object',
+  properties: {
+    variant: { type: 'string', enum: ['plain', 'dark'] },
+    hide: { type: 'boolean' },
+    seo: { type: 'object', properties: { title: { type: 'string' } } },
+    other: { type: 'object', properties: { title: { type: 'string' } } },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          cta: { type: 'object', properties: { label: { type: 'string' } } },
+        },
+      },
+    },
+  },
+};
+
 const VALUES: Record<string, unknown> = {
+  'tree/one': {
+    variant: 'plain',
+    hide: false,
+    seo: { title: 'Seo' },
+    other: { title: 'Elsewhere' },
+    sections: [{ title: 'First', cta: { label: 'Go' } }],
+  },
   'pages/one': {
     title: 'Title',
     description: 'Description',
@@ -78,6 +105,7 @@ function pagesFetch(): FetchLike {
         collections: [
           { name: 'pages', schema: SCHEMA },
           { name: 'posts', schema: POSTS_SCHEMA },
+          { name: 'tree', schema: TREE_SCHEMA },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -288,7 +316,11 @@ describe('the preview map in the field rows', () => {
     if (button === null) throw new Error('no Show in preview button');
     button.click();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['title'],
+      undefined,
+    );
     expect(
       fieldRow(root, 'Title').querySelector('[role="status"]')?.textContent,
     ).toBe(en.hiddenOnPage);
@@ -320,15 +352,17 @@ describe('the preview map in the field rows', () => {
     if (button === null) throw new Error('no Show in preview button');
     button.click();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', [
-      'description',
-    ]);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['description'],
+      undefined,
+    );
     expect(
       fieldRow(root, 'Description').querySelector('[role="status"]'),
     ).toBeNull();
   });
 
-  it('scrolls on a focus only for a shown field, ignores the Show button focus, and never scrolls on typing', async () => {
+  it('scrolls on a focus only for a shown field, ignores the Show button focus, and on typing asks only for a field out of view', async () => {
     const shown = shownFieldsOf(
       '/pages/one',
       { 'pages/one': { body: [['title']], head: [] } },
@@ -343,12 +377,19 @@ describe('the preview map in the field rows', () => {
     if (title === null) throw new Error('no title input');
     title.focus();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['title'],
+      undefined,
+    );
     onScrollTo.mockClear();
     title.value = 'Changed';
     title.dispatchEvent(new Event('input', { bubbles: true }));
     await settled();
-    expect(onScrollTo).not.toHaveBeenCalled();
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title'], {
+      ifAway: true,
+    });
+    onScrollTo.mockClear();
 
     const description = fieldRow(root, 'Description').querySelector('input');
     if (description === null) throw new Error('no description input');
@@ -363,7 +404,11 @@ describe('the preview map in the field rows', () => {
     button.focus();
     button.click();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['title'],
+      undefined,
+    );
   });
 
   it('scrolls the preview when a reveal focuses a shown field, as from the breadcrumb', async () => {
@@ -379,7 +424,11 @@ describe('the preview map in the field rows', () => {
     const { session } = await formOf('pages/one', { shown, onScrollTo });
     session.expand.reveal(['title'], 'form');
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['title'],
+      undefined,
+    );
   });
 
   it('does not scroll the page when a reveal that a click on the page asked for focuses a shown field', async () => {
@@ -406,7 +455,11 @@ describe('the preview map in the field rows', () => {
     expect(onScrollTo).not.toHaveBeenCalled();
     fieldRow(root, 'Title').querySelector('input')?.focus();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/one',
+      ['title'],
+      undefined,
+    );
   });
 
   it('does not scroll the page when a reveal that came with a navigation focuses a shown field', async () => {
@@ -493,7 +546,11 @@ describe('the preview map in the field rows', () => {
     if (button === null) throw new Error('no Show in preview button');
     button.click();
     await settled();
-    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith('pages/md', ['body']);
+    expect(onScrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/md',
+      ['body'],
+      undefined,
+    );
   });
 
   it('puts Show in preview on the Markdown body and a frontmatter field named body at their draft paths', async () => {
@@ -523,10 +580,14 @@ describe('the preview map in the field rows', () => {
     if (bodyButton === null) throw new Error('no body button');
     frontButton.click();
     await settled();
-    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['data', 'body']);
+    expect(onScrollTo).toHaveBeenLastCalledWith(
+      'posts/a',
+      ['data', 'body'],
+      undefined,
+    );
     bodyButton.click();
     await settled();
-    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['body']);
+    expect(onScrollTo).toHaveBeenLastCalledWith('posts/a', ['body'], undefined);
   });
 
   it('marks a frontmatter field named body as not shown while the Markdown body is located', async () => {
@@ -598,5 +659,240 @@ describe('the Go to this page button in the field rows', () => {
   it('is not offered without a goToPage', async () => {
     const { root } = await formOf('pages/links');
     expect(fieldRow(root, 'Description').querySelector('button')).toBeNull();
+  });
+});
+
+const TREE_SHOWN = [
+  ['variant'],
+  ['hide'],
+  ['seo', 'title'],
+  ['sections', 0, 'title'],
+  ['sections', 0, 'cta', 'label'],
+];
+
+/** A form of the tree document, with its page calls recorded. */
+async function treeForm(answer: ScrollOutcome = 'yes') {
+  const onScrollTo = vi.fn(
+    async (
+      _document: string,
+      _path: PreviewPath,
+      _ask?: object,
+    ): Promise<ScrollOutcome> => answer,
+  );
+  const onHighlight = vi.fn();
+  const shown = shownFieldsOf(
+    '/tree/one',
+    { 'tree/one': { body: TREE_SHOWN, head: [] } },
+    true,
+  );
+  const { root, session } = await formOf('tree/one', {
+    shown,
+    onScrollTo,
+    onHighlight,
+  });
+  const control = <Element extends HTMLElement>(
+    label: string,
+    selector: string,
+  ): Element => {
+    const found = fieldRow(root, label).querySelector<Element>(selector);
+    if (found === null) throw new Error(`no control in ${label}`);
+    return found;
+  };
+  const press = async (target: HTMLElement): Promise<void> => {
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    target.focus();
+    await settled();
+  };
+  const type = async (
+    target: HTMLInputElement | HTMLSelectElement,
+    value: string,
+    event = 'input',
+  ): Promise<void> => {
+    target.value = value;
+    target.dispatchEvent(new Event(event, { bubbles: true }));
+    await settled();
+  };
+  return { root, session, onScrollTo, onHighlight, control, press, type };
+}
+
+const AWAY = { ifAway: true };
+
+describe('the preview comes back to the field being edited', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('asks again on a press in the field with the focus, and not on the press that focuses it', async () => {
+    const { control, press, onScrollTo } = await treeForm();
+    const input = control<HTMLInputElement>('Title', 'input');
+    await press(input);
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['seo', 'title'], undefined],
+    ]);
+    await press(input);
+    expect(onScrollTo.mock.calls.slice(1)).toStrictEqual([
+      ['tree/one', ['seo', 'title'], AWAY],
+    ]);
+  });
+
+  it('asks only for its own scroll on a press of Show in preview in the field with the focus', async () => {
+    const { control, press, onScrollTo } = await treeForm();
+    await press(control<HTMLInputElement>('Title', 'input'));
+    onScrollTo.mockClear();
+    const show = control<HTMLButtonElement>('Title', '[data-preview-action]');
+    for (let pressed = 0; pressed < 2; pressed++) {
+      show.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      show.focus();
+      show.click();
+      await settled();
+    }
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['seo', 'title'], undefined],
+      ['tree/one', ['seo', 'title'], undefined],
+    ]);
+  });
+
+  it('asks once for a burst of changes, and again after a pause of 1.5 s', async () => {
+    let now = 10_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { control, press, type, onScrollTo } = await treeForm();
+    const input = control<HTMLInputElement>('Title', 'input');
+    await press(input);
+    onScrollTo.mockClear();
+    await type(input, 'a');
+    now += 1499;
+    await type(input, 'ab');
+    now += 1499;
+    await type(input, 'abc');
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['seo', 'title'], AWAY],
+    ]);
+    now += 1500;
+    await type(input, 'abcd');
+    expect(onScrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a select and for a switch, each as its own burst', async () => {
+    const { control, press, type, onScrollTo } = await treeForm();
+    const select = control<HTMLSelectElement>('Variant', 'select');
+    await press(select);
+    await type(select, select.options[1]?.value ?? '', 'change');
+    const flag = control<HTMLInputElement>('Hide', 'input');
+    await press(flag);
+    flag.click();
+    await settled();
+    expect(
+      onScrollTo.mock.calls.filter(([, , ask]) => ask !== undefined),
+    ).toStrictEqual([
+      ['tree/one', ['variant'], AWAY],
+      ['tree/one', ['hide'], AWAY],
+    ]);
+  });
+
+  it('asks nothing for a change of a field without the focus', async () => {
+    const { control, type, onScrollTo } = await treeForm();
+    await type(control<HTMLInputElement>('Title', 'input'), 'Changed');
+    expect(onScrollTo).not.toHaveBeenCalled();
+  });
+
+  it('shows what the answer says in the row', async () => {
+    const { control, press, type, onScrollTo, root } = await treeForm();
+    const input = control<HTMLInputElement>('Title', 'input');
+    await press(input);
+    onScrollTo.mockResolvedValue('hidden');
+    await type(input, 'Changed');
+    expect(
+      fieldRow(root, 'Title').querySelector('[role="status"]')?.textContent,
+    ).toBe(en.hiddenOnPage);
+    onScrollTo.mockResolvedValue('yes');
+    await press(input);
+    expect(fieldRow(root, 'Title').querySelector('[role="status"]')).toBeNull();
+  });
+});
+
+describe('opening a list item or a group', () => {
+  const summaryOf = (root: HTMLElement, path: string): HTMLElement => {
+    const found = root.querySelector<HTMLElement>(
+      `details[data-path='${path}'] > summary`,
+    );
+    if (found === null) throw new Error(`no group ${path}`);
+    return found;
+  };
+  const toggleOf = (root: HTMLElement): HTMLElement => {
+    const found = root.querySelector<HTMLElement>('.row-toggle');
+    if (found === null) throw new Error('no row');
+    return found;
+  };
+  /** The calls that carry a path: a focus with none only clears the outline. */
+  const marked = (onHighlight: ReturnType<typeof vi.fn>) =>
+    onHighlight.mock.calls.filter(([, path]) => path !== undefined);
+  const WHOLE = { relative: false };
+
+  it('outlines a list item and scrolls to it, and does nothing as it closes', async () => {
+    const { root, onScrollTo, onHighlight } = await treeForm();
+    toggleOf(root).click();
+    await settled();
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['sections', 0], WHOLE],
+    ]);
+    expect(marked(onHighlight)).toStrictEqual([['tree/one', ['sections', 0]]]);
+    toggleOf(root).click();
+    await settled();
+    expect(onScrollTo).toHaveBeenCalledOnce();
+  });
+
+  it('does the same for a group, also one inside a list item, as it opens and not as it closes', async () => {
+    const { root, onScrollTo } = await treeForm();
+    toggleOf(root).click();
+    await settled();
+    onScrollTo.mockClear();
+    const summary = summaryOf(root, '["sections",0,"cta"]');
+    summary.click();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+    summary.click();
+    await settled();
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['sections', 0, 'cta'], WHOLE],
+    ]);
+  });
+
+  it('does nothing for a group the page does not show', async () => {
+    const { root, onScrollTo, onHighlight } = await treeForm();
+    const summary = summaryOf(root, '["other"]');
+    summary.click();
+    summary.click();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+    expect(marked(onHighlight)).toStrictEqual([]);
+  });
+
+  it('asks a page whose check failed for nothing, on a press, a change or an opening', async () => {
+    const onScrollTo = vi.fn(async (): Promise<ScrollOutcome> => 'yes');
+    const { root } = await formOf('tree/one', {
+      shown: shownFieldsOf('/tree/one', {}, false),
+      onScrollTo,
+    });
+    const input = fieldRow(root, 'Title').querySelector('input');
+    if (input === null) throw new Error('no title input');
+    input.focus();
+    input.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    input.value = 'Changed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    toggleOf(root).click();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on a focus of a closed one, or for one that a reveal opens', async () => {
+    const { root, session, onScrollTo, onHighlight } = await treeForm();
+    toggleOf(root).focus();
+    await settled();
+    expect(onScrollTo).not.toHaveBeenCalled();
+    session.expand.open(['sections', 0]);
+    await settled();
+    expect(toggleOf(root).getAttribute('aria-expanded')).toBe('true');
+    expect(onScrollTo).not.toHaveBeenCalled();
+    expect(marked(onHighlight)).toStrictEqual([]);
   });
 });

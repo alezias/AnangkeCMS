@@ -25,7 +25,7 @@ import {
 } from 'preview-protocol';
 
 import type { aimClick, resolveClick } from './click.ts';
-import { boxOf, revealElement } from './landing.ts';
+import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
   elementHash,
@@ -57,6 +57,8 @@ const PROBE_TIMEOUT_MS = 5000;
  *  stopped worker, a draft that does not fit the schema) say nothing about the values. */
 const PAGE_FAILED = [404, 500];
 const PROBE_RETRY_DELAY_MS = 5000;
+/** The minimum wait between two probes that a click or a scroll request starts after a failed one. */
+const ASK_AGAIN_MS = 30_000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
 /** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
@@ -156,6 +158,9 @@ export function startProbe(deps: {
   const invalidatedDocuments = new Set<string>();
   let retryTimer: number | undefined;
   let retryUsed = false;
+  /** The key of the page whose probe failed last; empty after a probe that answered. */
+  let failedKey: string | undefined = '';
+  let mayAskAgain = true;
 
   /** The HTML of the render that landed last, and the hash of the text it has at each located position. The hashes
    *  are made on the first check after a render or a probe and dropped with either, so typing costs nothing here. */
@@ -174,13 +179,6 @@ export function startProbe(deps: {
         byLocator.set(key, list);
       }
     }
-  };
-
-  const dropLocator = (token: string, locator: Locator): void => {
-    const field = located?.get(token);
-    if (field === undefined) return;
-    field.locators = field.locators.filter((item) => item !== locator);
-    rebuildIndex();
   };
 
   /** A structural, unmappable, image or block-signature change can move any
@@ -515,6 +513,22 @@ export function startProbe(deps: {
   const probeDue = (): boolean =>
     structuralTimer !== undefined || scheduled || probing;
 
+  /** A click or a scroll request that found no position gives a failed probe one more chance, when none is due. */
+  const askAgain = (): void => {
+    if (
+      !mayAskAgain ||
+      failedKey !== currentKey ||
+      probeDue() ||
+      retryTimer !== undefined
+    )
+      return;
+    mayAskAgain = false;
+    win.setTimeout(() => {
+      mayAskAgain = true;
+    }, ASK_AGAIN_MS);
+    schedule();
+  };
+
   /** Answers a waiting click or scroll request with what is known now. */
   const release = (kind: 'click' | 'scroll', dropped?: boolean): void => {
     const answer = held.get(kind);
@@ -578,8 +592,10 @@ export function startProbe(deps: {
     const fail = (): void => {
       if (settled) return;
       // A failure of a page that has moved on is moot: the newer page still owes its probe.
-      if (id === probeSeq && key === currentKey)
+      if (id === probeSeq && key === currentKey) {
+        failedKey = key;
         sendShown(path, {}, false, draftId);
+      }
       settle(false);
       scheduleRetry();
     };
@@ -654,6 +670,7 @@ export function startProbe(deps: {
       renderHashes = undefined;
       // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidatedDocuments.clear();
+      failedKey = '';
       rebuildIndex();
       sendShown(path, answer.shown, !answer.capped, draftId);
       retryUsed = false;
@@ -737,7 +754,6 @@ export function startProbe(deps: {
           byLocator.get(elementKey(node.tagName, indexesOf(doc.body, node))),
         trusted,
         trustedElement,
-        drop: dropLocator,
       },
       element,
       caret,
@@ -776,6 +792,7 @@ export function startProbe(deps: {
       };
       const field = fieldAt(element, caret);
       // Without the click module no probe can make a click's answer better.
+      if (field === undefined && clicks) askAgain();
       if (field === undefined && clicks && probeDue()) {
         // Only new positions are worth a second look: the old ones have given their answer.
         const seen = located;
@@ -833,14 +850,9 @@ export function startProbe(deps: {
   };
 
   /** The element on the page that shows a token's field, if one can be trusted. After a change of structure the text the
-   *  field had can stand at another item, so it is not looked for while a probe is due. A position that no longer holds is
-   *  dropped, unless `keep`: the mark looks at every render, and a render that differs for a moment must not cost the
-   *  position that a scroll or a click would use. */
-  const elementOf = (
-    token: string,
-    entry: ProbeToken,
-    keep?: boolean,
-  ): Element | undefined => {
+   *  field had can stand at another item, so it is not looked for while a probe is due. A position that does not hold is
+   *  passed over, not forgotten: the page can show its text there again. */
+  const elementOf = (token: string, entry: ProbeToken): Element | undefined => {
     const field = located?.get(token);
     if (field === undefined) return undefined;
     if (!invalidatedDocuments.has(entry.document)) {
@@ -850,7 +862,6 @@ export function startProbe(deps: {
       )) {
         const element = trustedElement(locator, entry);
         if (element) return element;
-        if (!keep) dropLocator(token, locator);
       }
     } else if (probeDue()) return undefined;
     if (
@@ -877,16 +888,16 @@ export function startProbe(deps: {
   };
 
   /** The element that shows a field, and how it was found: the field itself, or, with `relative`, the nearest field of
-   *  the same list item or group that the page shows. `head` says that the field is in the head only. After a structural
+   *  the same list item or group that the page shows; `shared` is then the path of the part both are in. `head` says that the field is in the head only. After a structural
    *  change the paths of a document can name other items, so no relative is used until the next probe. */
   const find = (
     document: string,
     path: FieldPath,
     relative: boolean,
-    keep?: boolean,
   ): {
     element?: Element;
     via?: 'self' | 'head' | 'relative' | undefined;
+    shared?: FieldPath;
   } => {
     const stale = invalidatedDocuments.has(document);
     // More than any relative can have.
@@ -902,10 +913,14 @@ export function startProbe(deps: {
     for (const [token, entry] of Object.entries(tokens ?? {}).sort(
       ([, a], [, b]) => near(b) - near(a),
     )) {
-      const self = near(entry) === own;
-      if (near(entry) === 0 || (!self && via)) break;
-      const element = elementOf(token, entry, keep);
-      if (element) return { element, via: self ? 'self' : 'relative' };
+      const depth = near(entry);
+      const self = depth === own;
+      if (depth === 0 || (!self && via)) break;
+      const element = elementOf(token, entry);
+      if (element)
+        return self
+          ? { element, via: 'self' }
+          : { element, via: 'relative', shared: path.slice(0, depth) };
       if (self && located?.get(token)?.head) via = 'head';
     }
     return { via };
@@ -914,25 +929,36 @@ export function startProbe(deps: {
   /** Brings a field into view and answers how it was found. A field that is only in the head moves nothing. With `wait`,
    *  a request that the next probe may answer better is held for it. */
   const scrollTo = (request: ScrollRequest, wait: boolean): void => {
-    const { requestId, document, path, relative } = request;
-    const { element, via } = find(document, path, relative);
+    const { requestId, document, path, relative, ifAway } = request;
+    const found = find(document, path, relative);
+    // A list item or group asked for as itself has no token: what holds its fields stands for it.
+    const part =
+      relative || found.element ? undefined : holderOf(document, path);
+    const element = found.element ?? part;
+    const via = part ? 'self' : found.via;
     // Not found, or a relative was not looked for.
     if (
       wait &&
       !element &&
-      (!via || (relative && invalidatedDocuments.has(document))) &&
-      probeDue()
+      (!via || (relative && invalidatedDocuments.has(document)))
     ) {
-      hold('scroll', (dropped) => {
-        if (dropped) sendScroll(requestId, 'no');
-        else scrollTo(request, false);
-      });
-      return;
+      askAgain();
+      if (probeDue()) {
+        hold('scroll', (dropped) => {
+          if (dropped) sendScroll(requestId, 'no');
+          else scrollTo(request, false);
+        });
+        return;
+      }
     }
     const hidden = element ? isHidden(element) : via === 'head';
     const target =
       element && boxOf(hidden ? visibleAncestor(element) : element, true);
-    if (target) revealElement(target, win);
+    // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
+    const seen =
+      ifAway && target && boxOf(markedElement(document, path) ?? target, true);
+    if (target && !(seen && isInView(seen, win)))
+      revealElement(target, win, part !== undefined);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
   };
 
@@ -941,7 +967,7 @@ export function startProbe(deps: {
     const inside = Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
       entry.document === document &&
       samePath(entry.path.slice(0, path.length), path)
-        ? (elementOf(token, entry, true) ?? [])
+        ? (elementOf(token, entry) ?? [])
         : [],
     );
     let holder = inside[0] ?? null;
@@ -950,24 +976,31 @@ export function startProbe(deps: {
     return holder ?? undefined;
   };
 
+  /** The element the mark goes round: the field's own, or what holds the fields of a list item or group. For a field
+   *  found through a relative it holds the whole part both are in, so the box says no text is that field's. A box around
+   *  the whole page would mark nothing. */
+  const markedElement = (
+    document: string,
+    path: FieldPath,
+  ): Element | undefined => {
+    let element =
+      find(document, path, false).element ?? holderOf(document, path);
+    if (!element) {
+      const { shared } = find(document, path, true);
+      element = shared && holderOf(document, shared);
+    }
+    if (element && isHidden(element)) element = visibleAncestor(element);
+    return element === doc.body ? undefined : element;
+  };
+
   /** The field the editor has marked, and the box that marks it: loaded on the first mark. */
   let marked: { document: string; path: FieldPath } | undefined;
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
-  /** Puts the box on the marked field, by the same rule as a scroll to it. */
+  /** Puts the box on the marked field. */
   const mark = (why?: 'field' | 'positions'): void => {
-    if (outline === undefined) return;
-    let element: Element | undefined;
-    if (marked !== undefined) {
-      const { document, path } = marked;
-      element =
-        find(document, path, true, true).element ?? holderOf(document, path);
-      if (element && isHidden(element)) element = visibleAncestor(element);
-      // A box around the whole page would mark nothing.
-      if (element === doc.body) element = undefined;
-    }
-    outline.show(element, why);
+    outline?.show(marked && markedElement(marked.document, marked.path), why);
   };
 
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */

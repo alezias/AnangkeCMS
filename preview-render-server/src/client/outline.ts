@@ -12,12 +12,12 @@ export interface Box {
 }
 
 /** From the element to the outer side of the line. */
-const GAP = 6;
+const GAP = 7;
 /** The width of the white edge, which stays in the view. */
-const EDGE = 2;
+const EDGE = 3;
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
-const STYLE = `${LAYER}border:2px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
+const STYLE = `${LAYER}border:3px solid #1d5c63;border-radius:3px;box-shadow:0 0 0 ${EDGE}px #fff`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
 const TINT_STYLE = `${LAYER}border-radius:5px;background:rgb(29 92 99/.4);place-items:center`;

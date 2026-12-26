@@ -113,10 +113,10 @@ async function surrounds(selector: string): Promise<void> {
       select(selector).getBoundingClientRect(),
     );
     expect(edges(select('avc-outline').getBoundingClientRect())).toStrictEqual([
-      left - 6,
-      top - 6,
-      right + 6,
-      bottom + 6,
+      left - 7,
+      top - 7,
+      right + 7,
+      bottom + 7,
     ]);
   });
 }
@@ -150,7 +150,7 @@ describe('the outline of the field being edited', () => {
       const section = select('section').getBoundingClientRect();
       expect(
         Math.round(select('avc-outline').getBoundingClientRect().bottom),
-      ).toBe(Math.round(section.bottom) + 6);
+      ).toBe(Math.round(section.bottom) + 7);
     });
     select('section').style.height = '10px';
     await vi.waitFor(() =>

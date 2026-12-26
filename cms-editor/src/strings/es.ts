@@ -123,6 +123,9 @@ export const es: Strings = {
   publishNeedsSave: 'Guarda tus cambios para publicarlos.',
   keepMine: 'Conservar los míos',
   discardMine: 'Descartar los míos',
+  useTheirs: 'Usar los otros',
+  otherVersion: (value) => `Otra versión: ${value}`,
+  emptyValue: 'vacío',
   changeStates: {
     created: 'Creado',
     modified: 'Modificado',
@@ -188,10 +191,10 @@ export const es: Strings = {
     'hay un campo obligatorio vacío; complétalo antes de guardar',
   saveRequiredUnchecked:
     'no se pudieron comprobar los campos obligatorios; vuelve a intentar guardar',
-  deleteChanged: 'No se eliminó: cambió en otro sitio.',
+  deleteChanged: 'No se borró: cambió en otra parte.',
   saveChangedAgain: 'Volvió a cambiar. Pulsa Guardar.',
-  joinedElsewhere: 'Se unieron los cambios hechos en otro sitio.',
-  conflictFields: (name) => `En «${name}» también cambió en otro sitio:`,
+  joinedElsewhere: 'Se unieron los cambios hechos en otra parte.',
+  conflictFields: (name) => `En «${name}» también cambió en otra parte:`,
   fixedDocumentNote:
     'Este documento forma parte del conjunto fijo del sitio: se puede editar, no borrar.',
   saveFixedCollection: (key) =>
@@ -296,6 +299,8 @@ export const es: Strings = {
   goToPage: 'Ir a esta página',
   hiddenOnPage: 'oculto en esta página',
   notFoundOnPage: 'no se encontró en esta página',
+  showMore: 'Ver más',
+  showLess: 'Ver menos',
   alsoLabel: 'También:',
   addressName: 'Dirección',
   nothingToEdit: 'No editable',

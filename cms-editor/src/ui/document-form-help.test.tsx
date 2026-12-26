@@ -114,6 +114,14 @@ const DOCUMENTS: Record<string, unknown> = {
       banner: { type: 'cta', buttonLabel: 'Now' },
     },
   },
+  'pages/many': {
+    key: 'pages/many',
+    format: 'json',
+    editable: true,
+    revision: 'r4',
+    buildTime: false,
+    value: { headline: 'Welcome', tags: ['one', 'two', 'three'] },
+  },
   'landing/hero': {
     key: 'landing/hero',
     format: 'json',
@@ -163,7 +171,10 @@ function servicesStub(): FieldServices {
   };
 }
 
-async function formOf(key: string): Promise<HTMLElement> {
+async function formOf(
+  key: string,
+  nameOf?: (key: string) => string | undefined,
+): Promise<HTMLElement> {
   const session = createDocumentSession({
     fetchImpl: fakeFetch(),
     store: createDraftStore(),
@@ -178,6 +189,7 @@ async function formOf(key: string): Promise<HTMLElement> {
       previewOrigin={undefined}
       services={servicesStub()}
       strings={en}
+      nameOf={nameOf}
     />,
     root,
   );
@@ -352,5 +364,45 @@ describe('DocumentForm: the help text of a group, a list and a block', () => {
       'A closing call to action.',
       'The text on the last button.',
     ]);
+  });
+
+  it("names the form's own note's button with the document's readable name, and folds a long note", async () => {
+    // Lines of 18 px and a note of 54 px: three lines, which fold behind their button.
+    vi.stubGlobal('getComputedStyle', () => ({ lineHeight: '18px' }));
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(54);
+    try {
+      const hero$ = await formOf('landing/hero', (key) =>
+        key === 'landing/hero' ? 'Hero page' : undefined,
+      );
+      const note = hero$.querySelector('#form-help');
+      expect(note?.parentElement?.classList.contains('is-folded')).toBe(true);
+      expect(
+        note?.parentElement
+          ?.querySelector('button')
+          ?.getAttribute('aria-label'),
+      ).toBe('Show more: Hero page');
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('DocumentForm: the help text of a list of simple values', () => {
+  it('shows the note of an item on the first item only, and names it on every item', async () => {
+    const root = await formOf('pages/many');
+    const rows = [...root.querySelectorAll('.list-row.inline')];
+    expect(rows.length).toBe(3);
+    expect(
+      rows.map((row) =>
+        row.querySelector('.field-description')?.hasAttribute('hidden'),
+      ),
+    ).toStrictEqual([false, true, true]);
+    expect(
+      rows.map((row) => row.querySelector('.field-description')?.textContent),
+    ).toStrictEqual(['Tag note', 'Tag note', 'Tag note']);
+    expect(
+      rows.map((row) => describedBy(root, row.querySelector('input'))),
+    ).toStrictEqual([['Tag note'], ['Tag note'], ['Tag note']]);
   });
 });

@@ -1,7 +1,11 @@
 import { CONFIG_ONLY_KEYS, parseSettings } from 'preview-contract';
 import { describe, expect, it } from 'vitest';
 import { CONFIG_KEYS, parseConfig } from '../config/schema.ts';
-import { collectionsWithSettings, settingsOverridden } from './settings.ts';
+import {
+  collectionsWithSettings,
+  settingsOverridden,
+  singularOf,
+} from './settings.ts';
 
 const manifest = (collections: Record<string, unknown>) =>
   parseSettings(JSON.stringify({ version: 1, collections }));
@@ -64,6 +68,45 @@ describe('collectionsWithSettings', () => {
       ['__proto__', { label: 'P' }],
       ['constructor', { label: 'C' }],
     ]);
+  });
+});
+
+describe('singularOf', () => {
+  const settings = () =>
+    manifest({
+      team: { label: { one: 'Person', many: 'People' } },
+      post: { label: 'Articles' },
+      tag: { label: { many: 'Tags' } },
+    });
+
+  it('is the file’s name for one, when the file gives it', () => {
+    expect(
+      singularOf(configured({}), { settings: settings() }, 'team'),
+    ).toStrictEqual({ singular: 'Person' });
+  });
+
+  it('keeps it when the config names the collection’s other keys only', () => {
+    const config = configured({ team: { permalink: '/t/{id}' } });
+    expect(singularOf(config, { settings: settings() }, 'team')).toStrictEqual({
+      singular: 'Person',
+    });
+  });
+
+  it.each(['post', 'tag', 'ghost', 'constructor', '__proto__'])(
+    'is empty for %s',
+    (name) => {
+      expect(
+        singularOf(configured({}), { settings: settings() }, name),
+      ).toStrictEqual({});
+    },
+  );
+
+  it('is empty without the file, and when the config names the collection', () => {
+    expect(singularOf(configured({}), {}, 'team')).toStrictEqual({});
+    const config = configured({ team: { label: 'Crew' } });
+    expect(singularOf(config, { settings: settings() }, 'team')).toStrictEqual(
+      {},
+    );
   });
 });
 

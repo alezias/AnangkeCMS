@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { signal } from '@preact/signals';
 import type { ChangedDocument, DocumentListBody } from 'cms-contract';
+import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
@@ -12,6 +13,7 @@ import {
   getSchema,
 } from '../api/api.ts';
 import type { ActionPhase } from '../model/action-states.ts';
+import { conflictFieldOf } from '../model/conflict-fields.ts';
 import {
   createDocumentSession,
   type DocumentSession,
@@ -1592,6 +1594,72 @@ describe('App', () => {
       ['blog/a', 'discard'],
     ]);
   });
+  it('says what the other side holds under each field, and no line under a list', async () => {
+    const { shell } = shellWith(EMPTY);
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string' },
+            b: { type: 'string', cms: 'reference', collection: 'authors' },
+            c: { type: 'string', cms: 'reference', collection: 'authors' },
+            d: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+      value: {},
+    });
+    const saved = { a: '', b: 'ada', c: 'gone', d: [] };
+    const fields = ['a', 'b', 'c', 'd'].map((key) =>
+      conflictFieldOf(tree, 'json', saved, [key]),
+    );
+    const workflow = workflowWith();
+    // The second was deleted elsewhere: it is named too, while its name is still known.
+    workflow.conflicts.value = [
+      { key: 'blog/a', revision: 'r', value: {}, fields },
+      { key: 'authors/ada', revision: null },
+    ] as unknown as typeof workflow.conflicts.value;
+    const ensure = vi.fn();
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        names={{
+          nameOf: (key) => (key === 'authors/ada' ? 'Ada Byron' : undefined),
+          itemOf: () => undefined,
+          ensure,
+          refresh: vi.fn(),
+          list: async () => listOf('blog/a'),
+          reload: async () => listOf('blog/a'),
+        }}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    await settle();
+    expect(
+      [...root.querySelectorAll('.conflict li')].map(
+        (item) => item.querySelector('p')?.textContent,
+      ),
+    ).toStrictEqual([
+      en.otherVersion(en.emptyValue),
+      en.otherVersion('Ada Byron'),
+      en.otherVersion('gone'),
+      undefined,
+    ]);
+    expect(
+      root.querySelectorAll('.conflict p[role="alert"]')[1]?.textContent,
+    ).toBe(`Ada Byron: ${en.draftChanged}`);
+    expect(ensure).toHaveBeenCalledWith(['authors/gone']);
+    render(null, root);
+  });
+
   it('disables save, publish and conflict choices when the workflow cannot run', () => {
     const { shell } = shellWith(EMPTY);
     const base = createSaveWorkflow({
@@ -2562,11 +2630,14 @@ describe('the new-document paths through the real session and workflow', () => {
       en.conflictFields('blog/a'),
     );
     expect(app.root.querySelector('.conflict li button')).not.toBeNull();
+    const line = app.root.querySelector('.conflict li p');
+    expect(line?.textContent).toBe(en.otherVersion('Theirs'));
+    expect(line?.getAttribute('title')).toBe(en.otherVersion('Theirs'));
     expect(buttonWith(app.root, en.keepMine)).toBeDefined();
-    expect(buttonWith(app.root, en.discardMine)).toBeDefined();
-    // Keep mine is tonal (no kind class); Discard mine is a text button.
+    expect(buttonWith(app.root, en.discardMine)).toBeUndefined();
+    // Keep mine is tonal (no kind class); Use the others is a text button.
     expect(buttonWith(app.root, en.keepMine)?.className).toBe('');
-    expect(buttonWith(app.root, en.discardMine)?.className).toBe('btn-text');
+    expect(buttonWith(app.root, en.useTheirs)?.className).toBe('btn-text');
     must(buttonWith(app.root, en.keepMine)).click();
     await settle();
     await deleteFromForm(app.root);

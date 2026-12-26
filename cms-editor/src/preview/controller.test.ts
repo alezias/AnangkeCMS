@@ -668,6 +668,29 @@ describe('createPreviewController', () => {
     ]);
   });
 
+  it('sends what a scroll request asks besides the field', () => {
+    const { post, controller } = setup();
+    controller.scrollTo('blog/a', ['title'], { ifAway: true });
+    controller.scrollTo('blog/a', ['seo'], { relative: false });
+    expect(post.mock.calls.map(([message]) => message)).toStrictEqual([
+      {
+        type: 'preview:scroll-to',
+        requestId: 1,
+        document: 'blog/a',
+        path: ['title'],
+        relative: true,
+        ifAway: true,
+      },
+      {
+        type: 'preview:scroll-to',
+        requestId: 2,
+        document: 'blog/a',
+        path: ['seo'],
+        relative: false,
+      },
+    ]);
+  });
+
   it('sends no scroll request to a page whose protocol does not match', () => {
     const { post, controller } = setup();
     controller.handle({ type: 'preview:ready', path: '/blog', protocol: 1 });

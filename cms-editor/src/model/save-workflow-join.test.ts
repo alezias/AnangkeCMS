@@ -168,7 +168,9 @@ describe('a save of a document changed elsewhere', () => {
           key: 'a',
           revision: 'r2',
           value: { title: 'Theirs', eyebrow: 'New' },
-          fields: [{ path: ['title'], crumbs: ['Title'] }],
+          fields: [
+            { path: ['title'], crumbs: ['Title'], other: expect.any(Function) },
+          ],
         },
       ]);
       await workflow.resolve('a', choice);

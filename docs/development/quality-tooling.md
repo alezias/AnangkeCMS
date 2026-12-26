@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 119586 B, budget 119886 B), because the browser downloads the
+    budget (measured 122177 B, budget 122477 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -170,17 +170,33 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     taken out again until none is left (`unformatted`, `comparedOf` and `fills`
     in `cms-editor/src/model/field-text-match.ts`): 264 B on top of the 117673 B
     recorded for origin/t3/click-marks then.
-    It was raised to 118574 B, the measured size plus 300 B, for what a schema
+    It was raised to 119521 B, the measured size plus 300 B, for the click on a
+    chosen item: the rule that finds who holds it, the bubble with its two
+    icons, placement, focus and styles: 1284 B on top of the 117937 B of origin/main then.
+    It was raised to 120196 B, the measured size plus 300 B, for a help text of
+    more than two drawn lines, which folds behind **Show more** and **Show less**
+    (**Ver más** and **Ver menos** in Spanish): the folding component (the lines
+    of its text counted and cut, its watch on the width, the button and its
+    name), the note that a list of simple values keeps for its later items, the
+    styles of the button and of the visibility switch's bubble, the bubble's
+    focus and hold, and the four words: 675 B on top of the 119221 B of
+    origin/main then.
+    It was raised to 120562 B, the measured size plus 300 B, for what a schema
     with rules asks of an added element: the limits of a value in the field tree,
     a new item that holds its required fields and the minimum of its lists, and
-    the messages of Save that go when a document is edited: 337 B on top of the
-    117937 B recorded before.
-    It was raised to 119886 B, the measured size plus 300 B, for two tabs on
+    the messages of Save that go when a document is edited: 366 B on top of the
+    119896 B of origin/main then.
+    It was raised to 120826 B, the measured size plus 300 B, for the preview
+    that follows the edited field: asking it to come back on a press or a change,
+    and showing a list item or group as it opens: 264 B on top of the 120262 B
+    of origin/main then.
+    It was raised to 122477 B, the measured size plus 300 B, for two tabs on
     one document: the module that joins an unsaved document with what was saved
-    meanwhile (about 290 B), the labels of the fields to choose between (about
-    120 B), the words in both languages (about 110 B), and the comparing, the
-    second Save, the notice, its styles and the stored value an unsaved change
-    started from (the rest): 1312 B on top of the 118274 B recorded before.
+    meanwhile (about 290 B), the labels of the fields to choose between and the
+    line with the other version of each (about 420 B), the words in both
+    languages (about 180 B), and the comparing, the second Save, the notice, its
+    styles and the stored value an unsaved change started from (the rest):
+    1651 B on top of the 120526 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
@@ -399,14 +415,15 @@ that behaviour down).
   a new package needs a project entry there as well as `mutate` globs.
   `vitest.related: true` is set so a single-file run (`--mutate <file>`) runs only
   the tests that import that file.
-- **Test left out of the Stryker run:** `cms-editor/src/main.test.tsx`. `main.tsx` is not
-  mutated, and this test re-imports the entry graph (`vi.resetModules()` and `import('./main.tsx')`)
+- **Tests left out of the Stryker run:** `cms-editor/src/model/added-elements.test.ts`, which builds the
+  sample site's schemas while the sandbox leaves `sample-site` out (`ignorePatterns`), and
+  `cms-editor/src/main.test.tsx`. `main.tsx` is not mutated, and that test re-imports the entry graph (`vi.resetModules()` and `import('./main.tsx')`)
   inside each test. Under `perTest` coverage that would count every module the entry imports at load
-  time (for example `strings/en.ts`) as covered by a test that asserts none of it. The file is
+  time (for example `strings/en.ts`) as covered by a test that asserts none of it. Both files are
   left out of the two Stryker Vitest configs only: `tooling/vitest/vitest.mutation.config.ts` (the
   whole-repo run) and `tooling/vitest/vitest.mutation.cms-editor-app.config.ts` (the `cms-editor-app`
   group). `stryker.config.json` cannot hold it: the runner takes only `configFile`, `dir`, `related`
-  and `pool`. The normal unit run (`vitest.projects.ts`) still runs the file.
+  and `pool`. The normal unit run (`vitest.projects.ts`) still runs both.
 - **Where it runs (renderer):** on `preview-render-server/src`, excluding test files, type
   files and the entry scripts and routes that unit tests cannot reach (the
   exclusions mirror the coverage exclusions in `vitest.config.ts`). Tests run

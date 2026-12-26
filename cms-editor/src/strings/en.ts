@@ -120,6 +120,9 @@ export const en: Strings = {
   publishNeedsSave: 'Save your changes to publish them.',
   keepMine: 'Keep mine',
   discardMine: 'Discard mine',
+  useTheirs: 'Use the others',
+  otherVersion: (value) => `Other version: ${value}`,
+  emptyValue: 'empty',
   changeStates: {
     created: 'Created',
     modified: 'Modified',
@@ -285,6 +288,8 @@ export const en: Strings = {
   goToPage: 'Go to this page',
   hiddenOnPage: 'hidden on this page',
   notFoundOnPage: 'not found on this page',
+  showMore: 'Show more',
+  showLess: 'Show less',
   alsoLabel: 'Also:',
   addressName: 'Address',
   nothingToEdit: 'Not editable',
