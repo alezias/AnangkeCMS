@@ -168,7 +168,10 @@ if (root) {
     },
     persistDraft,
     removing: workflow.removing,
-    edited: (key) => shell.documentEdited(key),
+    edited: (key) => {
+      shell.documentEdited(key);
+      void workflow.edited(key);
+    },
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),
   });

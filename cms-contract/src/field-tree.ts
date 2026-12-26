@@ -71,12 +71,25 @@ interface FieldBase {
   readonly inferred?: true;
 }
 
+/** What the schema asks of a text: its length, its `format` (`uri`, `email`), and that it has a pattern, whose text is
+ *  the site's own business. */
+interface TextLimits {
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly format?: string;
+  readonly pattern?: true;
+}
+
 /** A node of the field tree, by its `kind`. */
 export type FieldNode = FieldBase &
   (
-    | { readonly kind: 'string'; readonly publicImage?: true }
+    | ({ readonly kind: 'string'; readonly publicImage?: true } & TextLimits)
+    | ({ readonly kind: 'text' | 'markdown' } & TextLimits)
+    | { readonly kind: 'image' | 'boolean' }
     | {
-        readonly kind: 'text' | 'markdown' | 'image' | 'number' | 'boolean';
+        readonly kind: 'number';
+        readonly minimum?: number;
+        readonly maximum?: number;
       }
     | { readonly kind: 'json'; readonly jsonType?: JsonType }
     | { readonly kind: 'date'; readonly dateTime?: true }
@@ -87,6 +100,8 @@ export type FieldNode = FieldBase &
         readonly item: FieldNode;
         /** The schema allows one length only: items are swapped and reordered, never added or removed. */
         readonly fixedLength?: true;
+        readonly minItems?: number;
+        readonly maxItems?: number;
       }
     | {
         readonly kind: 'group';
@@ -525,7 +540,11 @@ function shapeOfType(
       return { ...base, kind: 'boolean' };
     case 'number':
     case 'integer':
-      return { ...base, kind: 'number' };
+      return {
+        ...base,
+        kind: 'number',
+        ...limitsOf(target, ['minimum', 'maximum']),
+      };
     case 'array':
       return isObject(target.items)
         ? {
@@ -535,6 +554,7 @@ function shapeOfType(
             target.minItems === target.maxItems
               ? { fixedLength: true }
               : {}),
+            ...limitsOf(target, ['minItems', 'maxItems']),
             // The items are not checked one by one: a list's value is checked as an array, the items are not.
             item: buildNode(
               target.items,
@@ -586,12 +606,35 @@ function stringNode(target: Obj, base: FieldBase, ctx: Context): FieldNode {
   }
   const ui: unknown = target.ui;
   const widget = isObject(ui) ? ui.widget : undefined;
-  if (widget === 'markdown') return { ...base, kind: 'markdown' };
+  const text = {
+    ...base,
+    ...limitsOf(target, ['minLength', 'maxLength']),
+    ...(typeof target.format === 'string' ? { format: target.format } : {}),
+    ...(typeof target.pattern === 'string' ? { pattern: true as const } : {}),
+  };
+  if (widget === 'markdown') return { ...text, kind: 'markdown' };
   if (widget === 'public-image')
-    return { ...base, kind: 'string', publicImage: true };
+    return { ...text, kind: 'string', publicImage: true };
   if (widget === 'textarea' || ctx.multiline.has(base.path))
-    return { ...base, kind: 'text' };
-  return { ...base, kind: 'string' };
+    return { ...text, kind: 'text' };
+  return { ...text, kind: 'string' };
+}
+
+/** The keywords of `keys` that hold a number. Zod writes the range of safe integers for any integer: that is no limit of
+ *  the site's. */
+function limitsOf<Key extends string>(
+  target: Obj,
+  keys: readonly Key[],
+): Partial<Record<Key, number>> {
+  return Object.fromEntries(
+    keys.flatMap((key) => {
+      const limit = target[key];
+      return typeof limit === 'number' &&
+        Math.abs(limit) !== Number.MAX_SAFE_INTEGER
+        ? [[key, limit]]
+        : [];
+    }),
+  ) as Partial<Record<Key, number>>;
 }
 
 /** The `cms` marker of a string: a date, an image, or a reference to a collection. Any other marker is json. */

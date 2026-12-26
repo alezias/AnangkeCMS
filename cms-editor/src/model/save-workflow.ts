@@ -68,6 +68,8 @@ export interface SaveWorkflow {
   changed(): void;
   /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
   clearErrors(key: string): void;
+  /** A document was edited: the error messages Save made of its value are worked out again. */
+  edited(key: string): Promise<void>;
   refreshChanges(): Promise<void>;
   /** The count of changed files of a status answer. A new one reads the saved changes again, since another tab or a sync
    *  can change them. */
@@ -216,6 +218,42 @@ export function createSaveWorkflow(deps: {
   function forgetCount() {
     counted = undefined;
   }
+  /** Save's refusals of a document's value, which an edit of it may have made out of date; and, among them, those of an
+   *  empty required field, which can be looked at again here. A conflict is not one: no edit ends it. */
+  const ofValue = new WeakSet<Message>();
+  const ofRequired = new WeakSet<Message>();
+  function marked(set: WeakSet<Message>, message: Message): Message {
+    set.add(message);
+    return message;
+  }
+  /** Drops these messages of one document, and those of them that name none. */
+  function drop(key: string, set: WeakSet<Message>) {
+    const shown = messages.peek();
+    const kept = shown.filter(
+      (message) =>
+        !set.has(message) ||
+        (message.field !== key && message.field !== undefined),
+    );
+    // An edit that ends no message draws nothing again.
+    if (kept.length !== shown.length) messages.value = kept;
+  }
+  /** A document was edited: what Save said of its value goes, so no message outlives its cause. The one of an empty
+   *  required field stays while the check still finds one; the site's own check needs the next Save. */
+  async function edited(key: string) {
+    drop(key, ofValue);
+    const entry = deps.store.entry(key)?.peek();
+    if (
+      entry === undefined ||
+      !messages
+        .peek()
+        .some((message) => message.field === key && ofRequired.has(message))
+    )
+      return;
+    const empty = await deps.requiredEmpty?.(key, entry.value);
+    // An edit made meanwhile has its own look at the newer value.
+    if (empty === false && deps.store.entry(key)?.peek() === entry)
+      drop(key, ofRequired);
+  }
   /** Drops the error messages next to one document: a discard or an undo supersedes the save error it had. */
   function dropErrorsOf(key: string) {
     messages.value = messages
@@ -315,6 +353,7 @@ export function createSaveWorkflow(deps: {
     removing: removingKey,
     changed,
     clearErrors: dropErrorsOf,
+    edited,
     addConflict,
     refreshChanges,
     changesetCounted,
@@ -449,7 +488,9 @@ export function createSaveWorkflow(deps: {
         // A document of a page whose newest render failed is not saved: the preview has no render of its value.
         const refusals = dirty
           .filter(([document]) => failed.has(document))
-          .map(([document]) => renderFailedMessage(document, strings()));
+          .map(([document]) =>
+            marked(ofValue, renderFailedMessage(document, strings())),
+          );
         // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
         const candidates = dirty.filter(([document]) => !failed.has(document));
         // Without a check there is nothing to wait for, so the request starts at once.
@@ -471,9 +512,11 @@ export function createSaveWorkflow(deps: {
           )
           .map(([document]) => document);
         refusals.push(
-          ...empty.map((document) => requiredEmptyMessage(document, strings())),
+          ...empty.map((document) =>
+            marked(ofRequired, requiredEmptyMessage(document, strings())),
+          ),
           ...unchecked.map((document) =>
-            requiredUncheckedMessage(document, strings()),
+            marked(ofValue, requiredUncheckedMessage(document, strings())),
           ),
         );
         const sent = dirty.filter(
@@ -518,10 +561,14 @@ export function createSaveWorkflow(deps: {
                   message: issue.message,
                 })),
             );
-          messages.value = [
-            ...refusals,
-            ...saveFailureMessages(answer.failure, created, strings()),
-          ];
+          const answered = saveFailureMessages(
+            answer.failure,
+            created,
+            strings(),
+          );
+          if (answer.failure.code === 'invalid')
+            for (const message of answered) ofValue.add(message);
+          messages.value = [...refusals, ...answered];
           return;
         }
         messages.value = [...refusals, ...saveMessages(answer.body, strings())];

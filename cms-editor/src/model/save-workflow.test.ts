@@ -2548,3 +2548,142 @@ describe('save workflow: a publish while a page could not be rendered', () => {
     },
   );
 });
+
+describe('save workflow: the messages after an edit', () => {
+  const nothingSaved = { documents: [], createdRecords: [], fileErrors: [] };
+
+  /** A workflow over one dirty document per key, whose save answers `answer`. */
+  function rig(
+    answer: () => Response,
+    extra: Partial<Parameters<typeof createSaveWorkflow>[0]> = {},
+  ) {
+    const store = createDraftStore();
+    for (const key of ['a', 'b']) {
+      store.open(key, { revision: 'r1', value: 1 });
+      store.set(key, [], 2);
+    }
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined ? Response.json(nothingSaved) : answer(),
+      ),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      ...extra,
+    });
+    return { store, workflow };
+  }
+
+  const refused = (errors: unknown[]) => () =>
+    Response.json({ error: 'invalid', errors }, { status: 422 });
+
+  it('drops the refusals of the edited document and keeps those of the others', async () => {
+    const { workflow } = rig(
+      refused([
+        { key: 'a', path: ['title'], message: 'Too long' },
+        { key: 'b', path: [], message: 'Missing' },
+      ]),
+    );
+    await workflow.save();
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: 'Missing', field: 'b' },
+    ]);
+  });
+
+  it('drops a refusal that names no document on any edit, and draws nothing again when none goes', async () => {
+    const { workflow } = rig(refused([]));
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: en.saveInvalid },
+    ]);
+    await workflow.edited('a');
+    const none = workflow.messages.value;
+    expect(none).toStrictEqual([]);
+    await workflow.edited('a');
+    expect(workflow.messages.value).toBe(none);
+  });
+
+  it('keeps a conflict, which no edit ends', async () => {
+    const { workflow } = rig(() =>
+      Response.json(
+        {
+          error: 'conflict',
+          documents: [{ key: 'a', revision: 'r9', value: 3 }],
+        },
+        { status: 409 },
+      ),
+    );
+    await workflow.save();
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: en.saveConflict, field: 'a' },
+    ]);
+  });
+
+  it('drops the refusal of a page whose render failed', async () => {
+    const { workflow } = rig(
+      () => Response.json({ revisions: {}, warnings: [], rebuild: false }),
+      { renderFailed: signal(['a', 'b']) },
+    );
+    await workflow.save();
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual([
+      renderFailedMessage('b', en),
+    ]);
+  });
+
+  it('keeps an empty required field said until the check finds none', async () => {
+    let empty: boolean | undefined = true;
+    const { workflow } = rig(refused([]), {
+      requiredEmpty: async () => empty,
+    });
+    await workflow.save();
+    const both = [requiredEmptyMessage('a', en), requiredEmptyMessage('b', en)];
+    expect(workflow.messages.value).toStrictEqual(both);
+    await workflow.edited('a');
+    empty = undefined;
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual(both);
+    empty = false;
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual([
+      requiredEmptyMessage('b', en),
+    ]);
+  });
+
+  it('drops the refusal of a check that could not be made', async () => {
+    const { workflow } = rig(refused([]), {
+      requiredEmpty: async () => undefined,
+    });
+    await workflow.save();
+    await workflow.edited('a');
+    expect(workflow.messages.value).toStrictEqual([
+      requiredUncheckedMessage('b', en),
+    ]);
+  });
+
+  it('leaves the message to a newer edit when the document changed during the check', async () => {
+    const answers: ((empty: boolean) => void)[] = [];
+    let checks = 0;
+    const { store, workflow } = rig(refused([]), {
+      requiredEmpty: async () => {
+        checks += 1;
+        // The two checks of the Save find an empty field; the later ones wait.
+        return checks <= 2
+          ? true
+          : new Promise<boolean>((resolve) => answers.push(resolve));
+      },
+    });
+    await workflow.save();
+    const older = workflow.edited('a');
+    store.set('a', [], 3);
+    answers[0]?.(false);
+    await older;
+    expect(workflow.messages.value).toStrictEqual([
+      requiredEmptyMessage('a', en),
+      requiredEmptyMessage('b', en),
+    ]);
+  });
+});
