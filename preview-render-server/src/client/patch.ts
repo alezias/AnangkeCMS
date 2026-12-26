@@ -213,6 +213,9 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         ran.add(script.textContent ?? '');
         changed.push('script');
       }
+      // A site's own scripts listen for this to run again on the new markup. It comes after the render's scripts are in
+      // place, and a patch that changed nothing does not send it.
+      if (changed.length > 0) doc.dispatchEvent(new Event('cms:updated'));
       return { changed };
     },
   };
@@ -277,11 +280,12 @@ function bodyOutsideRegions(body: HTMLElement): string {
   return copy.innerHTML;
 }
 
-/** The attribute that identifies a `<meta>` tag. */
+/** The attribute that identifies a `<meta>` tag, with its `media`: a light and a dark `theme-color` are two tags. */
 function metaKey(meta: Element): string | undefined {
   for (const attribute of ['name', 'property', 'http-equiv']) {
     const value = meta.getAttribute(attribute);
-    if (value !== null) return `${attribute}=${value}`;
+    if (value !== null)
+      return `${attribute}=${value} media=${meta.getAttribute('media') ?? ''}`;
   }
   return meta.hasAttribute('charset') ? 'charset' : undefined;
 }

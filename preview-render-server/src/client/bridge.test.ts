@@ -1587,3 +1587,69 @@ describe('the editor shortcuts typed in the page', () => {
     expect(keys()).toEqual([]);
   });
 });
+
+describe('the cms:updated event on a draft', () => {
+  // What the listener saw each time the event came: the region's markup, and the types of the messages sent so far.
+  let heard: Array<{ region: string; sent: string[] }>;
+  const listener = () =>
+    heard.push({
+      region: region().innerHTML,
+      sent: bridge.sent().map((message) => message.type),
+    });
+
+  beforeEach(async () => {
+    heard = [];
+    document.addEventListener('cms:updated', listener);
+    bridge = await setup();
+  });
+  afterEach(() => {
+    document.removeEventListener('cms:updated', listener);
+  });
+
+  it('is sent after the page is patched and before the answer', async () => {
+    const pageLoad = vi.fn();
+    document.addEventListener('astro:page-load', pageLoad);
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: 'x' } } }));
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    document.removeEventListener('astro:page-load', pageLoad);
+
+    expect(heard).toEqual([
+      { region: '<p>draft</p>', sent: ['preview:ready'] },
+    ]);
+    expect(pageLoad).not.toHaveBeenCalled();
+  });
+
+  it('is not sent for a render that changed nothing', async () => {
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>saved</p>')));
+    bridge.post(draft({ 'blog/blog-1': { data: { title: 'x' } } }));
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(heard).toEqual([]);
+  });
+
+  it('is not sent for an empty overlay on the first load, which is not patched', async () => {
+    bridge.fetch.mockResolvedValue(rendered(blocks('<p>newer saved</p>')));
+    bridge.post(draft());
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    expect(heard).toEqual([]);
+  });
+
+  it('is not sent for a render that reloads the page', async () => {
+    bridge.fetch.mockResolvedValue(
+      rendered(blocks('<p>draft</p>'), { mode: 'reload' }),
+    );
+    bridge.post(draft({ 'blog/blog-1': {} }));
+    await vi.waitFor(() => expect(bridge.reload).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    });
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    expect(heard).toEqual([]);
+  });
+});
