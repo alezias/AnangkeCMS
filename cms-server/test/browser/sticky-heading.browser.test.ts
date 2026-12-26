@@ -139,6 +139,13 @@ describe('the top of the form', () => {
       const header = await boxOf(page.locator('.editor-header'));
       expect(header.y + header.height / 2).toBeCloseTo(27, 0);
       const before = await layoutOf(page);
+      // The long name gives way, not the key.
+      const cut = (selector: string) =>
+        page
+          .locator(selector)
+          .evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(await cut('.doc-title > h2')).toBe(true);
+      expect(await cut('.doc-title > .doc-id')).toBe(false);
 
       await scrollForm(page, 500);
       await browserExpect(bar).toBeVisible();
@@ -149,6 +156,10 @@ describe('the top of the form', () => {
       expect(barBox.height).toBe(44);
       expect((await boxOf(page.locator('.see-on'))).y).toBe(barBox.y + 44);
       await browserExpect(page.locator('.bar-back')).toHaveText('');
+      // With no trail, the name has the room there is.
+      expect((await boxOf(page.locator('.bar-name'))).width).toBeGreaterThan(
+        barBox.width / 2,
+      );
 
       // A focus on what stays at the top scrolls nothing.
       const scrolled = () =>

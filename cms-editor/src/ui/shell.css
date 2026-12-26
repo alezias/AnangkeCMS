@@ -2867,6 +2867,12 @@ dialog.picker p {
   white-space: nowrap;
 }
 
+/* The name gives way first: the key is cut only when it is longer than this. */
+.doc-title > .doc-id {
+  flex: none;
+  max-width: 40%;
+}
+
 /* In the document view the site's name and the back button share one line, under the preview toolbar's middle. */
 .editor-header.is-document {
   display: flex;
@@ -2917,8 +2923,12 @@ dialog.picker p {
 }
 
 .bar-name {
-  max-width: 50%;
   font-weight: 600;
+}
+
+/* The name leaves room for a trail only when there is one. */
+.form-bar:has(li) > .bar-name {
+  max-width: 50%;
 }
 
 .form-bar:has(li) > .breadcrumbs {
