@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -38,11 +39,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** Opens a document of a collection from the content tree, and waits for its form. */
@@ -96,9 +92,7 @@ describe('deleting a document that a field names, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
         await openFromTree(page, 'authors/ana-torres');
         await pressDelete(page);
 
@@ -132,9 +126,7 @@ describe('deleting a document that a field names, on the sample site', () => {
         try {
           const page = await context.newPage();
           await page.goto(`${cmsOrigin}/editor/`);
-          await statusLine(page, /^Page \/ rendered in /).waitFor({
-            state: 'attached',
-          });
+          await renderedAt(page, '/').waitFor({ state: 'attached' });
           await openFromTree(page, 'authors/ana-torres');
           await pressDelete(page);
 
@@ -162,9 +154,7 @@ describe('deleting a document that a field names, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
         await openFromTree(page, 'authors/ana-torres');
         await pressDelete(page);
         await deleteArea(page)
@@ -190,9 +180,7 @@ describe('deleting a document that a field names, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
         await openFromTree(page, 'authors/marco-rossi');
         await pressDelete(page);
 
@@ -214,9 +202,7 @@ describe('deleting a document that a field names, on the sample site', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
-          state: 'attached',
-        });
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
         await openFromTree(page, 'authors/kofi-mensah');
         await pressDelete(page);
 

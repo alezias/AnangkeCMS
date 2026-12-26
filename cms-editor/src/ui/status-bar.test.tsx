@@ -10,7 +10,6 @@ const REPORT = {
   reportProblem: 'Report a problem',
   reportProblemHint: 'Read the file first.',
   reportDisclosureLabel: 'Help and report a problem',
-  detailsLabel: 'Details',
 };
 
 const EMPTY: ShellView = {
@@ -19,6 +18,7 @@ const EMPTY: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: undefined,
   documents: [],
   pageReads: [],
@@ -33,6 +33,20 @@ const EMPTY: ShellView = {
   message: undefined,
 };
 
+const NO_STATUS = {
+  build: undefined,
+  sync: undefined,
+  syncDetail: undefined,
+  buildsOff: undefined,
+  building: false,
+};
+
+function barItems(root: HTMLElement): (string | null | undefined)[] {
+  return [...root.querySelectorAll('footer > ul > li')].map(
+    (item) => item.textContent,
+  );
+}
+
 describe('StatusBar', () => {
   it('shows the placeholder part after the status parts', () => {
     const root = document.createElement('div');
@@ -40,23 +54,14 @@ describe('StatusBar', () => {
       <StatusBar
         view={{
           ...EMPTY,
-          status: {
-            build: undefined,
-            sync: undefined,
-            syncDetail: undefined,
-            buildsOff: undefined,
-            isolation: undefined,
-            building: false,
-          },
+          status: NO_STATUS,
           placeholder: 'image missing, placeholder shown',
         }}
         {...REPORT}
       />,
       root,
     );
-    expect(
-      [...root.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual(['image missing, placeholder shown']);
+    expect(barItems(root)).toStrictEqual(['image missing, placeholder shown']);
   });
 
   it('shows the Markdown note after the placeholder part', () => {
@@ -73,128 +78,103 @@ describe('StatusBar', () => {
       />,
       root,
     );
-    expect(
-      [...root.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual([
+    expect(barItems(root)).toStrictEqual([
       'image missing, placeholder shown',
       "Markdown shown without the site's plugins and highlighting",
     ]);
   });
 
-  it('lists the parts the status reports, and leaves out the others', () => {
+  it('shows the sync and "Builds are off" after it, and leaves out the parts the status does not report', () => {
     const root = document.createElement('div');
     render(
       <StatusBar
         view={{
           ...EMPTY,
           status: {
-            build: undefined,
-            sync: 'Synced 10:05',
-            syncDetail: undefined,
-            buildsOff: undefined,
-            isolation: 'Preview mode: shared',
-            building: false,
+            ...NO_STATUS,
+            sync: 'Synced 17:40',
+            syncDetail: 'Synced 17:40:09',
+            buildsOff: 'Builds are off',
           },
         }}
         {...REPORT}
       />,
       root,
     );
-    expect(
-      [...root.querySelectorAll('li')].map((item) => item.textContent),
-    ).toStrictEqual(['Synced 10:05', 'Preview mode: shared']);
+    expect(barItems(root)).toStrictEqual(['Synced 17:40', 'Builds are off']);
+    expect(root.querySelector('li')?.getAttribute('title')).toBe(
+      'Synced 17:40:09',
+    );
+    expect(root.querySelector('[aria-live], [role="status"]')).toBeNull();
   });
 
-  it('shows only the sync while nothing runs, and draws no live region, so an idle poll announces nothing', () => {
+  it('shows only the sync while builds are on, and draws no live region, so an idle poll announces nothing', () => {
     const root = document.createElement('div');
     render(
       <StatusBar
         view={{
           ...EMPTY,
           status: {
-            build: undefined,
+            ...NO_STATUS,
             sync: 'Synced 10:05',
             syncDetail: 'Synced 10:05:09',
-            buildsOff: undefined,
-            isolation: undefined,
-            building: false,
           },
         }}
         {...REPORT}
       />,
       root,
     );
-    expect(
-      [...root.querySelectorAll('footer > ul > li')].map(
-        (item) => item.textContent,
-      ),
-    ).toStrictEqual(['Synced 10:05']);
+    expect(barItems(root)).toStrictEqual(['Synced 10:05']);
     expect(root.querySelector('li')?.getAttribute('title')).toBe(
       'Synced 10:05:09',
     );
     expect(root.querySelector('[aria-live], [role="status"]')).toBeNull();
   });
 
-  it('puts the full sync time and the builds turned off in Details, and leaves the bar to the hours and minutes', () => {
+  it('has no Details disclosure: the bar shows its parts, and the "?" is the only disclosure', () => {
     const root = document.createElement('div');
     render(
       <StatusBar
         view={{
           ...EMPTY,
           status: {
-            build: undefined,
+            ...NO_STATUS,
             sync: 'Synced 10:05',
             syncDetail: 'Synced 10:05:09',
             buildsOff: 'Builds are off',
-            isolation: undefined,
-            building: false,
           },
+          noPage: true,
+          message: { level: 'error', text: 'Could not render /x' },
         }}
         {...REPORT}
+        noPageLine="There is no page at this address."
       />,
       root,
     );
-    expect(
-      [...root.querySelectorAll('footer > ul li')].map(
-        (item) => item.textContent,
-      ),
-    ).toStrictEqual(['Synced 10:05']);
-    expect(
-      [...root.querySelectorAll('.status-details li')].map(
-        (item) => item.textContent,
-      ),
-    ).toStrictEqual(['Synced 10:05:09', 'Builds are off']);
-    expect(root.querySelector('.status-details')).not.toBeNull();
+    expect(root.querySelector('.status-details')).toBeNull();
+    expect(root.querySelectorAll('details')).toHaveLength(1);
+    expect(root.querySelector('.report-problem')).not.toBeNull();
   });
 
-  it('shows no Details when builds are on and the sync has no time', () => {
+  it('shows the line of an address with no page, while it is given', () => {
     const root = document.createElement('div');
     render(
       <StatusBar
-        view={{
-          ...EMPTY,
-          status: {
-            build: undefined,
-            sync: 'Not synced yet',
-            syncDetail: undefined,
-            buildsOff: undefined,
-            isolation: undefined,
-            building: false,
-          },
-        }}
+        view={{ ...EMPTY, noPage: true }}
         {...REPORT}
+        noPageLine="There is no page at this address."
       />,
       root,
     );
-    expect(root.querySelector('.status-details')).toBeNull();
+    expect(barItems(root)).toStrictEqual(['There is no page at this address.']);
+    render(<StatusBar view={EMPTY} {...REPORT} />, root);
+    expect(barItems(root)).toStrictEqual([]);
   });
 
-  it('shows the last message with its level, and nothing when there is none', () => {
+  it('shows an error message in the bar, and nothing when there is none', () => {
     const root = document.createElement('div');
     render(<StatusBar view={EMPTY} {...REPORT} />, root);
-    expect(root.querySelector('li')).toBeNull();
     expect(root.querySelector('p')).toBeNull();
-    expect(root.querySelector('.status-details')).toBeNull();
     render(
       <StatusBar
         view={{
@@ -205,164 +185,17 @@ describe('StatusBar', () => {
       />,
       root,
     );
-    const message = root.querySelector('p');
+    const message = root.querySelector<HTMLParagraphElement>('footer > p');
     expect(message?.textContent).toBe('Could not render /x');
     expect(message?.dataset.level).toBe('error');
     expect(message?.closest('details')).toBeNull();
-    expect(root.querySelector('.status-details')).toBeNull();
-  });
-
-  it('puts the preview mode and an ok message in a Details disclosure that starts closed', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{
-          ...EMPTY,
-          status: {
-            build: undefined,
-            sync: undefined,
-            syncDetail: undefined,
-            buildsOff: undefined,
-            isolation: 'Preview mode: shared',
-            building: false,
-          },
-          message: { level: 'ok', text: 'Page ready: /blog' },
-        }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const details = root.querySelector<HTMLDetailsElement>('.status-details');
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector('summary')?.textContent).toBe('Details');
-    expect(details?.querySelector('li')?.textContent).toBe(
-      'Preview mode: shared',
-    );
-    const message = details?.querySelector('p');
-    expect(message?.textContent).toBe('Page ready: /blog');
-    expect(message?.dataset.level).toBe('ok');
-    expect(
-      [...root.querySelectorAll('footer > ul > li')].map(
-        (item) => item.textContent,
-      ),
-    ).toStrictEqual([]);
-  });
-
-  it('shows Details for the preview mode alone, and for an ok message alone', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{
-          ...EMPTY,
-          status: {
-            build: undefined,
-            sync: undefined,
-            syncDetail: undefined,
-            buildsOff: undefined,
-            isolation: 'Preview mode: fresh',
-            building: false,
-          },
-        }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const details = root.querySelector('.status-details');
-    expect(details?.querySelector('li')?.textContent).toBe(
-      'Preview mode: fresh',
-    );
-    expect(details?.querySelector('p')).toBeNull();
-    render(
-      <StatusBar
-        view={{ ...EMPTY, message: { level: 'ok', text: 'Page ready: /' } }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const only = root.querySelector('.status-details');
-    expect(only?.querySelector('ul')).toBeNull();
-    expect(only?.querySelector('p')?.textContent).toBe('Page ready: /');
-  });
-
-  it('writes the render line as a sentence with the path in a chip', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{
-          ...EMPTY,
-          message: {
-            level: 'ok',
-            text: 'Page /blog rendered in 5 ms',
-            chip: '/blog',
-          },
-        }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const line = root.querySelector('.status-details p');
-    expect(line?.textContent).toBe('Page /blog rendered in 5 ms');
-    const chip = line?.querySelector('span.crumb-page');
-    expect(chip?.textContent).toBe('/blog');
-    expect(line?.firstChild?.textContent).toBe('Page ');
-    expect(line?.lastChild?.textContent).toBe(' rendered in 5 ms');
-  });
-
-  it('shows the whole text plain when it does not hold its chip, or has none', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{
-          ...EMPTY,
-          message: { level: 'ok', text: 'Page ready', chip: '/missing' },
-        }}
-        {...REPORT}
-      />,
-      root,
-    );
-    expect(root.querySelector('.status-details p')?.textContent).toBe(
-      'Page ready',
-    );
-    expect(root.querySelector('.crumb-page')).toBeNull();
-    render(
-      <StatusBar
-        view={{ ...EMPTY, message: { level: 'ok', text: 'Page ready' } }}
-        {...REPORT}
-      />,
-      root,
-    );
-    expect(root.querySelector('.crumb-page')).toBeNull();
-  });
-
-  it('keeps the chip split at the first occurrence, with text after it intact', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{
-          ...EMPTY,
-          message: { level: 'ok', text: '/ rendered /', chip: '/' },
-        }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const line = root.querySelector('.status-details p');
-    expect(line?.childNodes).toHaveLength(3);
-    expect(line?.childNodes[0]?.textContent).toBe('');
-    expect(line?.childNodes[2]?.textContent).toBe(' rendered /');
   });
 
   it('closes a disclosure with Escape and returns the focus to its summary', () => {
     const root = document.createElement('div');
     document.body.append(root);
-    render(
-      <StatusBar
-        view={{ ...EMPTY, message: { level: 'ok', text: 'Page ready: /' } }}
-        {...REPORT}
-      />,
-      root,
-    );
-    const details = root.querySelector<HTMLDetailsElement>('.status-details');
+    render(<StatusBar view={EMPTY} {...REPORT} />, root);
+    const details = root.querySelector<HTMLDetailsElement>('.report-problem');
     const summary = details?.querySelector('summary');
     if (details === null || summary === null || summary === undefined)
       throw new Error('no disclosure');
@@ -427,20 +260,6 @@ describe('StatusBar', () => {
     expect(notice?.textContent).toBe('Read the file first.');
     expect(notice?.nextElementSibling).toBe(body?.querySelector('a'));
     expect(body?.firstElementChild).toBe(notice);
-  });
-
-  it('gives the Details summary its own text and no accessible name override', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={{ ...EMPTY, message: { level: 'ok', text: 'Page ready: /' } }}
-        {...REPORT}
-      />,
-      root,
-    );
-    expect(
-      root.querySelector('.status-details summary')?.hasAttribute('aria-label'),
-    ).toBe(false);
   });
 
   it('shows no language select without a language choice', () => {

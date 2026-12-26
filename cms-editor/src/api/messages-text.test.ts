@@ -12,7 +12,7 @@ import {
   failureMessages,
   failureText,
   publishFailureMessages,
-  publishMessages,
+  publishWarnings,
   renderFailedMessage,
   requiredEmptyMessage,
   requiredUncheckedMessage,
@@ -277,28 +277,22 @@ describe('save messages', () => {
 });
 
 describe('publish messages', () => {
-  it('words a publish that answered 200', () => {
+  it('words the warnings of a publish that answered 200; the commit is the line under the buttons', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: null,
         overwritten: [],
         renamed: [],
-      } as Parameters<typeof publishMessages>[0]),
-    ).toEqual([
-      {
-        level: 'ok',
-        text: 'Nothing to publish. Nothing differs from upstream.',
-      },
-    ]);
+      } as Parameters<typeof publishWarnings>[0]),
+    ).toEqual([]);
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'abcdef0123456789',
         overwritten: [{ key: 'blog/a', commit: '1234567890abcdef' }],
         renamed: [{ key: 'blog/b', from: 'old', to: 'new' }],
         buildCheckSkipped: 'upstream-broken',
-      } as Parameters<typeof publishMessages>[0]),
+      } as Parameters<typeof publishWarnings>[0]),
     ).toEqual([
-      { level: 'ok', text: 'Published abcdef0.' },
       {
         level: 'warning',
         text: 'Overwrote the upstream change to blog/a (from 1234567).',
@@ -495,19 +489,13 @@ describe('the dictionary the messages read', () => {
       ...failureMessages(coded('no-bundle', {}), strings),
       ...failureMessages(coded('publish-in-progress', {}), strings),
       ...failureMessages(coded('misdirected', {}), strings),
-      ...publishMessages(
+      ...publishWarnings(
         {
           commit: 'abcdef0123',
           overwritten: [{ key: 'k', commit: 'abcdef0123' }],
           renamed: [{ key: 'k', from: 'a', to: 'b' }],
           buildCheckSkipped: 'upstream-broken',
-        } as Parameters<typeof publishMessages>[0],
-        strings,
-      ),
-      ...publishMessages(
-        { commit: null, overwritten: [], renamed: [] } as Parameters<
-          typeof publishMessages
-        >[0],
+        } as Parameters<typeof publishWarnings>[0],
         strings,
       ),
       ...publishFailureMessages(plain('network', 0), strings),

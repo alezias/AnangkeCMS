@@ -38,8 +38,6 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
   notCmsOrigin: { args: ['http://cms.localhost:4400/'] },
-  pageReady: { args: ['/ready-probe'] },
-  rendered: { args: ['/rendered-probe', 42] },
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
   renderWarning: { args: ['/warning-probe'] },
   renderWorkerFailed: { args: ['worker-line-probe'] },
@@ -59,6 +57,10 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishNetworkFailed: { args: ['pub-net-probe'] },
   publishHttpFailed: { args: [419, 'pub-http-probe'] },
   publishDone: { args: ['commit-probe'] },
+  publishedAt: {
+    args: [new Date(2026, 11, 6, 10, 5, 9).toISOString()],
+    shows: ['10:05'],
+  },
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
   publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
@@ -68,7 +70,6 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   synced: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05:09'] },
   syncedMinutes: { args: ['2026-12-06T10:05:09Z', 'UTC'], shows: ['10:05'] },
   syncFailed: { args: ['sync-line-probe'] },
-  isolation: { args: ['mode-probe'] },
   documentFailed: { args: ['document-text-probe'] },
   fieldPathLabel: { args: [['label-a-probe', 'label-b-probe']] },
   invalidJson: { args: ['json-text-probe'] },
@@ -374,10 +375,7 @@ describe('es', () => {
     );
   });
 
-  it('formats the render time and the sync time with its own tag', () => {
-    expect(es.rendered('/blog', 12345)).toBe(
-      'Página /blog renderizada en 12.345 ms',
-    );
+  it('formats the sync time with its own tag', () => {
     expect(es.synced('2026-12-06T22:05:09Z', 'UTC')).toBe(
       'Sincronizado: 22:05:09',
     );
@@ -446,7 +444,6 @@ describe('es', () => {
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {
     expect(es.reportDisclosureLabel).toBe('Ayuda e informe de un problema');
-    expect(es.detailsLabel).toBe('Detalles');
     expect(es.hidePanel).toBe('Ocultar panel');
     expect(es.showPanel).toBe('Mostrar panel');
     expect(es.panelSeparator).toBe('Cambiar el ancho del panel');

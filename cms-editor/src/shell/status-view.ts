@@ -1,5 +1,5 @@
 // What the status bar shows of GET /api/status: the build with its first error
-// line, the sync, the render mode, and the preview node's state. Pure: the answer and the texts go in, the texts come out.
+// line, the sync, and the preview node's state. Pure: the answer and the texts go in, the texts come out.
 import type { StatusAnswerBody } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
 
@@ -11,11 +11,10 @@ export interface StatusView {
   readonly build: string | undefined;
   /** The last sync in hours and minutes, or the sync's failure or 'not yet'. */
   readonly sync: string | undefined;
-  /** The last sync with its seconds: the sync line's tooltip and the Details. Undefined unless the last sync is a time. */
+  /** The last sync with its seconds: the sync line's tooltip. Undefined unless the last sync is a time. */
   readonly syncDetail: string | undefined;
-  /** "Builds are off", for the Details: the site turned builds off, so the preview does not rebuild after a save. */
+  /** "Builds are off", after the sync: the site turned builds off, so the preview does not rebuild after a save. */
   readonly buildsOff: string | undefined;
-  readonly isolation: string | undefined;
   /** Whether the status reports a build running: the Save and Publish buttons read it. */
   readonly building: boolean;
 }
@@ -57,7 +56,7 @@ export function statusViewOf(
   strings: Strings,
   timeZone?: string,
 ): StatusView {
-  const { build, lastSync, syncError, renderMode } = body;
+  const { build, lastSync, syncError } = body;
   return {
     build:
       build === undefined
@@ -81,10 +80,6 @@ export function statusViewOf(
         ? strings.synced(lastSync, timeZone)
         : undefined,
     buildsOff: build?.state === 'off' ? strings.buildsOff : undefined,
-    isolation:
-      renderMode === undefined
-        ? undefined
-        : strings.isolation(strings.isolationModes[renderMode]),
     building: build?.state === 'building',
   };
 }

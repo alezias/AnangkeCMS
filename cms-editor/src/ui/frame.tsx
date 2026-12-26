@@ -239,6 +239,7 @@ export function Frame({
           type="button"
           class="btn-icon"
           ref={reloadButton}
+          aria-busy={view.loading || undefined}
           data-tip={strings.reloadPreview}
           onClick={() => shell.reload()}
         >
@@ -299,6 +300,8 @@ export function Frame({
             ref={frame}
             title={strings.previewTitle}
             src={view.frameSrc}
+            // The page whose newest render answered, for the browser tests that wait on a render.
+            data-rendered={view.renderedPath}
             // Under the cover nobody sees the page, so Tab must not enter it.
             inert={view.pageMissing}
             style={{
