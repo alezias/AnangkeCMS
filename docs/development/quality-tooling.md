@@ -288,11 +288,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     document the page names, the lookup of the field's label in it
     (`hover-name.ts`), and the two messages: 484 B on top of the 125637 B of
     origin/main then.
-    It was raised to 127174 B, the measured size plus 300 B, for the top of the
+    It was raised to 127634 B, the measured size plus 300 B, for the top of the
     form: the slim bar that stays with the way back, the document's name and the
     section in view, the switch between the page the person was on and the
-    document's own page, the heading in two lines, and their styles: 1237 B on
-    top of the 125637 B of origin/main then, agreed up to 1260 B.
+    document's own page, the heading in two lines, and their styles: 1213 B on
+    top of the 126121 B of origin/main then, agreed up to 1260 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
