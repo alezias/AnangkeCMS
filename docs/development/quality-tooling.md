@@ -158,6 +158,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     `cms-contract`), asking only for a document that exists, opening the marked
     field and the words for a value the site calculates: 879 B on top of the
     116794 B of the branch with the rules of a tied click.
+    It was raised to 119471 B, the measured size plus 300 B, for the click on a
+    chosen item: the rule that finds who holds it, the bubble with its two
+    icons, placement, focus and styles, and the line of an item from another
+    page in both languages: 1498 B on top of the 117673 B of the branch with the
+    click marks.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
