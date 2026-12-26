@@ -389,6 +389,31 @@ describe('App: the page switch', () => {
     expect(back()?.textContent).toBe('/about');
   });
 
+  it('stays forgotten when the form is drawn again, until the document is opened again', async () => {
+    const { open, goTo, pages, session, root } = mount();
+    await open('blog/sleep');
+    await goTo('/docs/about');
+    for (const redraw of [
+      () => session.discarded?.('blog/sleep'),
+      () => session.reinstated?.('blog/sleep'),
+      () => session.rebuildTree?.(),
+    ]) {
+      const before = session.current.peek();
+      await act(async () => {
+        redraw();
+        await settle();
+      });
+      expect(session.current.peek()).not.toBe(before);
+      expect(root.querySelector('.see-on')).toBeNull();
+    }
+    await act(async () => {
+      await session.open('blog/sleep');
+      await settle();
+    });
+    await settle();
+    expect(pages()[0]).toEqual(['/about', 'page']);
+  });
+
   it('is not usable while the preview cannot be asked for a page', async () => {
     const { open, press, buttons, asked } = mount({}, { frameText: 'Waiting' });
     await open('blog/sleep');

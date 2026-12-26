@@ -2616,20 +2616,22 @@ dialog.picker p {
   min-width: 0;
 }
 
+/* One line always. The padding and the negative margin leave the focus ring of a step room inside the clip. A trail the
+   user has shown in full scrolls sideways, with a scrollbar that says so. */
 .breadcrumbs ol {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0;
-  margin: 0;
-  padding: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scroll-padding-inline: 4px;
+  scrollbar-width: thin;
   list-style: none;
   font-size: 0.8125rem;
   color: var(--ink-muted);
 }
 
 .breadcrumbs li {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: none;
 }
 
 .breadcrumbs li::before {
@@ -2638,20 +2640,11 @@ dialog.picker p {
   padding: 0 0.375rem;
 }
 
-/* The trail is always one line, so its height never changes when the focus moves to another field: a step added or taken away
-   must not move the controls under it between a press and its release (a click that lands on the form, not the button). A trail
-   that does not fit overflows and is folded; a step name longer than the line is clipped with an ellipsis, in the last step,
-   which may shrink. The padding and the negative margin leave the focus ring of a step room inside the clip. Only a trail the
-   user has shown in full wraps. */
+/* A step added or taken away must not move the controls under the line between a press and its release, so it never grows. A
+   trail that does not fit is folded; a step name longer than the line is clipped with an ellipsis, in the last step, which
+   may shrink. */
 .breadcrumbs ol.is-one-line {
-  flex-wrap: nowrap;
   overflow: hidden;
-  padding: 4px;
-  margin: -4px;
-}
-
-.breadcrumbs ol.is-one-line li {
-  flex: none;
 }
 
 .breadcrumbs ol.is-one-line li:last-child {
@@ -2691,6 +2684,7 @@ dialog.picker p {
   text-underline-offset: 0.15em;
 }
 
+.breadcrumbs li:focus-visible,
 .breadcrumbs button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -2988,6 +2982,11 @@ dialog.picker p {
   max-width: 50%;
 }
 
+/* A trail shown in full takes the name's room first. */
+.form-bar:has(ol:not(.is-one-line)) > .bar-name {
+  display: none;
+}
+
 .form-bar:has(li) > .breadcrumbs {
   min-width: 40%;
 }
@@ -3057,7 +3056,7 @@ dialog.picker p {
 
 /* What stays at the top is in view already: its own focus scrolls nothing. */
 .see-on button,
-.form-bar button {
+.form-bar :is(button, li) {
   scroll-margin-top: -9rem;
 }
 

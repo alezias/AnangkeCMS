@@ -7831,3 +7831,328 @@ describe('a placeholder', () => {
     });
   });
 });
+
+describe('startProbe: a field that names a document', () => {
+  // An element of happy-dom has no layout box, which the probe reads as hidden.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const of = (
+    document: string,
+    path: (string | number)[],
+    kind: ProbeToken['kind'] = 'string',
+  ): ProbeToken => ({ document, path, kind });
+
+  // Two sections that show product a, a header menu with category c, and a section whose list the page cuts: its third
+  // product stands nowhere. The last section has no text of its own.
+  const TOKENS: Record<string, ProbeToken> = {
+    xcms1x: of('page/home', ['sections', 0, 'title']),
+    xcms2x: of('page/home', ['sections', 1, 'title']),
+    xcms3x: of('products/a', ['name']),
+    xcms4x: of('products/a', ['price']),
+    xcms5x: of('products/b', ['name']),
+    xcms6x: of('categories/c', ['name']),
+    xcms7x: of('products/a', ['photo'], 'image'),
+    xcms8x: of('categories/menu', ['name']),
+  };
+  const page = (mark: (token: string) => string): string => {
+    const card = (name: string, label: string, price: string) =>
+      `<li><img alt="${mark(name)}${label}" src="/a.png"><h3>${mark(name)}${label}</h3>${price}</li>`;
+    const a = card('xcms3x ', 'A', `<b>${mark('xcms4x ')}9</b>`);
+    return [
+      `<nav><a>${mark('xcms6x ')}Cat</a><a>${mark('xcms8x ')}Menu</a></nav>`,
+      `<main><section id="one"><h2>${mark('xcms1x ')}One</h2><ul>${a}${card('xcms5x ', 'B', '')}${a}</ul></section>`,
+      `<section id="two"><h2>${mark('xcms2x ')}Two</h2><p>${mark('xcms6x ')}Cat</p><ul>${a}</ul></section>`,
+      '<section id="three"></section></main>',
+    ].join('');
+  };
+  const LIVE = page(() => '');
+  const PROBED = page((token) => token);
+
+  const select = (selector: string): Element => {
+    const element = document.querySelector(selector);
+    if (element === null) throw new Error(`no element ${selector}`);
+    return element;
+  };
+
+  async function probed(): Promise<Harness> {
+    outlined.calls.length = 0;
+    outlined.texts.length = 0;
+    revealed.sink = [];
+    const h = setup();
+    h.fetch.mockImplementation(async () => answerWith(PROBED, TOKENS));
+    document.body.innerHTML = LIVE;
+    h.probe.rendered('/', ['page/home'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    return h;
+  }
+
+  const editing = (path: (string | number)[], chosen?: string) => ({
+    type: 'preview:highlight',
+    kind: 'editing',
+    document: 'page/home',
+    path,
+    tag: 'Product: x',
+    ...(chosen && { chosen }),
+  });
+
+  async function markOf(
+    path: (string | number)[],
+    chosen: string,
+  ): Promise<[Element | undefined, string | undefined]> {
+    const h = await probed();
+    h.probe.handle(editing(path, chosen));
+    await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
+    return [outlined.calls.at(-1)?.[0], outlined.texts.at(-1)];
+  }
+
+  it.each([
+    [
+      'the first showing in the section of a list of references',
+      ['sections', 0, 'products', 0],
+      'products/a',
+      '#one li:nth-child(1)',
+    ],
+    [
+      'the showing in its own section, not the first of the page',
+      ['sections', 1, 'products', 0],
+      'products/a',
+      '#two li',
+    ],
+    [
+      'the category in its section, not the one in the header menu',
+      ['sections', 1, 'category'],
+      'categories/c',
+      '#two p',
+    ],
+  ])('marks %s, with no tag', async (_name, path, chosen, selector) => {
+    const [element, tag] = await markOf(path, chosen);
+    expect(element).toBe(select(selector));
+    expect(tag).toBeUndefined();
+  });
+
+  it('does not climb to another section for a document its own section does not show', async () => {
+    const [element, tag] = await markOf(
+      ['sections', 0, 'category'],
+      'categories/c',
+    );
+    expect(element).toBe(select('#one h2'));
+    expect(tag).toBe('Product: x');
+  });
+
+  it('does not climb to a header menu for a document only the menu shows', async () => {
+    const [element, tag] = await markOf(
+      ['sections', 1, 'category'],
+      'categories/menu',
+    );
+    expect(element).toBe(select('#two h2'));
+    expect(tag).toBe('Product: x');
+  });
+
+  it('marks the section, with its tag, for an item the page does not show', async () => {
+    const [element, tag] = await markOf(
+      ['sections', 1, 'products', 3],
+      'products/z',
+    );
+    // What the section's located fields take up.
+    expect(element).toBe(select('#two h2'));
+    expect(tag).toBe('Product: x');
+  });
+
+  it('takes the only place of the document for a section with no text', async () => {
+    const [element] = await markOf(['sections', 2, 'product'], 'products/b');
+    expect(element).toBe(select('#one li:nth-child(2) h3'));
+  });
+
+  it('guesses nothing for a section with no text when the page shows the document twice', async () => {
+    const [element] = await markOf(['sections', 2, 'product'], 'products/a');
+    expect(element).toBeUndefined();
+  });
+
+  it('scrolls to the showing and says how it was found', async () => {
+    const h = await probed();
+    const ask = (chosen: string, requestId: number) =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId,
+        document: 'page/home',
+        path: ['sections', 1, 'products', 0],
+        relative: true,
+        chosen,
+      });
+    ask('products/a', 1);
+    ask('products/z', 2);
+    expect(h.sent.slice(-2)).toStrictEqual([
+      {
+        type: 'preview:scroll-result',
+        requestId: 1,
+        found: 'yes',
+        via: 'self',
+      },
+      {
+        type: 'preview:scroll-result',
+        requestId: 2,
+        found: 'yes',
+        via: 'relative',
+      },
+    ]);
+    expect(revealed.sink).toStrictEqual([select('#two li'), select('#two h2')]);
+  });
+
+  it.each([
+    ['moves the page to a new place out of view', false, 1],
+    ['leaves the page for a new place in view', true, 0],
+  ])(
+    'on a change, keeps the box until the new positions, then %s',
+    async (_name, inView, moves) => {
+      const h = await probed();
+      h.probe.handle(editing(['sections', 0, 'product'], 'products/a'));
+      await vi.waitFor(() => expect(outlined.calls.length).toBe(1));
+      revealed.inView = inView;
+      outlined.calls.length = 0;
+      vi.useFakeTimers();
+      // A change by keyboard: the highlight and the request to come back reach the page before the render.
+      h.probe.handle(editing(['sections', 0, 'product'], 'products/b'));
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 5,
+        document: 'page/home',
+        path: ['sections', 0, 'product'],
+        relative: true,
+        ifAway: true,
+        chosen: 'products/b',
+      });
+      expect(h.sent.at(-1)).toStrictEqual({
+        type: 'preview:scroll-result',
+        requestId: 5,
+        found: 'yes',
+      });
+      h.probe.rendered('/', ['page/home'], {
+        documents: { 'page/home': { changed: true } },
+        media: {},
+      });
+      await tick();
+      expect(outlined.calls).toStrictEqual([]);
+      expect(revealed.sink).toStrictEqual([]);
+      await vi.advanceTimersByTimeAsync(1100);
+      h.idle();
+      await tick();
+      await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
+      const item = select('#one li:nth-child(2) h3');
+      expect(outlined.calls.at(-1)).toStrictEqual([item, 'positions']);
+      expect(revealed.sink).toStrictEqual(Array(moves).fill(item));
+    },
+  );
+});
+
+describe('startProbe: a field in no list that names a document', () => {
+  // An element of happy-dom has no layout box, which the probe reads as hidden.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const of = (document: string, path: string[]): ProbeToken => ({
+    document,
+    path,
+    kind: 'string',
+  });
+  const TOKENS: Record<string, ProbeToken> = {
+    xcms1x: of('blog/a', ['title']),
+    xcms2x: of('blog/b', ['title']),
+    xcms3x: of('authors/ann', ['name']),
+    xcms4x: of('authors/ann', ['role']),
+    xcms5x: of('authors/bob', ['name']),
+  };
+  /** A list page: two posts by one author, the author's name and role held by `wrap` alone. */
+  const page = (mark: (token: string) => string): string => {
+    const card = (post: string, name: string) =>
+      `<li><h2>${mark(post)}${name}</h2><astro-island style="display:contents"><h3>${mark('xcms3x ')}Ann</h3><p>${mark('xcms4x ')}Chef</p></astro-island></li>`;
+    return `<ul>${card('xcms1x ', 'A')}${card('xcms2x ', 'B')}</ul><footer><b>${mark('xcms5x ')}Bob</b></footer>`;
+  };
+
+  async function probed(): Promise<Harness> {
+    outlined.calls.length = 0;
+    outlined.texts.length = 0;
+    revealed.sink = [];
+    const h = setup();
+    h.fetch.mockImplementation(async () =>
+      answerWith(
+        page((token) => token),
+        TOKENS,
+      ),
+    );
+    document.body.innerHTML = page(() => '');
+    // The island's wrapper has no box of its own. Defined on the element: a spy would take over the prototype's.
+    for (const island of document.querySelectorAll('astro-island'))
+      Object.defineProperty(island, 'getClientRects', { value: () => [] });
+    h.probe.rendered('/', ['blog/a', 'blog/b'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    return h;
+  }
+
+  const editing = (document: string, chosen: string) => ({
+    type: 'preview:highlight',
+    kind: 'editing',
+    document,
+    path: ['author'],
+    chosen,
+  });
+
+  it.each([
+    ['blog/a', 1],
+    ['blog/b', 2],
+  ])('marks the author of %s in its own card', async (post, card) => {
+    const h = await probed();
+    h.probe.handle(editing(post, 'authors/ann'));
+    await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
+    expect(outlined.calls.at(-1)?.[0]).toBe(
+      document.querySelector(`li:nth-child(${card}) astro-island`),
+    );
+  });
+
+  it('follows a change to what stands for a holder with no box', async () => {
+    const h = await probed();
+    h.probe.handle(editing('blog/b', 'authors/bob'));
+    await vi.waitFor(() => expect(outlined.calls.length).toBe(1));
+    vi.useFakeTimers();
+    h.probe.handle(editing('blog/b', 'authors/ann'));
+    h.probe.rendered('/', ['blog/a', 'blog/b'], {
+      documents: { 'blog/b': { changed: true } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1100);
+    h.idle();
+    await tick();
+    await vi.waitFor(() => expect(revealed.sink).toHaveLength(1));
+    const box = document.querySelector('li:nth-child(2)');
+    expect(revealed.sink).toStrictEqual([box]);
+    expect(revealed.checked.at(-1)).toBe(box);
+  });
+});

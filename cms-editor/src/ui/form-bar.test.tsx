@@ -64,32 +64,35 @@ async function mounted() {
   const root = document.body.appendChild(document.createElement('div'));
   roots.push(root);
   await session.open('post/a');
-  void act(() =>
-    render(
-      <section class="form">
-        <FormBar
-          session={session}
-          strings={en}
-          name="First post"
-          back={
-            <button type="button" class="bar-back" onClick={press}>
-              Home
-            </button>
-          }
-        />
-        <div class="doc-title">
-          <h2>First post</h2>
-        </div>
-        <div class="see-on" />
-        <div data-path={pathKeyOf(['seo'])}>
+  const view = (name: string) => (
+    <section class="form">
+      <FormBar
+        session={session}
+        strings={en}
+        name={name}
+        back={
+          <button type="button" class="bar-back" onClick={press}>
+            Home
+          </button>
+        }
+      />
+      <div class="doc-title">
+        <h2 tabIndex={-1} data-document-heading>
+          First post
+        </h2>
+      </div>
+      <div class="see-on" />
+      <div data-path={pathKeyOf(['seo'])}>
+        <div data-path={pathKeyOf(['seo', 'image'])}>
           <input id="image" data-field-path={pathKeyOf(['seo', 'image'])} />
         </div>
-        <input id="title" data-field-path={pathKeyOf(['title'])} />
-        <button type="button">No field</button>
-      </section>,
-      root,
-    ),
+      </div>
+      <input id="title" data-field-path={pathKeyOf(['title'])} />
+      <button type="button">No field</button>
+    </section>
   );
+  const draw = (name: string) => void act(() => render(view(name), root));
+  draw('First post');
   const part = (selector: string) => root.querySelector<HTMLElement>(selector);
   const bar = () => part('.form-bar') as HTMLElement;
   const scroll = () =>
@@ -107,7 +110,7 @@ async function mounted() {
     [...root.querySelectorAll('nav li')].map((item) => item.textContent);
   at(part('.form-bar-slot'), 0, 0);
   at(root, 0, 700);
-  return { root, part, bar, scroll, focus, steps, press };
+  return { root, part, bar, scroll, focus, steps, press, draw };
 }
 
 describe('FormBar', () => {
@@ -135,6 +138,28 @@ describe('FormBar', () => {
     at(part('.doc-title'), 30, 20);
     scroll();
     expect(bar().hidden).toBe(true);
+  });
+
+  it("moves a focus on the bar to the document's name when the bar hides, without scrolling", async () => {
+    const { part, bar, scroll, focus } = await mounted();
+    const heading = part('[data-document-heading]') as HTMLElement;
+    const moved = vi.spyOn(heading, 'focus');
+    at(part('.doc-title'), -200, 20);
+    at(part('#title'), 100, 20);
+    focus('#title');
+    scroll();
+    for (const control of ['.bar-back', '#title']) {
+      at(part('.doc-title'), -200, 20);
+      scroll();
+      focus(control);
+      at(part('.doc-title'), 30, 20);
+      scroll();
+      expect(bar().hidden).toBe(true);
+      expect(document.activeElement).toBe(
+        control === '#title' ? part('#title') : heading,
+      );
+    }
+    expect(moved.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 
   it("shows the focused field's trail while the field is in view, else that of what is at the top", async () => {
@@ -173,6 +198,14 @@ describe('FormBar', () => {
     scroll();
     focus('.bar-back');
     expect(steps()).toEqual(['Title']);
+    // The current step of a trail shown in full takes the focus too.
+    focus('nav li');
+    expect(steps()).toEqual(['Title']);
+    // Nor does the trail's own scrolling.
+    void act(() => {
+      part('nav ol')?.dispatchEvent(new Event('scroll'));
+    });
+    expect(steps()).toEqual(['Title']);
   });
 
   it('has no trail with nothing focused and nothing at the top', async () => {
@@ -181,5 +214,130 @@ describe('FormBar', () => {
     at(part('[data-path]'), 100, 300);
     scroll();
     expect(steps()).toEqual([]);
+  });
+
+  it('shows from the pixel at which the heading passes the top, and only for a heading that is laid out', async () => {
+    const { part, bar, scroll } = await mounted();
+    for (const [top, height, hidden] of [
+      [-0.5, 20, true],
+      [-1, 20, false],
+      [-50, 0, true],
+    ] as const) {
+      at(part('.doc-title'), top, height);
+      scroll();
+      expect([top, height, bar().hidden]).toEqual([top, height, hidden]);
+    }
+  });
+
+  it('takes the focused field only while some of it is between the cover and the bottom of the pane', async () => {
+    const { part, root, scroll, focus, steps } = await mounted();
+    at(part('.doc-title'), -200, 20);
+    at(part('[data-path]'), 0, 2000);
+    at(part('#title'), 100, 20);
+    focus('#title');
+    for (const [top, shown] of [
+      [24, 'Seo'],
+      [25, 'Title'],
+      [699, 'Title'],
+      [700, 'Seo'],
+      // Below the pane, though above the bottom of the window.
+      [720, 'Seo'],
+    ] as const) {
+      at(part('#title'), top, 20);
+      scroll();
+      expect([top, steps()]).toEqual([top, [shown]]);
+    }
+    // A pane taller than the window ends where the window does.
+    at(root, 0, 3000);
+    at(part('#title'), window.innerHeight, 20);
+    scroll();
+    expect(steps()).toEqual(['Seo']);
+  });
+
+  it('does not take a field outside the form for the focused one', async () => {
+    const { part, scroll, focus, steps } = await mounted();
+    const outside = document.body.appendChild(document.createElement('input'));
+    roots.push(outside);
+    outside.setAttribute('data-field-path', pathKeyOf(['title']));
+    at(outside, 100, 20);
+    at(part('.doc-title'), -200, 20);
+    at(part('[data-path]'), 0, 300);
+    at(part('#title'), 100, 20);
+    focus('#title');
+    void act(() => {
+      outside.focus();
+    });
+    scroll();
+    expect(steps()).toEqual(['Seo']);
+  });
+
+  it('names the innermost group that crosses the edge of the cover, and none when nothing does', async () => {
+    const { part, scroll, focus, steps } = await mounted();
+    at(part('.doc-title'), -200, 20);
+    at(part('#title'), 900, 20);
+    focus('#title');
+    for (const [top, height, shown] of [
+      [45, 100, ['Seo']],
+      [46, 100, []],
+      [0, 46, ['Seo']],
+      [0, 45, []],
+      [0, 10, []],
+    ] as const) {
+      at(part('[data-path]'), top, height);
+      scroll();
+      expect([top, height, steps()]).toEqual([top, height, shown]);
+    }
+    at(part('[data-path]'), 0, 300);
+    at(part('[data-path] [data-path]'), 0, 200);
+    scroll();
+    expect(steps()).toEqual(['Seo', 'Image']);
+  });
+
+  it('reads the form again for another name, and on a scroll of an element of its own', async () => {
+    const { part, root, bar, draw } = await mounted();
+    at(part('.doc-title'), -200, 20);
+    draw('Second post');
+    expect(bar().hidden).toBe(false);
+    at(part('.doc-title'), 30, 20);
+    // A scroll of an element does not bubble.
+    void act(() => {
+      root.dispatchEvent(new Event('scroll'));
+    });
+    expect(bar().hidden).toBe(true);
+  });
+
+  it('stops listening when it goes', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const { root } = await mounted();
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    void act(() => render(null, root));
+    const heard = (calls: unknown[][]) =>
+      calls.filter(([type]) => type === 'scroll' || type === 'focusin');
+    const on = heard(added.mock.calls);
+    expect(on.map(([type]) => type)).toContain('scroll');
+    for (const call of on)
+      expect(heard(removed.mock.calls)).toContainEqual(call);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
+  it('shows nothing, and does not fail, in a form with no heading or outside a form', async () => {
+    const session = createDocumentSession({
+      fetchImpl,
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('post/a');
+    const bar = <FormBar session={session} strings={en} name="A" back={null} />;
+    for (const tree of [
+      <section class="form">{bar}</section>,
+      <div>{bar}</div>,
+    ]) {
+      const root = document.body.appendChild(document.createElement('div'));
+      roots.push(root);
+      void act(() => render(tree, root));
+      expect(root.querySelector<HTMLElement>('.form-bar')?.hidden).toBe(true);
+    }
   });
 });

@@ -170,6 +170,13 @@ describe('the top of the form', () => {
       await page.locator('.bar-back').focus();
       await own.focus();
       expect(await scrolled()).toBe(at);
+      // Scrolled back to the top from the bar, the focus goes to the document's name, not to the body.
+      await page.locator('.bar-back').focus();
+      await scrollForm(page, 0);
+      await browserExpect(
+        page.locator('[data-document-heading]'),
+      ).toBeFocused();
+      expect(await scrolled()).toBe(0);
 
       // A focus on a field above the view brings it in below the bar and the switch.
       await scrollForm(page, 2000);
@@ -248,6 +255,58 @@ describe('the top of the form', () => {
         .getByRole('button', { name: 'Feature', exact: true })
         .click();
       await expectClear(page);
+    });
+  }, 240_000);
+
+  it('keeps a trail shown in full on the 44 px of the bar, and reachable, in a narrow window', async () => {
+    await withEditor({ width: 360, height: 700 }, async ({ page, frame }) => {
+      await frame().evaluate(() => location.assign('/landing/long'));
+      await renderedAt(page, '/landing/long').waitFor({ state: 'attached' });
+      await page.locator('aside li[data-key="landing/long"] > button').click();
+      for (const row of ['["blocks",2]', '["blocks",2,"items",0]'])
+        await page
+          .locator(`.list-row[data-path='${row}'] > .row-head > .row-toggle`)
+          .click();
+      await page
+        .locator(`details[data-path='["blocks",2,"items",0,"button"]']`)
+        .evaluate((group: HTMLDetailsElement) => {
+          group.open = true;
+        });
+      await page
+        .locator('#field-blocks-2-items-0-button-label')
+        .evaluate((input: HTMLElement) => {
+          input.focus();
+          input.scrollIntoView({ block: 'center' });
+        });
+      const bar = page.locator('.form-bar');
+      const more = bar.getByRole('button', {
+        name: 'Show the steps in between',
+      });
+      await more.press('Enter');
+      const steps = bar.getByRole('listitem');
+      await browserExpect(steps).toHaveCount(6);
+      await browserExpect(steps.nth(1).getByRole('button')).toBeFocused();
+      await browserExpect(steps.nth(1)).toBeInViewport({ ratio: 1 });
+      await browserExpect(bar.locator('.bar-name')).toBeHidden();
+
+      const barBox = await boxOf(bar);
+      expect(barBox.height).toBe(44);
+      for (const step of await steps.all()) {
+        const box = await boxOf(step);
+        expect(box.y).toBeGreaterThanOrEqual(barBox.y);
+        expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + 44);
+      }
+      // It does not all fit: the line scrolls, and a Tab gets to its end.
+      expect(
+        await bar
+          .locator('ol')
+          .evaluate((line) => line.scrollWidth - line.clientWidth),
+      ).toBeGreaterThan(0);
+      for (let press = 0; press < 4; press += 1)
+        await page.keyboard.press('Tab');
+      await browserExpect(steps.last()).toBeFocused();
+      await browserExpect(steps.last()).toBeInViewport({ ratio: 1 });
+      expect((await boxOf(bar)).height).toBe(44);
     });
   }, 240_000);
 

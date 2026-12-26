@@ -21,20 +21,25 @@ export function pageFollows(origin: Origin): boolean {
   return origin === 'form';
 }
 
+/** The band of a view. `cover` is how much of the view's top is under what stays there: the band never starts under it. */
+function bandOf(view: Extent, cover: number): Extent {
+  const top = Math.max(view.height * BAND_TOP, cover);
+  return { top: view.top + top, height: view.height * BAND_BOTTOM - top };
+}
+
 /** Whether a target of this height fits in the band of the view. */
-export function fitsBand(target: Extent, view: Extent): boolean {
-  return target.height <= view.height * (BAND_BOTTOM - BAND_TOP);
+export function fitsBand(target: Extent, view: Extent, cover = 0): boolean {
+  return target.height <= bandOf(view, cover).height;
 }
 
 /** How far the content of a view must scroll (positive: down) to land a target in the view's band. Inside the band, 0. A target
  *  that fits the band is centered in it; a taller one gets its top at the band's start. */
-export function landingShift(target: Extent, view: Extent): number {
-  const bandTop = view.top + view.height * BAND_TOP;
-  const bandHeight = view.height * (BAND_BOTTOM - BAND_TOP);
+export function landingShift(target: Extent, view: Extent, cover = 0): number {
+  const { top: bandTop, height: bandHeight } = bandOf(view, cover);
   const inside =
     target.top >= bandTop && target.top + target.height <= bandTop + bandHeight;
   if (inside) return 0;
-  const wanted = fitsBand(target, view)
+  const wanted = fitsBand(target, view, cover)
     ? bandTop + (bandHeight - target.height) / 2
     : bandTop;
   return target.top - wanted;
