@@ -211,7 +211,15 @@ export interface ScrollToMessage {
  *  smallest element that holds all its located fields. */
 export type HighlightMessage = { type: 'preview:highlight' } & (
   | { kind: 'none' }
-  | { kind: 'editing'; document: string; path: FieldPath }
+  | {
+      kind: 'editing';
+      document: string;
+      path: FieldPath;
+      /** The text of the tag drawn on the outline. The editor sends it only for a field with no position of its own, and
+       *  the page draws it only when it found the field through a relative. A value longer than 40 characters is cut to 40
+       *  and ends with an ellipsis; the label stays whole. Optional and additive. */
+      tag?: string;
+    }
   | {
       kind: 'moved';
       document: string;
@@ -469,6 +477,7 @@ export function isHighlightMessage(data: unknown): data is HighlightMessage {
   return (
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
+    (data.tag === undefined || typeof data.tag === 'string') &&
     (data.kind === 'editing' ||
       (data.kind === 'moved' &&
         isFieldPath(data.from) &&

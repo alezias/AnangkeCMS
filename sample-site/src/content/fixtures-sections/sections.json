@@ -1,0 +1,19 @@
+{
+  "title": "Section tags fixture",
+  "sections": [
+    {
+      "title": "Sección oscura",
+      "note": "Un párrafo de la sección oscura.",
+      "anchor": "por-que",
+      "hidden": false,
+      "tone": "dark"
+    },
+    {
+      "title": "Sección clara",
+      "note": "Un párrafo de la sección clara.",
+      "anchor": "como",
+      "hidden": false,
+      "tone": "light"
+    }
+  ]
+}

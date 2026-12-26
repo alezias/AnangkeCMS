@@ -146,8 +146,13 @@ export interface PreviewController {
     path: readonly (string | number)[],
     ask?: ScrollAsk,
   ): number | undefined;
-  /** Marks the field in the page, or with no path clears the mark. A page that loads again is told once it is ready. */
-  highlight(document: string, path?: readonly (string | number)[]): void;
+  /** Marks the field in the page, or with no path clears the mark. `tag` is the text of the mark's tag, for a field with no
+   *  position in the body. A page that loads again is told once it is ready. */
+  highlight(
+    document: string,
+    path?: readonly (string | number)[],
+    tag?: string,
+  ): void;
   /** Tells the page, with the next draft, that the list item at `from` is at `path` now. */
   moved(
     document: string,
@@ -323,12 +328,13 @@ export function createPreviewController(
       });
       return requestId;
     },
-    highlight(document, path) {
+    highlight(document, path, tag) {
       marked = path && {
         type: 'preview:highlight',
         kind: 'editing',
         document,
         path: [...path],
+        ...(tag === undefined ? {} : { tag }),
       };
       if (announced && !mismatched)
         post(marked ?? { type: 'preview:highlight', kind: 'none' });

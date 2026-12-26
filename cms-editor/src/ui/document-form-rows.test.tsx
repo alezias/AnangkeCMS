@@ -538,10 +538,13 @@ describe('the title of a row', () => {
     records.push(...watcher.takeRecords());
     watcher.disconnect();
     const title = toggleOf(row).querySelector('.row-title') as HTMLElement;
-    // Every change is in the text of the typed row's title.
+    // Every change is in the text of the typed row's title, but for the typed field's own outline tag, which follows
+    // its value.
     expect(records.length).toBeGreaterThan(0);
     for (const record of records)
-      expect(title.contains(record.target)).toBe(true);
+      if (record.attributeName === 'data-preview-tag')
+        expect(record.target).toBe(input.closest('.field'));
+      else expect(title.contains(record.target)).toBe(true);
     expect(title.textContent).toBe('First card!!!');
     // The other titles keep their text nodes, and the control keeps the focus.
     expect(rows.slice(1).map(text)).toStrictEqual(others);

@@ -110,13 +110,18 @@ describe('createOutline', () => {
     const show = (
       next: Element | undefined,
       why?: 'field' | 'positions',
+      text?: string,
     ): void => {
-      outline.show(next, why);
+      outline.show(next, why, text);
       const element = drawn();
       if (element) element.animate = flash;
     };
     return { title, rect, show, wait, drawn, geometry, flash };
   }
+
+  /** The tag of the drawn box, or undefined when the box has none. */
+  const tagOf = (drawn: () => HTMLElement | null) =>
+    drawn()?.querySelector<HTMLElement>('avc-tag');
 
   it('draws one box outside the body, which takes no pointer events and leaves the body as it was', () => {
     const { title, show, drawn, geometry } = made();
@@ -144,6 +149,78 @@ describe('createOutline', () => {
     expect(drawn()?.style.cssText).toContain('0 0 0 3px');
     // The element starts at 20: the line is 3 px wide and 4 px from it.
     expect(drawn()?.style.left).toBe('13px');
+  });
+
+  it('puts the tag above the top left corner of the box when there is room, with its text, hidden from assistive technology', () => {
+    const { title, rect, show, drawn } = made();
+    rect.top = 60;
+    rect.bottom = 90;
+    show(title, 'field', 'Ancla: por-que');
+    const tag = tagOf(drawn);
+    expect(tag?.textContent).toBe('Ancla: por-que');
+    expect(tag?.getAttribute('aria-hidden')).toBe('true');
+    expect(tag?.style.display).toBe('block');
+    expect(tag?.style.pointerEvents).toBe('none');
+    expect(tag?.style.left).toBe('-6px');
+    expect(tag?.style.top).toBe('auto');
+    expect(tag?.style.bottom).toBe('calc(100% + 6px)');
+  });
+
+  it('puts the tag inside the top left corner of the box when no room is left above it', () => {
+    const { title, show, drawn } = made();
+    // The box starts at 23 px from the top of the view, and a tag needs 26 px above it.
+    show(title, 'field', 'Ancla: por-que');
+    const tag = tagOf(drawn);
+    expect(tag?.style.display).toBe('block');
+    expect(tag?.style.left).toBe('0px');
+    expect(tag?.style.top).toBe('0px');
+    expect(tag?.style.bottom).toBe('auto');
+  });
+
+  it('keeps the tag in view while the top of the box is above the view, no lower than the box', () => {
+    const { title, rect, show, drawn } = made();
+    rect.top = -500;
+    rect.bottom = 400;
+    show(title, 'field', 'Ancla: por-que');
+    // The box starts 507 px above the top of the view.
+    expect(tagOf(drawn)?.style.top).toBe('507px');
+    rect.bottom = 5;
+    show(title, 'field', 'Ancla: por-que');
+    // The box ends 12 px into the view: the tag stops at its bottom.
+    expect(tagOf(drawn)?.style.top).toBe('493px');
+  });
+
+  it('draws no tag for a box with no text, and hides the tag with its box', () => {
+    const { title, show, drawn } = made();
+    show(title, 'field');
+    expect(tagOf(drawn)?.style.display).toBe('none');
+    show(title, 'field', 'Ancla');
+    expect(tagOf(drawn)?.style.display).toBe('block');
+    show(undefined, 'field');
+    expect(drawn()?.style.display).toBe('none');
+    expect(tagOf(drawn)?.style.display).toBe('none');
+  });
+
+  it('takes the text of the element it is given, and keeps it while the box keeps its element', () => {
+    const { title, show, drawn } = made();
+    show(title, 'field', 'Ancla: a');
+    show(title, undefined, 'Ancla: ab');
+    expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
+    show(undefined, 'positions');
+    expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
+    expect(tagOf(drawn)?.style.display).toBe('block');
+  });
+
+  it('moves the tag inside the box on the frame in which the box reaches the top of the view', () => {
+    const { title, rect, show, drawn } = made();
+    rect.top = 60;
+    rect.bottom = 90;
+    show(title, 'field', 'Ancla');
+    expect(tagOf(drawn)?.style.top).toBe('auto');
+    rect.top = 30;
+    rect.bottom = 60;
+    frames.at(-1)?.(0);
+    expect(tagOf(drawn)?.style.top).toBe('0px');
   });
 
   it('follows its element on each frame, until it is cleared', () => {

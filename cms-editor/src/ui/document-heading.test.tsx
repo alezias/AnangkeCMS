@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
-import { act } from 'preact/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { DocumentHeading } from './document-heading.tsx';
 
@@ -38,7 +37,38 @@ describe('DocumentHeading', () => {
     expect(root.lastElementChild?.id).toBe('extra');
   });
 
-  it('shows the readable name with the key under it', () => {
+  it('puts the switch under the name, before what it ends with', () => {
+    const root = document.createElement('div');
+    render(
+      <DocumentHeading
+        documentKey="data:src/config/site.json"
+        strings={en}
+        pageSwitch={<span id="switch" />}
+      >
+        <span id="extra" />
+      </DocumentHeading>,
+      root,
+    );
+    expect(
+      [...root.children].map((child) => child.id || child.className),
+    ).toEqual(['doc-title', 'switch', 'doc-shared', 'extra']);
+  });
+
+  it('gives the whole name and key in their titles', () => {
+    const root = document.createElement('div');
+    render(
+      <DocumentHeading
+        documentKey="blog/a"
+        nameOf={() => 'First post'}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('h2')?.title).toBe('First post');
+    expect(root.querySelector<HTMLElement>('p.doc-id')?.title).toBe('blog/a');
+  });
+
+  it('shows the readable name with the key beside it', () => {
     expect(shown(() => 'First post')).toStrictEqual({
       heading: 'First post',
       id: 'blog/a',
@@ -68,7 +98,7 @@ describe('DocumentHeading', () => {
     root.remove();
   });
 
-  it('draws the key line from the first draw, whatever is known of the name', () => {
+  it('draws the key from the first draw, whatever is known of the name', () => {
     const id = 'blog/a';
     expect(shown().id).toBe(id);
     expect(shown(() => undefined).id).toBe(id);
@@ -137,58 +167,5 @@ describe('DocumentHeading', () => {
     };
     expect(noteOf('data:src/config/site.json')).toBe(en.sharedDocumentNote);
     expect(noteOf('blog/a')).toBeNull();
-  });
-});
-
-describe("DocumentHeading's link to the page", () => {
-  const drawn = () => {
-    const root = document.createElement('section');
-    document.body.append(root);
-    const heading = (show?: () => void) =>
-      void act(() =>
-        render(
-          <DocumentHeading
-            documentKey="blog/a"
-            onShowPage={show}
-            strings={en}
-          />,
-          root,
-        ),
-      );
-    return { root, heading };
-  };
-
-  it("shows the page from the end of the key's line, and is not drawn with nothing to show", () => {
-    const onShowPage = vi.fn();
-    const { root, heading } = drawn();
-    void heading(onShowPage);
-    const link = root.querySelector<HTMLButtonElement>('.doc-key > button');
-    expect(link?.textContent).toBe(en.viewThisPage);
-    expect(link?.type).toBe('button');
-    link?.click();
-    expect(onShowPage).toHaveBeenCalledOnce();
-    void heading(undefined);
-    expect(root.querySelector('button')).toBeNull();
-    root.remove();
-  });
-
-  it('gives its focus to the name when it goes away', () => {
-    const { root, heading } = drawn();
-    void heading(vi.fn());
-    root.querySelector('button')?.focus();
-    void heading(undefined);
-    expect(document.activeElement).toBe(root.querySelector('h2'));
-    root.remove();
-  });
-
-  it('leaves the focus where it is when it goes away without it', () => {
-    const { root, heading } = drawn();
-    void heading(vi.fn());
-    const elsewhere = document.createElement('input');
-    root.append(elsewhere);
-    elsewhere.focus();
-    void heading(undefined);
-    expect(document.activeElement).toBe(elsewhere);
-    root.remove();
   });
 });

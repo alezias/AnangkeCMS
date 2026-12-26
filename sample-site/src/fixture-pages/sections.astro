@@ -1,0 +1,25 @@
+---
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+// Test-only (browser suite): one section per item of the sections fixture. Neither the anchor nor the switch is rendered as
+// text or as an attribute value, so the page has no position of either field of its own: a section's id is its place in
+// the list.
+const entry = await getEntry("fixtures-sections", "sections");
+const sections = entry?.data.sections ?? [];
+---
+
+<Base title="Sections fixture">
+  {
+    sections.map((section, index) => (
+      <section
+        id={`seccion-${index + 1}`}
+        hidden={section.hidden}
+        style={`min-height: 80vh; padding: 4rem 2rem; background: ${section.tone === "dark" ? "#1f2a33" : "#f5f1e8"}; color: ${section.tone === "dark" ? "#ffffff" : "#1f2a33"};`}
+      >
+        <h2 style="color: inherit;">{section.title}</h2>
+        <p>{section.note}</p>
+      </section>
+    ))
+  }
+</Base>

@@ -3434,9 +3434,7 @@ describe("a document's page", () => {
       />,
       root,
     );
-    const link = () =>
-      root.querySelector<HTMLButtonElement>('.doc-key > button');
-    return { root, shell, state, link };
+    return { root, shell, state };
   }
 
   function stored(key: string, revision: string | null = 'r') {
@@ -3445,43 +3443,8 @@ describe("a document's page", () => {
     return drafts;
   }
 
-  it('is offered while the preview is on another page, and adds the base', async () => {
-    const { shell, link } = opened('blog/a', { path: '/docs/' });
-    await settle();
-    expect(link()?.textContent).toBe(en.viewThisPage);
-    link()?.click();
-    expect(shell.openPage).toHaveBeenCalledExactlyOnceWith('/docs/blog/a');
-  });
-
-  it.each([
-    ['is on that page', 'blog/a', { path: '/docs/blog/a/' }],
-    ['has announced no page', 'blog/a', {}],
-    [
-      'cannot be asked for one',
-      'blog/a',
-      { path: '/docs/', frameText: 'Waiting' },
-    ],
-    ['shows any page, for a document with none', 'faq/a', { path: '/docs/' }],
-  ])('is not offered when the preview %s', async (_name, key, view) => {
-    const { link } = opened(key, view);
-    await settle();
-    expect(link()).toBeNull();
-  });
-
-  it('is offered for a new document only once it is saved', async () => {
-    const drafts = stored('blog/new', null);
-    const { link } = opened('blog/new', { path: '/docs/' }, drafts);
-    await settle();
-    expect(link()).toBeNull();
-    await act(async () => {
-      drafts.saved('blog/new', 'r1', {});
-      await settle();
-    });
-    expect(link()).not.toBeNull();
-  });
-
   it('has the page wording from the start on a new unsaved document', async () => {
-    const { root, link } = opened(
+    const { root } = opened(
       'blog/new',
       { path: '/docs/' },
       stored('blog/new', null),
@@ -3497,7 +3460,6 @@ describe("a document's page", () => {
     expect(root.querySelector('button[role="switch"]')?.textContent).toBe(
       en.showPageOnSite,
     );
-    expect(link()).toBeNull();
   });
 
   it.each([

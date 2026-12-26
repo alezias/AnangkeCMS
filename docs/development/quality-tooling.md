@@ -118,7 +118,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     (measured 886 B).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited, loaded on the first
-    highlight, stays under 2500 B gzipped (measured 1009 B).
+    highlight, stays under 2500 B gzipped (measured 1934 B, with the field's tag).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
@@ -257,6 +257,16 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     reduced-motion fades of a Save or a publish: 50 B below the 125124 B of origin/main then. What
     the dropped Details gave back paid for the publish line, the moving line and the fades, so the
     editor does not get smaller by it, as agreed.
+    It was raised to 125685 B, the measured size plus 300 B, for the tag on the
+    outline of a field with no position of its own: the text of the tag and its
+    cut of a value longer than 40 characters with an ellipsis, the editor's part
+    that sends the tag with the field's value as it is typed (`field-tag.ts` and
+    the form): 311 B on top of the 125074 B of origin/main then.
+    It was raised to 126813 B, the measured size plus 300 B, for the top of the
+    form: the slim bar that stays with the way back, the document's name and the
+    section in view, the switch between the page the person was on and the
+    document's own page, the heading in two lines, and their styles: 1128 B on
+    top of the 125385 B of origin/main then, agreed up to 1200 B.
     It was raised to 127551 B, the measured size plus 300 B, for what an added
     element still misses and the words of a refused Save: 2177 B on top of the
     125074 B of origin/main then. Roughly: the rules of what is missing, the

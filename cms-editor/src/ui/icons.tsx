@@ -4,6 +4,7 @@ import type { JSX } from 'preact';
 
 /** The shapes of each icon, in the 24 grid. Each is made when the icon is drawn, not when the module loads. */
 const SHAPES = {
+  page: () => <path d="M6 3h8l4 4v14H6zM14 3v4h4" />,
   panel: () => (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
