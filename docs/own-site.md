@@ -110,6 +110,8 @@ Publishing pushes your saved changes as one commit to `refs/heads/<branch>` of `
 
 The other fields and their defaults are in the [configuration reference](configuration.md). `npm run doctor` checks this file against the schema in step 6.
 
+What describes the site itself, such as the names of its collections, can go in [`anangke.json`](#settings-the-site-keeps-itself-anangkejson) in your site's repository instead; you need none for a first run. To shape your site so that it edits well, see [build a site that edits well](site-guidelines.md).
+
 Check: this prints the object you wrote.
 
 ```sh

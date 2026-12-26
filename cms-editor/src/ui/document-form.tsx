@@ -59,11 +59,10 @@ import {
   isImageMarked,
   NO_IMAGE_STATE,
 } from '../model/image-marks.ts';
-import { initialValue } from '../model/initial-value.ts';
 import { addItemLabelOf, lowerInitial } from '../model/item-add-label.ts';
 import { type Origin, pageFollows } from '../model/landing.ts';
 import { type TextShape, textShapeOf } from '../model/long-text.ts';
-import { keyOf, newBlockOf } from '../model/new-block.ts';
+import { keyOf, newBlockOf, startOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import {
   type FieldPath,
@@ -1192,7 +1191,7 @@ function FieldView({
           <button
             type="button"
             disabled={blocked}
-            onClick={() => addRow(initialValue(node.item))}
+            onClick={() => addRow(startOf(node.item))}
           >
             <Icon name="plus" />
             {addItemLabelOf(

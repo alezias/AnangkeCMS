@@ -10,7 +10,7 @@ How to work on AnangkeCMS. To use it, start with [getting started](getting-start
 - **Real Astro in tests.** Render real `.astro` fixtures through the container API; do not mock the renderer. Pass dependencies in (`win`, `fetch`) instead of module mocking.
 - **Comments:** brief but thorough, on every function and route.
 - **The preview node never writes to the site** and holds no credentials.
-- **Keep the sample site free of CMS config.** Everything CMS-specific lives in `preview-render-server/sites/<site>.config.ts`.
+- **The sample site holds only what a connected site keeps in its own repository:** `anangke.json`, `data-cms` marks, a `cms:updated` listener, and the `cms/` folder its container image is built from. What only this workspace needs, such as its test hints, stays in `preview-render-server/sites/<site>.config.ts`. A mark never reaches a live build.
 - **The sample site is a realistic stand-in, not the spec.** For every pattern in it, the CMS must never break or silently corrupt the site: each part previews and saves correctly, or is read-only or simplified with a documented limit. Full support goes to patterns common across Astro sites, not to one template's quirks.
 
 The detailed rules: [implementation](development/implementation.md) (each one comes from a bug mutation testing found) and [testing](development/testing.md). The checks that guard a change: [quality tooling](development/quality-tooling.md) and the [CI pipeline](development/ci-pipeline.md). The design and its reasons: [how it works](how-it-works.md) and [decisions](decisions.md).

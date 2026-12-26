@@ -18,37 +18,23 @@ import {
 } from '../../../preview-render-server/src/schema/config-bundle.ts';
 import { shapeSchemas } from '../../../preview-render-server/src/schema/json-schema.ts';
 import { applyUiHints } from '../../../preview-render-server/src/schema/ui-hints.ts';
-import { initialValue } from './initial-value.ts';
-import { newBlockOf, type UnionBranch, type UnionNode } from './new-block.ts';
+import {
+  newBlockOf,
+  startOf,
+  type UnionBranch,
+  type UnionNode,
+} from './new-block.ts';
 
 const SITE = path.resolve(import.meta.dirname, '../../../sample-site');
 
-/** Why a list item of a plain list is refused: the form adds it as `{}`. */
-const BARE_ITEM = 'a new item of a plain list has no required fields';
-/** Why an added block is refused: a list in it starts empty, though the schema wants items. */
-const EMPTY_LIST = 'a list with a minimum starts empty';
-/** Why a sample is refused: the field tree does not say what the schema asks of the value. */
-const NO_LIMITS = 'the field tree does not carry the limit of a value';
 /** Why a sample is refused for good: no value can be made up for the rule, so the person must write it. */
 const PATTERN = 'no sample satisfies a pattern';
 const OWN_RULE = 'no sample satisfies a rule written in the site code';
 
 /** The adds the site refuses, each with its reason. An add that starts to pass is taken off. */
 const KNOWN_FAILURES: Readonly<Record<string, string>> = {
-  'faq.faqs+': BARE_ITEM,
-  'fixtures.entries+': BARE_ITEM,
-  'fixtures-strict.cards+': BARE_ITEM,
-  'fixtures-strict.sections+offer': NO_LIMITS,
   'fixtures-strict.sections+product': PATTERN,
   'fixtures-strict.sections+slogan': OWN_RULE,
-  'fixtures-strict.sections+steps': EMPTY_LIST,
-  'fixtures-strict.sections[](steps).steps+': BARE_ITEM,
-  'homepage.feature.features+': BARE_ITEM,
-  'landing.blocks[](faq).items+': BARE_ITEM,
-  'landing.blocks[](features).items+': BARE_ITEM,
-  'landing.blocks[](pricing).plans+': BARE_ITEM,
-  'landing.blocks[](services).items+': BARE_ITEM,
-  'pricing.plans+': BARE_ITEM,
 };
 
 /** The sample of an empty or missing value of each kind, as the preview fills an unfinished element. An image has none
@@ -56,12 +42,14 @@ const KNOWN_FAILURES: Readonly<Record<string, string>> = {
 function sampleOf(node: FieldNode): unknown {
   switch (node.kind) {
     case 'string':
-      return node.publicImage === true ? '' : node.label;
+      if (node.publicImage === true) return '';
+      if (node.format === 'uri') return 'https://example.com';
+      return node.label.slice(0, node.maxLength);
     case 'text':
     case 'markdown':
-      return node.label;
+      return node.label.slice(0, node.maxLength);
     case 'number':
-      return 1;
+      return node.minimum ?? Math.min(1, node.maximum ?? 1);
     case 'enum':
       return node.options[0];
     case 'date':
@@ -166,7 +154,7 @@ function addsOf(
           `+${branch.type}`,
           newBlockOf(item, branch),
         ])
-      : [['+', initialValue(item)]];
+      : [['+', startOf(item)]];
   return [
     ...rows.map(([name, row]) => ({
       id: `${id}${name}`,

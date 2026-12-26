@@ -16,33 +16,46 @@ export function keyOf(child: FieldNode): string {
   return child.key;
 }
 
-/** A new block of a branch: its discriminator, and each required field at the value its kind starts from. The block is
+/** A new block of a branch: its discriminator, and each required field at the value it starts from. The block is
  *  added with those values, so the site's check does not answer 422 for a missing required field. The discriminator is not
  *  repeated as a field. */
 export function newBlockOf(
   node: UnionNode,
   branch: UnionBranch,
 ): Record<string, unknown> {
-  const entries: [string, unknown][] = [
+  return Object.fromEntries([
     [node.discriminator, branch.type],
-    ...branch.fields
-      .filter(
-        (child) =>
-          child.required === true && keyOf(child) !== node.discriminator,
-      )
-      .map((child): [string, unknown] => [keyOf(child), startOf(child)]),
-  ];
-  return Object.fromEntries(entries);
+    ...requiredEntries(
+      branch.fields.filter((child) => keyOf(child) !== node.discriminator),
+    ),
+  ]);
 }
 
-/** The value a required field starts with in a new block. A group holds its own required fields, each at its start, so a
- *  required field inside it is not missing; any other kind starts at its initial value. A json field starts at the empty
- *  value of its JSON type, so a non-nullable object shape is not null; a json field with no single type starts at null. */
-function startOf(node: FieldNode): unknown {
-  if (node.kind !== 'group') return initialValue(node);
-  return Object.fromEntries(
-    node.fields
-      .filter((child) => child.required === true)
-      .map((child): [string, unknown] => [keyOf(child), startOf(child)]),
-  );
+/** The value a new item of a list, or a required field of something new, starts with: what the schema asks for at every
+ *  depth. A group holds its required fields, and a list as many items as its minimum; any other kind starts at its
+ *  initial value. A json field starts at the empty value of its JSON type, so a non-nullable object shape is not null; a
+ *  json field with no single type starts at null. */
+export function startOf(node: FieldNode): unknown {
+  if (node.kind === 'group' && node.inferred !== true)
+    return Object.fromEntries(requiredEntries(node.fields));
+  if (node.kind === 'list') {
+    const { item, minItems } = node;
+    return Array.from({ length: minItems ?? 0 }, () => itemOf(item));
+  }
+  return initialValue(node);
+}
+
+/** An item the schema asks a list to start with. A block is of the list's first type: the person who wants another
+ *  removes it and adds that one. */
+function itemOf(item: FieldNode): unknown {
+  const branch = item.kind === 'union' ? item.branches[0] : undefined;
+  return item.kind === 'union' && branch !== undefined
+    ? newBlockOf(item, branch)
+    : startOf(item);
+}
+
+function requiredEntries(fields: readonly FieldNode[]): [string, unknown][] {
+  return fields
+    .filter((child) => child.required === true)
+    .map((child): [string, unknown] => [keyOf(child), startOf(child)]);
 }

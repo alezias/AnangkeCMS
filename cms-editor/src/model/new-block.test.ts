@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   keyOf,
   newBlockOf,
+  startOf,
   type UnionBranch,
   type UnionNode,
 } from './new-block.ts';
@@ -377,5 +378,81 @@ describe('newBlockOf: the block a new row of a branch starts as', () => {
       outer: { inner: { deep: '' } },
       meta: null,
     });
+  });
+});
+
+describe('startOf: what a new item holds, as the schema asks for it', () => {
+  const field = (key: string) => ({
+    path: key,
+    key,
+    label: key,
+    hidden: false,
+  });
+  const item = { path: 'x[]', label: 'X', hidden: false };
+  const step: FieldNode = {
+    ...item,
+    kind: 'group',
+    fields: [
+      { ...field('name'), required: true, kind: 'string' },
+      { ...field('note'), kind: 'string' },
+      {
+        ...field('lines'),
+        required: true,
+        kind: 'list',
+        minItems: 2,
+        item: { ...item, kind: 'string' },
+      },
+      {
+        ...field('extra'),
+        required: true,
+        kind: 'list',
+        item: { ...item, kind: 'string' },
+      },
+    ],
+  };
+
+  it('gives a group its required fields, and each list its minimum of items, at every depth', () => {
+    const one = { name: '', lines: ['', ''], extra: [] };
+    expect(startOf(step)).toStrictEqual(one);
+    expect(
+      startOf({ ...item, kind: 'list', minItems: 2, item: step }),
+    ).toStrictEqual([one, one]);
+  });
+
+  it('starts a list of blocks at its minimum with blocks of the first type', () => {
+    expect(
+      startOf({ ...item, kind: 'list', minItems: 2, item: blocksUnion() }),
+    ).toStrictEqual([
+      { type: 'text', title: '' },
+      { type: 'text', title: '' },
+    ]);
+  });
+
+  it('starts an item that is a list at its minimum, and a union outside a list at no type', () => {
+    expect(
+      startOf({
+        ...item,
+        kind: 'list',
+        minItems: 1,
+        item: {
+          ...item,
+          kind: 'list',
+          minItems: 1,
+          item: { ...item, kind: 'number' },
+        },
+      }),
+    ).toStrictEqual([[0]]);
+    expect(startOf(blocksUnion())).toBeNull();
+  });
+
+  it('starts a group inferred from a value with every field, as its schema asks for none', () => {
+    expect(
+      startOf({
+        ...item,
+        kind: 'group',
+        inferred: true,
+        fields: [{ ...field('a'), kind: 'string', inferred: true }],
+      }),
+    ).toStrictEqual({ a: '' });
   });
 });
