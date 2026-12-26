@@ -141,7 +141,9 @@ describe('en', () => {
     expect(en.savedLine).toBe('Saved.');
     expect(en.savedUpdatingLine).toBe('Saved. The preview is updating.');
     expect(en.publishingLine).toBe('Publishing. This can take a few minutes…');
-    expect(en.publishedLine).toBe('Published.');
+    expect(en.publishedAt(new Date(2026, 11, 6, 17, 40, 9).toISOString())).toBe(
+      'Published at 17:40.',
+    );
     expect(en.waitingForPreview).toBe(
       'Waiting for the preview to finish updating…',
     );

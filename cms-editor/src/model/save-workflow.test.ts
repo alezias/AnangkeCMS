@@ -11,7 +11,7 @@ import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
-import { createDraftStore } from './draft-store.ts';
+import { createDraftStore, type DraftStore } from './draft-store.ts';
 import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
 
 /** A saved change that waits for a publish, so a publish is not refused for having nothing to send. */
@@ -108,14 +108,18 @@ describe('save workflow', () => {
     release();
     await again;
   });
-  it('writes its messages in the language shown when they are made, and keeps them in it until the next action', async () => {
-    // A save or publish answer is not kept, so a change of language does not write its messages again: they stay in the
-    // language they were made in until the next save, delete or publish replaces them.
+  it('writes its warnings in the language shown when they are made, and keeps them in it until the next action', async () => {
+    // A publish's warnings are not written again when the language changes: they stay in the language they were made in
+    // until the next publish replaces them.
     let texts: Strings = en;
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
       init === undefined
         ? listedChanges()
-        : Response.json({ commit: null, overwritten: [], renamed: [] }),
+        : Response.json({
+            commit: 'abcdef012345',
+            overwritten: [{ key: 'blog/a', commit: 'abcdef012345' }],
+            renamed: [],
+          }),
     );
     const workflow = createSaveWorkflow({
       store: createDraftStore(),
@@ -127,7 +131,7 @@ describe('save workflow', () => {
     });
     await workflow.publish();
     const english = workflow.messages.value.map((message) => message.text);
-    expect(english).toStrictEqual([en.publishNothing]);
+    expect(english).toStrictEqual([en.publishOverwrote('blog/a', 'abcdef0')]);
     texts = es;
     expect(
       workflow.messages.value.map((message) => message.text),
@@ -135,7 +139,7 @@ describe('save workflow', () => {
     await workflow.publish();
     expect(
       workflow.messages.value.map((message) => message.text),
-    ).toStrictEqual([es.publishNothing]);
+    ).toStrictEqual([es.publishOverwrote('blog/a', 'abcdef0')]);
   });
   it('refuses a document of a page whose newest render failed, and saves the other dirty documents', async () => {
     const store = createDraftStore();
@@ -953,12 +957,16 @@ describe('save workflow', () => {
     await workflow.save();
     expect(store.dirtyKeys()).toEqual(['a']);
     expect(workflow.messages.value[0]?.level).toBe('error');
+    const saveMessages = workflow.messages.value;
     store.discard('a');
     workflow.changed();
     await workflow.publish();
-    expect(workflow.messages.value).toEqual([
-      { level: 'ok', text: 'Published.', title: 'Published abcdef0.' },
-    ]);
+    // The publish's line is the note; the save's error is not the publish's, so it stays in the strip.
+    expect(workflow.messages.value).toStrictEqual(saveMessages);
+    expect(workflow.published.value).toEqual({
+      commit: 'abcdef012345',
+      at: expect.any(String),
+    });
   });
 
   it('offers both choices for a conflict and refreshes the changeset', async () => {
@@ -1349,7 +1357,7 @@ describe('save and publish states', () => {
     },
   );
 
-  it('shows Publishing while the publish is in flight, and Published after it', async () => {
+  it('shows Publishing while the publish is in flight, then its line, which stays after the button is idle', async () => {
     const { pending, schedule } = timers();
     const { fetchImpl, answer } = answering();
     const workflow = createSaveWorkflow({
@@ -1362,14 +1370,18 @@ describe('save and publish states', () => {
     });
     const publishing = workflow.publish();
     expect(workflow.publishState.value).toBe('running');
+    expect(workflow.published.value).toBeUndefined();
     answer(
       Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
     );
     await publishing;
     expect(workflow.publishState.value).toBe('done');
+    expect(CONFIRM_MS).toBe(4000);
     expect(pending.map((timer) => timer.ms)).toStrictEqual([CONFIRM_MS]);
     pending[0]?.run();
     expect(workflow.publishState.value).toBe('idle');
+    // The button's confirmation ends; the line under the buttons does not.
+    expect(workflow.published.value?.commit).toBe('abcdef012345');
   });
 
   it('returns a refused publish to idle, with its message and no confirmation', async () => {
@@ -1388,6 +1400,7 @@ describe('save and publish states', () => {
     await publishing;
     expect(workflow.publishState.value).toBe('error');
     expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(workflow.published.value).toBeUndefined();
     expect(pending).toStrictEqual([]);
   });
 
@@ -1415,7 +1428,7 @@ describe('save and publish states', () => {
     }
   });
 
-  it('shows no Published for a publish with nothing to publish: its message stays, and the button is idle', async () => {
+  it('keeps a publish with nothing to publish out of the strip: its line is the note, and the button is idle', async () => {
     const { pending, schedule } = timers();
     const { fetchImpl, answer } = answering();
     const workflow = createSaveWorkflow({
@@ -1431,12 +1444,11 @@ describe('save and publish states', () => {
     await publishing;
     expect(workflow.publishState.value).toBe('idle');
     expect(pending).toStrictEqual([]);
-    expect(workflow.messages.value).toStrictEqual([
-      {
-        level: 'ok',
-        text: 'Nothing to publish. Nothing differs from upstream.',
-      },
-    ]);
+    expect(workflow.messages.value).toStrictEqual([]);
+    expect(workflow.published.value).toStrictEqual({
+      commit: null,
+      at: expect.any(String),
+    });
   });
 
   it('ends the confirmation of an older publish when a new one starts, and an old timer changes nothing', async () => {
@@ -1580,13 +1592,122 @@ describe('save and publish states', () => {
     );
     await publishing;
     unsubscribe();
-    // The completion is applied: the commit is in the message, as it is without a dispose.
-    expect(workflow.messages.value).toStrictEqual([
-      { level: 'ok', text: 'Published.', title: 'Published abcdef0.' },
-    ]);
+    // The completion is applied: the commit is in the note, as it is without a dispose.
+    expect(workflow.messages.value).toStrictEqual([]);
+    expect(workflow.published.value?.commit).toBe('abcdef012345');
     expect(seen).not.toContain('done');
     expect(pending).toStrictEqual([]);
     expect(workflow.publishState.value).toBe('idle');
+  });
+
+  describe('the line after a publish', () => {
+    /** A publish that succeeded with a commit: its line is the note, and nothing is in the strip. */
+    async function publishedWith(store: DraftStore) {
+      const { fetchImpl, answer } = answering();
+      const workflow = createSaveWorkflow({
+        store,
+        ready: signal(true),
+        fetchImpl,
+        persist: vi.fn(),
+        refresh: vi.fn(async () => undefined),
+        schedule: timers().schedule,
+      });
+      const publishing = workflow.publish();
+      answer(
+        Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+      );
+      await publishing;
+      expect(workflow.published.value?.commit).toBe('abcdef012345');
+      return { workflow, answer };
+    }
+
+    it('goes when the drafts change, which every edit reports', async () => {
+      const { workflow } = await publishedWith(createDraftStore());
+      workflow.changed();
+      expect(workflow.published.value).toBeUndefined();
+    });
+
+    it('goes when a save is accepted, and the save does not bring it back', async () => {
+      const store = createDraftStore();
+      const { workflow, answer } = await publishedWith(store);
+      store.open('blog/a', { revision: 'r1', value: 1 });
+      store.set('blog/a', [], 2);
+      const saving = workflow.save();
+      answer(Response.json(SAVED));
+      await saving;
+      expect(workflow.published.value).toBeUndefined();
+    });
+
+    it('goes when a delete is accepted', async () => {
+      const store = createDraftStore();
+      const { workflow, answer } = await publishedWith(store);
+      store.open('blog/a', { revision: 'r1', value: 1 });
+      const removing = workflow.remove('blog/a');
+      answer(Response.json({ revisions: {}, warnings: [], rebuild: false }));
+      await removing;
+      expect(workflow.published.value).toBeUndefined();
+    });
+
+    it('goes when an undo is accepted', async () => {
+      const { workflow, answer } = await publishedWith(createDraftStore());
+      const undoing = workflow.undo('all');
+      answer(Response.json({ rebuild: false }));
+      expect(await undoing).toBe(true);
+      expect(workflow.published.value).toBeUndefined();
+    });
+
+    it('stays when a save fails, and an edit of the failed save takes it', async () => {
+      const store = createDraftStore();
+      const { workflow, answer } = await publishedWith(store);
+      store.open('blog/a', { revision: 'r1', value: 1 });
+      store.set('blog/a', [], 2);
+      const saving = workflow.save();
+      answer(new Response('unavailable', { status: 503 }));
+      await saving;
+      expect(workflow.messages.value[0]?.level).toBe('error');
+      expect(workflow.published.value?.commit).toBe('abcdef012345');
+      workflow.changed();
+      expect(workflow.published.value).toBeUndefined();
+    });
+
+    it('keeps the save message in the strip through a publish, and takes off only the publish messages', async () => {
+      const store = createDraftStore();
+      store.open('a', { revision: 'r', value: 1 });
+      store.set('a', [], 2);
+      const { fetchImpl, answer } = answering();
+      const workflow = createSaveWorkflow({
+        store,
+        ready: signal(true),
+        fetchImpl,
+        persist: vi.fn(),
+        refresh: vi.fn(async () => undefined),
+        schedule: timers().schedule,
+      });
+      const saving = workflow.save();
+      answer(new Response('unavailable', { status: 503 }));
+      await saving;
+      const saveMessages = workflow.messages.value;
+      expect(saveMessages[0]?.level).toBe('error');
+      store.discard('a');
+      workflow.changed();
+
+      const failing = workflow.publish();
+      answer(new Response('offline', { status: 503 }));
+      await failing;
+      expect(workflow.messages.value).toHaveLength(saveMessages.length + 1);
+      expect(
+        workflow.messages.value.slice(0, saveMessages.length),
+      ).toStrictEqual(saveMessages);
+
+      const publishing = workflow.publish();
+      expect(workflow.messages.value).toStrictEqual(saveMessages);
+      answer(
+        Response.json({ commit: 'abcdef012345', overwritten: [], renamed: [] }),
+      );
+      await publishing;
+      expect(workflow.messages.value).toStrictEqual(saveMessages);
+      expect(workflow.published.value?.commit).toBe('abcdef012345');
+    });
   });
 });
 

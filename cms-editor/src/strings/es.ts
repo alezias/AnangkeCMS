@@ -115,7 +115,7 @@ export const es: Strings = {
   savedLine: 'Guardado.',
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
   publishingLine: 'Publicando. Puede tardar unos minutos…',
-  publishedLine: 'Publicado.',
+  publishedAt: (iso) => `Publicado a las ${minuteOf(iso, LOCALE)}.`,
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
   publishRetryDrafts: (button) =>

@@ -33,6 +33,7 @@ import {
 import {
   createSaveWorkflow,
   type PublishBlock,
+  type PublishedNote,
 } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
@@ -722,22 +723,76 @@ describe('App: the workflow, the actions and the discard', () => {
     expect(root.querySelectorAll('footer > ul > li')).toHaveLength(0);
   });
 
-  it('shows "Published." in the messages above the buttons, with the commit as its tooltip', () => {
+  it('shows the time of a publish under the buttons, with the commit as its tooltip, and nothing in the strip', () => {
+    const at = new Date(2026, 11, 6, 17, 40, 9).toISOString();
     const { root } = attachedApp({
       workflow: {
         ...workflowWith({ publish: 'done' }),
+        published: signal<PublishedNote | undefined>({
+          commit: 'abcdef012345',
+          at,
+        }),
+      },
+    });
+    const line = root.querySelector('.action-line');
+    expect(line?.textContent).toBe('Published at 17:40.');
+    expect(line?.getAttribute('title')).toBe('Published abcdef0.');
+    expect(root.querySelector('.bar-messages p')).toBeNull();
+  });
+
+  it('says Nothing to publish in the same place, with no tooltip', () => {
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith(),
+        published: signal<PublishedNote | undefined>({
+          commit: null,
+          at: new Date().toISOString(),
+        }),
+      },
+    });
+    const line = root.querySelector('.action-line');
+    expect(line?.textContent).toBe(en.publishNothing);
+    expect(line?.hasAttribute('title')).toBe(false);
+  });
+
+  it('keeps the line under the buttons once the button is Publish again, and reads it out once', async () => {
+    const published = signal<PublishedNote | undefined>({
+      commit: 'abcdef012345',
+      at: new Date(2026, 11, 6, 17, 40, 9).toISOString(),
+    });
+    const { root } = attachedApp({
+      workflow: { ...workflowWith({ publish: 'idle' }), published },
+    });
+    const line = () => must(root.querySelector<HTMLElement>('.action-line'));
+    expect(line().textContent).toBe('Published at 17:40.');
+    expect(line().getAttribute('aria-live')).toBe('polite');
+    const note = published.peek();
+    await act(() => {
+      published.value = undefined;
+    });
+    expect(line().className).toContain('visually-hidden');
+    await act(() => {
+      published.value = note;
+    });
+    expect(line().textContent).toBe('Published at 17:40.');
+    expect(line().getAttribute('aria-live')).toBe('off');
+  });
+
+  it('keeps a publish error in the strip, and the line under the buttons says nothing', () => {
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith({ publish: 'error' }),
         messages: signal([
-          {
-            level: 'ok' as const,
-            text: 'Published.',
-            title: 'Published abcdef0.',
-          },
+          { level: 'error' as const, text: 'The publish failed.' },
         ]),
       },
     });
-    const message = root.querySelector('.bar-messages [role="status"]');
-    expect(message?.textContent).toBe('Published.');
-    expect(message?.getAttribute('title')).toBe('Published abcdef0.');
+    expect(
+      root.querySelector('.bar-messages [role="alert"]')?.textContent,
+    ).toBe('The publish failed.');
+    expect(root.querySelector('.action-line')?.className).toContain(
+      'visually-hidden',
+    );
   });
 
   it('notes a document opened from the page list', () => {

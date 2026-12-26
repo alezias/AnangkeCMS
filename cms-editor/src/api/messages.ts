@@ -273,19 +273,12 @@ function referrersText(
   }
 }
 
-/** The messages of a publish that answered 200: the commit (or "nothing to publish"), then each warning. */
-export function publishMessages(
+/** The messages of a publish that answered 200, for the strip above the buttons: each warning. The commit, or "nothing to
+ *  publish", is not one of them: the editor says it under the buttons (see the save workflow's published note). */
+export function publishWarnings(
   body: PublishBody,
   strings: Strings = en,
 ): Message[] {
-  const published: Message =
-    body.commit === null
-      ? at('ok', strings.publishNothing)
-      : {
-          level: 'ok',
-          text: strings.publishedLine,
-          title: strings.publishDone(body.commit.slice(0, 7)),
-        };
   const overwritten = body.overwritten.map((entry) =>
     at(
       'warning',
@@ -300,7 +293,7 @@ export function publishMessages(
     body.buildCheckSkipped === undefined
       ? []
       : [at('warning', strings.publishBuildCheckSkipped)];
-  return [published, ...overwritten, ...renamed, ...skipped];
+  return [...overwritten, ...renamed, ...skipped];
 }
 
 /** The messages of a failed publish. A code of the publish stage has its own text; an answer with no code gets its status and text. */

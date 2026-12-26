@@ -53,6 +53,10 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishNetworkFailed: { args: ['pub-net-probe'] },
   publishHttpFailed: { args: [419, 'pub-http-probe'] },
   publishDone: { args: ['commit-probe'] },
+  publishedAt: {
+    args: [new Date(2026, 11, 6, 10, 5, 9).toISOString()],
+    shows: ['10:05'],
+  },
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
   publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },

@@ -129,8 +129,9 @@ export interface Strings {
   readonly savedLine: string;
   readonly savedUpdatingLine: string;
   readonly publishingLine: string;
-  /** The text of the message a publish that made a commit leaves; its tooltip is the commit (publishDone). */
-  readonly publishedLine: string;
+  /** The line under the buttons after a publish that made a commit, with the time of its answer (hour and minute, as the sync
+   *  shows them). Its tooltip is the commit (publishDone). */
+  readonly publishedAt: (iso: string) => string;
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */
   readonly publishNeedsRestore: string;
