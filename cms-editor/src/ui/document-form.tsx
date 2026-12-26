@@ -1415,7 +1415,8 @@ function FieldView({
             onJsonCommit();
           }
         : onChange;
-  // An Undo or a Redo changes the tag too, and moves nothing in the preview.
+  // An Undo or a Redo changes the tag too, and asks the page for no scroll. For a reference the page still moves to the
+  // restored item when that is out of view.
   writeValue.current = (next) => {
     change(next);
     fieldMap.edited(

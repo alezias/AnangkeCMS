@@ -985,16 +985,23 @@ export function startProbe(deps: {
     return holder ?? undefined;
   };
 
-  /** The smallest element that holds every located field inside a list item or an object. */
-  const holderOf = (document: string, path: FieldPath): Element | undefined => {
-    const inside = Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
+  /** The elements of the located fields of a document inside a list item or an object, or, with `inside` false, of those
+   *  outside it. */
+  const elementsOf = (
+    document: string,
+    path: FieldPath,
+    inside = true,
+  ): Element[] =>
+    Object.entries(tokens ?? {}).flatMap(([token, entry]) =>
       entry.document === document &&
-      samePath(entry.path.slice(0, path.length), path)
+      samePath(entry.path.slice(0, path.length), path) === inside
         ? (elementOf(token, entry) ?? [])
         : [],
     );
-    return holding(inside);
-  };
+
+  /** The smallest element that holds every located field inside a list item or an object. */
+  const holderOf = (document: string, path: FieldPath): Element | undefined =>
+    holding(elementsOf(document, path));
 
   /** For each located field of a document, the elements that show it, in page order. All its positions count, since a
    *  page can show a document in several places. An image's alt does not: it repeats a text that is beside it. */
@@ -1017,8 +1024,10 @@ export function startProbe(deps: {
   };
 
   /** Where the page shows the document that the field at `path` names: from what holds the fields of the list item or
-   *  group the field is in, outwards, the first element that shows the document, and in it the first showing. A field
-   *  with no such text takes the document's place when the page has only one. */
+   *  group the field is in, outwards, the first element that shows the document, and in it the first showing. The search
+   *  does not reach a field of the document outside the field's outermost list item, or outside the group when no list is
+   *  around. A field that is in neither starts from what holds the document's own fields. A list item with no text takes
+   *  the document's place when the page has only one. */
   const chosenElement = (
     document: string,
     path: FieldPath,
@@ -1026,12 +1035,27 @@ export function startProbe(deps: {
   ): Element | undefined => {
     const fields = shownAt(chosen);
     const { shared } = find(document, path, true);
-    let part = shared && holderOf(document, shared);
-    for (; part; part = part.parentElement ?? undefined) {
-      const first = fields.flatMap(
-        (list) => list.find((element) => part?.contains(element)) ?? [],
+    const from =
+      shared ?? (path.some((key) => typeof key === 'number') ? undefined : []);
+    let part = from && holderOf(document, from);
+    if (from && part) {
+      const item = from.findIndex((key) => typeof key === 'number') + 1;
+      const outside = elementsOf(
+        document,
+        from.slice(0, item || from.length),
+        false,
       );
-      if (first.length) return holding(first);
+      for (
+        ;
+        part && !outside.some((element) => part?.contains(element));
+        part = part.parentElement ?? undefined
+      ) {
+        const first = fields.flatMap(
+          (list) => list.find((element) => part?.contains(element)) ?? [],
+        );
+        if (first.length) return holding(first);
+      }
+      return undefined;
     }
     return !shared && fields.every((list) => new Set(list).size === 1)
       ? holding(fields.flat())
@@ -1102,8 +1126,8 @@ export function startProbe(deps: {
     const changed = marked?.wait === 'positions';
     if (marked && changed) marked.wait = undefined;
     const element = mark('positions');
-    if (changed && element && !isInView(element, win))
-      revealElement(element, win, true);
+    const box = changed && element && boxOf(element, true);
+    if (box && !isInView(box, win)) revealElement(box, win, true);
   };
 
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
