@@ -95,6 +95,7 @@ import type { FieldServices } from './fields/field-props.ts';
 import { type ClickPoint, Frame, type PreviewControl } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
+import { PageSwitch } from './page-switch.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
@@ -855,24 +856,21 @@ export function App({
     cameFrom !== undefined &&
     sitePath !== undefined &&
     itsPage !== undefined &&
-    !samePage(cameFrom.path, itsPage)
-      ? {
-          disabled: view.frameText !== undefined,
-          pages: switchNamesOf(
-            cameFrom,
-            { path: itsPage, own: openNow.key },
-            (key) => nameOf?.(key),
-            strings.homeName,
-          ).map((name, index) => {
-            const path = index === 0 ? cameFrom.path : itsPage;
-            return {
-              name,
-              current: samePage(sitePath, path),
-              show: () => showPage(path),
-            };
-          }),
-        }
-      : undefined;
+    !samePage(cameFrom.path, itsPage) ? (
+      <PageSwitch
+        label={strings.seeItOn}
+        names={switchNamesOf(
+          cameFrom,
+          { path: itsPage, own: openNow.key },
+          (key) => nameOf?.(key),
+          strings.homeName,
+        )}
+        paths={[cameFrom.path, itsPage]}
+        shown={sitePath}
+        disabled={view.frameText !== undefined}
+        onShow={showPage}
+      />
+    ) : undefined;
   // On the page's tab the back button goes to the page the person was on; All site content stays as it is.
   const returnTo = listTab === 'page' ? cameFrom : undefined;
   const listLabel =

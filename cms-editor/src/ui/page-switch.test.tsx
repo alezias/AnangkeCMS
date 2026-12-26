@@ -11,16 +11,16 @@ describe('PageSwitch', () => {
   });
 
   const draw = (disabled: boolean) => {
-    const show = [vi.fn(), vi.fn()];
+    const show = vi.fn();
     root = document.body.appendChild(document.createElement('div'));
     render(
       <PageSwitch
         label="See it on"
         disabled={disabled}
-        pages={[
-          { name: 'Latest news', current: true, show: show[0] as () => void },
-          { name: 'Sleep better', current: false, show: show[1] as () => void },
-        ]}
+        names={['Latest news', 'Sleep better']}
+        paths={['/news', '/blog/sleep']}
+        shown="/news/"
+        onShow={show}
       />,
       root,
     );
@@ -49,13 +49,13 @@ describe('PageSwitch', () => {
   it('shows the page pressed', () => {
     const { show, buttons } = draw(false);
     buttons[1]?.click();
-    expect(show.map((call) => call.mock.calls.length)).toEqual([0, 1]);
+    expect(show.mock.calls).toEqual([['/blog/sleep']]);
   });
 
   it('asks for no page while the preview cannot be asked, and stays focusable', () => {
     const { show, buttons } = draw(true);
     buttons[1]?.click();
-    expect(show[1]).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
     expect(
       buttons.map((button) => [
         button.disabled,

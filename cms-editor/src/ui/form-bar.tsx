@@ -33,8 +33,7 @@ function shownOf(slot: HTMLElement, focused: Element | undefined): Shown {
   const title = form?.querySelector('.doc-title')?.getBoundingClientRect();
   const top = slot.getBoundingClientRect().top;
   // A heading that is not laid out has not scrolled away.
-  if (!form || !title || title.height === 0 || title.top > top - 1)
-    return undefined;
+  if (!form || !title?.height || title.top > top - 1) return undefined;
   const covered = Math.max(
     top + BAR_HEIGHT,
     form.querySelector('.see-on')?.getBoundingClientRect().bottom ?? 0,
@@ -65,12 +64,8 @@ export function FormBar({ session, strings, name, back }: FormBarProps) {
   const update = (): void => {
     if (slot.current !== null) setShown(shownOf(slot.current, focused.current));
   };
-  const generation = session.current.value?.generation;
-  // Another document starts with no focused field.
-  useLayoutEffect(() => {
-    focused.current = undefined;
-    update();
-  }, [generation]);
+  // Another document, or a name that arrived, is read again.
+  useLayoutEffect(update, [name]);
   useEffect(() => {
     const onFocusIn = (event: FocusEvent): void => {
       const target = event.target;

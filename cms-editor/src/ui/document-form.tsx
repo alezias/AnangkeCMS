@@ -106,7 +106,6 @@ import { firstEmptyRequiredOf } from './fields/union.ts';
 import { FormBar } from './form-bar.tsx';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
-import { PageSwitch, type SwitchPage } from './page-switch.tsx';
 import {
   landedControlOf,
   landInBand,
@@ -128,10 +127,8 @@ export interface DocumentFormProps {
   readonly hasPage?: boolean;
   /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
   readonly back?: ComponentChildren;
-  /** The switch between the page the person was on and the document's own page. Without it there is none. */
-  readonly seeOn?:
-    | { readonly pages: readonly SwitchPage[]; readonly disabled: boolean }
-    | undefined;
+  /** The switch between the page the person was on and the document's own page. */
+  readonly seeOn?: ComponentChildren;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -547,15 +544,7 @@ export function DocumentForm({
                 />
               )
         }
-        pageSwitch={
-          seeOn !== undefined && (
-            <PageSwitch
-              label={strings.seeItOn}
-              pages={seeOn.pages}
-              disabled={seeOn.disabled}
-            />
-          )
-        }
+        pageSwitch={seeOn}
         strings={strings}
       >
         {visibility !== undefined && (
