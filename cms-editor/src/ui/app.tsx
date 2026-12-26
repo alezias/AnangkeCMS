@@ -87,11 +87,7 @@ import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
-import {
-  type LanguageChoice,
-  type PublishLine,
-  StatusBar,
-} from './status-bar.tsx';
+import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
@@ -744,17 +740,6 @@ export function App({
     building: view.status?.building ?? false,
     updating: view.updating,
   });
-  // The status bar's publish line: its text while a publish runs, and "Published." with the commit in its tooltip after it.
-  const publishedCommit = workflow?.publishedCommit.value;
-  const publishLine: PublishLine | undefined =
-    actions.line === 'publishing'
-      ? { text: strings.publishingLine }
-      : actions.publish.label === 'done' && publishedCommit !== undefined
-        ? {
-            text: strings.publishedLine,
-            title: strings.publishDone(publishedCommit),
-          }
-        : undefined;
   // Only a list the server has answered is counted.
   const savedCount =
     workflow?.changesState.value === 'known' ? (changes?.length ?? 0) : 0;
@@ -819,7 +804,9 @@ export function App({
   // buttons. The others only read out: the button shows the same words.
   const offered = undo?.offered.value;
   const feedback =
-    actions.line === 'savedUpdating' || actions.line === 'waiting';
+    actions.line === 'savedUpdating' ||
+    actions.line === 'waiting' ||
+    actions.line === 'publishing';
   const openKey = session.current.value?.key;
   /** The page the open document's permalink names, when its collection has one. */
   const namedPage =
@@ -1192,6 +1179,7 @@ export function App({
                   <p
                     key={`${index}:${message.text}`}
                     role={message.level === 'error' ? 'alert' : 'status'}
+                    title={message.title}
                   >
                     {message.field === undefined
                       ? message.text
@@ -1335,7 +1323,6 @@ export function App({
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
-        publishLine={publishLine}
         noPageLine={view.noPage === true ? strings.noPageAt : undefined}
         product={
           version === undefined ? undefined : strings.productVersion(version)

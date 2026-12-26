@@ -129,7 +129,7 @@ export interface Strings {
   readonly savedLine: string;
   readonly savedUpdatingLine: string;
   readonly publishingLine: string;
-  /** The line the status bar shows when a publish is done; its tooltip is the commit (publishDone). */
+  /** The text of the message a publish that made a commit leaves; its tooltip is the commit (publishDone). */
   readonly publishedLine: string;
   readonly waitingForPreview: string;
   /** The line under a disabled Publish: the one cause that applies. */

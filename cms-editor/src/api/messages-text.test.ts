@@ -305,7 +305,7 @@ describe('publish messages', () => {
         buildCheckSkipped: 'upstream-broken',
       } as Parameters<typeof publishMessages>[0]),
     ).toEqual([
-      { level: 'ok', text: 'Published abcdef0.' },
+      { level: 'ok', text: 'Published.', title: 'Published abcdef0.' },
       {
         level: 'warning',
         text: 'Overwrote the upstream change to blog/a (from 1234567).',

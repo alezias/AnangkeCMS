@@ -927,7 +927,7 @@ describe('save workflow', () => {
     workflow.changed();
     await workflow.publish();
     expect(workflow.messages.value).toEqual([
-      { level: 'ok', text: 'Published abcdef0.' },
+      { level: 'ok', text: 'Published.', title: 'Published abcdef0.' },
     ]);
   });
 
@@ -1337,7 +1337,6 @@ describe('save and publish states', () => {
     );
     await publishing;
     expect(workflow.publishState.value).toBe('done');
-    expect(workflow.publishedCommit.value).toBe('abcdef0');
     expect(pending.map((timer) => timer.ms)).toStrictEqual([CONFIRM_MS]);
     pending[0]?.run();
     expect(workflow.publishState.value).toBe('idle');
@@ -1553,7 +1552,7 @@ describe('save and publish states', () => {
     unsubscribe();
     // The completion is applied: the commit is in the message, as it is without a dispose.
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'ok', text: 'Published abcdef0.' },
+      { level: 'ok', text: 'Published.', title: 'Published abcdef0.' },
     ]);
     expect(seen).not.toContain('done');
     expect(pending).toStrictEqual([]);

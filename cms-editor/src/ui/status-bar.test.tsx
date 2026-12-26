@@ -156,38 +156,7 @@ describe('StatusBar', () => {
     expect(root.querySelector('.report-problem')).not.toBeNull();
   });
 
-  it('shows the publish line with its tooltip, and nothing when there is none', () => {
-    const root = document.createElement('div');
-    render(
-      <StatusBar
-        view={EMPTY}
-        {...REPORT}
-        publishLine={{
-          text: 'Publishing. This can take a few minutes…',
-        }}
-      />,
-      root,
-    );
-    expect(barItems(root)).toStrictEqual([
-      'Publishing. This can take a few minutes…',
-    ]);
-    expect(root.querySelector('li')?.hasAttribute('title')).toBe(false);
-    render(
-      <StatusBar
-        view={EMPTY}
-        {...REPORT}
-        publishLine={{ text: 'Published.', title: 'Published abcdef0.' }}
-      />,
-      root,
-    );
-    const item = root.querySelector('footer > ul > li');
-    expect(item?.textContent).toBe('Published.');
-    expect(item?.getAttribute('title')).toBe('Published abcdef0.');
-    render(<StatusBar view={EMPTY} {...REPORT} />, root);
-    expect(barItems(root)).toStrictEqual([]);
-  });
-
-  it('shows the line of an address with no page after the publish line, while it is given', () => {
+  it('shows the line of an address with no page, while it is given', () => {
     const root = document.createElement('div');
     render(
       <StatusBar

@@ -14,6 +14,8 @@ export interface Message {
   readonly text: string;
   /** The key of the document whose form the message belongs next to. */
   readonly field?: string;
+  /** The tooltip of the message: the full text of a short one (the commit of a publish). */
+  readonly title?: string;
 }
 
 function at(level: MessageLevel, text: string, field?: string): Message {
@@ -276,10 +278,14 @@ export function publishMessages(
   body: PublishBody,
   strings: Strings = en,
 ): Message[] {
-  const published =
+  const published: Message =
     body.commit === null
       ? at('ok', strings.publishNothing)
-      : at('ok', strings.publishDone(body.commit.slice(0, 7)));
+      : {
+          level: 'ok',
+          text: strings.publishedLine,
+          title: strings.publishDone(body.commit.slice(0, 7)),
+        };
   const overwritten = body.overwritten.map((entry) =>
     at(
       'warning',

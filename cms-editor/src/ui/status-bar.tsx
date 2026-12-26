@@ -1,5 +1,5 @@
 // The status bar, one line: the build with its first error line, the sync, "Builds are off" while the site has builds off,
-// the publish line, the line of an address with no page, and an error message. Each part is a text from the status view or
+// the line of an address with no page, and an error message. Each part is a text from the status view or
 // the editor, and a part with no text is left out. The link that downloads the diagnostics sits in a "?" disclosure, after
 // the notice that says what the file holds, so the notice is read before the download. It also holds the product and its
 // version, the select of the editor's language and the button for light or dark.
@@ -19,12 +19,6 @@ import { Icon } from './icons.tsx';
 const DIAGNOSTICS_PATH = '/api/diagnostics';
 const DIAGNOSTICS_FILE = 'anangkecms-diagnostics.json';
 
-/** A line of the publish: its text, and the tooltip it has, if any (the commit of a publish that is done). */
-export interface PublishLine {
-  readonly text: string;
-  readonly title?: string | undefined;
-}
-
 export interface StatusBarProps {
   readonly view: ShellView;
   /** The link's text and the notice before it (strings.reportProblem, strings.reportProblemHint). */
@@ -32,8 +26,6 @@ export interface StatusBarProps {
   readonly reportProblemHint: string;
   /** The accessible name of the "?" disclosure that holds them. */
   readonly reportDisclosureLabel: string;
-  /** The publish line: its text while a publish runs, and "Published." after it. Undefined shows none. */
-  readonly publishLine?: PublishLine | undefined;
   /** The line for an address with no page (strings.noPageAt), given while the preview's address shows none. */
   readonly noPageLine?: string | undefined;
   /** The product and its version (strings.productVersion). */
@@ -131,7 +123,6 @@ export function StatusBar({
   reportProblem,
   reportProblemHint,
   reportDisclosureLabel,
-  publishLine,
   noPageLine,
   language,
   product,
@@ -146,9 +137,6 @@ export function StatusBar({
           <li title={status.syncDetail}>{status.sync}</li>
         )}
         {status?.buildsOff !== undefined && <li>{status.buildsOff}</li>}
-        {publishLine !== undefined && (
-          <li title={publishLine.title}>{publishLine.text}</li>
-        )}
         {noPageLine !== undefined && <li>{noPageLine}</li>}
         {view.placeholder !== undefined && <li>{view.placeholder}</li>}
         {view.markdownPlugins !== undefined && <li>{view.markdownPlugins}</li>}

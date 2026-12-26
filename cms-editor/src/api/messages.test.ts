@@ -399,7 +399,9 @@ describe('publishMessages', () => {
   it('says the commit, with its short id', () => {
     expect(
       publishMessages({ commit: 'c0ffee1234', overwritten: [], renamed: [] }),
-    ).toEqual([{ level: 'ok', text: 'Published c0ffee1.' }]);
+    ).toEqual([
+      { level: 'ok', text: 'Published.', title: 'Published c0ffee1.' },
+    ]);
   });
 
   it('warns about each renamed document, so it is checked before the next publish', () => {
@@ -410,7 +412,7 @@ describe('publishMessages', () => {
         renamed: [{ key: 'blog/b', from: 'blog/b.md', to: 'blog/b-2.md' }],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
+      { level: 'ok', text: 'Published.', title: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'blog/b was renamed from blog/b.md to blog/b-2.md. Check it before you publish again: a rename duplicate would be pushed.',
@@ -436,7 +438,7 @@ describe('publishMessages', () => {
         renamed: [],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
+      { level: 'ok', text: 'Published.', title: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'Overwrote the upstream change to blog/a (from abc1234).',
@@ -453,7 +455,7 @@ describe('publishMessages', () => {
         buildCheckSkipped: 'upstream-broken',
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
+      { level: 'ok', text: 'Published.', title: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'The upstream code does not build, so the build check was skipped.',

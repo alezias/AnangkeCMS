@@ -712,17 +712,32 @@ describe('App: the workflow, the actions and the discard', () => {
     );
   });
 
-  it('draws the publishing line in the status bar while a publish runs, and nothing once it is idle', () => {
+  it('keeps the publish texts beside the buttons, not in the status bar', () => {
     const { root } = attachedApp({
       workflow: workflowWith({ publish: 'running' }),
     });
-    expect(
-      [...root.querySelectorAll('footer > ul > li')].map(
-        (item) => item.textContent,
-      ),
-    ).toStrictEqual(['Publishing. This can take a few minutes…']);
-    const idle = attachedApp({ workflow: workflowWith({}) });
-    expect(idle.root.querySelectorAll('footer > ul > li')).toHaveLength(0);
+    expect(root.querySelector('.action-line')?.textContent).toBe(
+      'Publishing. This can take a few minutes…',
+    );
+    expect(root.querySelectorAll('footer > ul > li')).toHaveLength(0);
+  });
+
+  it('shows "Published." in the messages above the buttons, with the commit as its tooltip', () => {
+    const { root } = attachedApp({
+      workflow: {
+        ...workflowWith({ publish: 'done' }),
+        messages: signal([
+          {
+            level: 'ok' as const,
+            text: 'Published.',
+            title: 'Published abcdef0.',
+          },
+        ]),
+      },
+    });
+    const message = root.querySelector('.bar-messages [role="status"]');
+    expect(message?.textContent).toBe('Published.');
+    expect(message?.getAttribute('title')).toBe('Published abcdef0.');
   });
 
   it('notes a document opened from the page list', () => {
@@ -1679,7 +1694,7 @@ describe('App', () => {
     ['running', 'idle', false, false, en.savingLine, false],
     ['done', 'idle', false, false, en.savedLine, false],
     ['done', 'idle', true, true, en.savedUpdatingLine, true],
-    ['idle', 'running', false, false, en.publishingLine, false],
+    ['idle', 'running', false, false, en.publishingLine, true],
     ['idle', 'running', false, true, en.waitingForPreview, true],
     ['idle', 'running', true, false, en.waitingForPreview, true],
   ])(
