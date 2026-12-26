@@ -1350,6 +1350,7 @@ footer .language {
 /* A list's first row has no up arrow, and its last row no down arrow: hidden, not removed, so every row keeps its place. The
    selectors name the row's own buttons by their path, so the arrows of a list nested in that row are not hidden with it. */
 .list-rows > .list-row:first-child > .row-head > .row-actions > .row-up,
+.list-rows > .list-row:first-child > .row-actions > .row-up,
 .list-rows
   > .list-row:first-child
   > .row-field
@@ -1357,6 +1358,7 @@ footer .language {
   > .row-actions
   > .row-up,
 .list-rows > .list-row:last-child > .row-head > .row-actions > .row-down,
+.list-rows > .list-row:last-child > .row-actions > .row-down,
 .list-rows
   > .list-row:last-child
   > .row-field
@@ -1373,10 +1375,12 @@ footer .language {
   color: var(--ink-muted);
 }
 
-.row-head:hover > .row-actions > .row-remove:not(:disabled),
-.row-head:has(:focus-visible) > .row-actions > .row-remove:not(:disabled),
-.list-row.inline:hover .row-actions > .row-remove:not(:disabled),
-.list-row.inline:has(:focus-visible) .row-actions > .row-remove:not(:disabled),
+.row-head:is(:hover, :has(:focus-visible))
+  > .row-actions
+  > .row-remove:not(:disabled),
+.list-row.inline:is(:hover, :has(:focus-visible))
+  .row-actions
+  > .row-remove:not(:disabled),
 .row-remove:where(:hover, :focus-visible):not(:disabled) {
   color: var(--danger);
 }
@@ -1414,20 +1418,31 @@ footer .language {
   gap: 0.25rem 0.5rem;
 }
 
+/* A list of lists has no frame, so its row is the list with the buttons beside it, at the foot of the list. */
+.list-row.inline:has(> .row-actions) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
 .row-field > .row-control {
   flex: 1 1 0;
   min-width: 140px;
 }
 
-.row-control > :where(input, select) {
+/* A checkbox keeps its own width; the text fields and the selects fill the control. */
+.row-control > :where(input:not([type="checkbox"]), select) {
   width: 100%;
 }
 
+/* The end is at the right edge of its row, on its line or under the control, so every row's buttons share one column. */
 .row-end {
   display: flex;
   flex: none;
   align-items: center;
   gap: 0.125rem;
+  margin-inline-start: auto;
 }
 
 .row-mark {

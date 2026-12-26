@@ -72,7 +72,7 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
-import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
+import { hasFieldFrame, hasRowBody, rowTitleOf } from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
@@ -1102,6 +1102,9 @@ function FieldView({
     // An item with fields is a row with a header and a body; an item of one value is drawn in place.
     const withBody = hasRowBody(node.item);
     const Row = withBody ? ListRow : InlineRow;
+    // An item of one value drawn by a field frame has its row's buttons drawn by the frame, at its end. An item drawn without
+    // a frame (a list of lists) has them drawn by its row, and its own help text by the list it is.
+    const framed = hasFieldFrame(node.item);
     return (
       <fieldset
         data-path={pathKeyOf(path)}
@@ -1122,7 +1125,7 @@ function FieldView({
           label={node.label}
           strings={strings}
         />
-        {!withBody && (
+        {framed && (
           <FieldDescription
             id={idOfItemDescription(id)}
             text={node.item.description}
@@ -1163,6 +1166,7 @@ function FieldView({
                   disabled={blocked}
                   onMove={(delta) => moveBy(rowKey, delta)}
                   onRemove={() => removeRow(rowKey)}
+                  framed={framed}
                 >
                   <FieldView
                     id={rowId}
@@ -1177,9 +1181,8 @@ function FieldView({
                     putBack={putBackNow()}
                     bare={withBody}
                     row={
-                      withBody
-                        ? undefined
-                        : {
+                      framed
+                        ? {
                             position: index + 1,
                             end: (
                               <RowButtons
@@ -1192,6 +1195,7 @@ function FieldView({
                               />
                             ),
                           }
+                        : undefined
                     }
                     value={item}
                     messages={messages?.within.get(index)}

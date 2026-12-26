@@ -271,7 +271,7 @@ describe('the Show in preview icon of a field', () => {
     ).toStrictEqual(['row-mark', 'undo', 'preview-icon', 'buttons']);
     expect(root.querySelector('.row-mark > .mark')).not.toBeNull();
     expect(root.querySelector('.label-line')).toBeNull();
-    const name = root.querySelector('.row-control > label');
+    const name = root.querySelector('label.row-mark');
     expect(name?.textContent).toBe('Tags 2');
     expect(name?.getAttribute('for')).toBe('address');
     expect(

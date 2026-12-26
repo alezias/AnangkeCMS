@@ -138,9 +138,7 @@ function unmarkedFields(page: Page, key: string): Promise<string[]> {
         })
         .map(
           (row) =>
-            row
-              .querySelector(':is(.label, .row-control > label)')
-              ?.textContent?.trim() ?? '',
+            row.querySelector('.label, .row-mark')?.textContent?.trim() ?? '',
         );
     }, ACTIONS.source);
 }

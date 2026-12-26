@@ -195,19 +195,19 @@ export function FieldFrame({
     />
   );
   // A row of one value has no label of its own: the list's heading names it, and the row's end holds the mark, Undo, the icon and
-  // the buttons. Its name is the label alone, for assistive technology.
+  // the buttons. The end's label names the control: its text is the label, hidden, and the dot inside it reads as "changed".
   if (rowEnd !== undefined)
     return (
       <div class="field row-field" {...root}>
         <div class="row-control">
-          <label htmlFor={id} class="visually-hidden">
-            {label}
-          </label>
           {help}
           {children}
         </div>
         <div class="row-end">
-          <span class="row-mark">{mark}</span>
+          <label htmlFor={id} class="row-mark">
+            <span class="visually-hidden">{label}</span>
+            {mark}
+          </label>
           {undo}
           {show}
           {rowEnd}

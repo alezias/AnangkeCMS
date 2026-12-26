@@ -12,6 +12,12 @@ export function hasRowBody(item: FieldNode): boolean {
   return item.kind === 'group' || item.kind === 'union';
 }
 
+/** Whether an item of one value is drawn by a field frame, which draws the buttons of its row at its end. Every scalar kind is;
+ *  a list is drawn by the form itself, with no frame, so its row draws the buttons beside it. */
+export function hasFieldFrame(item: FieldNode): boolean {
+  return !hasRowBody(item) && item.kind !== 'list';
+}
+
 /** The last part of a path or an address: an image shows as its file name. */
 function fileNameOf(path: string): string {
   return path.split(/[/\\]/).findLast((part) => part !== '') ?? '';

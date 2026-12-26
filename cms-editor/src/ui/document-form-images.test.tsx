@@ -130,8 +130,8 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
     (item) =>
-      item.querySelector(':is(.label, .row-control > label)')?.firstChild
-        ?.textContent === label,
+      item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+      label,
   );
   const found = [...(field?.querySelectorAll('button') ?? [])].find(
     (button) => button.textContent === 'Clear',
@@ -144,8 +144,8 @@ function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
 async function upload(root: HTMLElement, label: string): Promise<void> {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
     (item) =>
-      item.querySelector(':is(.label, .row-control > label)')?.firstChild
-        ?.textContent === label,
+      item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+      label,
   );
   const input = field?.querySelector<HTMLInputElement>('input[type="file"]');
   if (input === null || input === undefined) throw new Error('no file input');
@@ -280,8 +280,8 @@ describe('DocumentForm: the address of an upload', () => {
   const shownOf = (root: HTMLElement, label: string): (string | null)[] => {
     const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
       (item) =>
-        item.querySelector(':is(.label, .row-control > label)')?.firstChild
-          ?.textContent === label,
+        item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+        label,
     );
     return [...(field?.querySelectorAll('p.value') ?? [])].map(
       (item) => item.textContent,
