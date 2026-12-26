@@ -3,9 +3,13 @@
 // heading, and under the form for the type of a root union. Each control names its note in aria-describedby; a field with no
 // description has neither the note nor the attribute. A title in the schema is the label.
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from '../model/document-session.ts';
+import {
+  createDocumentSession,
+  type DocumentSession,
+} from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
@@ -138,6 +142,33 @@ const DOCUMENTS: Record<string, unknown> = {
     buildTime: false,
     value: { type: 'cta', buttonLabel: 'Join' },
   },
+  // The codes of its help text: `store` reads a field of another document (its saved value, as the answer gives it), and
+  // `qty` a field that the answer gives no text for.
+  // The same, with the code read from a field of this document: the draft of the field is what the code draws.
+  'pages/self': {
+    key: 'pages/self',
+    format: 'json',
+    editable: true,
+    revision: 'r6',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Welcome' },
+    placeholders: {
+      store: { from: 'pages/self#headline', text: 'Welcome' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
+  'pages/codes': {
+    key: 'pages/codes',
+    format: 'json',
+    editable: true,
+    revision: 'r5',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Welcome' },
+    placeholders: {
+      store: { from: 'shop/info#name', text: 'Shop' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
 };
 
 function fakeFetch(): FetchLike {
@@ -171,10 +202,10 @@ function servicesStub(): FieldServices {
   };
 }
 
-async function formOf(
+async function sessionAndForm(
   key: string,
   nameOf?: (key: string) => string | undefined,
-): Promise<HTMLElement> {
+): Promise<{ root: HTMLElement; session: DocumentSession }> {
   const session = createDocumentSession({
     fetchImpl: fakeFetch(),
     store: createDraftStore(),
@@ -193,7 +224,14 @@ async function formOf(
     />,
     root,
   );
-  return root;
+  return { root, session };
+}
+
+async function formOf(
+  key: string,
+  nameOf?: (key: string) => string | undefined,
+): Promise<HTMLElement> {
+  return (await sessionAndForm(key, nameOf)).root;
 }
 
 /** The text of the notes an element names in `aria-describedby`, in that order. */
@@ -404,5 +442,27 @@ describe('DocumentForm: the help text of a list of simple values', () => {
     expect(
       rows.map((row) => describedBy(root, row.querySelector('input'))),
     ).toStrictEqual([['Tag note'], ['Tag note'], ['Tag note']]);
+  });
+});
+
+describe('DocumentForm: the codes of a help text', () => {
+  it('draws a code with the saved value its document gave when the form opened, and a code with none as written', async () => {
+    const root = await formOf('pages/codes');
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store}Shop and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code of the open document with its draft value, as the form changes it', async () => {
+    const { root, session } = await sessionAndForm('pages/self');
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store}Welcome and {qty} as they are.',
+    ]);
+    await act(() => {
+      session.write(['headline'], 'Hello');
+    });
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store}Hello and {qty} as they are.',
+    ]);
   });
 });

@@ -4,6 +4,9 @@
 // file of the bundle that fails to parse answers 500 with its message, which names the file and the field.
 import {
   apiError,
+  codeNamesOf,
+  codeSourceOf,
+  codeTextOf,
   type DocumentBody,
   type DocumentListItem,
   documentName,
@@ -11,6 +14,7 @@ import {
   isHidden,
   type SchemaBody,
   type StatusAnswerBody,
+  valueAtPath,
   visibilityOf,
 } from 'cms-contract';
 import type { Context, Hono } from 'hono';
@@ -354,6 +358,9 @@ async function documentAnswer(
     );
   }
   const editable = readable && facts.value !== undefined;
+  const placeholders = editable
+    ? await placeholdersOf(bundle, key, workingCopy, repo)
+    : undefined;
   const answer: DocumentBody = {
     key,
     file: document.file,
@@ -364,8 +371,67 @@ async function documentAnswer(
     buildTimeFields: document.buildTimeFields,
     ...(editable ? { value: facts.value } : {}),
     ...(facts.error === undefined ? {} : { error: errorOf(facts.error) }),
+    ...(placeholders === undefined ? {} : { placeholders }),
   };
   return c.json(answer);
+}
+
+/** The text of each description in a schema entry, at any depth: the help texts of its fields, its blocks and its root. */
+function descriptionsOf(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(descriptionsOf);
+  if (!isRecord(node)) return [];
+  return Object.entries(node).flatMap(([name, child]) =>
+    name === 'description' && typeof child === 'string'
+      ? [child]
+      : descriptionsOf(child),
+  );
+}
+
+/**
+ * The codes of the settings file that the help texts of a document's collection name, each with the document and field its
+ * value is read from (`from`) and the text it draws as, when that value is text or a number. Undefined when no help text
+ * names a declared code, so a document is read for its codes only when a code is named.
+ */
+async function placeholdersOf(
+  bundle: Bundle,
+  key: string,
+  workingCopy: string,
+  repo: ChangesetRepo | undefined,
+): Promise<DocumentBody['placeholders']> {
+  const collection = collectionOf(key);
+  const schema =
+    collection === undefined ? undefined : bundle.collections.get(collection);
+  const named = new Set(descriptionsOf(schema).flatMap(codeNamesOf));
+  const codes = Object.entries(
+    bundle.settings?.settings.placeholders ?? {},
+  ).filter(([name]) => named.has(name));
+  if (codes.length === 0) return undefined;
+  // One memo for the answer: a file that two codes read is read once.
+  const reads: FileReads = new Map();
+  return Object.fromEntries(
+    await Promise.all(
+      codes.map(async ([name, { from }]) => {
+        const source = codeSourceOf(from);
+        const document = await documentOf(
+          bundle,
+          source.key,
+          workingCopy,
+          repo,
+        );
+        if (document === undefined) return [name, { from }] as const;
+        const facts = await revisionOfDocument(
+          workingCopy,
+          document,
+          reads,
+          true,
+        );
+        const text = codeTextOf(
+          valueAtPath(fieldsOf(facts?.value, document.format), source.path),
+        );
+        return [name, text === undefined ? { from } : { from, text }] as const;
+      }),
+    ),
+  );
 }
 
 /** The entry of a key: the bundle's, or else the one an earlier save created (the changeset's createdRecords). Undefined when neither has it. */

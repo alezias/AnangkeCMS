@@ -56,6 +56,9 @@ describe('parseSettings', () => {
         },
       },
       extraLanguages: ['rust'],
+      placeholders: {
+        threshold: { from: 'settings/shipping#threshold', label: 'Free from' },
+      },
     };
     const { $schema, version, ...settings } = file;
     expect(parse(file)).toEqual({ settings, warnings: [] });
@@ -222,6 +225,30 @@ describe('parseSettings', () => {
       'uiHints["a.b"].hidden must be true or false',
     ],
     [{ extraLanguages: [1] }, 'extraLanguages[0] must be a non-empty string'],
+    [
+      { placeholders: { 'a b': { from: 'x/y#z', label: 'A' } } },
+      'placeholders["a b"] must be letters, digits, "_" or "-"',
+    ],
+    [
+      { placeholders: { t: 'x' } },
+      'placeholders.t must be an object with from and label',
+    ],
+    [
+      { placeholders: { t: { from: 'x/y', label: 'A' } } },
+      'placeholders.t from must be "collection/name#field"',
+    ],
+    [
+      { placeholders: { t: { from: 'x/y#z#w', label: 'A' } } },
+      'placeholders.t from must be "collection/name#field"',
+    ],
+    [
+      { placeholders: { t: { from: 'x/y#z' } } },
+      'placeholders.t label must be a string',
+    ],
+    [
+      { placeholders: { t: { from: 'x/y#z', label: '' } } },
+      'placeholders.t label must not be empty',
+    ],
   ])('fails on %j and names the key', (value, message) => {
     expect(failureOf({ version: 1, ...value })).toBe(
       `anangke.json: ${message}`,
@@ -354,6 +381,7 @@ describe('the published JSON Schema', () => {
       'buildTimeFields',
       'uiHints',
       'extraLanguages',
+      'placeholders',
       ...CONFIG_ONLY_KEYS,
     ]);
     for (const key of CONFIG_ONLY_KEYS)

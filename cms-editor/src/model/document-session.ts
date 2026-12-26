@@ -62,6 +62,8 @@ export interface OpenDocument {
   readonly fixed?: boolean;
   /** How the document is shown on or taken off the site; absent for a document with no such switch. */
   readonly visibility?: VisibilityRule;
+  /** The settings file's codes that the document's help texts name, read once when it opens (see the server's answer). */
+  readonly placeholders?: DocumentBody['placeholders'];
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -416,6 +418,9 @@ export function createDocumentSession(
         ...(removable ? { removable: true } : {}),
         ...(fixed ? { fixed: true } : {}),
         ...visibilityFor(doc, entry, tree, shown),
+        ...(doc.placeholders === undefined
+          ? {}
+          : { placeholders: doc.placeholders }),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;

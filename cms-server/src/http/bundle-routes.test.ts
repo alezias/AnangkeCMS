@@ -2107,3 +2107,116 @@ describe('errors of the bundle routes', () => {
     },
   );
 });
+
+describe("GET /api/documents?key= with the settings file's codes", () => {
+  /** A bundle whose settings declare codes, and whose `pages` schema names some of them in its help texts. The document
+   *  `pages/home` holds `home`, and `settings/shipping` holds `shipping`. */
+  const codesBundle = async (home: string, shipping: string) => {
+    const dir = await bundleFolder({
+      'documents.json': JSON.stringify([
+        record({
+          key: 'pages/home',
+          file: 'src/pages/home.json',
+          format: 'json',
+        }),
+        record({
+          key: 'settings/shipping',
+          file: 'src/settings/shipping.json',
+          format: 'json',
+        }),
+      ]),
+      'schema.json': JSON.stringify({
+        pages: {
+          schema: {
+            type: 'object',
+            properties: {
+              note: {
+                type: 'string',
+                description:
+                  'Ship from {store}. Above {threshold} and {threshold}, not {unknown}.',
+              },
+              city: {
+                type: 'string',
+                description:
+                  'Helps at {city} and {flag}, {ghost}, {constructor}.',
+              },
+            },
+          },
+        },
+      }),
+      'settings.json': JSON.stringify({
+        settings: {
+          placeholders: {
+            threshold: {
+              from: 'settings/shipping#rates.threshold',
+              label: 'Free from',
+            },
+            store: { from: 'settings/shipping#name', label: 'Store' },
+            city: { from: 'settings/missing#city', label: 'City' },
+            flag: { from: 'settings/shipping#enabled', label: 'Flag' },
+            unused: { from: 'settings/shipping#name', label: 'Unused' },
+          },
+        },
+        warnings: [],
+      }),
+    });
+    const root = await tempWorkingCopy({
+      'src/pages/home.json': home,
+      'src/settings/shipping.json': shipping,
+    });
+    return { dir, root };
+  };
+
+  it('draws each code the help texts name with the saved value of its field, as text, and names no others', async () => {
+    const { dir, root } = await codesBundle(
+      '{"note":"x"}',
+      JSON.stringify({ rates: { threshold: 30 }, name: 'Shop', enabled: true }),
+    );
+    const body = await (
+      await appOver(dir, root).request('/api/documents?key=pages/home')
+    ).json();
+    expect(body.placeholders).toEqual({
+      threshold: { from: 'settings/shipping#rates.threshold', text: '30' },
+      store: { from: 'settings/shipping#name', text: 'Shop' },
+      city: { from: 'settings/missing#city' },
+      flag: { from: 'settings/shipping#enabled' },
+    });
+  });
+
+  it('cuts a text value at 40 characters', async () => {
+    const { dir, root } = await codesBundle(
+      '{"note":"x"}',
+      JSON.stringify({ name: 'n'.repeat(45) }),
+    );
+    const body = await (
+      await appOver(dir, root).request('/api/documents?key=pages/home')
+    ).json();
+    expect(body.placeholders.store).toEqual({
+      from: 'settings/shipping#name',
+      text: 'n'.repeat(40),
+    });
+  });
+
+  it('answers no codes for a document whose help texts name none that the file declares', async () => {
+    const dir = await bundleFolder({
+      'documents.json': JSON.stringify([
+        record({
+          key: 'pages/home',
+          file: 'src/pages/home.json',
+          format: 'json',
+        }),
+      ]),
+      'settings.json': JSON.stringify({
+        settings: {
+          placeholders: { threshold: { from: 'a/b#c', label: 'C' } },
+        },
+        warnings: [],
+      }),
+    });
+    const root = await tempWorkingCopy({ 'src/pages/home.json': '{}' });
+    const body = await (
+      await appOver(dir, root).request('/api/documents?key=pages/home')
+    ).json();
+    expect(body).not.toHaveProperty('placeholders');
+  });
+});

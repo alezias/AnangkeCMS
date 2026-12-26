@@ -3,7 +3,11 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
-import { FieldFrame, type FieldFrameProps } from './field-frame.tsx';
+import {
+  CodeContext,
+  FieldFrame,
+  type FieldFrameProps,
+} from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
 const mounted: HTMLElement[] = [];
@@ -37,6 +41,27 @@ async function mount(props: FieldFrameProps): Promise<HTMLElement> {
   document.body.append(root);
   await act(() => {
     render(<FieldFrame {...props} />, root);
+  });
+  return root;
+}
+
+/** Mounts the frame under the values of its codes: `codes` names the value each code draws, and a code it lacks stays as written. */
+async function mountWithCodes(
+  props: FieldFrameProps,
+  codes: Record<string, string>,
+): Promise<HTMLElement> {
+  const root = document.createElement('div');
+  mounted.push(root);
+  document.body.append(root);
+  const codeText = (name: string) =>
+    Object.hasOwn(codes, name) ? codes[name] : undefined;
+  await act(() => {
+    render(
+      <CodeContext.Provider value={codeText}>
+        <FieldFrame {...props} />
+      </CodeContext.Provider>,
+      root,
+    );
   });
   return root;
 }
@@ -195,5 +220,42 @@ describe('the help text of a field: at most two drawn lines', () => {
     drawnHeight(THREE_LINES);
     const root = await mount(propsOf({ description: 'Three lines.' }));
     expect(root.querySelector('button')?.textContent).toBe('Show more');
+  });
+
+  it('draws each code with its value beside it, and folds a long text with codes like any other', async () => {
+    drawnHeight(THREE_LINES);
+    const root = await mountWithCodes(
+      propsOf({
+        description:
+          'Ship from {store}, above {threshold}, {threshold}, {ghost}.',
+      }),
+      { store: 'Shop', threshold: '30' },
+    );
+    const chips = [...root.querySelectorAll('.code-value')];
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      '{store}Shop',
+      '{threshold}30',
+      '{threshold}30',
+    ]);
+    expect(root.querySelector('[id="address%help"]')?.textContent).toBe(
+      'Ship from {store}Shop, above {threshold}30, {threshold}30, {ghost}.',
+    );
+    expect(root.querySelector('.field-description')?.className).toBe(
+      'field-description is-folded',
+    );
+    expect(root.querySelector('button')?.textContent).toBe('Show more');
+  });
+
+  it('draws a code without a value as it is written, and never as HTML', async () => {
+    drawnHeight(TWO_LINES);
+    const root = await mountWithCodes(
+      propsOf({ description: '{tag} <b>x</b> {tag}' }),
+      { tag: '<i>y</i>' },
+    );
+    expect(root.querySelector('.code-value i')).toBeNull();
+    expect(root.querySelector('.code-value b')?.textContent).toBe('<i>y</i>');
+    expect(root.querySelector('[id="address%help"]')?.textContent).toBe(
+      '{tag}<i>y</i> <b>x</b> {tag}<i>y</i>',
+    );
   });
 });

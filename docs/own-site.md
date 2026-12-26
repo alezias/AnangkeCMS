@@ -255,6 +255,7 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |
 | `extraLanguages` | Code languages to load besides those of the site. |
+| `placeholders.<name>` | `{ "from": "<collection>/<document>#<field>", "label": "..." }`: a code `{<name>}` that a help text of your schema may name (letters, digits, `_` and `-`). `from` is the document and the field, with dots for nested keys, whose value the code shows. `label` is the name the editor's buttons will show for the code; the editor does not use it yet. See [codes in help texts](#codes-in-help-texts). |
 
 A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` works there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
 
@@ -340,6 +341,21 @@ The editor takes the words of a form from your schema, so an editor sees your na
 - **Shared schemas.** A `title` or `description` on a schema that several fields share (a Zod schema that Zod exports once under `$defs`) labels and describes every field that references it. A `title` or `description` written on the referencing field itself wins, for that field only.
 - **Lists of blocks.** The note under a block is the description of the block type that row holds. The description of the list's item schema as a whole is not shown; put it on the list, or on each block type.
 - Both come from Zod's JSON Schema export, so a schema that Zod cannot export has neither.
+
+### Codes in help texts
+
+A help text may name a code that the site's build fills in, such as `{threshold}`. Declare the code in `placeholders`, and the editor draws it as the code with its value beside it, in the help text of each field that names it:
+
+```json
+"placeholders": {
+  "threshold": { "from": "settings/shipping#freeFrom", "label": "Free shipping from" }
+}
+```
+
+- The value is the one of the document named by `from`, as it is saved: `30`, not `$30`. A text or a number is shown, cut at 40 characters. Any other value (true or false, a list, an object, nothing) leaves the code as it is written.
+- While that document is the one open in the editor, the value is its draft. Otherwise the editor shows the saved value, read when the document with the help text opens.
+- A code that the settings file does not declare, or a help text that names none, is shown as written. The text is text: a value is never read as HTML.
+- The build checks the key. A key of the wrong shape stops the build, with its name. A `from` whose document is not in the build, or whose field the build can read and finds missing, is a warning in the build's log and in `npm run doctor`.
 
 ## If the first build fails
 
