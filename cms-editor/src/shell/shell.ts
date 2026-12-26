@@ -48,7 +48,7 @@ import { errorLineOf, renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
 
 /** A line of the status bar's message: a failure that stays until the page renders again or the address changes. */
-export interface ShellMessage {
+interface ShellMessage {
   readonly level: 'error';
   readonly text: string;
 }
