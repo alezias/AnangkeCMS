@@ -202,6 +202,9 @@ export interface ScrollToMessage {
   relative: boolean;
   /** Move only when no part of what the page outlines for the path is in view. */
   ifAway?: boolean;
+  /** For a field that names another document, that document's key: the page goes to where it shows that document for the
+   *  field. Optional and additive. */
+  chosen?: string;
 }
 
 /** editor -> page: marks a field in the page, or clears the mark (`none`). A
@@ -219,6 +222,9 @@ export type HighlightMessage = { type: 'preview:highlight' } & (
        *  the page draws it only when it found the field through a relative. A value longer than 40 characters is cut to 40
        *  and ends with an ellipsis; the label stays whole. Optional and additive. */
       tag?: string;
+      /** For a field that names another document, that document's key: the page marks where it shows that document for the
+       *  field. Optional and additive. */
+      chosen?: string;
     }
   | {
       kind: 'moved';
@@ -466,7 +472,8 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
     typeof data.relative === 'boolean' &&
-    (data.ifAway === undefined || typeof data.ifAway === 'boolean')
+    (data.ifAway === undefined || typeof data.ifAway === 'boolean') &&
+    (data.chosen === undefined || typeof data.chosen === 'string')
   );
 }
 
@@ -478,6 +485,7 @@ export function isHighlightMessage(data: unknown): data is HighlightMessage {
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
     (data.tag === undefined || typeof data.tag === 'string') &&
+    (data.chosen === undefined || typeof data.chosen === 'string') &&
     (data.kind === 'editing' ||
       (data.kind === 'moved' &&
         isFieldPath(data.from) &&

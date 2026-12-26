@@ -2,6 +2,7 @@ import { type FieldNode, fieldTree } from 'cms-contract';
 import type { ShownMessage } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  canShow,
   fieldMarkOf,
   hasBodyLocator,
   isMappableNode,
@@ -656,5 +657,53 @@ describe('the places of a document', () => {
     expect(
       placesOf(withoutNegativeClaims(shown), 'data:src/social.json'),
     ).toStrictEqual(['footer']);
+  });
+});
+
+describe('canShow', () => {
+  const shown = () =>
+    shownFieldsOf(
+      '/',
+      {
+        'page/home': {
+          body: [
+            ['sections', 0, 'title'],
+            ['data', 'heading'],
+          ],
+          head: [],
+        },
+        'products/a': { body: [['name']], head: [] },
+        'products/b': { body: [], head: [['name']] },
+      },
+      true,
+    );
+
+  it.each([
+    ['the chosen document', ['sections', 1, 'product'], 'products/a', 0, true],
+    [
+      'a text of the item the field is in',
+      ['sections', 0, 'products', 2],
+      'products/z',
+      0,
+      true,
+    ],
+    ['another item only', ['sections', 1, 'product'], 'products/z', 0, false],
+    ['a document in the head only', ['lead'], 'products/b', 0, false],
+    ['a frontmatter with no group', ['data', 'lead'], 'products/z', 1, false],
+    ['a group named data', ['data', 'lead'], 'products/z', 0, true],
+  ])('%s', (_name, path, chosen, root, expected) => {
+    expect(canShow(shown(), 'page/home', path, chosen, root)).toBe(expected);
+  });
+
+  it('is the locator of the field itself for a field that names no document', () => {
+    expect(
+      canShow(shown(), 'page/home', ['sections', 0, 'title'], undefined, 0),
+    ).toBe(true);
+    expect(
+      canShow(shown(), 'page/home', ['sections', 0, 'lead'], undefined, 0),
+    ).toBe(false);
+    expect(canShow(undefined, 'page/home', ['lead'], 'products/a', 0)).toBe(
+      false,
+    );
   });
 });
