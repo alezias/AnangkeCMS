@@ -517,13 +517,16 @@ describe('the discard of a removed page’s cover', () => {
     });
     expect(lineOf(root)?.textContent).toBe('Changes discarded. Undo');
     time.advance(3000);
+    await edit(store, 'blog/b', 'B!');
     // A conflict on another document takes the one notice: the Undo is hidden, and its window stops.
-    await act(() => {
+    await act(async () => {
       workflow.addConflict({
         key: 'blog/b',
         revision: 'r2',
         value: { title: 'B2' },
       });
+      // The two changes of the document are compared.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(lineOf(root)?.classList.contains('visually-hidden')).toBe(true);
     // The live line's text changes with the conflict: the Undo line is gone from it while the conflict shows.

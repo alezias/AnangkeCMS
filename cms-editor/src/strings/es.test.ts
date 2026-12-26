@@ -33,6 +33,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   deleteInUse: { args: ['in-use-probe'] },
   placesMore: { args: [47], shows: ['47'] },
   breadcrumbItem: { args: [41] },
+  conflictFields: { args: ['conflict-name-probe'] },
+  otherVersion: { args: ['other-version-probe'] },
   itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
   notCmsOrigin: { args: ['http://cms.localhost:4400/'] },

@@ -1,5 +1,5 @@
 // The documents another tab has written while this tab holds them dirty. The flag is a notice, not a lock: both tabs
-// keep editing, and the last tab to write wins. A flag ends when this tab's copy stops being dirty (saved, discarded or
+// keep editing, and a later save joins the two changes. A flag ends when this tab's copy stops being dirty (saved, discarded or
 // deleted), because then there is no local edit left for the notice to warn about.
 
 import { effect, type ReadonlySignal, signal } from '@preact/signals';

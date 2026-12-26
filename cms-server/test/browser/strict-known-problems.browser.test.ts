@@ -22,6 +22,7 @@ import {
   rowsOf,
   STRICT,
   save,
+  savedValue,
   withEditor,
 } from './strict-page.ts';
 
@@ -257,10 +258,9 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: two tabs on one document, each changing a different field. Keeping one's own changes in the second tab writes the
-  // whole of its draft, so the field saved by the first goes back to what it was. Skipped while the handling of two tabs is
-  // being changed: the way out of the refusal is one of the things that change.
-  it.skip('keeps both changes when two tabs change different fields of one document', async () => {
+  // Two tabs on one document, each changing a different field: the second save is refused once, the two sets of changes
+  // are joined, and the editor sends the result by itself.
+  it('keeps both changes when two tabs change different fields of one document', async () => {
     await withEditor(browser, async ({ page: first, cmsOrigin }) => {
       const second = await first.context().newPage();
       await second.goto(`${cmsOrigin}/editor/`);
@@ -273,12 +273,21 @@ describe('flows on a strict schema that do not work yet', () => {
       expect(await save(first)).toBe(200);
 
       expect(await save(second)).toBe(409);
-      await second.getByRole('button', { name: 'Keep mine' }).click();
-      expect(await save(second)).toBe(200);
+      await browserExpect(
+        second.getByText('Changes made elsewhere were joined.', {
+          exact: true,
+        }),
+      ).toBeVisible();
       await openRow(second, 'cards', 0);
       await browserExpect(control(second, 'cards', 0, 'badge')).toHaveValue(
         'Top',
       );
+      await expect
+        .poll(async () => (await savedValue(second, STRICT)).title)
+        .toBe('Title of the second tab');
+      expect((await savedValue(second, STRICT)).cards).toMatchObject({
+        0: { badge: 'Top' },
+      });
     });
   }, 180_000);
 

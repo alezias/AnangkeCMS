@@ -12,6 +12,7 @@ import {
   type FieldTree,
   fieldTree,
   isHidden,
+  rootUnionOf,
   type SchemaBody,
   type VisibilityRule,
   visibilityOf,
@@ -75,6 +76,8 @@ interface CheckedTree {
   readonly tree: FieldTree;
   readonly format: DocumentBody['format'];
   readonly unreadable: boolean;
+  /** The key that names the type of a document whose root is a discriminated union: the tree holds that type's fields only. */
+  readonly rootDiscriminator?: string;
 }
 
 export interface DocumentSession {
@@ -156,6 +159,8 @@ export interface DocumentSession {
    *  is dropped. Returns whether the write was made. */
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
+  /** A change saved elsewhere was joined into a document's draft: the open form is built again from it. */
+  joined?(key: string, revision: string | null, saved: unknown): void;
   /** A discarded draft was put back: it is stored again and sent to the preview. The form of the document is drawn from it
    *  again when it is the open one; a new document, whose discard closed its form, opens again. */
   reinstated?(key: string): void;
@@ -333,10 +338,12 @@ export function createDocumentSession(
         doc = answer.body;
         records.set(key, doc);
       }
+      const root = rootUnionOf(schema.entries.get(doc.key.split('/')[0] ?? ''));
       return {
         tree: treeFrom(doc, schema.entries, draft),
         format: doc.format,
         unreadable: doc.error !== undefined,
+        ...(root && { rootDiscriminator: root.discriminator }),
       };
     },
 
@@ -586,6 +593,12 @@ export function createDocumentSession(
       // A new document has no saved copy to show: its discard closed the form, so the draft opens it again.
       if (open === undefined && entry.baseRevision === null)
         void session.open(key, { pinned: true });
+    },
+    joined(key, revision, saved) {
+      const doc = records.get(key);
+      if (doc !== undefined)
+        records.set(key, { ...doc, revision, value: saved });
+      if (current.peek()?.key === key) session.rebuildTree?.();
     },
     resolved(key) {
       changedDrafts.delete(key);

@@ -477,6 +477,8 @@ button.drawer-open {
 
 /* A conflict needs the room: it sits at the top of the scroll area, with its two choices. */
 .conflict {
+  /* The cut line below must not widen the panel. */
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -486,10 +488,32 @@ button.drawer-open {
   border-radius: 8px;
 }
 
-.conflict p {
+.conflict p,
+.conflict ul {
   flex: 1 1 100%;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The fields to choose between, each a button that opens it. */
+.conflict ul {
+  min-width: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The name of a field stands over its other version, at the same edge. */
+.conflict li button {
+  margin-inline-start: -0.625rem;
+  font-weight: 600;
+}
+
+/* The other version of a field, cut to one line. */
+.conflict li p {
+  overflow: hidden;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .save-actions {

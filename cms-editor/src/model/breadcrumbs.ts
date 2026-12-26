@@ -47,15 +47,14 @@ export function fieldsOf(
   return (branchOf(node, value) ?? only)?.fields ?? [];
 }
 
-/** The label of each step of a field path, read from the tree that `fields` make up: a key shows its field's label, and a
- *  list position has none (undefined). A key the tree does not hold, and every step after it, has none too. A block has no
- *  step of its own: its fields follow the list position of its row, and `data`, the document's values, says which block
- *  that is. */
-export function stepLabelsOf(
+/** The node each step of a field path names in the tree that `fields` make up, undefined for a step that names none, and for
+ *  every step after it. A block has no step of its own: its fields follow the list position of its row, and `data`, the
+ *  document's values, says which block that is. */
+export function stepNodesOf(
   fields: readonly FieldNode[],
   path: readonly FieldSegment[],
   data: unknown,
-): readonly (string | undefined)[] {
+): readonly (FieldNode | undefined)[] {
   // The fields the next key is looked up in, and the node the last step named: each is undefined once a step names nothing.
   let scope: readonly FieldNode[] | undefined = fields;
   let node: FieldNode | undefined;
@@ -69,8 +68,20 @@ export function stepLabelsOf(
         : scope?.find((child) => child.key === segment);
     value = getPath(value, [segment]);
     scope = node === undefined ? undefined : fieldsOf(node, value);
-    return typeof segment === 'number' ? undefined : node?.label || undefined;
+    return node;
   });
+}
+
+/** The label of each step of a field path: a key shows its field's label, and a list position and a key the tree does not hold
+ *  have none (undefined). */
+export function stepLabelsOf(
+  fields: readonly FieldNode[],
+  path: readonly FieldSegment[],
+  data: unknown,
+): readonly (string | undefined)[] {
+  return stepNodesOf(fields, path, data).map((node, step) =>
+    typeof path[step] === 'number' ? undefined : node?.label || undefined,
+  );
 }
 
 /** How many leading segments of a field path are a level the editor does not show: the `data` of a Markdown or MDX document, whose
