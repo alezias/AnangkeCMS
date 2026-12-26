@@ -7,10 +7,12 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import {
   collectionOfKey,
   type DocumentBody,
+  type DocumentUsageBody,
   type FieldNode,
   type FieldTree,
   fieldTree,
   isHidden,
+  rootUnionOf,
   type SchemaBody,
   type VisibilityRule,
   visibilityOf,
@@ -22,6 +24,7 @@ import {
   type FetchLike,
   getCollection,
   getDocument,
+  getDocumentUsage,
   getSchema,
 } from '../api/api.ts';
 import {
@@ -64,6 +67,8 @@ export interface OpenDocument {
   readonly fixed?: boolean;
   /** How the document is shown on or taken off the site; absent for a document with no such switch. */
   readonly visibility?: VisibilityRule;
+  /** The settings file's codes that the document's help texts name, read once when it opens (see the server's answer). */
+  readonly placeholders?: DocumentBody['placeholders'];
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -71,6 +76,8 @@ interface CheckedTree {
   readonly tree: FieldTree;
   readonly format: DocumentBody['format'];
   readonly unreadable: boolean;
+  /** The key that names the type of a document whose root is a discriminated union: the tree holds that type's fields only. */
+  readonly rootDiscriminator?: string;
 }
 
 export interface DocumentSession {
@@ -92,9 +99,20 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
+  /** The value this session holds for a document it has read, whole, with its format: the draft when there is one, else
+   *  the saved value (also after a save or a discard). Undefined when this session has not read the document. Read at once,
+   *  so a caller reads it when it draws. */
+  heldValue(
+    key: string,
+  ):
+    | { readonly value: unknown; readonly format: DocumentBody['format'] }
+    | undefined;
   /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
    *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
   listed(key: string): Promise<boolean>;
+  /** The places that name a document, as the server finds them in the saved content: each field of another document that
+   *  points at it. Undefined when the server cannot answer. */
+  usersOf(key: string): Promise<DocumentUsageBody['places'] | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
    *  document, not an earlier decision, so a reopened draft is still marked. False while the page has not rendered. */
   readonly offPage: ReadonlySignal<boolean>;
@@ -141,6 +159,8 @@ export interface DocumentSession {
    *  is dropped. Returns whether the write was made. */
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
+  /** A change saved elsewhere was joined into a document's draft: the open form is built again from it. */
+  joined?(key: string, revision: string | null, saved: unknown): void;
   /** A discarded draft was put back: it is stored again and sent to the preview. The form of the document is drawn from it
    *  again when it is the open one; a new document, whose discard closed its form, opens again. */
   reinstated?(key: string): void;
@@ -318,10 +338,12 @@ export function createDocumentSession(
         doc = answer.body;
         records.set(key, doc);
       }
+      const root = rootUnionOf(schema.entries.get(doc.key.split('/')[0] ?? ''));
       return {
         tree: treeFrom(doc, schema.entries, draft),
         format: doc.format,
         unreadable: doc.error !== undefined,
+        ...(root && { rootDiscriminator: root.discriminator }),
       };
     },
 
@@ -335,6 +357,19 @@ export function createDocumentSession(
       return (
         answer.ok && answer.body.documents.some((item) => item.key === key)
       );
+    },
+
+    async usersOf(key) {
+      const answer = await getDocumentUsage(fetchImpl, key);
+      return answer.ok ? answer.body.places : undefined;
+    },
+
+    heldValue(key) {
+      const doc = records.get(key);
+      const entry = store.entry(key)?.peek();
+      return doc === undefined || entry === undefined
+        ? undefined
+        : { value: entry.value, format: doc.format };
     },
 
     async searchable(key) {
@@ -419,6 +454,9 @@ export function createDocumentSession(
         ...(removable ? { removable: true } : {}),
         ...(fixed ? { fixed: true } : {}),
         ...visibilityFor(doc, entry, tree, shown),
+        ...(doc.placeholders === undefined
+          ? {}
+          : { placeholders: doc.placeholders }),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;
@@ -555,6 +593,12 @@ export function createDocumentSession(
       // A new document has no saved copy to show: its discard closed the form, so the draft opens it again.
       if (open === undefined && entry.baseRevision === null)
         void session.open(key, { pinned: true });
+    },
+    joined(key, revision, saved) {
+      const doc = records.get(key);
+      if (doc !== undefined)
+        records.set(key, { ...doc, revision, value: saved });
+      if (current.peek()?.key === key) session.rebuildTree?.();
     },
     resolved(key) {
       changedDrafts.delete(key);

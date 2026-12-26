@@ -141,7 +141,7 @@ describe('failureMessages', () => {
     ]);
   });
 
-  it('names each document of a 409 conflict, next to its form', async () => {
+  it('says nothing of a 409 conflict, which the page answers itself', async () => {
     const failure = await refusedWith(409, {
       error: 'conflict',
       documents: [
@@ -149,12 +149,8 @@ describe('failureMessages', () => {
         { key: 'blog/b', revision: null },
       ],
     });
-    const changed =
-      'Changed since you opened it. Reload to take the saved version, or keep yours.';
-    expect(failureMessages(failure)).toEqual([
-      { level: 'error', text: changed, field: 'blog/a' },
-      { level: 'error', text: changed, field: 'blog/b' },
-    ]);
+    // The page answers a conflict itself: it joins the two changes, or asks in its own notice.
+    expect(failureMessages(failure)).toEqual([]);
   });
 
   it('puts each 422 issue next to its document, with its path', async () => {
@@ -688,7 +684,7 @@ describe('the texts of a new document and of a delete', () => {
     ]);
   });
 
-  it('answers a conflict on a create with the exists text, and any other conflict with the usual one', async () => {
+  it('answers a conflict on a create with the exists text, and says nothing of any other conflict', async () => {
     const failure = await refusedWith(409, {
       error: 'conflict',
       documents: [
@@ -698,11 +694,6 @@ describe('the texts of a new document and of a delete', () => {
     });
     expect(saveFailureMessages(failure, new Set(['blog/new']))).toStrictEqual([
       { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
-      {
-        level: 'error',
-        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
-        field: 'blog/a',
-      },
     ]);
   });
 
@@ -748,6 +739,16 @@ describe('the texts of a new document and of a delete', () => {
     expect(deleteFailureMessages(failure)).toStrictEqual(
       failureMessages(failure),
     );
+  });
+
+  it('says of each document of a 409 conflict that it was not deleted', async () => {
+    const failure = await refusedWith(409, {
+      error: 'conflict',
+      documents: [{ key: 'blog/a', revision: 'r2' }],
+    });
+    expect(deleteFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.deleteChanged, field: 'blog/a' },
+    ]);
   });
 });
 

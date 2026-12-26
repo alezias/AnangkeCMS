@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -81,7 +82,7 @@ describe('a block with no image at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const blockAt = (position: number) =>
           legends

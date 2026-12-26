@@ -33,9 +33,6 @@ function coded(
 const plain = (kind: 'network' | 'shape' | 'http', status: number) =>
   ({ kind, status, text: 'boom' }) satisfies ApiFailure;
 
-const CONFLICT =
-  'Changed since you opened it. Reload to take the saved version, or keep yours.';
-
 describe('save messages', () => {
   it('words each warning, with its path in front, next to its document', () => {
     expect(
@@ -126,7 +123,6 @@ describe('save messages', () => {
       409,
     );
     expect(saveFailureMessages(failure, new Set(['blog/b']))).toEqual([
-      { level: 'error', text: CONFLICT, field: 'blog/a' },
       {
         level: 'error',
         text: '"blog/b" already exists. Pick another title.',
@@ -139,10 +135,7 @@ describe('save messages', () => {
         text: "The server's answer was not understood. Reload before you save again.",
       },
     ]);
-    expect(failureMessages(failure)).toEqual([
-      { level: 'error', text: CONFLICT, field: 'blog/a' },
-      { level: 'error', text: CONFLICT, field: 'blog/b' },
-    ]);
+    expect(failureMessages(failure)).toEqual([]);
   });
 
   it('words a failed request with no code', () => {

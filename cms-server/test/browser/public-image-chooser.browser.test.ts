@@ -14,6 +14,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { ROW_WORDS } from './block-words.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -75,7 +76,7 @@ async function openBannerImage(
   const banner = page
     .getByRole('group', { name: /^Blocks/ })
     .locator('.list-row')
-    .filter({ has: page.locator('.row-block', { hasText: /^banner$/ }) })
+    .filter({ has: page.locator(ROW_WORDS, { hasText: /^Banner$/ }) })
     .first();
   await banner.locator(':scope > .row-head > .row-toggle').click();
   return banner

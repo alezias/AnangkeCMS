@@ -79,6 +79,16 @@ describe('a field with its own control', () => {
     expect(front?.focusOn).toBe(el(root, 'field-data-title'));
   });
 
+  it.each(['data-field-path', 'data-path'])(
+    'is the control after the field’s Undo, which a press of Enter would use (%s)',
+    (marker) => {
+      const root = formOf(
+        `<div ${marker}='["a"]'><button class="undo"></button><input id="field-a"></div>`,
+      );
+      expect(targetOf(root, field('a'))?.focusOn).toBe(el(root, 'field-a'));
+    },
+  );
+
   it('is nothing when no exact path marker stands for it, even if an id matches', () => {
     const root = formOf(
       `<input id="field-a"><input id="field-a-b">

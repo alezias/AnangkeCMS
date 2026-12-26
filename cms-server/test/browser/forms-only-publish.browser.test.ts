@@ -18,6 +18,7 @@ import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { parse } from 'yaml';
 import { git } from '../helpers/git.ts';
+import { BLOCK_WORDS } from './block-words.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -196,12 +197,12 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
           .locator(`section.form[data-document="${PRODUCT}"]`)
           .waitFor();
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         await browserExpect(legends).toHaveCount(6);
         await blockButton(blocks, 2, 'Remove item 2').click();
         await browserExpect(legends).toHaveCount(5);
         await blockButton(blocks, 5, 'Move item 5 up').click();
-        await browserExpect(legends.nth(3)).toHaveText('cta');
+        await browserExpect(legends.nth(3)).toHaveText('Cta');
 
         // Save: one request for both documents, and it answers 200.
         const before = (await git(remote, ['rev-parse', 'main'])).trim();

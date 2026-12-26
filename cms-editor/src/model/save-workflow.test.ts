@@ -14,6 +14,9 @@ import type { ActionPhase } from './action-states.ts';
 import { createDraftStore, type DraftStore } from './draft-store.ts';
 import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
 
+/** Lets a conflict's two changes be compared. */
+const compared = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /** A saved change that waits for a publish, so a publish is not refused for having nothing to send. */
 function listedChanges(): Response {
   return Response.json({
@@ -556,6 +559,7 @@ describe('save workflow', () => {
     await workflow.save();
     await workflow.publish();
     workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    await compared();
     await workflow.resolve('a', 'discard');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(workflow.conflicts.value).toEqual([
@@ -588,6 +592,7 @@ describe('save workflow', () => {
     workflow.addConflict({ key: 'a', revision: null });
     const resolving = workflow.resolve('a', 'keep');
     expect(workflow.busy.value).toBe(true);
+    await compared();
     finish();
     await resolving;
     expect(workflow.busy.value).toBe(false);
@@ -714,6 +719,7 @@ describe('save workflow', () => {
     store.open('a', { revision: 'r1', value: 1 });
     store.open('b', { revision: 'r1', value: 1 });
     store.set('a', [], 2);
+    store.set('b', [], 2);
     const fetchImpl = vi.fn<FetchLike>(async () =>
       Response.json({
         key: 'a',
@@ -737,13 +743,15 @@ describe('save workflow', () => {
     expect(workflow.changes.value).toEqual([]);
     workflow.addConflict({ key: 'a', revision: 'r2', value: 4 });
     workflow.addConflict({ key: 'b', revision: 'r2', value: 5 });
+    await compared();
     workflow.addConflict({ key: 'a', revision: 'r3' });
+    await compared();
     expect(workflow.conflicts.value).toEqual([
       { key: 'b', revision: 'r2', value: 5 },
-      { key: 'a', revision: 'r3' },
+      { key: 'a', revision: 'r3', value: 3 },
     ]);
     await workflow.resolve('absent', 'keep');
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
     await workflow.resolve('a', 'keep');
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(store.entry('a')?.value).toEqual({
@@ -761,6 +769,7 @@ describe('save workflow', () => {
   it('keeps a conflict when its latest value cannot be read', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
     const workflow = createSaveWorkflow({
       store,
       ready: signal(true),
@@ -769,10 +778,11 @@ describe('save workflow', () => {
       fetchImpl: async () => new Response('offline', { status: 503 }),
     });
     workflow.addConflict({ key: 'a', revision: 'new' });
+    await compared();
     await workflow.resolve('a', 'discard');
     expect(workflow.conflicts.value).toEqual([{ key: 'a', revision: 'new' }]);
     expect(workflow.messages.value[0]?.level).toBe('error');
-    expect(store.entry('a')?.value.value).toBe(1);
+    expect(store.entry('a')?.value.value).toBe(2);
     expect(workflow.busy.value).toBe(false);
   });
 
@@ -825,7 +835,8 @@ describe('save workflow', () => {
     expect(workflow.publishBlock.value).toBe('restoring');
     restored.value = true;
     expect(workflow.publishBlock.value).toBe('unsaved');
-    workflow.addConflict({ key: 'a', revision: 'r', value: 1 });
+    workflow.addConflict({ key: 'a', revision: 'r', value: 3 });
+    await compared();
     expect(workflow.publishBlock.value).toBe('conflict');
     const pending = workflow.resolve('a', 'keep');
     expect(workflow.busy.value).toBe(true);
@@ -993,6 +1004,7 @@ describe('save workflow', () => {
         }),
     });
     workflow.addConflict({ key: 'a', revision: 'r2', value: 'theirs' });
+    await compared();
     expect(workflow.canSave.value).toBe(false);
     await workflow.resolve('a', 'keep');
     expect(store.entry('a')?.value).toEqual({
@@ -1001,6 +1013,7 @@ describe('save workflow', () => {
       dirty: true,
     });
     workflow.addConflict({ key: 'a', revision: 'r3', value: 'new' });
+    await compared();
     await workflow.resolve('a', 'discard');
     expect(store.entry('a')?.value).toEqual({
       baseRevision: 'r3',
@@ -1017,6 +1030,7 @@ describe('save workflow', () => {
   it('calls discarded when a conflicted discard commits, and not for keep mine', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
     const discarded = vi.fn();
     const workflow = createSaveWorkflow({
       store,
@@ -1027,9 +1041,11 @@ describe('save workflow', () => {
       discarded,
     });
     workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    await compared();
     await workflow.resolve('a', 'keep');
     expect(discarded).not.toHaveBeenCalled();
-    workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    workflow.addConflict({ key: 'a', revision: 'r3', value: 4 });
+    await compared();
     await workflow.resolve('a', 'discard');
     expect(discarded).toHaveBeenCalledExactlyOnceWith('a');
   });
@@ -1913,7 +1929,7 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     expect(workflow.removing.value).toBeUndefined();
   });
 
-  it('shows a delete answered with a conflict as one to resolve, and a retry after keep sends the current revision', async () => {
+  it('says a delete answered with a conflict did not happen, and a retry sends the current revision', async () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
     const sent: unknown[] = [];
@@ -1945,18 +1961,16 @@ describe('save workflow: delete, and a create whose id is taken', () => {
       refresh: vi.fn(async () => undefined),
     });
     await workflow.remove('blog/a');
-    expect(workflow.conflicts.value).toStrictEqual([
-      { key: 'blog/a', revision: 'r9', value: { title: 'Theirs' } },
-    ]);
-    expect(workflow.messages.value).toStrictEqual([
-      {
-        level: 'error',
-        text: 'Changed since you opened it. Reload to take the saved version, or keep yours.',
-        field: 'blog/a',
-      },
-    ]);
-    await workflow.resolve('blog/a', 'keep');
+    // The draft holds no change of its own, so it takes what was saved elsewhere, and the delete is not sent again.
     expect(workflow.conflicts.value).toStrictEqual([]);
+    expect(store.entry('blog/a')?.value.value).toStrictEqual({
+      title: 'Theirs',
+    });
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: en.deleteChanged, field: 'blog/a' },
+      { level: 'ok', text: en.joinedElsewhere },
+    ]);
+    expect(sent).toHaveLength(1);
     await workflow.remove('blog/a');
     expect(sent).toStrictEqual([
       { changes: [{ document: 'blog/a', baseRevision: 'r1', deleted: true }] },
@@ -2758,8 +2772,8 @@ describe('save workflow: the messages after an edit', () => {
     );
     await workflow.save();
     await workflow.edited('a');
-    expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: en.saveConflict, field: 'a' },
+    expect(workflow.conflicts.value).toStrictEqual([
+      { key: 'a', revision: 'r9', value: 3 },
     ]);
   });
 

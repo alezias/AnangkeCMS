@@ -6,8 +6,10 @@ import {
   changesAnswerSchema,
   type DocumentBody,
   type DocumentListBody,
+  type DocumentUsageBody,
   documentAnswerSchema,
   documentListAnswerSchema,
+  documentUsageAnswerSchema,
   type ErrorBody,
   type ErrorCode,
   errorTable,
@@ -207,6 +209,18 @@ export function getDocument(
     fetchImpl,
     `/api/documents?key=${encodeURIComponent(key)}`,
     editorDocumentSchema,
+  );
+}
+
+/** `GET /api/documents/usage?key=`: the places that name one document, asked before a delete. */
+export function getDocumentUsage(
+  fetchImpl: FetchLike,
+  key: string,
+): Promise<ApiResult<DocumentUsageBody>> {
+  return request(
+    fetchImpl,
+    `/api/documents/usage?key=${encodeURIComponent(key)}`,
+    documentUsageAnswerSchema,
   );
 }
 

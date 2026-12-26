@@ -199,7 +199,11 @@ describe('the line under the buttons after a publish (Chromium)', () => {
         await editHome(page, 'Published line, after a refused delete');
         await saveOnce(page);
 
-        // A post names this author, so the server refuses its delete: the refusal is an alert in the strip.
+        // A post names this author, so the server refuses its delete: the refusal is an alert in the strip. The editor asks for
+        // the places first; it is answered none, as when the post names the author just after, so the delete is sent.
+        await page.route('**/api/documents/usage?*', (route) =>
+          route.fulfill({ json: { places: [] } }),
+        );
         // The open home document hides the list: Back closes it first, and its saved change stays.
         const back = page.locator('.panel-back');
         if ((await back.count()) > 0) await back.click();
