@@ -563,6 +563,8 @@ export function trackedTextFiles(
     execFileSync('git', ['ls-files', '-z'], {
       cwd: root,
       encoding: 'utf8',
+      // Every tracked file is listed, so the output grows with the repository; Node's default limit is 1 MB.
+      maxBuffer: 64 * 1024 * 1024,
     })
       .split('\0')
       .filter(Boolean),
