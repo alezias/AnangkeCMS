@@ -114,7 +114,7 @@ export const es: Strings = {
   savingLine: 'Guardando…',
   savedLine: 'Guardado.',
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
-  publishingLine: 'Publicando…',
+  publishingLine: 'Comprobando el sitio, puede tardar unos minutos…',
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
   publishRetryDrafts: (button) =>

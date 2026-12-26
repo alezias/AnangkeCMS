@@ -112,7 +112,7 @@ export const en: Strings = {
   savingLine: 'Saving…',
   savedLine: 'Saved.',
   savedUpdatingLine: 'Saved. The preview is updating.',
-  publishingLine: 'Publishing…',
+  publishingLine: 'Checking the site, this can take a few minutes…',
   waitingForPreview: 'Waiting for the preview to finish updating…',
   publishNeedsRestore: 'Wait while your unsaved changes are restored.',
   publishRetryDrafts: (button) => `To continue, press "${button}" above.`,
