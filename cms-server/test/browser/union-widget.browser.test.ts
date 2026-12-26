@@ -13,6 +13,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
 import { chooseButtonIn, chooseImage } from './public-image.ts';
 import { withRig } from './rig.ts';
 
@@ -122,6 +123,9 @@ function fieldIn(scope: Locator, key: string): Locator {
  * The Move or Remove button `label` of the block at `position` (1-based) of a block list. A block's own buttons are in the
  * header of its row; the buttons of the lists inside the block are in its body, so they are not matched.
  */
+const capitalized = (type: string): string =>
+  type.charAt(0).toUpperCase() + type.slice(1);
+
 function blockButton(
   blocks: Locator,
   position: number,
@@ -177,7 +181,7 @@ describe('the union widget at /editor/ on the CMS origin', () => {
 
         // The blocks: one list, whose rows are named by their block type (the type). A block that is added opens.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const blockAt = (position: number) =>
           legends
@@ -199,7 +203,9 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         const shown: string[] = [];
         const images: [position: number, path: string][] = [];
         for (const [index, type] of TYPES.entries()) {
-          await browserExpect(legends.nth(existing + index)).toHaveText(type);
+          await browserExpect(legends.nth(existing + index)).toHaveText(
+            capitalized(type),
+          );
           const block = blockAt(existing + index);
           if (type === 'services') {
             await fillServices(block);
@@ -268,30 +274,30 @@ describe('the union widget at /editor/ on the CMS origin', () => {
         await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
 
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         await browserExpect(legends).toHaveCount(6);
         expect(await legends.allTextContents()).toEqual([
-          'banner',
-          'highlight',
-          'pricing',
-          'testimonials',
-          'faq',
-          'cta',
+          'Banner',
+          'Highlight',
+          'Pricing',
+          'Testimonials',
+          'Faq',
+          'Cta',
         ]);
 
         // The pricing block moves up, above the highlight.
         await blockButton(blocks, 3, 'Move item 3 up').click();
-        await browserExpect(legends.nth(1)).toHaveText('pricing');
+        await browserExpect(legends.nth(1)).toHaveText('Pricing');
 
         // The testimonials block is now the fourth, and it is removed.
         await blockButton(blocks, 4, 'Remove item 4').click();
         await browserExpect(legends).toHaveCount(5);
         expect(await legends.allTextContents()).toEqual([
-          'banner',
-          'pricing',
-          'highlight',
-          'faq',
-          'cta',
+          'Banner',
+          'Pricing',
+          'Highlight',
+          'Faq',
+          'Cta',
         ]);
         expect(pageErrors).toEqual([]);
       } finally {

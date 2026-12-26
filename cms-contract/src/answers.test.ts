@@ -4,6 +4,7 @@ import {
   diagnosticsAnswerSchema,
   documentAnswerSchema,
   documentListAnswerSchema,
+  documentUsageAnswerSchema,
   mediaAnswerSchema,
   mediaUsageAnswerSchema,
   overlayAnswerSchema,
@@ -352,6 +353,7 @@ describe('answer schemas refuse what the routes never send', () => {
     ['GET /api/schema', schemaAnswerSchema],
     ['GET /api/documents?collection=', documentListAnswerSchema],
     ['GET /api/documents?key=', documentAnswerSchema],
+    ['GET /api/documents/usage', documentUsageAnswerSchema],
     ['GET /api/status', statusAnswerSchema],
     ['GET /api/changes', changesAnswerSchema],
     ['PUT /api/changes, 200', saveAnswerSchema],
@@ -808,6 +810,43 @@ describe('publicMediaAnswerSchema', () => {
     ['a truncated that is a string', { files: [], truncated: 'no' }],
   ])('refuses %s', (_name, value) => {
     expect(publicMediaAnswerSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('documentUsageAnswerSchema', () => {
+  const place = {
+    document: 'blog/a',
+    title: 'First post',
+    path: ['data', 'author'],
+  };
+  const body = { places: [place] };
+
+  it('keeps every field of the answer, with a path of any depth', () => {
+    expect(documentUsageAnswerSchema.parse(body)).toStrictEqual(body);
+    const root = {
+      places: [{ document: 'blog/a', title: 'First post', path: [0] }],
+    };
+    expect(documentUsageAnswerSchema.parse(root)).toStrictEqual(root);
+    const none = { places: [] };
+    expect(documentUsageAnswerSchema.parse(none)).toStrictEqual(none);
+  });
+
+  it.each([
+    ['no places', {}],
+    ['a places that is not a list', { places: 'blog/a' }],
+    [
+      'a place with no document',
+      { places: [{ ...place, document: undefined }] },
+    ],
+    ['a place with no title', { places: [{ ...place, title: undefined }] }],
+    ['a place with no path', { places: [{ ...place, path: undefined }] }],
+    ['a path that is a string', { places: [{ ...place, path: 'author' }] }],
+    [
+      'a path segment that is a boolean',
+      { places: [{ ...place, path: [true] }] },
+    ],
+  ])('refuses %s', (_name, value) => {
+    expect(documentUsageAnswerSchema.safeParse(value).success).toBe(false);
   });
 });
 

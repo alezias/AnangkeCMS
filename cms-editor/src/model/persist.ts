@@ -54,12 +54,17 @@ export function draftStorageKey(site: string, documentKey: string): string {
 /** Keeps a document's draft in storage as the store holds it now: a document that differs from its saved value is queued for
  *  a write, and one that does not (typed back, saved, discarded) has its stored draft removed, and its queued write dropped. */
 export function persistDraftOf(
-  store: Pick<DraftStore, 'entry'>,
+  store: Pick<DraftStore, 'entry' | 'startedFrom'>,
   persister: Pick<DraftPersister, 'schedule' | 'remove'>,
   documentKey: string,
 ): void {
   const entry = store.entry(documentKey)?.peek();
-  if (entry?.dirty === true) persister.schedule(documentKey, entry);
+  const base = store.startedFrom(documentKey);
+  if (entry?.dirty === true)
+    persister.schedule(
+      documentKey,
+      base === undefined ? entry : { ...entry, base },
+    );
   else persister.remove(documentKey);
 }
 
@@ -193,8 +198,7 @@ export function readStoredDrafts(
     if (draft !== undefined)
       drafts.push({
         documentKey: key.slice(prefix.length),
-        baseRevision: draft.baseRevision,
-        value: draft.value,
+        ...draft,
       });
   }
   return drafts;
@@ -216,7 +220,11 @@ function parseDraft(text: string | null): StoredDraft | undefined {
   )
     return undefined;
   if (!Object.hasOwn(parsed, 'value')) return undefined;
-  return { baseRevision: parsed.baseRevision, value: parsed.value };
+  return {
+    baseRevision: parsed.baseRevision,
+    value: parsed.value,
+    ...(Object.hasOwn(parsed, 'base') ? { base: parsed.base } : {}),
+  };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -854,7 +854,7 @@ const WORD_BOUNDARY =
 /** A key made readable: `meta_title` becomes "Meta title", `greetingTemplate` "Greeting template", `pageURL` "Page URL" and
  *  `item2Name` "Item2 name". The first word is capitalised; a word cut out of camel case is lowercase, and a run of capitals
  *  stays as written. The words around `_` and `-` keep their case. */
-function readableLabel(key: string): string {
+export function readableLabel(key: string): string {
   const words = key
     .split(WORD_BOUNDARY)
     .map((word, index) =>

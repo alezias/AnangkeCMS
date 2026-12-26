@@ -168,7 +168,7 @@ describe('editor save and publish', () => {
           await page.getByRole('button', { name: 'Keep mine' }).count(),
         ).toBe(1);
         expect(
-          await page.getByRole('button', { name: 'Discard mine' }).count(),
+          await page.getByRole('button', { name: 'Use the others' }).count(),
         ).toBe(1);
       } finally {
         await context.close();

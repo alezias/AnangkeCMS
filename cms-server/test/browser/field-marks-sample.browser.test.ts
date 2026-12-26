@@ -128,11 +128,18 @@ function unmarkedFields(page: Page, key: string): Promise<string[]> {
         .filter((row) => {
           const marked = row.querySelector('.field-mark') !== null;
           const acted = [...row.querySelectorAll('button')].some((button) =>
-            actions.test(button.textContent?.trim() ?? ''),
+            actions.test(
+              button.getAttribute('aria-label') ??
+                button.textContent?.trim() ??
+                '',
+            ),
           );
           return !marked && !acted;
         })
-        .map((row) => row.querySelector('.label')?.textContent?.trim() ?? '');
+        .map(
+          (row) =>
+            row.querySelector('.label, .row-mark')?.textContent?.trim() ?? '',
+        );
     }, ACTIONS.source);
 }
 

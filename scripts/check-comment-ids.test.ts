@@ -1,10 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   decisionNumbersIn,
   findViolations,
   isScannedPath,
   type TextFile,
+  trackedTextFiles,
 } from './check-comment-ids.ts';
 
 function violationsOf(path: string, text: string): string[] {
@@ -235,5 +239,28 @@ describe('isScannedPath', () => {
     expect(isScannedPath('sample-site/src/content/a.md')).toBe(false);
     expect(isScannedPath('sample-site/src/pages/index.astro')).toBe(true);
     expect(isScannedPath('cms-server/src/save/body.ts')).toBe(true);
+  });
+});
+
+describe('trackedTextFiles', () => {
+  it('lists every tracked file when the listing is longer than 1 MB', () => {
+    const root = mkdtempSync(join(tmpdir(), 'comment-ids-'));
+    try {
+      const git = (args: string[], input?: string): string =>
+        execFileSync('git', args, { cwd: root, encoding: 'utf8', input });
+      git(['init', '-q']);
+      writeFileSync(join(root, 'empty'), '');
+      const blob = git(['hash-object', '-w', 'empty']).trim();
+      // Index entries only: no file is on disk, and trackedTextFiles is given a reader that never reads.
+      const index = Array.from(
+        { length: 20_000 },
+        (_, i) =>
+          `100644 ${blob} 0\tsrc/${'x'.repeat(60)}-${String(i).padStart(5, '0')}.ts`,
+      );
+      git(['update-index', '--index-info'], `${index.join('\n')}\n`);
+      expect(trackedTextFiles(root, undefined, () => '')).toHaveLength(20_000);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

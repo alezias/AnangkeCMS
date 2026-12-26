@@ -5,12 +5,15 @@
 import { computed, type ReadonlySignal } from '@preact/signals';
 import {
   branchOf,
+  codeSourceOf,
+  codeTextOf,
   type FieldNode,
   type FieldSegment,
   type FieldTree,
   isHidden,
   isRefusedKey,
 } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import {
   useEffect,
   useLayoutEffect,
@@ -20,6 +23,7 @@ import {
 } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import { bodyViewOf } from '../model/body-view.ts';
+import type { ClickTarget } from '../model/click-to-edit.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { sameValue } from '../model/draft-store.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
@@ -35,6 +39,7 @@ import {
   idOfBody,
   idOfChild,
   idOfDescription,
+  idOfItemDescription,
   idOfRow,
 } from '../model/field-ids.ts';
 import {
@@ -70,10 +75,16 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
-import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowTitleOf,
+} from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
+import { usageButtonsOf } from '../model/usage-places.ts';
 import type { ScrollAsk, ScrollOutcome } from '../preview/controller.ts';
 import type { Strings } from '../strings/strings.ts';
 import { cardOf, pulseArrival } from './arrival-pulse.ts';
@@ -81,7 +92,7 @@ import { BodyGate } from './body-gate.tsx';
 import { DocumentDelete } from './document-delete.tsx';
 import { DocumentHeading } from './document-heading.tsx';
 import { useChangedMark } from './draft-mark.tsx';
-import { FieldDescription } from './fields/field-frame.tsx';
+import { CodeContext, FieldDescription } from './fields/field-frame.tsx';
 import type {
   FieldPreview,
   FieldProps,
@@ -93,7 +104,7 @@ import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { Icon } from './icons.tsx';
-import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
+import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
 import {
   landedControlOf,
   landInBand,
@@ -107,6 +118,8 @@ export interface DocumentFormProps {
   readonly session: DocumentSession;
   /** Deletes the open document, once the user confirms. Without it the form offers no delete. */
   readonly onRemove?: ((key: string) => void) | undefined;
+  /** Opens the field a place of a delete names: the shell reveals it as a click does. */
+  readonly onOpenPlace?: ((target: ClickTarget) => void) | undefined;
   /** The fields the last refused draft names (the shell's `draftErrors`). */
   readonly errors: readonly FieldError[];
   /** The open document has a page of its own, so its switch speaks of the page. */
@@ -175,6 +188,7 @@ const BODY_PREVIEW_PATH: PreviewPath = ['body'];
 export function DocumentForm({
   session,
   onRemove,
+  onOpenPlace,
   errors,
   images = NO_IMAGE_STATE,
   previewOrigin,
@@ -283,6 +297,23 @@ export function DocumentForm({
 
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
+  // A code's value is the one the session holds for the document it reads from (its draft, or its saved value, once this
+  // session has read it), else the value that document had when this one opened (the server's answer).
+  const codeText = (name: string): string | undefined => {
+    const code = Object.hasOwn(open.placeholders ?? {}, name)
+      ? open.placeholders?.[name]
+      : undefined;
+    if (code === undefined) return undefined;
+    const source = codeSourceOf(code.from);
+    const path = source.path.split('.');
+    if (source.key === open.key)
+      return codeTextOf(getPath(dataOf(markdown, value), path));
+    const held = session.heldValue(source.key);
+    if (held === undefined) return code.text;
+    return codeTextOf(
+      getPath(dataOf(isMarkdown(held.format), held.value), path),
+    );
+  };
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
@@ -480,7 +511,7 @@ export function DocumentForm({
     ? undefined
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
 
-  return (
+  const form = (
     <section
       class="form"
       data-document={open.key}
@@ -670,11 +701,19 @@ export function DocumentForm({
           documentKey={open.key}
           nameOf={nameOf}
           onRemove={onRemove}
+          onOpen={onOpenPlace}
+          usersOf={(key) =>
+            usageButtonsOf(session, key, {
+              item: strings.itemTitle,
+              join: strings.fieldPathLabel,
+            })
+          }
           strings={strings}
         />
       )}
     </section>
   );
+  return <CodeContext.Provider value={codeText}>{form}</CodeContext.Provider>;
 }
 
 interface FieldViewProps {
@@ -705,8 +744,10 @@ interface FieldViewProps {
   /** The field is the item of a list row that holds fields: the row draws the header and the wrapper, so this draws the notes and
    *  the item's fields only. */
   readonly bare?: boolean;
-  /** The item of a list of simple values after its first: its description is named by the control but not drawn. */
-  readonly repeated?: boolean;
+  /** The item of a list of simple values: its place (the first is 1) and the buttons drawn at the end of its line. */
+  readonly row?:
+    | { readonly position: number; readonly end: ComponentChildren }
+    | undefined;
   readonly services: FieldServices;
   /** True while a list above is rearranged: nothing inside it has an Undo button. */
   readonly covered?: ReadonlySignal<boolean> | undefined;
@@ -763,13 +804,15 @@ function FieldView({
   inAbsentGroup = false,
   fresh = false,
   bare = false,
-  repeated = false,
+  row,
   services,
   covered,
   putBack = 0,
 }: FieldViewProps) {
   // The keys of a list's rows, each kept by the array value it belongs to. Made when the list is first shown.
   const rowKeys = useRef<RowKeys | undefined>(undefined);
+  const savedDocument = useRef(fieldMap.saved);
+  savedDocument.current = fieldMap.saved;
   const places = useRef<ReturnType<typeof createPlaceCheck> | undefined>(
     undefined,
   );
@@ -827,7 +870,8 @@ function FieldView({
   // True while a list above, or this list, is rearranged. The list's own check runs only when the list changes.
   const below = useMemo(() => {
     if (node.kind !== 'list') return covered;
-    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    if (rowKeys.current === undefined)
+      rowKeys.current = createRowKeys(() => savedDocument.current.peek());
     places.current ??= createPlaceCheck(rowKeys.current);
     const check = places.current;
     const { item } = node;
@@ -1019,7 +1063,8 @@ function FieldView({
   }
   if (node.kind === 'list') {
     const items = arrayOf(value);
-    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    if (rowKeys.current === undefined)
+      rowKeys.current = createRowKeys(() => savedDocument.current.peek());
     const registry = rowKeys.current;
     // The keys of the rows the list shows now. They belong to this array: an array the form has not seen has new keys.
     const keys = registry.keysOf(items);
@@ -1098,6 +1143,9 @@ function FieldView({
     // An item with fields is a row with a header and a body; an item of one value is drawn in place.
     const withBody = hasRowBody(node.item);
     const Row = withBody ? ListRow : InlineRow;
+    // An item of one value drawn by a field frame has its row's buttons drawn by the frame, at its end. An item drawn without
+    // a frame (a list of lists) has them drawn by its row, and its own help text by the list it is.
+    const framed = hasFieldFrame(node.item);
     return (
       <fieldset
         data-path={pathKeyOf(path)}
@@ -1118,6 +1166,14 @@ function FieldView({
           label={node.label}
           strings={strings}
         />
+        {framed && (
+          <FieldDescription
+            id={idOfItemDescription(id)}
+            text={node.item.description}
+            label={node.label}
+            strings={strings}
+          />
+        )}
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1142,15 +1198,16 @@ function FieldView({
                   id={rowId}
                   index={index}
                   count={items.length}
-                  blockType={
+                  blockTag={
                     unionItem === undefined
                       ? undefined
-                      : branchOf(unionItem, item)?.type
+                      : blockTagOf(branchOf(unionItem, item))
                   }
                   describedBy={rowDescribedBy(node.item, item, rowId)}
                   disabled={blocked}
                   onMove={(delta) => moveBy(rowKey, delta)}
                   onRemove={() => removeRow(rowKey)}
+                  framed={framed}
                 >
                   <FieldView
                     id={rowId}
@@ -1164,7 +1221,23 @@ function FieldView({
                     covered={below}
                     putBack={putBackNow()}
                     bare={withBody}
-                    repeated={!withBody && index > 0}
+                    row={
+                      framed
+                        ? {
+                            position: index + 1,
+                            end: (
+                              <RowButtons
+                                strings={strings}
+                                index={index}
+                                count={items.length}
+                                disabled={blocked}
+                                onMove={(delta) => moveBy(rowKey, delta)}
+                                onRemove={() => removeRow(rowKey)}
+                              />
+                            ),
+                          }
+                        : undefined
+                    }
                     value={item}
                     messages={messages?.within.get(index)}
                     disabled={blocked}
@@ -1227,7 +1300,9 @@ function FieldView({
             >
               <Icon name="plus" />
               {branch.title === undefined
-                ? strings.addBlock(branch.type)
+                ? strings.addBlock(
+                    lowerInitial(blockTagOf(branch) ?? branch.type),
+                  )
                 : strings.addTitledItem(lowerInitial(branch.title))}
             </button>
           ))
@@ -1250,7 +1325,9 @@ function FieldView({
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
-          label={strings.blockType(block.type)}
+          label={strings.blockType(
+            lowerInitial(blockTagOf(block) ?? block.type),
+          )}
           strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
@@ -1309,7 +1386,7 @@ function FieldView({
         }
       >
         <legend>
-          {strings.blockType(block.type)}
+          {strings.blockType(lowerInitial(blockTagOf(block) ?? block.type))}
           {mark}
         </legend>
         {inside}
@@ -1350,13 +1427,19 @@ function FieldView({
     pathKey: pathKeyOf(path),
     previewPathKey,
     preview,
-    label: node.label,
+    label: row === undefined ? node.label : `${node.label} ${row.position}`,
     description: node.description,
-    descriptionHidden: repeated,
+    descriptionHidden: row !== undefined,
+    rowEnd: row?.end,
     mark,
     value,
-    required: node.required === true,
-    textShape: chosen.shape,
+    // A field in an optional group that holds nothing is not marked: Save checks none of it either.
+    required: node.required === true && !inAbsentGroup,
+    // A line break can only come from elsewhere here, and a one-line control would drop it at the next key.
+    textShape:
+      chosen.shape !== 'area' && typeof value === 'string' && /\n/.test(value)
+        ? 'area'
+        : chosen.shape,
     nullable: node.nullable === true,
     // An item of a list ends its path with its index: it is emptied, never taken away.
     removable: node.required !== true && typeof path.at(-1) === 'string',

@@ -92,7 +92,12 @@ export async function removeTestRoot(root: string): Promise<void> {
  */
 export async function seedRemote(
   root: string,
-  options: { siteDir?: string; source?: SeedSource } = {},
+  options: {
+    siteDir?: string;
+    source?: SeedSource;
+    /** Changes the copied site before its first commit, in the seed folder. */
+    edit?: ((siteFolder: string) => Promise<void>) | undefined;
+  } = {},
 ): Promise<string> {
   const remote = join(root, 'remote.git');
   const seed = join(root, 'seed');
@@ -104,6 +109,7 @@ export async function seedRemote(
     recursive: true,
     filter: (source) => !NOT_COPIED.has(basename(source)),
   });
+  await options.edit?.(siteFolder);
   await git(seed, ['add', '--all']);
   await git(seed, ['commit', '--message', 'seed: sample site']);
   await git(seed, ['remote', 'add', 'origin', remote]);

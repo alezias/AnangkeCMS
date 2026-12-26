@@ -4,6 +4,7 @@ import {
   getChanges,
   getCollection,
   getDocument,
+  getDocumentUsage,
   getOverlay,
   getPreviewUrl,
   getPublicImages,
@@ -1081,5 +1082,37 @@ describe('undoChanges', () => {
     expect(answer.ok).toBe(false);
     if (answer.ok) return;
     expect(answer.failure.code).toBe('conflict');
+  });
+});
+
+describe('getDocumentUsage', () => {
+  it('asks for the places of a document, encoded, and reads them', async () => {
+    const places = [
+      {
+        document: 'blog/b',
+        title: 'Second post',
+        path: ['author'],
+      },
+    ];
+    const fetchImpl = fetchAnswering(Response.json({ places }));
+    await expect(getDocumentUsage(fetchImpl, 'blog/a')).resolves.toStrictEqual({
+      ok: true,
+      body: { places },
+    });
+    expect(fetchImpl).toHaveBeenCalledWith('/api/documents/usage?key=blog%2Fa');
+  });
+
+  it('keeps the error code of a refusal from the table', async () => {
+    const fetchImpl = fetchAnswering(
+      Response.json(
+        { error: 'changes-unavailable', message: 'git broke' },
+        { status: 500 },
+      ),
+    );
+    const answer = await getDocumentUsage(fetchImpl, 'blog/a');
+    expect(answer.ok).toBe(false);
+    expect(answer.ok ? undefined : answer.failure.code).toBe(
+      'changes-unavailable',
+    );
   });
 });
