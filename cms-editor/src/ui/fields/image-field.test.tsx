@@ -246,7 +246,7 @@ describe('ImageField: the image widget', () => {
           message: 'Image must be between 1 byte and 10 MB',
         },
       },
-      words: 'The image must be between 1 byte and 10 MB.',
+      words: 'The image is over 10 MB. Use a smaller one.',
     },
     {
       failure: {

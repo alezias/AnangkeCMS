@@ -708,7 +708,7 @@ describe('App: the workflow, the actions and the discard', () => {
       workflow: workflowWith({ publish: 'running' }),
     });
     expect(root.querySelector('.action-line')?.textContent).toBe(
-      'Checking the site, this can take a few minutes…',
+      'Publishing. This can take a few minutes…',
     );
   });
 

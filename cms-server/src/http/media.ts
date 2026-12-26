@@ -72,9 +72,8 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       if (error instanceof BodyTooLargeError) return tooLarge();
       throw error;
     }
-    if (bytes.byteLength === 0) return tooLarge();
 
-    // Measured once, here: an SVG, a TIFF or a bomb is refused with 415.
+    // Measured once, here: an empty body, an SVG, a TIFF or a bomb is refused with 415.
     const measures = await measureImage(bytes);
     if (measures === undefined) {
       return errorResponse(

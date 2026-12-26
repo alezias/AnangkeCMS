@@ -15,7 +15,7 @@ describe('en', () => {
       'Use a PNG, JPEG, WebP, AVIF or GIF image.',
     );
     expect(en.imageSizeRefused).toBe(
-      'The image must be between 1 byte and 10 MB.',
+      'The image is over 10 MB. Use a smaller one.',
     );
     expect(en.imageUnreadable).toBe(
       'The file is not an image that can be read.',
@@ -140,9 +140,7 @@ describe('en', () => {
     expect(en.savingLine).toBe('Saving…');
     expect(en.savedLine).toBe('Saved.');
     expect(en.savedUpdatingLine).toBe('Saved. The preview is updating.');
-    expect(en.publishingLine).toBe(
-      'Checking the site, this can take a few minutes…',
-    );
+    expect(en.publishingLine).toBe('Publishing. This can take a few minutes…');
     expect(en.waitingForPreview).toBe(
       'Waiting for the preview to finish updating…',
     );

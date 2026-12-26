@@ -241,12 +241,12 @@ describe('POST /api/media: size', () => {
     expect(MAX_BYTES).toBe(10 * 1024 * 1024);
   });
 
-  it('answers 413 with the reason to an empty body', async () => {
+  it('answers an empty body as an image it cannot read', async () => {
     const response = await upload(new Uint8Array(0), 'image/png');
-    expect(response.status).toBe(413);
+    expect(response.status).toBe(415);
     expect(await response.json()).toEqual({
-      error: 'media-size',
-      message: 'Image must be between 1 byte and 10 MB',
+      error: 'media-unreadable',
+      message: 'Not a readable image',
     });
   });
 

@@ -114,7 +114,7 @@ export const es: Strings = {
   savingLine: 'Guardando…',
   savedLine: 'Guardado.',
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
-  publishingLine: 'Comprobando el sitio, puede tardar unos minutos…',
+  publishingLine: 'Publicando. Puede tardar unos minutos…',
   waitingForPreview: 'Esperando a que la vista previa termine de actualizarse…',
   publishNeedsRestore: 'Espera mientras se restauran tus cambios sin guardar.',
   publishRetryDrafts: (button) =>
@@ -384,7 +384,7 @@ export const es: Strings = {
   imageFileMissing: 'no se encontró el archivo',
   imageUploadFailed: (text) => `No se subió la imagen: ${text}`,
   imageTypeRefused: 'Usa una imagen PNG, JPEG, WebP, AVIF o GIF.',
-  imageSizeRefused: 'La imagen debe pesar entre 1 byte y 10 MB.',
+  imageSizeRefused: 'La imagen pesa más de 10 MB. Usa una más ligera.',
   imageUnreadable: 'El archivo no es una imagen que se pueda leer.',
   choicesFailed: (text) => `No se pudieron cargar las opciones: ${text}`,
   reportProblem: 'Informar de un problema',

@@ -137,7 +137,7 @@ describe('es: the words of a refused upload, exactly', () => {
       'Usa una imagen PNG, JPEG, WebP, AVIF o GIF.',
     );
     expect(es.imageSizeRefused).toBe(
-      'La imagen debe pesar entre 1 byte y 10 MB.',
+      'La imagen pesa más de 10 MB. Usa una más ligera.',
     );
     expect(es.imageUnreadable).toBe(
       'El archivo no es una imagen que se pueda leer.',
