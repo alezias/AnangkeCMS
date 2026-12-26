@@ -11,6 +11,7 @@ import {
   isHidden,
   isRefusedKey,
 } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import {
   useEffect,
   useLayoutEffect,
@@ -35,6 +36,7 @@ import {
   idOfBody,
   idOfChild,
   idOfDescription,
+  idOfItemDescription,
   idOfRow,
 } from '../model/field-ids.ts';
 import {
@@ -70,7 +72,12 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
-import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
+import {
+  blockTagOf,
+  hasFieldFrame,
+  hasRowBody,
+  rowTitleOf,
+} from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
@@ -93,7 +100,7 @@ import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { Icon } from './icons.tsx';
-import { InlineRow, ListRow, type RowSource } from './list-row.tsx';
+import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
 import {
   landedControlOf,
   landInBand,
@@ -705,8 +712,10 @@ interface FieldViewProps {
   /** The field is the item of a list row that holds fields: the row draws the header and the wrapper, so this draws the notes and
    *  the item's fields only. */
   readonly bare?: boolean;
-  /** The item of a list of simple values after its first: its description is named by the control but not drawn. */
-  readonly repeated?: boolean;
+  /** The item of a list of simple values: its place (the first is 1) and the buttons drawn at the end of its line. */
+  readonly row?:
+    | { readonly position: number; readonly end: ComponentChildren }
+    | undefined;
   readonly services: FieldServices;
   /** True while a list above is rearranged: nothing inside it has an Undo button. */
   readonly covered?: ReadonlySignal<boolean> | undefined;
@@ -763,7 +772,7 @@ function FieldView({
   inAbsentGroup = false,
   fresh = false,
   bare = false,
-  repeated = false,
+  row,
   services,
   covered,
   putBack = 0,
@@ -1102,6 +1111,9 @@ function FieldView({
     // An item with fields is a row with a header and a body; an item of one value is drawn in place.
     const withBody = hasRowBody(node.item);
     const Row = withBody ? ListRow : InlineRow;
+    // An item of one value drawn by a field frame has its row's buttons drawn by the frame, at its end. An item drawn without
+    // a frame (a list of lists) has them drawn by its row, and its own help text by the list it is.
+    const framed = hasFieldFrame(node.item);
     return (
       <fieldset
         data-path={pathKeyOf(path)}
@@ -1122,6 +1134,14 @@ function FieldView({
           label={node.label}
           strings={strings}
         />
+        {framed && (
+          <FieldDescription
+            id={idOfItemDescription(id)}
+            text={node.item.description}
+            label={node.label}
+            strings={strings}
+          />
+        )}
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
           <p class="error" role="alert">
@@ -1146,15 +1166,16 @@ function FieldView({
                   id={rowId}
                   index={index}
                   count={items.length}
-                  blockType={
+                  blockTag={
                     unionItem === undefined
                       ? undefined
-                      : branchOf(unionItem, item)?.type
+                      : blockTagOf(branchOf(unionItem, item))
                   }
                   describedBy={rowDescribedBy(node.item, item, rowId)}
                   disabled={blocked}
                   onMove={(delta) => moveBy(rowKey, delta)}
                   onRemove={() => removeRow(rowKey)}
+                  framed={framed}
                 >
                   <FieldView
                     id={rowId}
@@ -1168,7 +1189,23 @@ function FieldView({
                     covered={below}
                     putBack={putBackNow()}
                     bare={withBody}
-                    repeated={!withBody && index > 0}
+                    row={
+                      framed
+                        ? {
+                            position: index + 1,
+                            end: (
+                              <RowButtons
+                                strings={strings}
+                                index={index}
+                                count={items.length}
+                                disabled={blocked}
+                                onMove={(delta) => moveBy(rowKey, delta)}
+                                onRemove={() => removeRow(rowKey)}
+                              />
+                            ),
+                          }
+                        : undefined
+                    }
                     value={item}
                     messages={messages?.within.get(index)}
                     disabled={blocked}
@@ -1231,7 +1268,9 @@ function FieldView({
             >
               <Icon name="plus" />
               {branch.title === undefined
-                ? strings.addBlock(branch.type)
+                ? strings.addBlock(
+                    lowerInitial(blockTagOf(branch) ?? branch.type),
+                  )
                 : strings.addTitledItem(lowerInitial(branch.title))}
             </button>
           ))
@@ -1254,7 +1293,9 @@ function FieldView({
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
-          label={strings.blockType(block.type)}
+          label={strings.blockType(
+            lowerInitial(blockTagOf(block) ?? block.type),
+          )}
           strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
@@ -1313,7 +1354,7 @@ function FieldView({
         }
       >
         <legend>
-          {strings.blockType(block.type)}
+          {strings.blockType(lowerInitial(blockTagOf(block) ?? block.type))}
           {mark}
         </legend>
         {inside}
@@ -1354,12 +1395,14 @@ function FieldView({
     pathKey: pathKeyOf(path),
     previewPathKey,
     preview,
-    label: node.label,
+    label: row === undefined ? node.label : `${node.label} ${row.position}`,
     description: node.description,
-    descriptionHidden: repeated,
+    descriptionHidden: row !== undefined,
+    rowEnd: row?.end,
     mark,
     value,
-    required: node.required === true,
+    // A field in an optional group that holds nothing is not marked: Save checks none of it either.
+    required: node.required === true && !inAbsentGroup,
     // A line break can only come from elsewhere here, and a one-line control would drop it at the next key.
     textShape:
       chosen.shape !== 'area' && typeof value === 'string' && /\n/.test(value)

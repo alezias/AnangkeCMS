@@ -1,7 +1,7 @@
 // A field that two changes of a document both touched: the steps of its labels, and what the saved side holds in it. Pure.
-import { branchOf, type FieldNode, type FieldTree } from 'cms-contract';
+import type { FieldNode, FieldTree } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
-import { hiddenDepthOf } from './breadcrumbs.ts';
+import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
 import { dateInputOf } from './date-value.ts';
 import type { DocumentNames } from './document-names.ts';
 import { type FieldPath, getPath } from './paths.ts';
@@ -10,11 +10,6 @@ import { referenceIdOf } from './reference-choices.ts';
 
 /** A step is a label, or the position of an item of a list (from 0), which the view names in its language. */
 type FieldCrumbs = readonly (string | number)[];
-
-const fieldsOf = (node: FieldNode | undefined, value: unknown) =>
-  node?.kind === 'group'
-    ? node.fields
-    : (node?.kind === 'union' && branchOf(node, value)?.fields) || [];
 
 /** What the saved side holds in a field, worded when the notice is drawn: in the language of then, and a referred document
  *  by the name known then. */
@@ -75,18 +70,14 @@ export function conflictFieldOf(
   if (tree.body !== undefined && path.length === 1 && path[0] === 'body')
     return field(tree.body, [tree.body.label]);
   const hidden = hiddenDepthOf(format, path);
-  let node: FieldNode | undefined;
-  const crumbs = path.slice(hidden).map((segment, offset) => {
-    if (typeof segment === 'number') {
-      node = node?.kind === 'list' ? node.item : undefined;
-      return segment;
-    }
-    const fields =
-      offset === 0
-        ? tree.fields
-        : fieldsOf(node, getPath(saved, path.slice(0, hidden + offset)));
-    node = fields.find((found) => found.key === segment);
-    return node?.label ?? segment;
-  });
-  return field(node, crumbs);
+  const shown = path.slice(hidden);
+  const nodes = stepNodesOf(
+    tree.fields,
+    shown,
+    getPath(saved, path.slice(0, hidden)),
+  );
+  const crumbs = shown.map((segment, step) =>
+    typeof segment === 'number' ? segment : nodes[step]?.label || segment,
+  );
+  return field(nodes.at(-1), crumbs);
 }

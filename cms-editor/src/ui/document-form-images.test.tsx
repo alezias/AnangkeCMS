@@ -129,7 +129,9 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** The Clear button of the field with this label: the one of a list item is found by the item's label. */
 function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
-    (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+    (item) =>
+      item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+      label,
   );
   const found = [...(field?.querySelectorAll('button') ?? [])].find(
     (button) => button.textContent === 'Clear',
@@ -141,7 +143,9 @@ function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
 /** Puts an image into an image() field through its file input, and waits for the value to be written. */
 async function upload(root: HTMLElement, label: string): Promise<void> {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
-    (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+    (item) =>
+      item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+      label,
   );
   const input = field?.querySelector<HTMLInputElement>('input[type="file"]');
   if (input === null || input === undefined) throw new Error('no file input');
@@ -160,7 +164,7 @@ const LABELS = [
   'Maybe path',
   'Needed',
   'Needed path',
-  'Photos',
+  'Photos 1',
   'Art',
 ];
 
@@ -193,7 +197,7 @@ describe('DocumentForm: Clear on an image field', () => {
     const { root, session } = await editorOf(EMPTIED);
     for (const label of ['Cover', 'Picture', 'Maybe', 'Maybe path', 'Art'])
       expect(clearOf(root, label).disabled, label).toBe(false);
-    for (const label of ['Needed', 'Needed path', 'Photos'])
+    for (const label of ['Needed', 'Needed path', 'Photos 1'])
       expect(clearOf(root, label).disabled, label).toBe(true);
     clearOf(root, 'Cover').click();
     clearOf(root, 'Art').click();
@@ -280,7 +284,9 @@ describe('DocumentForm: the address of an upload', () => {
   /** What the field with this label shows as its value. */
   const shownOf = (root: HTMLElement, label: string): (string | null)[] => {
     const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
-      (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+      (item) =>
+        item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
+        label,
     );
     return [...(field?.querySelectorAll('p.value') ?? [])].map(
       (item) => item.textContent,

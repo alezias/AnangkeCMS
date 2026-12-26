@@ -10,6 +10,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { BLOCK_WORDS } from './block-words.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -76,7 +77,7 @@ describe('the focus of a new block at /editor/ on the CMS origin', () => {
 
         // The new block is the last row of the blocks list, so its id is the list's id and its position.
         const blocks = page.getByRole('group', { name: /^Blocks/ });
-        const legends = blocks.locator('.row-block');
+        const legends = blocks.locator(BLOCK_WORDS);
         const existing = await legends.count();
         const add = blocks.getByRole('button', {
           name: 'Add cta block',

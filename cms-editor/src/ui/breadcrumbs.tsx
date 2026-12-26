@@ -16,10 +16,11 @@ import {
   fieldCrumbsOf,
   focusedPathOf,
   hiddenDepthOf,
+  stepLabelsOf,
 } from '../model/breadcrumbs.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
-import { fieldPathOf, isMarkdown } from '../model/field-values.ts';
+import { dataOf, fieldPathOf, isMarkdown } from '../model/field-values.ts';
 import type { Strings } from '../strings/strings.ts';
 
 export interface BreadcrumbsProps {
@@ -71,10 +72,18 @@ export function Breadcrumbs({ session, strings }: BreadcrumbsProps) {
     onSite !== undefined &&
     pathKeyOf(focused) ===
       pathKeyOf(fieldPathOf(isMarkdown(open.format), onSite.rule.field));
+  const shown = onSwitch ? NO_PATH : focused;
+  const hidden = hiddenDepthOf(open.format, shown);
   const steps: Step[] = fieldCrumbsOf(
-    onSwitch ? NO_PATH : focused,
+    shown,
     { item: strings.breadcrumbItem, emptyName: strings.breadcrumbEmptyName },
-    hiddenDepthOf(open.format, focused),
+    hidden,
+    stepLabelsOf(
+      open.tree.fields,
+      shown.slice(hidden),
+      // Read without subscribing: typing does not draw the trail again.
+      dataOf(isMarkdown(open.format), session.value.peek()),
+    ),
   ).map(
     (crumb): Step => ({
       id: pathKeyOf(crumb.path),

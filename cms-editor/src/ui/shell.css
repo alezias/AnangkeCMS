@@ -1342,7 +1342,7 @@ footer .language {
   white-space: nowrap;
 }
 
-/* The block type before the title: quiet, and it keeps its width while the title folds. */
+/* The block's tag after the title: quiet, and it keeps its width while the title folds. */
 .row-block {
   flex: none;
   padding: 0 0.5rem;
@@ -1375,8 +1375,20 @@ footer .language {
    selectors name the row's own buttons by their path, so the arrows of a list nested in that row are not hidden with it. */
 .list-rows > .list-row:first-child > .row-head > .row-actions > .row-up,
 .list-rows > .list-row:first-child > .row-actions > .row-up,
+.list-rows
+  > .list-row:first-child
+  > .row-field
+  > .row-end
+  > .row-actions
+  > .row-up,
 .list-rows > .list-row:last-child > .row-head > .row-actions > .row-down,
-.list-rows > .list-row:last-child > .row-actions > .row-down {
+.list-rows > .list-row:last-child > .row-actions > .row-down,
+.list-rows
+  > .list-row:last-child
+  > .row-field
+  > .row-end
+  > .row-actions
+  > .row-down {
   visibility: hidden;
 }
 
@@ -1387,11 +1399,11 @@ footer .language {
   color: var(--ink-muted);
 }
 
-.row-head:hover > .row-actions > .row-remove:not(:disabled),
-.row-head:has(:focus-visible) > .row-actions > .row-remove:not(:disabled),
-.list-row.inline:hover > .row-actions > .row-remove:not(:disabled),
-.list-row.inline:has(:focus-visible)
+.row-head:is(:hover, :has(:focus-visible))
   > .row-actions
+  > .row-remove:not(:disabled),
+.list-row.inline:is(:hover, :has(:focus-visible))
+  .row-actions
   > .row-remove:not(:disabled),
 .row-remove:where(:hover, :focus-visible):not(:disabled) {
   color: var(--danger);
@@ -1420,12 +1432,58 @@ footer .language {
   display: none;
 }
 
-/* A row of one value: the control, and the buttons beside it at the control's foot. */
-.list-row.inline {
+/* A row of one value has no label of its own: the list's heading names it. Its control keeps at least 140 px, and the end of the
+   row (the change dot, Undo, the preview icon and the buttons) sits on the same line; when the control would get less, the end
+   wraps under it. The notes take a line of their own, and none when there are none. */
+.list-row.inline > .row-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+/* A list of lists has no frame, so its row is the list with the buttons beside it, at the foot of the list. */
+.list-row.inline:has(> .row-actions) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.5rem;
+}
+
+.row-field > .row-control {
+  flex: 1 1 0;
+  min-width: 140px;
+}
+
+/* A checkbox keeps its own width; the text fields and the selects fill the control. */
+.row-control > :where(input:not([type="checkbox"]), select) {
+  width: 100%;
+}
+
+/* The end is at the right edge of its row, on its line or under the control, so every row's buttons share one column. */
+.row-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  margin-inline-start: auto;
+}
+
+.row-mark {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+}
+
+.row-notes {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 0.25rem;
+}
+
+.row-notes:empty {
+  display: none;
 }
 
 @media (pointer: coarse) {
@@ -1481,10 +1539,18 @@ footer .language {
 }
 
 /* The label and, after its mark, the Undo button. The room at the end is always kept, so a button that comes or goes moves
-   nothing. */
+   nothing, and the Show in preview icon sits in it. The line is as tall as the icon, with or without one, so a field does not
+   move when the preview answers. */
 .label-line {
+  display: flex;
+  align-items: center;
   min-width: 0;
+  min-height: 1.625rem;
   padding-inline-end: 1.75rem;
+}
+
+.label-line > label {
+  min-width: 0;
 }
 
 /* The changed dot is a little taller than its line: without this the fields below would move as it comes and goes. */
@@ -1586,6 +1652,7 @@ footer select:hover {
 
 .required-legend.is-inline {
   height: 0;
+  margin-inline-end: 1.75rem;
 }
 
 .required-legend.is-inline + .field .label-line {
@@ -1704,6 +1771,39 @@ footer select:hover {
 
 .field-description.is-folded > .field-description-toggle::before {
   content: "… ";
+}
+
+/* The Show in preview icon: 26 px, at the end of a label line or of a row. Faint at rest (--edge keeps 3:1 against the field), full
+   while its field is hovered or has focus, and tonal under its own pointer or focus. */
+.preview-icon {
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--edge);
+}
+
+.preview-icon:is(:hover, :focus-visible) {
+  background: var(--tonal);
+}
+
+/* After the control in the order of the markup, so the focus goes to the control first; it sits at the end of the label line. */
+.field > .preview-icon {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+}
+
+.field:has(> .preview-icon) {
+  position: relative;
+}
+
+.field:is(:hover, :focus-within) .preview-icon {
+  color: var(--ink);
 }
 
 .field .field-preview {

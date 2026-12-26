@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
 import { FieldFrame, type FieldFrameProps } from './field-frame.tsx';
-import type { FieldProps } from './field-props.ts';
+import type { FieldPreview, FieldProps } from './field-props.ts';
 
 const mounted: HTMLElement[] = [];
 
@@ -195,5 +195,104 @@ describe('the help text of a field: at most two drawn lines', () => {
     drawnHeight(THREE_LINES);
     const root = await mount(propsOf({ description: 'Three lines.' }));
     expect(root.querySelector('button')?.textContent).toBe('Show more');
+  });
+});
+
+function previewOf(overrides: Partial<FieldPreview> = {}): FieldPreview {
+  return {
+    mark: undefined,
+    hasBody: true,
+    result: undefined,
+    onShow: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe('the Show in preview icon of a field', () => {
+  it('sits in the field, named and tipped with its words, and is absent for a field with no body', async () => {
+    const root = await mount(propsOf({ preview: previewOf() }));
+    const icon = root.querySelector('.field > .preview-icon');
+    expect(icon?.tagName).toBe('BUTTON');
+    expect(icon?.getAttribute('aria-label')).toBe(en.showInPreview);
+    expect(icon?.getAttribute('data-tip')).toBe(en.showInPreview);
+    expect(icon?.getAttribute('data-preview-action')).toBe('show');
+    const none = await mount(
+      propsOf({ preview: previewOf({ hasBody: false }) }),
+    );
+    expect(none.querySelector('.preview-icon')).toBeNull();
+    expect(none.querySelector('.field-preview')).toBeNull();
+  });
+
+  it('asks for one scroll on each press, and leaves the focus to the control', async () => {
+    const preview = previewOf();
+    const root = await mount(propsOf({ preview }));
+    root.querySelector<HTMLButtonElement>('.preview-icon')?.click();
+    expect(preview.onShow).toHaveBeenCalledOnce();
+    expect(root.querySelector('input')?.id).toBe('address');
+  });
+
+  it('draws the note of a page that hides the field, or has no such field, under the field', async () => {
+    const hidden = await mount(
+      propsOf({ preview: previewOf({ result: 'hidden' }) }),
+    );
+    expect(
+      hidden.querySelector('.field > .note[role="status"]')?.textContent,
+    ).toBe(en.hiddenOnPage);
+    const missing = await mount(
+      propsOf({ preview: previewOf({ result: 'no' }) }),
+    );
+    expect(
+      missing.querySelector('.field > .note[role="status"]')?.textContent,
+    ).toBe(en.notFoundOnPage);
+    const answered = await mount(
+      propsOf({ preview: previewOf({ result: 'hidden' }), label: 'Title' }),
+    );
+    expect(answered.querySelector('[role="status"]')).not.toBeNull();
+    const none = await mount(propsOf({ preview: previewOf() }));
+    expect(none.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('ends a row of one value, after its mark and Undo, and names the control by its label alone', async () => {
+    const root = await mount(
+      propsOf({
+        label: 'Tags 2',
+        description: 'Tag note',
+        descriptionHidden: true,
+        preview: previewOf({ result: 'hidden' }),
+        mark: <i class="mark" />,
+        undo: <b class="undo" />,
+        rowEnd: <u class="buttons" />,
+      }),
+    );
+    expect(
+      [...(root.querySelector('.row-end')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['row-mark', 'undo', 'preview-icon', 'buttons']);
+    expect(root.querySelector('.row-mark > .mark')).not.toBeNull();
+    expect(root.querySelector('.label-line')).toBeNull();
+    const name = root.querySelector('label.row-mark');
+    expect(name?.textContent).toBe('Tags 2');
+    expect(name?.getAttribute('for')).toBe('address');
+    expect(
+      root
+        .querySelector('.row-control > .field-description')
+        ?.hasAttribute('hidden'),
+    ).toBe(true);
+    expect(root.querySelector('.row-notes > .note')?.textContent).toBe(
+      en.hiddenOnPage,
+    );
+  });
+
+  it('draws no icon at the end of a row with no body', async () => {
+    const root = await mount(
+      propsOf({
+        label: 'Tags 1',
+        preview: previewOf({ hasBody: false }),
+        rowEnd: <u class="buttons" />,
+      }),
+    );
+    expect(root.querySelector('.preview-icon')).toBeNull();
+    expect(root.querySelector('.row-notes')?.children).toHaveLength(0);
   });
 });
