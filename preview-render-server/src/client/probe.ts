@@ -676,7 +676,7 @@ export function startProbe(deps: {
       retryUsed = false;
       cancelRetry();
       settle(true);
-      mark('positions');
+      place();
       // New positions put the tint right, and after them the move is done with.
       if (move) move.probed = move.applied;
       tintMoved();
@@ -929,13 +929,26 @@ export function startProbe(deps: {
   /** Brings a field into view and answers how it was found. A field that is only in the head moves nothing. With `wait`,
    *  a request that the next probe may answer better is held for it. */
   const scrollTo = (request: ScrollRequest, wait: boolean): void => {
-    const { requestId, document, path, relative, ifAway } = request;
+    const { requestId, document, path, relative, ifAway, chosen } = request;
+    // The choice has just changed: the next positions move the page, and these are still the old ones.
+    if (ifAway && marked?.wait && marked.chosen === chosen) {
+      sendScroll(requestId, 'yes');
+      return;
+    }
     const found = find(document, path, relative);
     // A list item or group asked for as itself has no token: what holds its fields stands for it.
     const part =
       relative || found.element ? undefined : holderOf(document, path);
-    const element = found.element ?? part;
-    const via = part ? 'self' : found.via;
+    const at =
+      chosen === undefined ? undefined : markedElement(document, path, chosen);
+    const element = at?.element ?? found.element ?? part;
+    const via = at?.element
+      ? at.relative
+        ? 'relative'
+        : 'self'
+      : part
+        ? 'self'
+        : found.via;
     // Not found, or a relative was not looked for.
     if (
       wait &&
@@ -951,17 +964,25 @@ export function startProbe(deps: {
         return;
       }
     }
-    const hidden = element ? isHidden(element) : via === 'head';
+    const hidden = element ? (at?.hidden ?? isHidden(element)) : via === 'head';
     const target =
       element && boxOf(hidden ? visibleAncestor(element) : element, true);
     // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
     const seen =
       ifAway &&
       target &&
-      boxOf(markedElement(document, path).element ?? target, true);
+      boxOf(markedElement(document, path, chosen).element ?? target, true);
     if (target && !(seen && isInView(seen, win)))
-      revealElement(target, win, part !== undefined);
+      revealElement(target, win, part !== undefined || !!at?.element);
     sendScroll(requestId, hidden ? 'hidden' : element ? 'yes' : 'no', via);
+  };
+
+  /** The smallest element that holds all of these. */
+  const holding = (inside: Element[]): Element | undefined => {
+    let holder = inside[0] ?? null;
+    while (holder && !inside.every((element) => holder?.contains(element)))
+      holder = holder.parentElement;
+    return holder ?? undefined;
   };
 
   /** The smallest element that holds every located field inside a list item or an object. */
@@ -972,10 +993,49 @@ export function startProbe(deps: {
         ? (elementOf(token, entry) ?? [])
         : [],
     );
-    let holder = inside[0] ?? null;
-    while (holder && !inside.every((element) => holder?.contains(element)))
-      holder = holder.parentElement;
-    return holder ?? undefined;
+    return holding(inside);
+  };
+
+  /** For each located field of a document, the elements that show it, in page order. All its positions count, since a
+   *  page can show a document in several places. An image's alt does not: it repeats a text that is beside it. */
+  const shownAt = (document: string): Element[][] => {
+    const fields = new Map<string, Element[]>();
+    for (const [token, entry] of Object.entries(tokens ?? {})) {
+      if (entry.document !== document || invalidatedDocuments.has(document))
+        continue;
+      for (const locator of located?.get(token)?.locators ?? []) {
+        const element =
+          locator.attribute !== 'alt' && trustedElement(locator, entry);
+        if (!element) continue;
+        const key = String(entry.path);
+        fields.set(key, [...(fields.get(key) ?? []), element]);
+      }
+    }
+    return Array.from(fields.values(), (list) =>
+      list.sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)),
+    );
+  };
+
+  /** Where the page shows the document that the field at `path` names: from what holds the fields of the list item or
+   *  group the field is in, outwards, the first element that shows the document, and in it the first showing. A field
+   *  with no such text takes the document's place when the page has only one. */
+  const chosenElement = (
+    document: string,
+    path: FieldPath,
+    chosen: string,
+  ): Element | undefined => {
+    const fields = shownAt(chosen);
+    const { shared } = find(document, path, true);
+    let part = shared && holderOf(document, shared);
+    for (; part; part = part.parentElement ?? undefined) {
+      const first = fields.flatMap(
+        (list) => list.find((element) => part?.contains(element)) ?? [],
+      );
+      if (first.length) return holding(first);
+    }
+    return !shared && fields.every((list) => new Set(list).size === 1)
+      ? holding(fields.flat())
+      : undefined;
   };
 
   /** The element the mark goes round: the field's own, or what holds the fields of a list item or group. For a field
@@ -984,32 +1044,66 @@ export function startProbe(deps: {
   const markedElement = (
     document: string,
     path: FieldPath,
-  ): { element: Element | undefined; relative: boolean } => {
+    chosen?: string,
+  ): {
+    element: Element | undefined;
+    relative: boolean;
+    hidden: boolean;
+  } => {
     let element =
-      find(document, path, false).element ?? holderOf(document, path);
+      (chosen && chosenElement(document, path, chosen)) ||
+      find(document, path, false).element ||
+      holderOf(document, path);
     let relative = false;
     if (!element) {
       const { shared } = find(document, path, true);
       element = shared && holderOf(document, shared);
       relative = true;
     }
-    if (element && isHidden(element)) element = visibleAncestor(element);
-    return { element: element === doc.body ? undefined : element, relative };
+    const hidden = !!element && isHidden(element);
+    if (element && hidden) element = visibleAncestor(element);
+    return {
+      element: element === doc.body ? undefined : element,
+      relative,
+      hidden,
+    };
   };
 
   /** The field the editor has marked, and the box that marks it: loaded on the first mark. `tag` is the text of its tag. */
-  let marked: { document: string; path: FieldPath; tag?: string } | undefined;
+  let marked:
+    | {
+        document: string;
+        path: FieldPath;
+        tag?: string;
+        chosen?: string;
+        /** The choice changed: the box stays where it is until the positions of a render after that are known. */
+        wait?: 'render' | 'positions' | undefined;
+      }
+    | undefined;
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
   /** Puts the box on the marked field, and its tag when the field was found through a relative. */
-  const mark = (why?: 'field' | 'positions'): void => {
-    const found = marked && markedElement(marked.document, marked.path);
+  const mark = (why?: 'field' | 'positions'): Element | undefined => {
+    if (marked?.wait) return undefined;
+    const found =
+      marked && markedElement(marked.document, marked.path, marked.chosen);
     outline?.show(
       found?.element,
       why,
       found?.relative ? marked?.tag : undefined,
     );
+    return found?.element;
+  };
+
+  /** Puts the box right after new positions. After a change of the choice it goes to the new place now, and the page
+   *  follows when that is out of view. */
+  const place = (): void => {
+    const changed = marked?.wait === 'positions';
+    if (marked && changed) marked.wait = undefined;
+    const element = mark('positions');
+    if (changed && element && !isInView(element, win))
+      revealElement(element, win, true);
   };
 
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
@@ -1149,7 +1243,18 @@ export function startProbe(deps: {
           data.kind === 'editing' &&
           marked?.document === data.document &&
           samePath(marked.path, data.path);
-        marked = data.kind === 'editing' ? data : undefined;
+        marked =
+          data.kind === 'editing'
+            ? {
+                ...data,
+                wait:
+                  again && data.chosen && data.chosen !== marked?.chosen
+                    ? 'render'
+                    : again
+                      ? marked?.wait
+                      : undefined,
+              }
+            : undefined;
         // Clearing a mark that was never drawn loads nothing.
         if (marked !== undefined)
           void loadOutline().then(() => mark(again ? undefined : 'field'));
@@ -1163,7 +1268,10 @@ export function startProbe(deps: {
     },
     rendered(...render) {
       landed(...render);
-      mark();
+      if (marked?.wait) {
+        marked.wait = 'positions';
+        if (!probeDue()) place();
+      } else mark();
       const draftId = render[2].draftId;
       if (move && draftId !== undefined && draftId >= move.draftId) {
         move.applied = true;

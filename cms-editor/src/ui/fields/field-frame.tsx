@@ -134,6 +134,7 @@ export function FieldFrame({
       data-field-path={pathKey}
       data-preview-path={previewPathKey}
       data-preview-tag={preview?.tag}
+      data-chosen={preview?.chosen}
       data-invalid={error === undefined ? undefined : 'true'}
     >
       {/* The button is beside the label, not inside it: the field keeps its name, and a press does not focus the control. */}

@@ -38,8 +38,8 @@ import {
   idOfRow,
 } from '../model/field-ids.ts';
 import {
+  canShow,
   fieldMarkOf,
-  hasBodyLocator,
   locatorsOf,
   type PreviewPath,
   type ShownFields,
@@ -71,6 +71,7 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
+import { referenceIdOf } from '../model/reference-choices.ts';
 import { hasRowBody, rowTitleOf } from '../model/row-title.ts';
 import { holdsUpload } from '../model/staged-upload.ts';
 import { thumbnailAddressOf } from '../model/thumbnail.ts';
@@ -133,11 +134,12 @@ export interface DocumentFormProps {
     ask?: ScrollAsk,
   ) => Promise<ScrollOutcome>;
   /** Outlines the field with the focus in the page; with no path, clears the outline. `tag` is the text of the outline's tag,
-   *  for a field with no position in the body. */
+   *  for a field with no position in the body; `chosen` the document that a reference field names. */
   readonly onHighlight?: (
     document: string,
     path?: PreviewPath,
     tag?: string,
+    chosen?: string,
   ) => void;
   /** Tells the page that a list item of the document moved. */
   readonly onMoved?: (
@@ -161,14 +163,18 @@ interface FieldMapProps extends RowSource, UndoSource {
   /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
   readonly savedHolds: (address: string) => boolean;
   readonly shown: ShownFields | undefined;
+  /** The length of the path that every field of the document starts with. */
+  readonly root: number;
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
-  readonly onScroll: (path: PreviewPath) => void;
-  /** A field's control wrote a change. `tag` is the field's outline tag with the new value, when the field has one. */
+  readonly onScroll: (path: PreviewPath, chosen?: string) => void;
+  /** A field's control wrote a change. `tag` is the field's outline tag with the new value, when the field has one, and
+   *  `chosen` the document a reference field names now. */
   readonly edited: (
     path: PreviewPath,
     previewPathKey: string,
     tag?: string | undefined,
+    chosen?: string | undefined,
   ) => void;
   /** The readable name of a document, for a reference's tag. */
   readonly nameOf: DocumentFormProps['nameOf'];
@@ -295,6 +301,8 @@ export function DocumentForm({
 
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
+  // A Markdown frontmatter field's path starts with `data`, which is no group.
+  const root = +markdown;
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field (a Markdown document's frontmatter), with no other fields; its body keeps its own field.
   const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
@@ -336,13 +344,14 @@ export function DocumentForm({
     documentKey: string,
     previewPath: PreviewPath,
     generation: number,
+    chosen?: string,
     ask?: ScrollAsk,
   ): void => {
     const previewPathKey = pathKeyOf(previewPath);
     const request = onScrollTo;
     if (
       request === undefined ||
-      !hasBodyLocator(shown, documentKey, previewPath)
+      !canShow(shown, documentKey, previewPath, chosen, root)
     )
       return;
     setScrollState((previous) => {
@@ -357,7 +366,11 @@ export function DocumentForm({
       next.delete(previewPathKey);
       return { generation, results: next };
     });
-    void request(documentKey, previewPath, ask).then((result) => {
+    void request(
+      documentKey,
+      previewPath,
+      chosen ? { ...ask, chosen } : ask,
+    ).then((result) => {
       // The page scrolls to a relative only while the positions of its last probe still hold, so for a field with no
       // position of its own a 'no' does not say that the page lacks the field.
       if (result === 'no' && !locatorsOf(shown, documentKey, previewPath).body)
@@ -376,8 +389,8 @@ export function DocumentForm({
     });
   };
   /** Asks the page to come back to the field being edited, if the user scrolled it out of view. */
-  const comeBack = (path: PreviewPath): void =>
-    scrollPreview(open.key, path, open.generation, { ifAway: true });
+  const comeBack = (path: PreviewPath, chosen?: string): void =>
+    scrollPreview(open.key, path, open.generation, chosen, { ifAway: true });
   const fieldMap: FieldMapProps = {
     draft: session.value,
     saved: session.savedValue(open.key),
@@ -387,6 +400,7 @@ export function DocumentForm({
     savedHolds: (address) =>
       holdsUpload(session.savedValue(open.key).value, address),
     shown,
+    root,
     goToPage,
     documentKey: open.key,
     file: open.file,
@@ -396,16 +410,16 @@ export function DocumentForm({
     titleAt: (path, item) =>
       computed(() => rowTitleOf(item, getPath(session.value.value, path))),
     resultOf: (previewPathKey) => results.get(previewPathKey),
-    onScroll: (previewPath) =>
-      scrollPreview(open.key, previewPath, open.generation),
-    edited: (previewPath, previewPathKey, tag) => {
+    onScroll: (previewPath, chosen) =>
+      scrollPreview(open.key, previewPath, open.generation, chosen),
+    edited: (previewPath, previewPathKey, tag, chosen) => {
       // An upload can end after the focus went elsewhere: the preview stays with the user.
       const row = document.activeElement?.closest('.field');
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
       // The tag of the field follows its value as it is typed.
-      if (tag !== undefined) highlightField(previewPath, tag);
+      if (tag !== undefined) highlightField(previewPath, tag, chosen);
       const at = performance.now();
-      if (at - changedAt.current >= 1500) comeBack(previewPath);
+      if (at - changedAt.current >= 1500) comeBack(previewPath, chosen);
       changedAt.current = at;
     },
     nameOf,
@@ -418,21 +432,31 @@ export function DocumentForm({
       ? previewPathOf(row.getAttribute('data-preview-path'))
       : undefined;
   };
-  /** The outline's tag that the field row a focus is in shows, when it has one. */
-  const tagOfFocus = (target: EventTarget | null): string | undefined => {
-    const row = target instanceof Element ? target.closest('.field') : null;
-    return row?.getAttribute('data-preview-tag') ?? undefined;
-  };
-  /** Outlines the field at `path` in the page, with the tag its row shows when it has one. */
-  const highlightField = (path: PreviewPath | undefined, tag?: string): void =>
-    tag === undefined
-      ? onHighlight?.(open.key, path)
-      : onHighlight?.(open.key, path, tag);
+  /** The outline's tag, or the chosen document, of the field row a focus is in, when it has one. */
+  const ofFocus = (
+    target: EventTarget | null,
+    name: 'data-preview-tag' | 'data-chosen',
+  ): string | undefined =>
+    (target instanceof Element
+      ? target.closest('.field')?.getAttribute(name)
+      : undefined) ?? undefined;
+  /** Outlines the field at `path` in the page, with the tag and the chosen document its row has. */
+  const highlightField = (
+    path: PreviewPath | undefined,
+    tag?: string,
+    chosen?: string,
+  ): void =>
+    chosen
+      ? onHighlight?.(open.key, path, tag, chosen)
+      : tag === undefined
+        ? onHighlight?.(open.key, path)
+        : onHighlight?.(open.key, path, tag);
   /** A focus on a field outlines it in the page, wherever it came from. A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
     const path = focusedPath(event.target);
-    highlightField(path, tagOfFocus(event.target));
+    const chosen = ofFocus(event.target, 'data-chosen');
+    highlightField(path, ofFocus(event.target, 'data-preview-tag'), chosen);
     changedAt.current = -Infinity;
     if (
       path === undefined ||
@@ -440,7 +464,7 @@ export function DocumentForm({
       (event.target as Element).closest('[data-preview-action]') !== null
     )
       return;
-    scrollPreview(open.key, path, open.generation);
+    scrollPreview(open.key, path, open.generation, chosen);
   };
   /** A press in the field that has the focus already brings no focus event. */
   const onPointerDown = (event: PointerEvent): void => {
@@ -452,7 +476,7 @@ export function DocumentForm({
       !target.dataset.previewAction &&
       target.closest('.field')?.contains(document.activeElement)
     )
-      comeBack(path);
+      comeBack(path, ofFocus(target, 'data-chosen'));
   };
   /** A press or a key that opens a list item or a group shows the whole of it in the page, when the page shows a field
    *  of it. Read before the toggle acts, so it is still closed. */
@@ -1343,10 +1367,20 @@ function FieldView({
   }
   const previewPath = path;
   const previewPathKey = pathKeyOf(previewPath);
-  const hasBody = hasBodyLocator(
+  /** The collection a reference points at; undefined for the other kinds. */
+  const collection = node.kind === 'reference' ? node.collection : undefined;
+  /** The key of the document that a reference value names; undefined for another field and for an empty reference. */
+  const chosenOf = (next: unknown): string | undefined => {
+    const id = collection && referenceIdOf(next);
+    return id ? `${collection}/${id}` : undefined;
+  };
+  const picked = chosenOf(value);
+  const hasBody = canShow(
     fieldMap.shown,
     fieldMap.documentKey,
     previewPath,
+    picked,
+    fieldMap.root,
   );
   /** The text of the field's outline tag for a value: none for a field with a position of its own in the body. A field
    *  that a nearby field stands for still gets one: the page draws it only when it found the field through that relative. */
@@ -1361,8 +1395,9 @@ function FieldView({
     mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
     hasBody,
     result: fieldMap.resultOf(previewPathKey),
-    onShow: () => fieldMap.onScroll(previewPath),
+    onShow: () => fieldMap.onScroll(previewPath, picked),
     tag: tagWith(value),
+    chosen: picked,
   };
   const widget = widgetOf(node);
   const Widget = WIDGETS[widget];
@@ -1381,7 +1416,7 @@ function FieldView({
   writeValue.current = change;
   const edit = (next: unknown): void => {
     change(next);
-    fieldMap.edited(previewPath, previewPathKey, tagWith(next));
+    fieldMap.edited(previewPath, previewPathKey, tagWith(next), chosenOf(next));
   };
   const props: FieldProps = {
     undo,
@@ -1412,7 +1447,7 @@ function FieldView({
     error,
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
-    collection: node.kind === 'reference' ? node.collection : undefined,
+    collection,
     thumbnail: thumbnailAddressOf(node, value, previewOrigin, fieldMap.file),
     previewOrigin,
     services,

@@ -62,7 +62,16 @@ const TREE_SCHEMA = {
   },
 };
 
+const SHOP_SCHEMA = {
+  type: 'object',
+  properties: {
+    heading: { type: 'string' },
+    product: { type: 'string', cms: 'reference', collection: 'products' },
+  },
+};
+
 const VALUES: Record<string, unknown> = {
+  'shop/one': { heading: 'Shop', product: 'a' },
   'tree/one': {
     variant: 'plain',
     hide: false,
@@ -106,6 +115,7 @@ function pagesFetch(): FetchLike {
           { name: 'pages', schema: SCHEMA },
           { name: 'posts', schema: POSTS_SCHEMA },
           { name: 'tree', schema: TREE_SCHEMA },
+          { name: 'shop', schema: SHOP_SCHEMA },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -143,6 +153,7 @@ async function formOf(
     ) => Promise<ScrollOutcome>;
     readonly goToPage?: DocumentFormProps['goToPage'];
     readonly onHighlight?: DocumentFormProps['onHighlight'];
+    readonly services?: FieldServices;
   } = {},
 ) {
   const session = createDocumentSession({
@@ -161,7 +172,7 @@ async function formOf(
       session={session}
       errors={[]}
       previewOrigin={undefined}
-      services={SERVICES}
+      services={options.services ?? SERVICES}
       strings={en}
       shown={options.shown}
       onScrollTo={onScrollTo}
@@ -965,5 +976,98 @@ describe('opening a list item or a group', () => {
     expect(toggleOf(root).getAttribute('aria-expanded')).toBe('true');
     expect(onScrollTo).not.toHaveBeenCalled();
     expect(marked(onHighlight)).toStrictEqual([]);
+  });
+});
+
+describe('a reference field and the preview', () => {
+  const services: FieldServices = {
+    ...SERVICES,
+    listCollection: async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        documents: ['a', 'b'].map((id) => ({
+          key: `products/${id}`,
+          title: id.toUpperCase(),
+        })),
+      } as never,
+    }),
+  };
+
+  async function shopForm(body: Record<string, (string | number)[][]>) {
+    const onHighlight = vi.fn();
+    const onScrollTo = vi.fn(
+      async (
+        _document: string,
+        _path: PreviewPath,
+        _ask?: object,
+      ): Promise<ScrollOutcome> => 'yes',
+    );
+    const shown = shownFieldsOf(
+      '/shop',
+      Object.fromEntries(
+        Object.entries(body).map(([key, paths]) => [
+          key,
+          { body: paths, head: [] },
+        ]),
+      ),
+      true,
+    );
+    const { root } = await formOf('shop/one', {
+      shown,
+      onHighlight,
+      onScrollTo,
+      services,
+    });
+    await settled();
+    const row = fieldRow(root, 'Product');
+    const select = row.querySelector('select') as HTMLSelectElement;
+    return { row, select, onHighlight, onScrollTo };
+  }
+
+  it('sends the chosen document on a focus, on Show in preview and on a change', async () => {
+    const { row, select, onHighlight, onScrollTo } = await shopForm({
+      'products/a': [['name']],
+      'products/b': [['name']],
+    });
+    select.focus();
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'shop/one',
+      ['product'],
+      'Product: a',
+      'products/a',
+    );
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['shop/one', ['product'], { chosen: 'products/a' }],
+    ]);
+    onScrollTo.mockClear();
+    row.querySelector<HTMLElement>('[data-preview-action="show"]')?.click();
+    await settled();
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['shop/one', ['product'], { chosen: 'products/a' }],
+    ]);
+    onScrollTo.mockClear();
+    select.focus();
+    select.value = 'b';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'shop/one',
+      ['product'],
+      'Product: b',
+      'products/b',
+    );
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['shop/one', ['product'], { ifAway: true, chosen: 'products/b' }],
+    ]);
+  });
+
+  it('does not ask a page that shows neither the chosen document nor the section', async () => {
+    const { row, select, onScrollTo } = await shopForm({ 'shop/one': [] });
+    select.focus();
+    await settled();
+    expect(row.querySelector('[data-preview-action="show"]')).toBeNull();
+    expect(onScrollTo).not.toHaveBeenCalled();
   });
 });
