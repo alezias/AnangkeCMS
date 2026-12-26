@@ -100,6 +100,14 @@ export const documentAnswerSchema = z.object({
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
   error: documentErrorSchema.optional(),
+  // The settings file's codes that this document's help texts name, each with the document and field its value is read from
+  // (`from`) and the text it draws as, when that value is text or a number; additive.
+  placeholders: z
+    .record(
+      z.string(),
+      z.object({ from: z.string(), text: z.string().optional() }),
+    )
+    .optional(),
 });
 
 export type DocumentBody = z.infer<typeof documentAnswerSchema>;

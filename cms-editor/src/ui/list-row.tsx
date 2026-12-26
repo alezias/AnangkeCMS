@@ -2,7 +2,8 @@
 // tag of its block, and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
 // and is hidden while the row is closed; the body is a fieldset that is disabled with the list. The state of the row is the form's shared one, by path, so reveal, a click in Edit, the
 // breadcrumbs and the opening of a row after an add all open it the same way. A row of one value (a list of texts) has no body:
-// its control is drawn in place between the same buttons.
+// its control is drawn in place, and its frame draws the buttons at its end (after the change dot and Undo). A list of lists
+// has no frame, so its row draws the buttons after the list.
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldNode, FieldSegment } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
@@ -70,12 +71,15 @@ export interface ListRowProps {
   /** Moves the row. False when nothing was written. */
   readonly onMove: (delta: number) => boolean;
   readonly onRemove: () => void;
+  /** A row of one value whose control is drawn by a field frame: the frame draws the row's buttons at its end. False for a
+   *  control the form draws without one, so InlineRow draws the buttons beside it. */
+  readonly framed?: boolean;
   /** The row's fields. */
   readonly children: ComponentChildren;
 }
 
 /** The three buttons of a row. A row keeps its key when it moves, so a handler made for it finds it by key, not by place. */
-function RowButtons({
+export function RowButtons({
   strings,
   index,
   count,
@@ -148,13 +152,14 @@ function RowButtons({
   );
 }
 
-/** A row that holds one value: the control, then the buttons. */
+/** A row that holds one value: its control, drawn in place. A control with a field frame draws the row's end, buttons
+ *  included; any other control (a list of lists) is followed by the buttons here. */
 export function InlineRow(props: ListRowProps) {
-  const { path, children } = props;
+  const { path, children, framed } = props;
   return (
     <div class="list-row inline" data-field-path={pathKeyOf(path)}>
       {children}
-      <RowButtons {...props} />
+      {framed !== true && <RowButtons {...props} />}
     </div>
   );
 }

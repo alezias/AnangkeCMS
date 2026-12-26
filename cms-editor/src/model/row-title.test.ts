@@ -2,6 +2,7 @@ import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
   blockTagOf,
+  hasFieldFrame,
   hasRowBody,
   rowNameOf,
   rowTitleOf,
@@ -65,6 +66,28 @@ describe('hasRowBody', () => {
   ] as const)('%s: %s', (kind, expected) => {
     const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
     expect(hasRowBody(node)).toBe(expected);
+  });
+});
+
+describe('hasFieldFrame', () => {
+  // A field frame draws the buttons of a row of one value; every kind the form draws without one is a container.
+  it.each([
+    ['string', true],
+    ['text', true],
+    ['markdown', true],
+    ['enum', true],
+    ['number', true],
+    ['boolean', true],
+    ['date', true],
+    ['image', true],
+    ['reference', true],
+    ['json', true],
+    ['list', false],
+    ['group', false],
+    ['union', false],
+  ] as const)('%s: %s', (kind, expected) => {
+    const node = { path: 'x', label: 'X', hidden: false, kind } as FieldNode;
+    expect(hasFieldFrame(node)).toBe(expected);
   });
 });
 

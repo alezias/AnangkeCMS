@@ -66,6 +66,8 @@ export interface OpenDocument {
   readonly fixed?: boolean;
   /** How the document is shown on or taken off the site; absent for a document with no such switch. */
   readonly visibility?: VisibilityRule;
+  /** The settings file's codes that the document's help texts name, read once when it opens (see the server's answer). */
+  readonly placeholders?: DocumentBody['placeholders'];
 }
 
 /** What Save checks a draft against: the field tree of the document, and its format. */
@@ -94,6 +96,14 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
+  /** The value this session holds for a document it has read, whole, with its format: the draft when there is one, else
+   *  the saved value (also after a save or a discard). Undefined when this session has not read the document. Read at once,
+   *  so a caller reads it when it draws. */
+  heldValue(
+    key: string,
+  ):
+    | { readonly value: unknown; readonly format: DocumentBody['format'] }
+    | undefined;
   /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
    *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
   listed(key: string): Promise<boolean>;
@@ -347,6 +357,14 @@ export function createDocumentSession(
       return answer.ok ? answer.body.places : undefined;
     },
 
+    heldValue(key) {
+      const doc = records.get(key);
+      const entry = store.entry(key)?.peek();
+      return doc === undefined || entry === undefined
+        ? undefined
+        : { value: entry.value, format: doc.format };
+    },
+
     async searchable(key) {
       const schema = await entriesOf();
       if (!schema.ok) return undefined;
@@ -429,6 +447,9 @@ export function createDocumentSession(
         ...(removable ? { removable: true } : {}),
         ...(fixed ? { fixed: true } : {}),
         ...visibilityFor(doc, entry, tree, shown),
+        ...(doc.placeholders === undefined
+          ? {}
+          : { placeholders: doc.placeholders }),
       };
       if (current.peek()?.key !== next.key) expand.reset();
       current.value = next;

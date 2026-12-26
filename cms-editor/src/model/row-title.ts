@@ -17,6 +17,12 @@ export function hasRowBody(item: FieldNode): boolean {
   return item.kind === 'group' || item.kind === 'union';
 }
 
+/** Whether an item of one value is drawn by a field frame, which draws the buttons of its row at its end. Every scalar kind is;
+ *  a list is drawn by the form itself, with no frame, so its row draws the buttons beside it. */
+export function hasFieldFrame(item: FieldNode): boolean {
+  return !hasRowBody(item) && item.kind !== 'list';
+}
+
 /** The tag of a block: the words its add button shows, its title when it has one, else its type's name as words. Undefined
  *  when there is no block, or no words for it. */
 export function blockTagOf(

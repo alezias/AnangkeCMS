@@ -13,7 +13,7 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { InlineRow, type ListRowProps } from './list-row.tsx';
+import { RowButtons } from './list-row.tsx';
 
 const SERVICES: FieldServices = {
   uploadImage: () => Promise.reject(new Error('not used')),
@@ -66,6 +66,14 @@ const SCHEMA = {
       },
     },
     tags: { type: 'array', items: { type: 'string' } },
+    matrix: {
+      type: 'array',
+      items: {
+        type: 'array',
+        description: 'Each row holds words',
+        items: { type: 'string' },
+      },
+    },
   },
 };
 
@@ -85,6 +93,7 @@ const VALUE = {
     { type: 'spacer', size: 4 },
   ],
   tags: ['red', 'blue'],
+  matrix: [['red'], ['green', 'blue']],
 };
 
 function pagesFetch(
@@ -584,10 +593,8 @@ describe('a move that wrote nothing', () => {
     const root = document.createElement('div');
     document.body.append(root);
     const row = (index: number) => (
-      <InlineRow
-        {...({} as ListRowProps)}
+      <RowButtons
         strings={en}
-        path={['tags', 0]}
         index={index}
         count={4}
         disabled={false}
@@ -837,5 +844,84 @@ describe('reveal in a list of rows', () => {
     expect(field?.hasAttribute('data-arrival')).toBe(true);
     expect(root.querySelectorAll('[data-arrival]')).toHaveLength(1);
     expect(document.activeElement?.id).toBe('field-cards-0-title');
+  });
+});
+
+describe('a list of lists', () => {
+  it('keeps the arrows and Remove of each row, and they move and remove it', async () => {
+    const { root } = await formOf();
+    const buttonOf = (row: HTMLElement, name: string) =>
+      row.querySelector<HTMLButtonElement>(`:scope > .row-actions > .${name}`);
+    const rows = rowsOf(listOf(root, 'Matrix'));
+    expect(rows).toHaveLength(2);
+    expect(buttonOf(rows[0] as HTMLElement, 'row-up')?.disabled).toBe(true);
+    expect(buttonOf(rows[0] as HTMLElement, 'row-down')?.disabled).toBe(false);
+    expect(buttonOf(rows[1] as HTMLElement, 'row-down')?.disabled).toBe(true);
+    expect(buttonOf(rows[1] as HTMLElement, 'row-remove')?.disabled).toBe(
+      false,
+    );
+    const valuesOf = (row: HTMLElement | undefined) =>
+      [...(row?.querySelectorAll<HTMLInputElement>('input') ?? [])].map(
+        (input) => input.value,
+      );
+    await act(() => {
+      buttonOf(rows[0] as HTMLElement, 'row-down')?.click();
+    });
+    expect(valuesOf(rowsOf(listOf(root, 'Matrix'))[0])).toStrictEqual([
+      'green',
+      'blue',
+    ]);
+    await act(() => {
+      buttonOf(
+        rowsOf(listOf(root, 'Matrix'))[0] as HTMLElement,
+        'row-remove',
+      )?.click();
+    });
+    expect(rowsOf(listOf(root, 'Matrix')).map(valuesOf)).toStrictEqual([
+      ['red'],
+    ]);
+  });
+
+  it('draws the help text of its items once in each row, and not under the list', async () => {
+    const { root } = await formOf();
+    const list = listOf(root, 'Matrix');
+    const noteIn = (element: Element) =>
+      element.textContent?.split('Each row holds words').length ?? 1;
+    expect(
+      [...list.querySelectorAll(':scope > .field-description')].map(noteIn),
+    ).toStrictEqual([]);
+    expect(rowsOf(list).map(noteIn)).toStrictEqual([2, 2]);
+  });
+});
+
+describe('a row of one value', () => {
+  it('names its control as changed while the value differs from the saved one', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Tags'))[1] as HTMLElement;
+    expect(row.querySelector('label.row-mark')?.textContent).toBe('Tags 2');
+    await act(() => {
+      typeInto(row.querySelector('input') as Element, 'green');
+    });
+    // The name is the label's text and its dot: the dot's own name is the changed word, so the control reads "Tags 2 …".
+    expect(
+      row
+        .querySelector('label.row-mark .draft-dot')
+        ?.getAttribute('aria-label'),
+    ).toBe(en.changedMark);
+    expect(row.querySelector('label.row-mark')?.textContent).toBe('Tags 2');
+  });
+
+  it('draws no label, names its control with its position, and ends with the mark, Undo, the icon, the arrows and remove', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Tags'))[1] as HTMLElement;
+    expect(row.querySelector('.label-line, .label')).toBeNull();
+    const name = row.querySelector('label.row-mark');
+    expect(name?.textContent).toBe('Tags 2');
+    expect(name?.getAttribute('for')).toBe(row.querySelector('input')?.id);
+    expect(
+      [...(row.querySelector('.row-end')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['row-mark', 'undo-slot', 'row-actions']);
   });
 });
