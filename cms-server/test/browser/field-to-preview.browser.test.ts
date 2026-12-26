@@ -258,6 +258,19 @@ describe('click-to-field and show in preview in the editor', () => {
           .click();
         await page.locator(`[data-tree-id="document:${POST}"]`).click();
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
+        // A document opened from the tree moves the preview to its own page, which shows the post. That move is answered
+        // after the form opens: wait for it, then take the preview back to the blog list, where the post is not shown.
+        await frame.waitForURL(`**/${POST}`);
+        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+          state: 'attached',
+        });
+        await frame.evaluate((next) => {
+          location.assign(next);
+        }, '/blog');
+        await frame.waitForURL('**/blog');
+        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+          state: 'attached',
+        });
         const titleRow = fieldRowOf(page, /^Title/);
         await titleRow
           .locator('.field-mark')
