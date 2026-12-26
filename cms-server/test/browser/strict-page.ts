@@ -72,7 +72,7 @@ export async function rendered(
     .waitFor({ ...options, state: 'attached' });
 }
 
-export function formOf(page: Page, key: string): Locator {
+function formOf(page: Page, key: string): Locator {
   return page.locator(`section.form[data-document="${key}"]`);
 }
 
