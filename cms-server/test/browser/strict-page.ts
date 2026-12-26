@@ -1,5 +1,7 @@
 // What the flow specs on the sample site's strict collection share: the editor opened on its document, and the parts of the
 // form by their data attributes and structural classes, not by their words, so the same steps work in every language.
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { Browser, Locator, Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { expect, inject } from 'vitest';
@@ -34,13 +36,25 @@ export interface Editor {
   readonly previewOrigin: string;
 }
 
+/** Gives the strict document on disk six tags, one over the maximum: no Add of the editor can make that. */
+export async function sixTags(siteFolder: string): Promise<void> {
+  const file = path.join(siteFolder, 'src/content/fixtures/strict/valid.yaml');
+  const text = await fs.readFile(file, 'utf8');
+  const tags = [1, 2, 3, 4, 5].map((n) => `  - tag ${n}\n`).join('');
+  await fs.writeFile(file, text.replace('  - rules\n', `  - rules\n${tags}`));
+}
+
 /** The editor on a rig of its own, with the preview on the home page. An error the page throws fails the test. */
 export async function withEditor(
   browser: Browser,
   check: (editor: Editor) => Promise<void>,
-  options: { readonly locale?: string } = {},
+  options: {
+    readonly locale?: string;
+    readonly edit?: ((siteFolder: string) => Promise<void>) | undefined;
+  } = {},
 ): Promise<void> {
-  await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+  const rig: Parameters<typeof withRig>[1] = async (origins) => {
+    const { cmsOrigin, previewOrigin } = origins;
     const context = await browser.newContext({
       locale: options.locale ?? 'en-US',
       viewport: { width: 1440, height: 900 },
@@ -56,7 +70,8 @@ export async function withEditor(
     } finally {
       await context.close();
     }
-  });
+  };
+  await withRig(inject('bundleDir'), rig, { edit: options.edit });
 }
 
 /** Waits for the status bar to report a render of this page. The words around the path differ by language. */

@@ -23,6 +23,7 @@ import {
   STRICT,
   save,
   savedValue,
+  sixTags,
   withEditor,
 } from './strict-page.ts';
 
@@ -59,10 +60,7 @@ const REFUSED: readonly (readonly [
   [
     'a list over its maximum',
     async ({ page }) => {
-      for (let index = 1; index <= 5; index += 1) {
-        await add(page, ['tags']);
-        await control(page, 'tags', index).fill(`tag ${index}`);
-      }
+      await control(page, 'title').fill('A list too long');
     },
   ],
   [
@@ -94,12 +92,17 @@ const REFUSED: readonly (readonly [
   ],
 ];
 
+/** What the site's copy holds first, for the values no edit of the form can make. */
+const CONTENT: Readonly<Record<string, (siteFolder: string) => Promise<void>>> =
+  { 'a list over its maximum': sixTags };
+
 describe('flows on a strict schema that do not work yet', () => {
   // Seen: the message is the file's path, the field's path and the schema library's English text, for example
   // "fixtures-strict/valid: sections.0.steps: Too small: expected array to have >=3 items".
   const wordsOfRefusal = async (
     spoil: (editor: Editor) => Promise<void>,
     locale: string,
+    name: string,
   ): Promise<void> => {
     await withEditor(
       browser,
@@ -113,48 +116,42 @@ describe('flows on a strict schema that do not work yet', () => {
           browserExpect(messages(page)).not.toContainText(RAW_WORDS, SOON),
         ).rejects.toThrow();
       },
-      { locale },
+      { locale, edit: CONTENT[name] },
     );
   };
 
   it.each(REFUSED)(
     'words a refused Save of %s with no path and no schema text',
-    (_name, spoil) => wordsOfRefusal(spoil, 'en-US'),
+    (name, spoil) => wordsOfRefusal(spoil, 'en-US', name),
     180_000,
   );
 
   // The same text reaches an editor in Spanish.
   it.each(REFUSED.slice(0, 1))(
     'words a refused Save of %s in Spanish, with no English schema text',
-    (_name, spoil) => wordsOfRefusal(spoil, 'es-EC'),
+    (name, spoil) => wordsOfRefusal(spoil, 'es-EC', name),
     180_000,
   );
 
-  // Seen: the Add button stays on at the maximum, and the person learns of the limit from a refused Save.
   it('rests the Add button of a list at its maximum', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       for (let index = 1; index <= 4; index += 1) await add(page, ['tags']);
       await browserExpect(rowsOf(page, 'tags')).toHaveCount(5);
       const button = list(page, 'tags').locator(':scope > button');
-      await browserExpect(button).toBeVisible();
-      await expect(browserExpect(button).toBeDisabled(SOON)).rejects.toThrow();
+      await browserExpect(button).toBeDisabled();
     });
   }, 180_000);
 
-  // Seen: a new item of a list of texts, left empty, has no mark, though the schema asks for two characters.
   it('marks an empty new item of a list of texts before Save', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       await add(page, ['tags']);
       await browserExpect(control(page, 'tags', 1)).toHaveValue('');
-      await expect(
-        browserExpect(field(page, 'tags', 1)).toHaveAttribute(
-          'data-invalid',
-          'true',
-          SOON,
-        ),
-      ).rejects.toThrow();
+      await browserExpect(field(page, 'tags', 1)).toHaveAttribute(
+        'data-invalid',
+        'true',
+      );
     });
   }, 180_000);
 
@@ -174,7 +171,6 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: the other documents are saved, and the only message is the refusal, as if nothing had been saved.
   it('says what was saved when another document is refused', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
@@ -184,13 +180,9 @@ describe('flows on a strict schema that do not work yet', () => {
         'Saved beside a refusal',
       );
       expect(await save(page)).toBe(200);
-      await browserExpect(messages(page).first()).toBeVisible();
-      await expect(
-        browserExpect(page.locator('.bar-messages')).toContainText(
-          /Homepage|homepage\/-index/,
-          SOON,
-        ),
-      ).rejects.toThrow();
+      await browserExpect(page.locator('.bar-messages')).toContainText(
+        /Homepage|homepage\/-index/,
+      );
     });
   }, 180_000);
 
@@ -212,9 +204,9 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: a new item of a list of references is empty with no mark; the preview of the whole page stops, with
+  // Seen: with a new item of a list of references left empty, the preview of the whole page stops, with
   // "testimonials/ does not exist" on the block.
-  it('marks a new reference in a list and keeps the preview going', async () => {
+  it('marks a new reference in a list, and keeps the preview going', async () => {
     await withEditor(browser, async ({ page }) => {
       await page
         .frameLocator('#preview')
@@ -233,9 +225,7 @@ describe('flows on a strict schema that do not work yet', () => {
       await browserExpect(rowsOf(page, 'blocks', 3, 'items')).toHaveCount(3);
       const added = field(page, 'blocks', 3, 'items', 2);
       await browserExpect(added).toBeVisible();
-      await expect(
-        browserExpect(added).toHaveAttribute('data-invalid', 'true', SOON),
-      ).rejects.toThrow();
+      await browserExpect(added).toHaveAttribute('data-invalid', 'true');
       await heading.fill('Heading after a new reference');
       await expect(
         browserExpect(
@@ -245,16 +235,13 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: the list of an optional reference has no empty entry once one is chosen, so it cannot be taken back.
   it('lets an optional reference be set back to none', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, 'blog/blog-1');
       const author = page.locator('#field-author');
       await browserExpect(author).not.toHaveValue('');
       await browserExpect(author.locator('option')).not.toHaveCount(0);
-      await expect(
-        browserExpect(author.locator('option[value=""]')).toHaveCount(1, SOON),
-      ).rejects.toThrow();
+      await browserExpect(author.locator('option[value=""]')).toHaveCount(1);
     });
   }, 180_000);
 

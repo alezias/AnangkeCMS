@@ -215,7 +215,12 @@ async function walkSampleSite(outDir: string): Promise<Map<string, string[]>> {
     for (const add of adds) refused.set(add.id, refusalsOf(schema, add));
     // And one new document, of the first type of a root that is a union.
     const branch = union?.branches[0];
-    const made = newValueOf('json', 'New page', entry.schema, branch?.type);
+    const made = newValueOf(
+      'json',
+      'New page',
+      entry.schema as Record<string, unknown>,
+      branch?.type,
+    );
     refused.set(
       `${name}:new`,
       refusalsOf(schema, {

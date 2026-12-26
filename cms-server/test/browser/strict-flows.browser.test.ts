@@ -26,6 +26,7 @@ import {
   save,
   saveButton,
   savedValue,
+  sixTags,
   withEditor,
 } from './strict-page.ts';
 
@@ -71,21 +72,25 @@ describe('flows on a document of a strict schema', () => {
   }, 180_000);
 
   it('refuses a list over its maximum on Save, marks it, and saves once the extra item is removed', async () => {
-    await withEditor(browser, async ({ page }) => {
-      await openFromTree(page, STRICT);
-      for (let index = 1; index <= 5; index += 1) {
-        await add(page, ['tags']);
-        await control(page, 'tags', index).fill(`tag ${index}`);
-      }
+    await withEditor(
+      browser,
+      async ({ page }) => {
+        await openFromTree(page, STRICT);
+        await browserExpect(
+          list(page, 'tags').locator(':scope > button'),
+        ).toBeDisabled();
+        await control(page, 'title').fill('A list too long');
 
-      expect(await save(page)).toBe(422);
-      await browserExpect(listError(page, 'tags')).toBeVisible();
+        expect(await save(page)).toBe(422);
+        await browserExpect(listError(page, 'tags')).toBeVisible();
 
-      await press(page, 'remove', 'tags', 5);
-      await browserExpect(messages(page)).toHaveCount(0);
-      expect(await save(page)).toBe(200);
-      expect((await savedValue(page, STRICT)).tags).toHaveLength(5);
-    });
+        await press(page, 'remove', 'tags', 5);
+        await browserExpect(messages(page)).toHaveCount(0);
+        expect(await save(page)).toBe(200);
+        expect((await savedValue(page, STRICT)).tags).toHaveLength(5);
+      },
+      { edit: sixTags },
+    );
   }, 180_000);
 
   it('moves an unfinished section and an item inside an item, and what they miss moves with them', async () => {
