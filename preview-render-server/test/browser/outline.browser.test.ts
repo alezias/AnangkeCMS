@@ -131,7 +131,8 @@ describe('the outline of the field being edited', () => {
     const box = select('avc-outline');
     expect(box.parentElement).toBe(document.documentElement);
     expect(getComputedStyle(box).pointerEvents).toBe('none');
-    expect(getComputedStyle(box).borderTopColor).toBe('rgb(29, 92, 99)');
+    expect(getComputedStyle(box).borderTopColor).toBe('rgb(242, 140, 40)');
+    expect(getComputedStyle(box).boxShadow).toContain('rgb(31, 42, 44)');
     expect(edges(select('h1').getBoundingClientRect())).toStrictEqual(at);
     expect(document.body.outerHTML).toBe(before);
 

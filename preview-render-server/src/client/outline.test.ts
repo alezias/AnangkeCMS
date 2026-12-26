@@ -36,7 +36,7 @@ describe('outlineBox', () => {
     );
   });
 
-  it('keeps the white edge inside the sides of the view, and not inside its top and bottom', () => {
+  it('keeps the dark edge inside the sides of the view, and not inside its top and bottom', () => {
     expect(outlineBox(box(0, 0, 800, 40), [], 800)).toStrictEqual(
       box(3, -7, 797, 47),
     );
@@ -142,7 +142,7 @@ describe('createOutline', () => {
     expect(document.querySelectorAll('avc-outline')).toHaveLength(1);
   });
 
-  it('draws a 3 px line with a white edge of 3 px, and 4 px between the element and the line', () => {
+  it('draws a 3 px orange line with a dark edge of 3 px, and 4 px between the element and the line', () => {
     const { title, show, drawn } = made();
     show(title, 'field');
     expect(drawn()?.style.cssText).toContain('3px solid');
