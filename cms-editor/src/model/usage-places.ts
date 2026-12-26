@@ -7,10 +7,10 @@ import type { FieldNode, FieldSegment } from 'cms-contract';
 import { fieldsOf, hiddenDepthOf, stepLabelsOf } from './breadcrumbs.ts';
 import type { ClickTarget } from './click-to-edit.ts';
 import type { DocumentSession } from './document-session.ts';
-import { pathKeyOf } from './expand-state.ts';
 import type { SearchableDocument } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
+import { referenceIdOf } from './reference-choices.ts';
 import { rowNameOf } from './row-title.ts';
 
 /** One place that names a document, as the server answers it: the other document, its name and the field's path. */
@@ -72,48 +72,84 @@ function stepOf(
   };
 }
 
-/** The buttons for the places, in the order they come: one per item (or top-level field) of each document, opening its
- *  first place. A document whose name another document shares is named with its key. `documents` holds the documents the
- *  places are in, by key; a document that cannot be read has no step, and its places stand alone. */
-export function buttonsOf(
-  places: readonly UsagePlace[],
-  documents: ReadonlyMap<string, SearchableDocument | undefined>,
-  labels: UsageLabels,
-): readonly UsageButton[] {
-  const keysOf = new Map<string, Set<string>>();
-  for (const { title, document } of places)
-    keysOf.set(title, (keysOf.get(title) ?? new Set()).add(document));
-  const buttons = new Map<string, UsageButton>();
-  for (const place of places) {
-    const found = documents.get(place.document);
-    const { step, scope } =
-      found === undefined
-        ? { step: undefined, scope: place.path }
-        : stepOf(found, place.path, labels);
-    const group = JSON.stringify([place.document, pathKeyOf(scope)]);
-    if (buttons.has(group)) continue;
-    const name =
-      (keysOf.get(place.title)?.size ?? 0) > 1
-        ? `${place.title} (${place.document})`
-        : place.title;
-    buttons.set(group, {
-      label: step === undefined ? name : labels.join([name, step]),
-      target: { document: place.document, path: place.path },
-    });
-  }
-  return [...buttons.values()];
+/** The buttons a press list shows at most: the places past the last of them are counted, not listed. */
+const SHOWN_BUTTONS = 10;
+
+/** The buttons of a press list, and the number of places past the last button, which are not listed. */
+export interface UsageButtons {
+  readonly buttons: readonly UsageButton[];
+  readonly more: number;
 }
 
-/** The buttons for the places that name `key`, read through the session: undefined when the server cannot answer. */
+/** Adds the button of a place to `buttons`, unless its item (or field) has one already. A place whose reference the draft no
+ *  longer holds gets the document's name alone, one button for all of its places, which opens the document at its top. */
+function addButton(
+  buttons: Map<string, UsageButton>,
+  place: UsagePlace,
+  found: SearchableDocument | undefined,
+  places: readonly UsagePlace[],
+  labels: UsageLabels,
+  key: string,
+): void {
+  const shared = places.some(
+    (other) => other.title === place.title && other.document !== place.document,
+  );
+  const name = shared ? `${place.title} (${place.document})` : place.title;
+  const id = key.slice(key.indexOf('/') + 1);
+  const stale =
+    found !== undefined &&
+    referenceIdOf(getPath(found.value, place.path)) !== id;
+  const { step, scope } =
+    found === undefined
+      ? { step: undefined, scope: place.path }
+      : stale
+        ? { step: undefined, scope: [] }
+        : stepOf(found, place.path, labels);
+  const group = JSON.stringify([place.document, scope]);
+  if (buttons.has(group)) return;
+  buttons.set(group, {
+    label: step === undefined ? name : labels.join([name, step]),
+    target: { document: place.document, path: stale ? [] : place.path },
+  });
+}
+
+/** The buttons for the places that name `key`, read through the session: the first `SHOWN_BUTTONS` of them, and the number
+ *  of places past them. A place makes one button at most, so each batch of places reads the documents of the places up to
+ *  the last button the batch can still show, all at once. Undefined when the server cannot answer. */
 export async function usageButtonsOf(
   session: Pick<DocumentSession, 'usersOf' | 'searchable'>,
   key: string,
   labels: UsageLabels,
-): Promise<readonly UsageButton[] | undefined> {
+): Promise<UsageButtons | undefined> {
   const places = await session.usersOf(key);
   if (places === undefined) return undefined;
   const documents = new Map<string, SearchableDocument | undefined>();
-  for (const { document } of places)
-    documents.set(document, await session.searchable(document));
-  return buttonsOf(places, documents, labels);
+  const buttons = new Map<string, UsageButton>();
+  let next = 0;
+  while (buttons.size < SHOWN_BUTTONS && next < places.length) {
+    const batch = places.slice(next, next + SHOWN_BUTTONS - buttons.size);
+    const unread = [...new Set(batch.map(({ document }) => document))].filter(
+      (document) => !documents.has(document),
+    );
+    const read = await Promise.all(
+      unread.map(
+        async (document) =>
+          [document, await session.searchable(document)] as const,
+      ),
+    );
+    for (const [document, found] of read) documents.set(document, found);
+    for (const place of batch) {
+      if (buttons.size === SHOWN_BUTTONS) break;
+      next += 1;
+      addButton(
+        buttons,
+        place,
+        documents.get(place.document),
+        places,
+        labels,
+        key,
+      );
+    }
+  }
+  return { buttons: [...buttons.values()], more: places.length - next };
 }

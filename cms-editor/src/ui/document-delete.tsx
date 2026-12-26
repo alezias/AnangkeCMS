@@ -6,7 +6,7 @@
 // keeps its text.
 import { useState } from 'preact/hooks';
 import type { ClickTarget } from '../model/click-to-edit.ts';
-import type { UsageButton } from '../model/usage-places.ts';
+import type { UsageButtons } from '../model/usage-places.ts';
 import type { Strings } from '../strings/strings.ts';
 
 export interface DocumentDeleteProps {
@@ -15,10 +15,9 @@ export interface DocumentDeleteProps {
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
   /** Deletes the document, once the user confirms. */
   readonly onRemove: (key: string) => void;
-  /** Asks who uses the document: one button per place that names it, or undefined when the server cannot answer. */
-  readonly usersOf: (
-    key: string,
-  ) => Promise<readonly UsageButton[] | undefined>;
+  /** Asks who uses the document: one button per place that names it, and the places past the shown ones, or undefined when
+   *  the server cannot answer. */
+  readonly usersOf: (key: string) => Promise<UsageButtons | undefined>;
   /** Opens the field a place's button names. */
   readonly onOpen?: ((target: ClickTarget) => void) | undefined;
   readonly strings: Strings;
@@ -34,14 +33,12 @@ export function DocumentDelete({
 }: DocumentDeleteProps) {
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [places, setPlaces] = useState<readonly UsageButton[] | undefined>(
-    undefined,
-  );
+  const [places, setPlaces] = useState<UsageButtons | undefined>(undefined);
   async function ask(): Promise<void> {
     setAsking(true);
     const found = await usersOf(documentKey);
     setAsking(false);
-    if (found !== undefined && found.length > 0) setPlaces(found);
+    if (found?.buttons.length) setPlaces(found);
     else setConfirming(true);
   }
   return (
@@ -49,9 +46,8 @@ export function DocumentDelete({
       {places !== undefined ? (
         <>
           <p role="alert">{strings.deleteInUse}</p>
-          {places.map((place, at) => (
+          {places.buttons.map((place) => (
             <button
-              key={at}
               type="button"
               class="btn-cta delete-place"
               onClick={() => onOpen?.(place.target)}
@@ -59,13 +55,16 @@ export function DocumentDelete({
               {place.label}
             </button>
           ))}
-          <button
-            type="button"
-            class="btn-cta"
-            onClick={() => setPlaces(undefined)}
-          >
-            {strings.cancel}
-          </button>
+          {places.more > 0 && <p>{strings.placesMore(places.more)}</p>}
+          <p>
+            <button
+              type="button"
+              class="btn-cta"
+              onClick={() => setPlaces(undefined)}
+            >
+              {strings.cancel}
+            </button>
+          </p>
         </>
       ) : confirming ? (
         <>

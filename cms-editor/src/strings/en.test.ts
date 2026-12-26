@@ -390,3 +390,9 @@ describe('the in-use text of a delete', () => {
     );
   });
 });
+
+describe('the line of the places that are not listed', () => {
+  it('counts the places after the shown ones, in English', () => {
+    expect(en.placesMore(90)).toBe('and 90 more');
+  });
+});

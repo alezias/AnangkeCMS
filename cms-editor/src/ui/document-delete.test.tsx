@@ -18,7 +18,7 @@ const SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { cta: { type: 'string' } },
+        properties: { title: { type: 'string' }, cta: { type: 'string' } },
       },
     },
   },
@@ -30,14 +30,21 @@ const PLACES = [
   { document: 'blog/c', title: 'Third post', path: ['sections', 0, 'cta'] },
 ];
 
-/** The documents the places are in, as the server reads them: `blog/c` has one list item, named by its call to action. */
+/** The documents the places are in, as the server reads them: their references hold the id `a` of `blog/a`, and `blog/c`
+ *  has one list item, named by its title. */
 const DOCUMENTS: Record<string, unknown> = {
-  'blog/b': { title: 'Second post', author: 'blog/a' },
-  'blog/c': { title: 'Third post', sections: [{ cta: 'Book now' }] },
+  'blog/b': { title: 'Second post', author: 'a' },
+  'blog/c': {
+    title: 'Third post',
+    sections: [{ title: 'Book now', cta: 'a' }],
+  },
 };
 
-/** A fake server: the schema, any document read by its key, and the answer to who uses `blog/a`. */
-function serverOf(usage: { readonly status: number; readonly body: unknown }) {
+/** A fake server: the schema, any document read by its key from `documents`, and the answer to who uses `blog/a`. */
+function serverOf(
+  usage: { readonly status: number; readonly body: unknown },
+  documents: Record<string, unknown>,
+) {
   const requests: string[] = [];
   const fetchImpl: FetchLike = async (url) => {
     requests.push(url);
@@ -55,7 +62,7 @@ function serverOf(usage: { readonly status: number; readonly body: unknown }) {
       editable: true,
       buildTime: false,
       revision: `r-${key}`,
-      value: DOCUMENTS[key] ?? { title: key },
+      value: documents[key] ?? { title: key },
     });
   };
   return { fetchImpl, requests };
@@ -71,10 +78,11 @@ const LABELS = { item: en.itemTitle, join: en.fieldPathLabel };
 function mount(
   usage: { readonly status: number; readonly body: unknown } = NOT_ANSWERED,
   nameOf?: (key: string) => string | undefined,
+  documents: Record<string, unknown> = DOCUMENTS,
 ) {
   const onRemove = vi.fn();
   const onOpen = vi.fn<(target: ClickTarget) => void>();
-  const server = serverOf(usage);
+  const server = serverOf(usage, documents);
   const session = createDocumentSession({
     fetchImpl: server.fetchImpl,
     store: createDraftStore(),
@@ -167,6 +175,44 @@ describe('DocumentDelete', () => {
     expect(root.querySelector('p')?.textContent).toBe(en.deleteInUse);
     expect(buttons()).toEqual([...BOTH_PLACES, en.cancel]);
     expect(root.textContent).not.toContain(en.confirmDelete('blog/a'));
+  });
+
+  it('lists ten places and counts the rest, and reads only the documents of the ten', async () => {
+    const documents: Record<string, unknown> = {};
+    const places: Array<{ document: string; title: string; path: string[] }> =
+      [];
+    for (let at = 1; at <= 12; at += 1) {
+      documents[`blog/p${at}`] = { title: `Post ${at}`, author: 'a' };
+      places.push({
+        document: `blog/p${at}`,
+        title: `Post ${at}`,
+        path: ['author'],
+      });
+    }
+    const { root, buttons, click, requests } = mount(
+      { status: 200, body: { places } },
+      undefined,
+      documents,
+    );
+    click(en.deleteDocument);
+    await vi.waitFor(() => expect(buttons()).toHaveLength(11));
+    const shown = Array.from({ length: 10 }, (_, at) =>
+      en.fieldPathLabel([`Post ${at + 1}`, 'Author']),
+    );
+    expect(buttons()).toEqual([...shown, en.cancel]);
+    expect(
+      [...root.querySelectorAll('p')].map((line) => line.textContent),
+    ).toContain(en.placesMore(2));
+    const read = requests.map((url) =>
+      decodeURIComponent(url.split('key=')[1] ?? ''),
+    );
+    expect(read).toEqual(
+      expect.arrayContaining(
+        Array.from({ length: 10 }, (_, at) => `blog/p${at + 1}`),
+      ),
+    );
+    expect(read).not.toContain('blog/p11');
+    expect(read).not.toContain('blog/p12');
   });
 
   it('opens the place its button names, and only that one', async () => {

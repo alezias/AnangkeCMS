@@ -30,6 +30,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   contentNoMatches: { args: ['query-probe'] },
   newDocumentId: { args: ['id-probe'] },
   confirmDelete: { args: ['blog/delete-probe'] },
+  placesMore: { args: [47], shows: ['47'] },
   breadcrumbItem: { args: [41] },
   itemTitle: { args: [43] },
   nodeFailed: { args: ['node-line-probe'] },
@@ -464,5 +465,11 @@ describe('the in-use text of a delete', () => {
     expect(es.deleteInUse).toBe(
       'En uso. Antes de borrar, quita la referencia aquí y guarda:',
     );
+  });
+});
+
+describe('the line of the places that are not listed', () => {
+  it('counts the places after the shown ones, in Spanish', () => {
+    expect(es.placesMore(90)).toBe('y 90 más');
   });
 });

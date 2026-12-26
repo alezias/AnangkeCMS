@@ -89,6 +89,7 @@ export interface Strings {
   readonly confirmDeleteAction: string;
   /** Above the places that name the document, in place of Delete: the document cannot be deleted until they are removed. */
   readonly deleteInUse: string;
+  readonly placesMore: (count: number) => string;
   readonly badgeError: string;
   readonly badgeReadOnly: string;
   readonly badgeHidden: string;

@@ -214,6 +214,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     list of places it answers, each a button that opens its field, and the
     words of the in-use line in both languages: 294 B on top of the 121024 B of
     origin/main then.
+    It was raised to 122482 B, the measured size plus 300 B, for the places a delete
+    names past the first ten, read at once and counted in a line of their own, a place
+    whose reference the draft no longer holds named by its document alone, and the
+    Cancel on a line of its own: 897 B on top of the 121285 B of t3/form-names, within
+    the 900 B allowed for this change.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
