@@ -130,7 +130,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 130716 B, budget 131016 B), because the browser downloads the
+    budget (measured 130723 B, budget 131023 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -300,12 +300,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     optional reference 1080 B; the chips, limits and resting Add of the form
     550 B; the new words in both languages 500 B; the list in the bar, with its
     links and Discard buttons, 300 B; the styles 60 B.
-    It was raised to 131016 B, the measured size plus 300 B, for the wait while
+    It was raised to 131023 B, the measured size plus 300 B, for the wait while
     the site opens: the shape of a page, its pill with the texts of the three
     waits in both languages, the first build's line, the fade that takes the
-    wait out of the frame, and the gate that keeps "reads no documents" back until
-    a page has rendered: 771 B on top of the 129945 B of origin/t3/add-flow-2 then,
-    within the 800 B agreed for it.
+    wait out of the frame, the gate that keeps "reads no documents" back until
+    a page has rendered, and the slow text's count, which starts after a first
+    build: 778 B on top of the 129945 B of origin/t3/add-flow-2 then, within the
+    800 B agreed for it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

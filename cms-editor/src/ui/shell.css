@@ -928,13 +928,14 @@ button > svg {
 
 .starting-shape {
   position: absolute;
-  top: 4rem;
+  top: 5rem;
   right: 1.5rem;
   left: 1.5rem;
   display: grid;
   align-content: start;
   justify-items: center;
   gap: 1.25rem;
+  opacity: 0.5;
 }
 
 .starting-shape i {

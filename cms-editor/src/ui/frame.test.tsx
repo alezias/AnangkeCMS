@@ -48,7 +48,6 @@ function mount(
     openDocument?: OpenDocumentControl;
     edit?: boolean;
     note?: ClickPoint;
-    firstBuild?: boolean;
   } = {},
 ) {
   const shell: Shell = {
@@ -103,7 +102,7 @@ function mount(
         {...(panel.preview === undefined ? {} : { preview: panel.preview })}
         {...(control === undefined ? {} : { openDocument: control })}
         note={panel.note}
-        firstBuild={panel.firstBuild}
+        firstBuild={next.firstBuild}
       />,
       root,
     );
@@ -955,16 +954,43 @@ describe('Frame, the wait while the site opens', () => {
   });
 
   it('says the first build instead, and does not say the start is slow', async () => {
-    const { root } = await mountInAct(
-      { ...EMPTY, frameText: en.nodeStarting },
-      { firstBuild: true },
-    );
+    const { root } = await mountInAct({
+      ...EMPTY,
+      frameText: en.nodeStarting,
+      firstBuild: true,
+    });
     await act(() => {
       vi.advanceTimersByTime(20_000);
     });
     expect(root.querySelector('.starting-pill')?.textContent).toBe(
       en.firstBuildStart,
     );
+  });
+
+  it('counts the 20 s from the end of a first build, not from its start', async () => {
+    const { root, draw } = await mountInAct({
+      ...EMPTY,
+      frameText: en.nodeStopped,
+      frameWaits: true,
+      firstBuild: true,
+    });
+    const pill = () => root.querySelector('.starting-pill')?.textContent;
+    await act(() => {
+      vi.advanceTimersByTime(25_000);
+    });
+    expect(pill()).toBe(en.firstBuildStart);
+    await act(() => {
+      draw({ ...EMPTY, frameText: en.nodeStarting, frameWaits: true });
+    });
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(pill()).toBe(en.slowStart);
   });
 
   it('keeps the node line, with no shape, when the node failed or stopped', () => {

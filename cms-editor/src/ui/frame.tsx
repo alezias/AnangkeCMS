@@ -155,15 +155,16 @@ export function Frame({
     const timer = setTimeout(() => setGone(true), FADE_MS);
     return () => clearTimeout(timer);
   }, [drawn]);
+  // The slow text counts from the end of a first build: its minutes are expected, and the count starts when the node does.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || firstBuild) return;
     const timer = setTimeout(() => setSlow(true), SLOW_START_MS);
     return () => {
       clearTimeout(timer);
       setSlow(false);
     };
-  }, [waiting]);
+  }, [waiting, firstBuild]);
   // A cover button that leaves the page takes the focus with it. The focus then goes to the cover's remaining button while the
   // page is missing, and to Reload preview once the page is back.
   const reloadButton = useRef<HTMLButtonElement>(null);
