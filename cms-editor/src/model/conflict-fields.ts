@@ -9,7 +9,7 @@ import { fileNameOf } from './public-images.ts';
 import { referenceIdOf } from './reference-choices.ts';
 
 /** A step is a label, or the position of an item of a list (from 0), which the view names in its language. */
-export type FieldCrumbs = readonly (string | number)[];
+type FieldCrumbs = readonly (string | number)[];
 
 const fieldsOf = (node: FieldNode | undefined, value: unknown) =>
   node?.kind === 'group'
