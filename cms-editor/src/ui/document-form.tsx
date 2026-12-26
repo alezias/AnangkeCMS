@@ -164,11 +164,13 @@ interface FieldMapProps extends RowSource, UndoSource {
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
   readonly onScroll: (path: PreviewPath) => void;
-  /** A field's control wrote a change. `tag` is the field's outline tag with the new value, when the field has one. */
+  /** A field's control, Undo or Redo wrote a change. `tag` is the field's outline tag with the new value, when the field
+   *  has one. With `still` the preview does not move. */
   readonly edited: (
     path: PreviewPath,
     previewPathKey: string,
     tag?: string | undefined,
+    still?: boolean,
   ) => void;
   /** The readable name of a document, for a reference's tag. */
   readonly nameOf: DocumentFormProps['nameOf'];
@@ -398,12 +400,13 @@ export function DocumentForm({
     resultOf: (previewPathKey) => results.get(previewPathKey),
     onScroll: (previewPath) =>
       scrollPreview(open.key, previewPath, open.generation),
-    edited: (previewPath, previewPathKey, tag) => {
+    edited: (previewPath, previewPathKey, tag, still) => {
       // An upload can end after the focus went elsewhere: the preview stays with the user.
       const row = document.activeElement?.closest('.field');
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
       // The tag of the field follows its value as it is typed.
       if (tag !== undefined) highlightField(previewPath, tag);
+      if (still) return;
       const at = performance.now();
       if (at - changedAt.current >= 1500) comeBack(previewPath);
       changedAt.current = at;
@@ -1378,7 +1381,11 @@ function FieldView({
             onJsonCommit();
           }
         : onChange;
-  writeValue.current = change;
+  // An Undo or a Redo changes the tag too, and moves nothing in the preview.
+  writeValue.current = (next) => {
+    change(next);
+    fieldMap.edited(previewPath, previewPathKey, tagWith(next), true);
+  };
   const edit = (next: unknown): void => {
     change(next);
     fieldMap.edited(previewPath, previewPathKey, tagWith(next));
