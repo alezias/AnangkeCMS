@@ -83,5 +83,11 @@ export const documentsQuerySchema = z.object({
   key: z.string().optional(),
 });
 
+/** The query of GET /api/media/file: `path` is an `image()` value as the document holds it, `from` the file of that document. */
+export const mediaFileQuerySchema = z.object({
+  from: z.string(),
+  path: z.string(),
+});
+
 /** The query of GET /api/preview-url. `path` must be a site path; the route checks that. */
 export const previewUrlQuerySchema = z.object({ path: z.string() });

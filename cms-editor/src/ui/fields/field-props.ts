@@ -82,7 +82,7 @@ export interface FieldProps {
   readonly dateTime: boolean;
   /** The collection a reference points at; undefined for the other kinds. */
   readonly collection: string | undefined;
-  /** The address of a public image's thumbnail, when the value names one on the preview. */
+  /** The address of an image field's thumbnail, when its value has one (see `thumbnailAddressOf`). */
   readonly thumbnail: string | undefined;
   /** The origin of the preview, where the chooser's thumbnails are read from; undefined until the preview is known. */
   readonly previewOrigin: string | undefined;

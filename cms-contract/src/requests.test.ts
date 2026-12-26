@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   documentsQuerySchema,
+  mediaFileQuerySchema,
   previewUrlQuerySchema,
   saveRequestSchema,
   undoRequestSchema,
@@ -165,5 +166,18 @@ describe('undoRequestSchema', () => {
   ])('refuses %s', (_name, body, message) => {
     const issue = undoRequestSchema.safeParse(body).error?.issues[0];
     expect(`${issue?.path.join('.')}: ${issue?.message}`).toBe(message);
+  });
+});
+
+describe('mediaFileQuerySchema', () => {
+  it('takes a document file and a path, and needs both', () => {
+    const query = { from: 'src/content/a.md', path: './a.png' };
+    expect(mediaFileQuerySchema.parse(query)).toEqual(query);
+    expect(mediaFileQuerySchema.safeParse({ from: query.from }).success).toBe(
+      false,
+    );
+    expect(mediaFileQuerySchema.safeParse({ path: query.path }).success).toBe(
+      false,
+    );
   });
 });
