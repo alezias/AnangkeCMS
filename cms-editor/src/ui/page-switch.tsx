@@ -16,8 +16,6 @@ export interface PageSwitchProps {
   readonly disabled: boolean;
 }
 
-const LABEL_ID = 'see-on-label';
-
 export function PageSwitch({
   label,
   names,
@@ -28,14 +26,15 @@ export function PageSwitch({
 }: PageSwitchProps) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset takes the form's card frame.
-    <div class="see-on" role="group" aria-labelledby={LABEL_ID}>
-      <p id={LABEL_ID}>{label}</p>
+    <div class="see-on" role="group" aria-label={label}>
+      <p aria-hidden="true">{label}</p>
       <div>
         {paths.map((path, index) => (
           <button
             // The position is the identity: the pressed button stays the same element, and keeps the focus.
             key={index}
             type="button"
+            class={samePage(shown, path) ? 'btn-filled' : 'btn-outlined'}
             aria-current={samePage(shown, path) ? 'page' : undefined}
             aria-disabled={disabled ? 'true' : undefined}
             title={names[index]}

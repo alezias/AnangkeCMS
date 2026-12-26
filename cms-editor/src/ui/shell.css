@@ -2945,7 +2945,7 @@ dialog.picker p {
 .see-on > div {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  height: 2rem;
+  height: calc(var(--see-on) - 2rem);
   overflow: hidden;
   border: 1px solid var(--edge);
   border-radius: 8px;
@@ -2957,15 +2957,7 @@ dialog.picker p {
   padding: 0 0.5rem;
   border: 0;
   border-radius: 0;
-  font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--ink);
-  background: var(--field);
-}
-
-.see-on button[aria-current] {
-  color: var(--on-accent);
-  background: var(--accent);
 }
 
 /* Inside the clipped frame, so the ring goes inward. */
@@ -3005,10 +2997,6 @@ dialog.picker p {
 @media (pointer: coarse) {
   :root {
     --see-on: 4.75rem;
-  }
-
-  .see-on > div {
-    height: 2.75rem;
   }
 }
 

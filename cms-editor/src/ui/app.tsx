@@ -1008,10 +1008,7 @@ export function App({
           >
             <h1>
               <span class="product-mark" aria-hidden="true" />
-              <span
-                data-testid="site-name"
-                title={formOpen ? siteName.value : undefined}
-              >
+              <span data-testid="site-name" title={siteName.value}>
                 {siteName}
               </span>
             </h1>

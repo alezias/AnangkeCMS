@@ -30,8 +30,12 @@ describe('PageSwitch', () => {
   it('is a group named by its label, with the page in the preview marked', () => {
     const { buttons } = draw(false);
     const group = root.querySelector('[role="group"]');
-    const label = group?.getAttribute('aria-labelledby') ?? '';
-    expect(document.getElementById(label)?.textContent).toBe('See it on');
+    expect(group?.getAttribute('aria-label')).toBe('See it on');
+    expect(group?.querySelector('p')?.textContent).toBe('See it on');
+    expect(buttons.map((button) => button.className)).toEqual([
+      'btn-filled',
+      'btn-outlined',
+    ]);
     expect(
       buttons.map((button) => [
         button.textContent,
