@@ -9,6 +9,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -69,10 +70,7 @@ async function withEditor(
 }
 
 async function rendered(page: Page): Promise<void> {
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
 }
 
 /** What the previewed page is told of the theme. */
@@ -230,11 +228,9 @@ describe('the product line', () => {
       const product = await boxOf('footer .product-line > span');
       const language = await boxOf('footer .language');
       // Level with the other texts of the bar.
-      const details = await boxOf('footer .status-details > summary');
+      const sync = await boxOf('footer > ul > li:first-child');
       expect(
-        Math.abs(
-          product.y + product.height / 2 - (details.y + details.height / 2),
-        ),
+        Math.abs(product.y + product.height / 2 - (sync.y + sync.height / 2)),
       ).toBeLessThanOrEqual(2);
       expect(product.x).toBeGreaterThan(status.x + status.width);
       expect(product.x + product.width).toBeLessThan(language.x);
@@ -255,14 +251,13 @@ describe('the product line', () => {
       let taken = 0;
       for (const part of [
         'footer > ul',
-        'footer .status-details',
         'footer .language',
         'footer .theme-toggle',
         'footer .report-problem',
       ])
         taken += (await boxOf(part)).width;
-      // The bar's side padding, its five gaps of 24 px, the theme button's margin, and 40 px to spare.
-      const width = Math.ceil(taken + 32 + 5 * 24 - 12 + 40);
+      // The bar's side padding, its four gaps of 24 px, the theme button's margin, and 40 px to spare.
+      const width = Math.ceil(taken + 32 + 4 * 24 - 12 + 40);
       await page.setViewportSize({ width, height: 900 });
       await browserExpect.poll(() => productShows(page)).toBe(false);
       expect((await boxOf('footer')).height).toBe(before.height);

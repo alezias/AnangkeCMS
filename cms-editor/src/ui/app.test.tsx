@@ -117,7 +117,6 @@ function actionsOf(
       sync: undefined,
       syncDetail: undefined,
       buildsOff: undefined,
-      isolation: undefined,
       building: build.building ?? false,
     },
   });
@@ -711,6 +710,19 @@ describe('App: the workflow, the actions and the discard', () => {
     expect(root.querySelector('.action-line')?.textContent).toBe(
       'Publishing. This can take a few minutes…',
     );
+  });
+
+  it('draws the publishing line in the status bar while a publish runs, and nothing once it is idle', () => {
+    const { root } = attachedApp({
+      workflow: workflowWith({ publish: 'running' }),
+    });
+    expect(
+      [...root.querySelectorAll('footer > ul > li')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['Publishing. This can take a few minutes…']);
+    const idle = attachedApp({ workflow: workflowWith({}) });
+    expect(idle.root.querySelectorAll('footer > ul > li')).toHaveLength(0);
   });
 
   it('notes a document opened from the page list', () => {
@@ -1877,7 +1889,6 @@ describe('App', () => {
         sync: 'Synced 10:05',
         syncDetail: undefined,
         buildsOff: undefined,
-        isolation: undefined,
         building: false,
       },
     });

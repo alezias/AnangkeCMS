@@ -13,6 +13,7 @@ import {
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -60,10 +61,7 @@ async function withEditor(
 }
 
 async function rendered(page: Page, path: string): Promise<void> {
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: `Page ${path} rendered in ` })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, path).waitFor({ state: 'attached' });
 }
 
 /** Moves the frame to a page of the site, as a link in it would. */

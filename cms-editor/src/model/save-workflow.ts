@@ -59,6 +59,8 @@ export interface SaveWorkflow {
   readonly saveState: ReadonlySignal<ActionPhase>;
   /** Where the last Publish is, with the same phases. */
   readonly publishState: ReadonlySignal<ActionPhase>;
+  /** The short commit of the last publish that made one (undefined before it): the status bar's tooltip for it. */
+  readonly publishedCommit: ReadonlySignal<string | undefined>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly changesState: ReadonlySignal<ChangesState>;
@@ -153,6 +155,7 @@ export function createSaveWorkflow(deps: {
   const busy = signal(false);
   const saveState = signal<ActionPhase>('idle');
   const publishState = signal<ActionPhase>('idle');
+  const publishedCommit = signal<string | undefined>(undefined);
   const messages = signal<readonly Message[]>([]);
   const changes = signal<readonly ChangedDocument[]>([]);
   const changesState = signal<ChangesState>('unknown');
@@ -346,6 +349,7 @@ export function createSaveWorkflow(deps: {
     publishBlock,
     saveState,
     publishState,
+    publishedCommit,
     messages,
     changes,
     changesState,
@@ -653,6 +657,7 @@ export function createSaveWorkflow(deps: {
           : publishFailureMessages(answer.failure, strings());
         if (answer.ok) {
           forgetCount();
+          publishedCommit.value = answer.body.commit?.slice(0, 7);
           // A publish with nothing to publish keeps its message, and nothing was published, so there is no confirmation.
           if (answer.body.commit === null) publishState.value = 'idle';
           else if (!disposed) publishConfirmation.show();

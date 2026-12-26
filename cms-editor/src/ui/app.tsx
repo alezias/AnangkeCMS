@@ -87,7 +87,11 @@ import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
-import { type LanguageChoice, StatusBar } from './status-bar.tsx';
+import {
+  type LanguageChoice,
+  type PublishLine,
+  StatusBar,
+} from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
@@ -740,6 +744,17 @@ export function App({
     building: view.status?.building ?? false,
     updating: view.updating,
   });
+  // The status bar's publish line: its text while a publish runs, and "Published." with the commit in its tooltip after it.
+  const publishedCommit = workflow?.publishedCommit.value;
+  const publishLine: PublishLine | undefined =
+    actions.line === 'publishing'
+      ? { text: strings.publishingLine }
+      : actions.publish.label === 'done' && publishedCommit !== undefined
+        ? {
+            text: strings.publishedLine,
+            title: strings.publishDone(publishedCommit),
+          }
+        : undefined;
   // Only a list the server has answered is counted.
   const savedCount =
     workflow?.changesState.value === 'known' ? (changes?.length ?? 0) : 0;
@@ -1320,7 +1335,8 @@ export function App({
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
-        detailsLabel={strings.detailsLabel}
+        publishLine={publishLine}
+        noPageLine={view.noPage === true ? strings.noPageAt : undefined}
         product={
           version === undefined ? undefined : strings.productVersion(version)
         }

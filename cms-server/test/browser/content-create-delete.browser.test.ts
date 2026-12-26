@@ -13,6 +13,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -36,11 +37,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
 /** The form of a new document in the content tree. */
@@ -96,7 +92,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           if (request.method() === 'PUT') writes.push(request.url());
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -132,7 +128,7 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -156,7 +152,7 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -205,7 +201,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         // The same create from the form, after a reload: the saved document is in the collection's list, so the form refuses
         // the id before the document opens.
         await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await fillNewDocument(page, 'blog', 'Spring Notes');
@@ -228,7 +224,7 @@ describe('creating and deleting a document in the content tree, on the sample si
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -291,7 +287,7 @@ describe('creating and deleting a document in the content tree, on the sample si
           await route.fulfill({ status: response.status(), json: body });
         });
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 

@@ -47,12 +47,10 @@ import type { Strings } from '../strings/strings.ts';
 import { errorLineOf, renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
 
-/** A line of the status bar's message: the last thing that happened. */
+/** A line of the status bar's message: a failure that stays until the page renders again or the address changes. */
 export interface ShellMessage {
-  readonly level: 'ok' | 'error';
+  readonly level: 'error';
   readonly text: string;
-  /** The part of `text` the bar shows as a chip (the page path of a render), when there is one. */
-  readonly chip?: string;
 }
 
 /** Everything the components show. A new object replaces the old one on each change. */
@@ -103,6 +101,9 @@ export interface ShellView {
   readonly renderFailure?: string | undefined;
   /** True while the address in `path` shows no page: the preview node has no route for it. Absent until a load says so. */
   readonly noPage?: boolean;
+  /** The path of the page whose newest render answered, from the frame's last load: the frame names it in `data-rendered`.
+   *  Undefined from a load until that render, and while the frame shows a failed render or no page. */
+  readonly renderedPath?: string | undefined;
   readonly status: StatusView | undefined;
   /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
@@ -382,7 +383,6 @@ export function createShell(deps: ShellDeps): Shell {
     | {
         readonly level: ShellMessage['level'];
         readonly text: (strings: Strings) => string;
-        readonly chip: string | undefined;
       }
     | undefined;
   /** What the newest successful render showed: an image placeholder, a Markdown body without the site's plugins. */
@@ -580,6 +580,7 @@ export function createShell(deps: ShellDeps): Shell {
           noPage: false,
           unanswered: false,
           loading: false,
+          renderedPath: undefined,
           ...(otherPage
             ? {
                 pageMissing: false,
@@ -590,13 +591,7 @@ export function createShell(deps: ShellDeps): Shell {
                 renderFailure: undefined,
               }
             : {}),
-          ...(stillFailing
-            ? {}
-            : {
-                message: messageOf('ok', (texts) =>
-                  texts.pageReady(event.path),
-                ),
-              }),
+          ...(stillFailing ? {} : { message: undefined }),
         });
         return;
       }
@@ -664,8 +659,6 @@ export function createShell(deps: ShellDeps): Shell {
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
-        const renderedText = (texts: Strings) =>
-          texts.rendered(event.path, event.renderMs);
         deps.pageRendered?.(event.documents);
         readsOfPage = event.documents;
         if (
@@ -693,7 +686,8 @@ export function createShell(deps: ShellDeps): Shell {
           renderFailure: undefined,
           draftErrors: errorsShown(),
           ...limitTextsOf(strings()),
-          message: messageOf('ok', renderedText, event.path),
+          message: undefined,
+          renderedPath: event.path,
         });
         // A render that opened the run from the pending start replays the answer held for it.
         const held = heldAnswer;
@@ -744,6 +738,7 @@ export function createShell(deps: ShellDeps): Shell {
     update({
       path: address,
       unanswered: false,
+      renderedPath: undefined,
       pageMissing: false,
       lastValid: false,
       documents: [],
@@ -769,7 +764,7 @@ export function createShell(deps: ShellDeps): Shell {
     update({
       noPage: true,
       renderFailure: undefined,
-      message: messageOf('ok', (texts) => texts.noPageAt),
+      message: undefined,
     });
   }
 
@@ -815,7 +810,8 @@ export function createShell(deps: ShellDeps): Shell {
         lastValid: false,
         loading: false,
         draftErrors: errorsShown(),
-        message: messageOf('ok', (texts) => texts.pageMissing),
+        renderedPath: undefined,
+        message: undefined,
       });
       return;
     }
@@ -849,6 +845,7 @@ export function createShell(deps: ShellDeps): Shell {
       ...(event.status === 422
         ? { lastValid: true, draftErrors: errorsShown() }
         : {}),
+      renderedPath: undefined,
       message: messageOf('error', (texts) =>
         renderFailureText(texts, event.path, event.status, event.message),
       ),
@@ -899,14 +896,9 @@ export function createShell(deps: ShellDeps): Shell {
   function messageOf(
     level: ShellMessage['level'],
     text: (texts: Strings) => string,
-    chip?: string,
   ): ShellMessage {
-    lastMessage = { level, text, chip };
-    return {
-      level,
-      text: text(strings()),
-      ...(chip === undefined ? {} : { chip }),
-    };
+    lastMessage = { level, text };
+    return { level, text: text(strings()) };
   }
 
   /** The status bar's notes about what the newest successful render showed, in the given texts. */
@@ -1075,9 +1067,6 @@ export function createShell(deps: ShellDeps): Shell {
               message: {
                 level: lastMessage.level,
                 text: lastMessage.text(texts),
-                ...(lastMessage.chip === undefined
-                  ? {}
-                  : { chip: lastMessage.chip }),
               },
             }),
         ...(lastStatus === undefined

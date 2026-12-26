@@ -4,6 +4,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -27,10 +28,7 @@ afterAll(async () => {
 
 /** Waits for the status line that says the page at `path` rendered. */
 async function rendered(page: Page, path: string): Promise<void> {
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: `Page ${path} rendered in ` })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, path).waitFor({ state: 'attached' });
 }
 
 /** Chooses a page from the picker's list. */

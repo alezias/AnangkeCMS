@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const POST = { document: 'blog/blog-1', path: '/blog/blog-1' };
@@ -79,25 +80,20 @@ function loadsOf(page: Page): Promise<{ ready: number; missing: boolean }> {
   );
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Shows a page of the site in the preview, once the home page has rendered. */
 async function openOnPage(
   page: Page,
   previewOrigin: string,
   path: string,
 ): Promise<void> {
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
 }
@@ -128,7 +124,7 @@ async function openPostFromTree(page: Page, key: string): Promise<void> {
   await page.locator('[data-tree-id="collection:blog"] > .tree-row').click();
   await page.locator(`[data-tree-id="document:${key}"]`).click();
   await page.locator(`section.form[data-document="${key}"]`).waitFor();
-  await statusLine(page, new RegExp(`^Page /${key} rendered in `)).waitFor({
+  await renderedAt(page, `/${key}`).waitFor({
     state: 'attached',
   });
 }
@@ -231,10 +227,7 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await cover.getByRole('button', { name: 'Show it again' }).click();
         await browserExpect(draft).toBeChecked();
         await browserExpect(cover).toHaveCount(0);
-        await statusLine(
-          page,
-          new RegExp(`^Page ${POST.path} rendered in `),
-        ).waitFor({ state: 'attached' });
+        await renderedAt(page, POST.path).waitFor({ state: 'attached' });
         expect(
           await frameOf(page, previewOrigin).evaluate(
             () => (window as unknown as { loadedOnce?: boolean }).loadedOnce,

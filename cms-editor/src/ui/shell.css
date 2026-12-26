@@ -1130,10 +1130,6 @@ footer p[data-level="error"]::before {
   content: "✕ " / "";
 }
 
-footer p[data-level="ok"] {
-  margin: 0;
-}
-
 /* The product and its version, in the middle of the room the other parts leave. It takes none of its own (a basis of
    zero), so it never makes them wrap, and it shows whole or not at all: beside an empty first item as tall as the line, a
    text that does not fit goes to a second line, which is cut off. */
@@ -3024,7 +3020,7 @@ dialog.picker p {
   font-size: 1rem;
 }
 
-/* The status bar's two disclosures. Their bodies float above the bar, so opening one never makes the bar taller. */
+/* The status bar's help disclosure. Its body floats above the bar, so opening it never makes the bar taller. */
 footer details {
   position: relative;
 }
@@ -3036,10 +3032,6 @@ footer summary {
 
 footer summary::-webkit-details-marker {
   display: none;
-}
-
-footer .status-details > summary::after {
-  content: " ▾" / "";
 }
 
 footer .report-problem > summary {
@@ -3074,15 +3066,6 @@ footer .disclosure-body {
 footer .report-problem .disclosure-body {
   inset-inline-start: auto;
   inset-inline-end: 0;
-}
-
-footer .disclosure-body ul,
-footer .disclosure-body p {
-  margin: 0;
-}
-
-footer .disclosure-body ul {
-  display: grid;
 }
 
 /* Hiding the panel: the preview takes the whole width, and the toggle (in the preview's tools) stays. */

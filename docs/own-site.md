@@ -178,7 +178,7 @@ Check: the editor opens, the status bar shows `Building the site` while the buil
 
 ## What you should see
 
-- The status bar shows `Building the site` while a build runs, and `Build failed: …` after a failed build until the next build succeeds. With no build running it shows only the sync, `Synced 17:40`; its tooltip has the full time with seconds. Its Details hold the full sync time, `Builds are off` when the site turned builds off, and the mode: `Preview mode: shared`, `Preview mode: fresh` or `Preview mode: auto, checking`.
+- The status bar shows `Building the site` while a build runs, and `Build failed: …` after a failed build until the next build succeeds. With no build running it shows only the sync, `Synced 17:40`; its tooltip has the full time with seconds. `Builds are off` shows after the sync while the site has turned builds off.
 - The tab of the panel named after the previewed page (for example **Home**) lists the documents that the page reads. Every unsaved draft, of any page, is in the **Unsaved changes** drawer at the bottom of the panel.
 - The start clones your site before the server listens. The first build compiles a temporary worktree of that clone once; it can take a few minutes. Later builds are faster.
 - A save is a commit on the clone's `cms/work` branch. Nothing reaches your site until you press Publish.

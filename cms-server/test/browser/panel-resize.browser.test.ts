@@ -4,6 +4,7 @@
 // cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -28,14 +29,9 @@ function browserOf(): Browser {
   return browser;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 async function openEditor(page: Page, cmsOrigin: string): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
 }
@@ -124,7 +120,7 @@ describe('the panel separator in the editor', () => {
         await page.mouse.up();
 
         await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         expect((await widthsOf(page)).panel).toBe(476);

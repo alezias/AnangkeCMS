@@ -1337,6 +1337,7 @@ describe('save and publish states', () => {
     );
     await publishing;
     expect(workflow.publishState.value).toBe('done');
+    expect(workflow.publishedCommit.value).toBe('abcdef0');
     expect(pending.map((timer) => timer.ms)).toStrictEqual([CONFIRM_MS]);
     pending[0]?.run();
     expect(workflow.publishState.value).toBe('idle');

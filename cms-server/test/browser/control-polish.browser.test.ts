@@ -6,6 +6,7 @@
 // line. The colours are the editor's tokens in cms-editor/src/ui/shell.css, light first. This test does not import cms-editor.
 import { type Browser, chromium, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -106,10 +107,7 @@ async function openLanding(
   previewOrigin: string,
 ): Promise<void> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/ rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/').waitFor({ state: 'attached' });
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
@@ -117,10 +115,7 @@ async function openLanding(
   await frame.evaluate((next) => {
     location.assign(next);
   }, `/${LANDING}`);
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: /^Page \/landing\/product rendered in / })
-    .waitFor({ state: 'attached' });
+  await renderedAt(page, '/landing/product').waitFor({ state: 'attached' });
   await page
     .locator('aside li', { hasText: LANDING })
     .getByRole('button')
