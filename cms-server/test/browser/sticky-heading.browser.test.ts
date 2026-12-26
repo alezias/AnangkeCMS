@@ -288,6 +288,11 @@ describe('the top of the form', () => {
       await browserExpect(steps.nth(1).getByRole('button')).toBeFocused();
       await browserExpect(steps.nth(1)).toBeInViewport({ ratio: 1 });
       await browserExpect(bar.locator('.bar-name')).toBeHidden();
+      // The back button is its arrow alone, and keeps its name.
+      await browserExpect(bar.locator('.panel-back-name')).toBeHidden();
+      await browserExpect(bar.locator('.bar-back')).toHaveAccessibleName(
+        /^Back to /,
+      );
 
       const barBox = await boxOf(bar);
       expect(barBox.height).toBe(44);

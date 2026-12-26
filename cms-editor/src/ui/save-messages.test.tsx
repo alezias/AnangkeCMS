@@ -68,6 +68,29 @@ describe('SaveMessages', () => {
     },
   );
 
+  it('names the document of a message outside the list', async () => {
+    await shown({ messages: [OTHER], nameOf: () => 'Three' });
+    expect(textsOf('p')).toStrictEqual(['Three: In use']);
+  });
+
+  it('keeps a line for each of two rows with one name, and opens each at its place', async () => {
+    const lineOf = (row: number): Message => ({
+      ...REFUSED,
+      path: ['rows', row, 'sku'],
+      name: 'Sku',
+      text: 'Sku: empty',
+    });
+    const { onOpen } = await shown({ messages: [lineOf(0), lineOf(1)] });
+    await shown({ messages: [lineOf(1)], onOpen });
+    expect(textsOf('[role="alert"]')).toStrictEqual(['Sku: empty']);
+    root.querySelector<HTMLButtonElement>('.delete-place')?.click();
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('pages/one', [
+      'rows',
+      1,
+      'sku',
+    ]);
+  });
+
   it('has no heading with nothing refused', async () => {
     await shown({ messages: [SAVED] });
     expect(textsOf('p')).toStrictEqual([SAVED.text]);

@@ -2982,8 +2982,9 @@ dialog.picker p {
   max-width: 50%;
 }
 
-/* A trail shown in full takes the name's room first. */
-.form-bar:has(ol:not(.is-one-line)) > .bar-name {
+/* A trail shown in full takes the room of the name and of the back button's text first; the button keeps its arrow. */
+.form-bar:has(ol:not(.is-one-line)) > .bar-name,
+.form-bar:has(ol:not(.is-one-line)) .panel-back-name {
   display: none;
 }
 

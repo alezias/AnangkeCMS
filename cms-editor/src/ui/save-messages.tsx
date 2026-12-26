@@ -1,6 +1,7 @@
 // What the last Save or publish said, above the two buttons. What Save refused of a document's fields is one list: under
 // one heading, each document by its name with its own Discard, and each field as a link to it.
 import type { Message } from '../api/messages.ts';
+import { pathKeyOf } from '../model/expand-state.ts';
 import type { Strings } from '../strings/strings.ts';
 
 export interface SaveMessagesProps {
@@ -35,7 +36,7 @@ export function SaveMessages(props: SaveMessagesProps) {
         >
           {message.field === undefined
             ? message.text
-            : `${message.field}: ${message.text}`}
+            : `${props.nameOf?.(message.field) ?? message.field}: ${message.text}`}
         </p>
       ))}
       {refused.size > 0 && (
@@ -57,8 +58,9 @@ export function SaveMessages(props: SaveMessagesProps) {
                 {strings.discardDraft}
               </button>
             </div>
-            {lines.map((line) => (
-              <p key={line.text} role="alert">
+            {lines.map((line, index) => (
+              // Two rows can have one name: a line is told apart by its place.
+              <p key={`${index}:${pathKeyOf(line.path ?? [])}`} role="alert">
                 {line.name ? (
                   <>
                     <button

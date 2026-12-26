@@ -545,11 +545,12 @@ export function createSaveWorkflow(deps: {
     return undefined;
   });
   const canPublish = computed(() => publishBlock.value === undefined);
-  /** A save is done. */
-  async function accepted(rebuild: boolean) {
+  /** A save is done. With something refused beside it, the button does not say "saved": it is idle again, and the
+   *  message says what was saved. */
+  async function accepted(rebuild: boolean, whole = true) {
     changesOutdated();
     changed();
-    if (!disposed) saveConfirmation.show();
+    if (!disposed && whole) saveConfirmation.show();
     if (rebuild) deps.onRebuildAsked?.();
     await deps.refresh();
     await refreshChanges();
@@ -719,7 +720,7 @@ export function createSaveWorkflow(deps: {
       deps.persist(change.document);
     }
     deps.onAccepted?.(changes.map((change) => change.document));
-    await accepted(answer.body.rebuild);
+    await accepted(answer.body.rebuild, refused.length === 0);
     return false;
   }
   return {

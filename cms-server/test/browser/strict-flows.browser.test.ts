@@ -110,6 +110,8 @@ describe('flows on a document of a strict schema', () => {
       await browserExpect(said.locator('p').first()).toContainText('Homepage');
       await browserExpect(said.locator('.refused-heading')).toBeVisible();
       await browserExpect(said).not.toContainText(RAW_WORDS);
+      // Not the whole was saved: the button does not say it was.
+      await browserExpect(saveButton(page)).toHaveText('Save (1)');
 
       // A line's name leads to its field, in the document it is of.
       await said.locator('.delete-place').first().click();

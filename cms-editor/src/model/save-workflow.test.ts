@@ -228,6 +228,33 @@ describe('save workflow', () => {
     await workflow.save();
     expect(onAccepted).toHaveBeenCalledWith(['landing/product']);
   });
+  it('does not say "saved" on the button when a document was refused beside the saved one', async () => {
+    const store = createDraftStore();
+    for (const key of ['landing/product', 'landing/other']) {
+      store.open(key, { revision: 'r1', value: 1 });
+      store.set(key, [], 2);
+    }
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined
+          ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+          : Response.json({
+              revisions: { 'landing/product': 'r2' },
+              warnings: [],
+              rebuild: false,
+            }),
+      ),
+      requiredEmpty: async (document) =>
+        document === 'landing/other' ? [['title']] : [],
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(store.dirtyKeys()).toEqual(['landing/other']);
+    expect(workflow.saveState.value).toBe('error');
+  });
   it('a 422 that arrives after its document was edited marks nothing on the corrected document', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
