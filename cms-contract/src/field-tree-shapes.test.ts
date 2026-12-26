@@ -173,6 +173,8 @@ describe('fieldTree: lists of one length and sets that look like lists', () => {
       label: 'X',
       hidden: false,
       fixedLength: true,
+      minItems: 3,
+      maxItems: 3,
       item: { kind: 'string', path: 'x[]', label: 'X', hidden: false },
     });
   });
@@ -225,5 +227,91 @@ describe('fieldTree: lists of one length and sets that look like lists', () => {
       'group',
     ]);
     expect(root).not.toHaveProperty('fixedOrder');
+  });
+});
+
+describe('fieldTree: what the schema asks of a value', () => {
+  const nodeFor = (schema: unknown) =>
+    fieldsOf({ type: 'object', properties: { x: schema } })[0];
+  const base = { path: 'x', label: 'X', hidden: false };
+  const limits = {
+    minLength: 2,
+    maxLength: 9,
+    format: 'uri',
+    pattern: '^h',
+  };
+  const carried = {
+    minLength: 2,
+    maxLength: 9,
+    format: 'uri',
+    pattern: true,
+  };
+
+  it.each([
+    ['a string', {}, { kind: 'string' }],
+    ['a text', { ui: { widget: 'textarea' } }, { kind: 'text' }],
+    ['a Markdown string', { ui: { widget: 'markdown' } }, { kind: 'markdown' }],
+    [
+      'a public image',
+      { ui: { widget: 'public-image' } },
+      { kind: 'string', publicImage: true },
+    ],
+  ])('carries the limits of %s', (_, ui, kind) => {
+    expect(nodeFor({ type: 'string', ...limits, ...ui })).toStrictEqual({
+      ...base,
+      ...kind,
+      ...carried,
+    });
+  });
+
+  it('carries the limits of a nullable string', () => {
+    expect(
+      nodeFor({ anyOf: [{ type: 'string', maxLength: 4 }, { type: 'null' }] }),
+    ).toStrictEqual({ ...base, kind: 'string', maxLength: 4, nullable: true });
+  });
+
+  it('carries the range of a number and of a list', () => {
+    expect(nodeFor({ type: 'number', minimum: 0, maximum: 5 })).toStrictEqual({
+      ...base,
+      kind: 'number',
+      minimum: 0,
+      maximum: 5,
+    });
+    expect(
+      nodeFor({
+        type: 'array',
+        items: { type: 'boolean' },
+        minItems: 1,
+        maxItems: 4,
+      }),
+    ).toStrictEqual({
+      ...base,
+      kind: 'list',
+      minItems: 1,
+      maxItems: 4,
+      item: { kind: 'boolean', path: 'x[]', label: 'X', hidden: false },
+    });
+  });
+
+  it('gives an integer no range that is only the range of safe integers', () => {
+    expect(
+      nodeFor({
+        type: 'integer',
+        minimum: Number.MIN_SAFE_INTEGER,
+        maximum: Number.MAX_SAFE_INTEGER,
+      }),
+    ).toStrictEqual({ ...base, kind: 'number' });
+  });
+
+  it('leaves out a limit of another type than its keyword takes', () => {
+    expect(
+      nodeFor({
+        type: 'string',
+        minLength: '2',
+        maxLength: null,
+        format: 1,
+        pattern: true,
+      }),
+    ).toStrictEqual({ ...base, kind: 'string' });
   });
 });
