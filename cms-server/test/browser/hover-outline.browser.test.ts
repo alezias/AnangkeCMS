@@ -207,12 +207,13 @@ describe('the box under a resting pointer in the preview', () => {
         const touch = (type: string, x: number, y: number) =>
           session.send('Input.dispatchTouchEvent', {
             type: type as 'touchStart',
-            touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+            touchPoints: type === 'touchCancel' ? [] : [{ x, y }],
           });
         await touch('touchStart', at.x, at.y);
         await touch('touchMove', at.x + 3, at.y);
         await page.waitForTimeout(600);
-        await touch('touchEnd', at.x, at.y);
+        // Cancelled, not lifted: a lifted finger is a click, which opens the field and draws its outline.
+        await touch('touchCancel', at.x, at.y);
         expect(
           await frame.evaluate(
             () => (window as Window & { kinds?: string[] }).kinds,
