@@ -46,11 +46,27 @@ async function mount() {
   });
   const dialog = root.querySelector<HTMLElement>('[role="dialog"]');
   if (dialog === null) throw new Error('no dialog');
+  const redraw = async (
+    next: ItemQuestion,
+    point = { x: 100, y: 40 },
+  ): Promise<void> => {
+    await act(async () => {
+      render(
+        <ItemBubble
+          question={next}
+          point={point}
+          box={{ width: 800, height: 600 }}
+        />,
+        root,
+      );
+    });
+  };
   return {
     opener,
     root,
     dialog,
     question,
+    redraw,
     buttons: [...root.querySelectorAll('button')],
   };
 }
@@ -97,6 +113,22 @@ describe('ItemBubble', () => {
     expect(dialog.dataset.side).toBe('below');
   });
 
+  it('takes the focus without scrolling the editor to it', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const { buttons } = await mount();
+    const at = focus.mock.instances.indexOf(buttons[0] as HTMLElement);
+    expect(focus.mock.calls[at]).toStrictEqual([{ preventScroll: true }]);
+  });
+
+  it('points at the click, and moves with it when the frame is drawn again', async () => {
+    const { dialog, question, redraw } = await mount();
+    expect(dialog.style.getPropertyValue('--arrow')).toBe('14px');
+    await redraw(question, { x: 200, y: 700 });
+    expect(dialog.style.left).toBe('186px');
+    expect(dialog.style.top).toBe('688px');
+    expect(dialog.dataset.side).toBe('above');
+  });
+
   it('runs the choice pressed', async () => {
     const { buttons, question } = await mount();
     buttons[1]?.click();
@@ -121,6 +153,48 @@ describe('ItemBubble', () => {
     expect(question.close).not.toHaveBeenCalled();
     opener.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(question.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape and a press even where the event goes no further', async () => {
+    const { opener, question } = await mount();
+    const stop = (event: Event): void => event.stopPropagation();
+    opener.addEventListener('keydown', stop);
+    opener.addEventListener('pointerdown', stop);
+    opener.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(question.close).toHaveBeenCalledTimes(1);
+    opener.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(question.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes on Escape when nothing had the focus before it', async () => {
+    const active = vi
+      .spyOn(document, 'activeElement', 'get')
+      .mockReturnValue(null);
+    const { question } = await mount();
+    active.mockRestore();
+    const event = press('Escape');
+    expect(event.defaultPrevented).toBe(true);
+    expect(question.close).toHaveBeenCalled();
+  });
+
+  it('closes by the newest way it was given', async () => {
+    const { question, redraw } = await mount();
+    const close = vi.fn();
+    await redraw({ ...question, close });
+    press('Escape');
+    expect(close).toHaveBeenCalled();
+    expect(question.close).not.toHaveBeenCalled();
+  });
+
+  it('forgets every move of the focus once it is taken away', async () => {
+    const { opener, buttons, root, question } = await mount();
+    opener.focus();
+    buttons[1]?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await act(async () => render(null, root));
+    await tick();
+    expect(question.close).not.toHaveBeenCalled();
   });
 
   it('closes when the focus leaves it, not while it moves inside', async () => {
