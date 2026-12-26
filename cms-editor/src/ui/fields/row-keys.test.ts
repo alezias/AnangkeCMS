@@ -38,16 +38,26 @@ describe('createRowKeys: the keys of a list are kept by its array', () => {
     expect(keys.keysOf([])).toStrictEqual([]);
   });
 
-  it('keeps the keys by place for a new array that comes with a new saved document, and not without one', () => {
+  it('keeps the keys by place for a new array of as many rows that comes with a new saved document, and not without one', () => {
     let saved = {};
     const keys = createRowKeys(() => saved);
     const first = keys.keysOf(['a', 'b']);
     expect(keys.keysOf(['x', 'y'])).not.toContain(first[0]);
     const drawn = keys.keysOf(['a', 'b']);
     saved = {};
-    const joined = keys.keysOf(['theirs', 'b', 'added']);
-    expect(joined.slice(0, 2)).toStrictEqual(drawn);
-    expect(drawn).not.toContain(joined[2]);
-    expect(new Set(joined).size).toBe(3);
+    expect(keys.keysOf(['theirs', 'b'])).toStrictEqual(drawn);
+  });
+
+  it('gives all rows new keys when a new saved document comes with more or fewer rows', () => {
+    let saved = {};
+    const keys = createRowKeys(() => saved);
+    const drawn = keys.keysOf(['a', 'b']);
+    saved = {};
+    const more = keys.keysOf(['added', 'a', 'b']);
+    expect(more.filter((key) => drawn.includes(key))).toStrictEqual([]);
+    expect(new Set(more).size).toBe(3);
+    saved = {};
+    const fewer = keys.keysOf(['b']);
+    expect(more).not.toContain(fewer[0]);
   });
 });
