@@ -690,6 +690,27 @@ describe('the shell and the node', () => {
     });
   });
 
+  it('brings back no cleared message at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: object): void =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send({
+      type: 'preview:error',
+      path: '/blog',
+      status: 500,
+      message: '{"message":"title is not a string"}',
+    });
+    expect(h.shell.view.value.message).toBeDefined();
+    send(renderedOf('/blog', ['blog/a']));
+    expect(h.shell.view.value.message).toBeUndefined();
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
     let texts: Strings = en;
     const state = {

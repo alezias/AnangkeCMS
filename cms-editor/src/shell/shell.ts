@@ -1061,7 +1061,8 @@ export function createShell(deps: ShellDeps): Shell {
       const texts = strings();
       update({
         ...limitTextsOf(texts),
-        ...(lastMessage === undefined
+        // A message that was cleared stays cleared: only the one on screen is written again.
+        ...(lastMessage === undefined || view.peek().message === undefined
           ? {}
           : {
               message: {
