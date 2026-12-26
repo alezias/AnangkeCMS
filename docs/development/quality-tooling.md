@@ -73,10 +73,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   non-null assertions. Style: 2-space indent, single quotes, LF line endings.
 - **Unit tests and coverage floors.** One Vitest run (`npm run coverage`, from
   the root `vitest.config.ts`) runs the unit tests of all four packages. Their
-  projects come from `vitest.projects.ts`, which Stryker shares. The coverage
-  report covers each package's `src/`. Each package has its own floor (one glob
-  each), so a weak package cannot hide
-  behind strong ones. Every package's floors are
+  projects come from `vitest.projects.ts`, which Stryker shares. The run uses
+  at most five workers (`maxWorkers`): Vitest's default of cores minus one lets
+  one run use too much memory when several test runs share a machine; the
+  cms-server e2e run, whose files start real preview nodes, uses at most three. The
+  coverage report covers each package's `src/`. Each package has its own floor
+  (one glob each), so a weak package cannot hide behind strong ones. Every package's floors are
   Lines 80, Functions 90, Branches 80, Statements 80. The
   aim is test quality, not chasing a number. If a metric cannot reasonably be
   met for a file, the file may be excluded from coverage, temporarily or
