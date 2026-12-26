@@ -76,6 +76,7 @@ const VIEW: ShellView = {
   frameLoads: 0,
   frameText: undefined,
   unanswered: false,
+  loading: false,
   path: '/',
   pageOwn: { document: 'pages/home', rule: 'props' },
   documents: Object.keys(DOCUMENTS),
