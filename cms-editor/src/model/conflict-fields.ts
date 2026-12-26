@@ -18,7 +18,7 @@ const fieldsOf = (node: FieldNode | undefined, value: unknown) =>
 
 /** What the saved side holds in a field, worded when the notice is drawn: in the language of then, and a referred document
  *  by the name known then. */
-export type OtherVersion = (strings: Strings, names?: DocumentNames) => string;
+type OtherVersion = (strings: Strings, names?: DocumentNames) => string;
 
 export interface ConflictField {
   readonly path: FieldPath;
