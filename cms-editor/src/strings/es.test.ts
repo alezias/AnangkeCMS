@@ -36,6 +36,16 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   conflictFields: { args: ['conflict-name-probe'] },
   otherVersion: { args: ['other-version-probe'] },
   itemTitle: { args: [43] },
+  toFillIn: { args: [51] },
+  listRange: { args: [52, 53] },
+  exactly: { args: [54] },
+  atLeast: { args: [55] },
+  atMost: { args: [56] },
+  characters: { args: ['limit-probe'] },
+  moreThan: { args: [57] },
+  lessThan: { args: [58] },
+  listFull: { args: [59], shows: ['59'] },
+  savedToo: { args: [['saved-a-probe', 'saved-b-probe']] },
   nodeFailed: { args: ['node-line-probe'] },
   notCmsOrigin: { args: ['http://cms.localhost:4400/'] },
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
@@ -439,7 +449,7 @@ describe('es', () => {
       'Los visitantes no lo verán cuando publiques.',
     );
     expect(es.alwaysShown).toBe('El sitio siempre muestra esta página.');
-    expect(es.viewThisPage).toBe('Ver esta página');
+    expect(es.seeItOn).toBe('Verlo en');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

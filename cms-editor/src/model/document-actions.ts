@@ -4,6 +4,7 @@
 // but not created or deleted here. Pure: the session and the tree pass the schema entries in.
 import {
   type DocumentBody,
+  fieldTree,
   rootUnionOf,
   type SchemaBody,
   type UnionNode,
@@ -11,7 +12,7 @@ import {
   visibilityValue,
 } from 'cms-contract';
 import { isMarkdown } from './field-values.ts';
-import { newBlockOf } from './new-block.ts';
+import { newBlockOf, startOfFields } from './new-block.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
 type DocumentFormat = DocumentBody['format'];
@@ -140,8 +141,8 @@ export function rootTypesOf(entry: SchemaEntry): readonly string[] {
 /**
  * The first value of a new document. In a collection whose root is a discriminated union, it is a block of the chosen
  * type (`type`): its discriminator and required fields, plus `title` when that branch has a `title` field. Otherwise it
- * is `title` when the collection's schema has a `title` field, and nothing else. A Markdown document keeps its fields
- * under `data`, with an empty body. Undefined when the root is a union and `type` names none of its branches.
+ * holds what the schema asks for, as a new item of a list does, plus `title` when the collection's schema has one. A
+ * Markdown document keeps its fields under `data`, with an empty body. Undefined when the root is a union and `type` names none of its branches.
  *
  * The field that hides a document (`entry` says which) takes the value that shows it when the schema requires the field
  * and gives no default.
@@ -156,10 +157,12 @@ export function newValueOf(
   const root = rootUnionOf({ schema });
   const own =
     root === undefined
-      ? titledFields(schema, title)
+      ? titledFields(format, schema, title)
       : unionFieldsOf(root, type, title);
   if (own === undefined) return undefined;
   const rule = visibilityOf({ ...entry, schema }, own);
+  // The field that hides a document is the rule's to write: a default of the site's own is not written over.
+  if (rule?.writeOnCreate === false) delete own[rule.field];
   const fields =
     rule?.writeOnCreate === true
       ? { ...own, [rule.field]: visibilityValue(rule, true) }
@@ -167,12 +170,19 @@ export function newValueOf(
   return isMarkdown(format) ? { data: fields, body: '' } : fields;
 }
 
-/** The fields of a new document of a collection whose root is not a union: its `title`, when the schema has one. */
+/** The fields of a new document of a collection whose root is not a union: what its schema asks for, and its `title`,
+ *  when the schema has one. */
 function titledFields(
+  format: DocumentFormat,
   schema: Record<string, unknown> | undefined,
   title: string,
 ): Record<string, unknown> {
-  return hasTitleField(schema) ? { title } : {};
+  const tree = fieldTree({ document: { format }, entry: { schema } });
+  const asked =
+    tree.fields.length === 1 && tree.fields[0]?.key === undefined
+      ? {}
+      : startOfFields(tree.fields);
+  return hasTitleField(schema) ? { ...asked, title } : asked;
 }
 
 /** The block of a root union's chosen type: `newBlockOf`, with `title` when that branch has a `title` field. Undefined when

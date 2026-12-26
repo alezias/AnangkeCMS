@@ -37,7 +37,7 @@ export function newBlockOf(
  *  json field with no single type starts at null. */
 export function startOf(node: FieldNode): unknown {
   if (node.kind === 'group' && node.inferred !== true)
-    return Object.fromEntries(requiredEntries(node.fields));
+    return startOfFields(node.fields);
   if (node.kind === 'list') {
     const { item, minItems } = node;
     return Array.from({ length: minItems ?? 0 }, () => itemOf(item));
@@ -52,6 +52,13 @@ function itemOf(item: FieldNode): unknown {
   return item.kind === 'union' && branch !== undefined
     ? newBlockOf(item, branch)
     : startOf(item);
+}
+
+/** The required fields of an object, each at the value it starts from. */
+export function startOfFields(
+  fields: readonly FieldNode[],
+): Record<string, unknown> {
+  return Object.fromEntries(requiredEntries(fields));
 }
 
 function requiredEntries(fields: readonly FieldNode[]): [string, unknown][] {

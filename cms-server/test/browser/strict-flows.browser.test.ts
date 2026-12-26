@@ -20,12 +20,14 @@ import {
   PNG,
   press,
   publishButton,
+  RAW_WORDS,
   rendered,
   rowsOf,
   STRICT,
   save,
   saveButton,
   savedValue,
+  sixTags,
   withEditor,
 } from './strict-page.ts';
 
@@ -71,20 +73,60 @@ describe('flows on a document of a strict schema', () => {
   }, 180_000);
 
   it('refuses a list over its maximum on Save, marks it, and saves once the extra item is removed', async () => {
+    await withEditor(
+      browser,
+      async ({ page }) => {
+        await openFromTree(page, STRICT);
+        await browserExpect(
+          list(page, 'tags').locator(':scope > button'),
+        ).toBeDisabled();
+        await control(page, 'title').fill('A list too long');
+
+        expect(await save(page)).toBe(422);
+        await browserExpect(listError(page, 'tags')).toBeVisible();
+
+        await press(page, 'remove', 'tags', 5);
+        await browserExpect(messages(page)).toHaveCount(0);
+        expect(await save(page)).toBe(200);
+        expect((await savedValue(page, STRICT)).tags).toHaveLength(5);
+      },
+      { edit: sixTags },
+    );
+  }, 180_000);
+
+  it('lists what a Save refused after what it saved, opens a field from its line, and drops a document', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
-      for (let index = 1; index <= 5; index += 1) {
-        await add(page, ['tags']);
-        await control(page, 'tags', index).fill(`tag ${index}`);
-      }
+      await control(page, 'title').fill('');
+      await add(page, ['sections'], BLOCK.product);
+      await add(page, ['sections'], BLOCK.offer);
+      await add(page, ['sections'], BLOCK.slogan);
+      await openFromTree(page, HOME);
+      await control(page, 'data', 'banner', 'title').fill('Saved first');
 
-      expect(await save(page)).toBe(422);
-      await browserExpect(listError(page, 'tags')).toBeVisible();
-
-      await press(page, 'remove', 'tags', 5);
-      await browserExpect(messages(page)).toHaveCount(0);
       expect(await save(page)).toBe(200);
-      expect((await savedValue(page, STRICT)).tags).toHaveLength(5);
+      await browserExpect(messages(page)).toHaveCount(4);
+      const said = page.locator('.bar-messages');
+      await browserExpect(said.locator('p').first()).toContainText('Homepage');
+      await browserExpect(said.locator('.refused-heading')).toBeVisible();
+      await browserExpect(said).not.toContainText(RAW_WORDS);
+      // Not the whole was saved: the button does not say it was.
+      await browserExpect(saveButton(page)).toHaveText('Save (1)');
+
+      // A line's name leads to its field, in the document it is of.
+      await said.locator('.delete-place').first().click();
+      await browserExpect(control(page, 'title')).toBeVisible();
+      await browserExpect(publishButton(page)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      await said.locator('.refused-document button').click();
+      await browserExpect(messages(page)).toHaveCount(0);
+      await browserExpect(publishButton(page)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
   }, 180_000);
 

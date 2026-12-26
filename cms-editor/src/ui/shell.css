@@ -1201,6 +1201,19 @@ button[aria-disabled="true"] {
   --tip-x: calc(50% - 1rem);
 }
 
+/* The resting Add button of a full list sits in a fieldset of a scrolled form, at the panel's left edge: a fixed tooltip
+   would be drawn away from it and cut. Its reason hangs from the button, starting at its left edge. */
+fieldset > button[data-tip] {
+  position: relative;
+}
+
+fieldset > button[data-tip]:is(:hover, :focus-visible)::after {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  translate: none;
+}
+
 /* "Fixed order", at the end of a group's heading. Its longer text shows under it, on hover and on keyboard focus of the
    heading (a row's body has no heading, so there the words take the focus). */
 .fixed-order {
@@ -1397,10 +1410,13 @@ footer .language {
 }
 
 /* The form of the open document: under the documents, in the editing pane. */
+/* A column, not a grid: what stays at the top while the form scrolls is held by the whole form, not by a row of its own. */
 .pane-scroll > .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
-  align-content: start;
+  /* A long name is cut, never what widens the pane. */
+  min-width: 0;
 }
 
 .form h2 {
@@ -1526,6 +1542,25 @@ footer .language {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A row's count of fields to fill in, or its sign that a Save keeps it; and a list's limits beside its name. */
+.row-chip {
+  flex: none;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: 999px;
+}
+
+.list-limits {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
 }
 
 /* The block's tag after the title: quiet, and it keeps its width while the title folds. */
@@ -1887,7 +1922,7 @@ footer select:hover {
 }
 
 /* A place: a text button drawn as a link, from the start of its line. */
-.form-delete .delete-place {
+:is(.form-delete, .bar-messages) .delete-place {
   justify-content: flex-start;
   min-height: 1.5rem;
   padding-inline: 0;
@@ -1899,6 +1934,25 @@ footer select:hover {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--ink-muted);
+}
+
+/* What Save refused: a heading, then each document with its Discard and its lines. The bar grows to show them, and
+   scrolls past that. */
+.bar-messages:has(.refused) {
+  max-height: 14rem;
+}
+
+.refused-heading {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.refused-document {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
 }
 
 /* The site's own help text under a field's label, a group's or list's heading, or a block's legend: a muted note of at most
@@ -2668,30 +2722,6 @@ dialog.picker p {
   margin-block: 0.75rem;
 }
 
-/* The form's top line: the back button, then the focused field's trail. The line keeps one height: the button does not wrap
-   and the trail does not until it is shown in full. */
-.form-top {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.form-top > .panel-back {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-/* With a trail beside it, a long list name leaves the trail its room. */
-.form-top:has(.breadcrumbs li) > .panel-back {
-  max-width: 50%;
-}
-
-.panel-back-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* The trail: quiet, a thin separator before each step. Without min-width 0 a long trail widens the pane, and the page,
    instead of folding and clipping inside it. */
 .breadcrumbs {
@@ -2699,20 +2729,22 @@ dialog.picker p {
   min-width: 0;
 }
 
+/* One line always. The padding and the negative margin leave the focus ring of a step room inside the clip. A trail the
+   user has shown in full scrolls sideways, with a scrollbar that says so. */
 .breadcrumbs ol {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0;
-  margin: 0;
-  padding: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scroll-padding-inline: 4px;
+  scrollbar-width: thin;
   list-style: none;
   font-size: 0.8125rem;
   color: var(--ink-muted);
 }
 
 .breadcrumbs li {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: none;
 }
 
 .breadcrumbs li::before {
@@ -2721,20 +2753,11 @@ dialog.picker p {
   padding: 0 0.375rem;
 }
 
-/* The trail is always one line, so its height never changes when the focus moves to another field: a step added or taken away
-   must not move the controls under it between a press and its release (a click that lands on the form, not the button). A trail
-   that does not fit overflows and is folded; a step name longer than the line is clipped with an ellipsis, in the last step,
-   which may shrink. The padding and the negative margin leave the focus ring of a step room inside the clip. Only a trail the
-   user has shown in full wraps. */
+/* A step added or taken away must not move the controls under the line between a press and its release, so it never grows. A
+   trail that does not fit is folded; a step name longer than the line is clipped with an ellipsis, in the last step, which
+   may shrink. */
 .breadcrumbs ol.is-one-line {
-  flex-wrap: nowrap;
   overflow: hidden;
-  padding: 4px;
-  margin: -4px;
-}
-
-.breadcrumbs ol.is-one-line li {
-  flex: none;
 }
 
 .breadcrumbs ol.is-one-line li:last-child {
@@ -2743,6 +2766,12 @@ dialog.picker p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* With steps to fold away, the current one does not shrink first: the line overflows, and the middle folds. */
+.breadcrumbs ol.is-one-line li:nth-child(n + 3):last-child {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .breadcrumbs li[aria-current] {
@@ -2768,6 +2797,7 @@ dialog.picker p {
   text-underline-offset: 0.15em;
 }
 
+.breadcrumbs li:focus-visible,
 .breadcrumbs button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -2957,8 +2987,14 @@ dialog.picker p {
     background: CanvasText;
   }
 
-  .switch[aria-checked="true"] .switch-track {
+  .switch[aria-checked="true"] .switch-track,
+  .see-on button[aria-current] {
     background: Highlight;
+  }
+
+  .see-on button[aria-current] {
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 
   .switch[aria-checked="true"] .switch-track::before {
@@ -2970,47 +3006,188 @@ dialog.picker p {
   }
 }
 
-/* The key sits right under the name, and the switch close under the key. */
+/* The switch close under the name. */
 .form > .visibility {
   margin-top: -0.5rem;
 }
 
-.form > h2 + .doc-key {
-  margin-top: -0.875rem;
-}
-
-/* The key and, at the end of its line, the link to the document's page. The line is as high without the link as with it:
-   the link's pressable area reaches beyond the line, over margins it gives back. */
-.doc-key {
+/* The heading of the open document, one line: its name, and its key beside it. */
+.doc-title {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 1.25rem;
-}
-
-.doc-key > .doc-id {
+  align-items: baseline;
+  gap: 0.6rem;
   min-width: 0;
 }
 
-.doc-page-link {
-  --fill: transparent;
-  --layer: var(--accent);
+.form .doc-title > h2,
+.doc-title > .doc-id,
+.bar-name,
+.see-on button > span,
+.panel-back-name,
+.editor-header.is-document [data-testid="site-name"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name gives way first: the key is cut only when it is longer than this. */
+.doc-title > .doc-id {
   flex: none;
-  min-height: 1.75rem;
-  margin-block: -0.25rem;
+  max-width: 40%;
+}
+
+/* In the document view the site's name and the back button share one line, under the preview toolbar's middle. */
+.editor-header.is-document {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 1.375rem;
+}
+
+.editor-header.is-document > .panel-back {
+  flex: 0 100 auto;
+  min-width: 0;
   margin-inline-start: auto;
-  padding: 0;
-  border-radius: 4px;
-  line-height: 1.25rem;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+}
+
+/* The bar lies over the form from a slot of no height at the pane's top edge (the pane's padding is 1rem). */
+.form-bar-slot {
+  position: sticky;
+  top: -1rem;
+  z-index: 3;
+  height: 0;
+  margin-bottom: -1rem;
+}
+
+.form-bar {
+  position: absolute;
+  top: 0;
+  inset-inline: -1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 1rem;
+  white-space: nowrap;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.form-bar[hidden] {
+  display: none;
+}
+
+/* The back text gives way first, then the middle of the trail, then the end of the name. */
+.form-bar > .bar-back {
+  flex: 0 1000 auto;
+  min-width: 1.75rem;
+  overflow: hidden;
+}
+
+.bar-name {
+  font-weight: 600;
+}
+
+/* The name leaves room for a trail only when there is one. */
+.form-bar:has(li) > .bar-name {
+  max-width: 50%;
+}
+
+/* A trail shown in full takes the room of the name and of the back button's text first; the button keeps its arrow. */
+.form-bar:has(ol:not(.is-one-line)) > .bar-name,
+.form-bar:has(ol:not(.is-one-line)) .panel-back-name {
+  display: none;
+}
+
+.form-bar:has(li) > .breadcrumbs {
+  min-width: 40%;
+}
+
+/* The page switch stays under the bar. */
+.see-on {
+  position: sticky;
+  top: calc(44px - 1rem);
+  z-index: 2;
+  box-sizing: border-box;
+  height: var(--see-on);
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem 0.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.see-on > p {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ink-muted);
+}
+
+.see-on > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: calc(var(--see-on) - 2rem);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+
+.see-on button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+/* Inside the clipped frame, so the ring goes inward. */
+.see-on button:focus-visible {
+  outline-offset: -4px;
+  outline-color: currentcolor;
+}
+
+.see-on button > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* A field that is focused or revealed must not end under what stays at the top; a reveal reads the same number. The pane
+   scrolls the form, or the page does where the layout is one column. */
+:root {
+  --see-on: 4rem;
+}
+
+:is(html, .pane-scroll):has(.form-bar-slot) {
+  scroll-padding-top: 48px;
+}
+
+:is(html, .pane-scroll):has(.see-on) {
+  scroll-padding-top: calc(48px + var(--see-on));
+}
+
+/* What stays at the top is in view already: its own focus scrolls nothing. */
+.see-on button,
+.form-bar :is(button, li) {
+  scroll-margin-top: -9rem;
 }
 
 @media (pointer: coarse) {
-  .doc-page-link {
-    min-height: 2.75rem;
-    margin-block: -0.75rem;
+  :root {
+    --see-on: 4.75rem;
+  }
+}
+
+/* One column: the page scrolls, with no padding of its own above. */
+@media (max-width: 60rem) {
+  .form-bar-slot {
+    top: 0;
+  }
+
+  .see-on {
+    top: 44px;
   }
 }
 

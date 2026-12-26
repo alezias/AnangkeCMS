@@ -411,7 +411,7 @@ describe('DocumentForm: the help text of a group, a list and a block', () => {
       ),
     ).toStrictEqual(['A large banner.', 'The text on the banner button.']);
     expect(
-      hero$.querySelector('.form > div:not(.doc-key) > :first-child')
+      hero$.querySelector('.form > div:not(.doc-title) > :first-child')
         ?.className,
     ).toBe('field-description');
     const cta$ = await formOf('landing/cta');

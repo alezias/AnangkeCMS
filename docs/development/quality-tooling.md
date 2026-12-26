@@ -130,7 +130,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 126121 B, budget 126421 B), because the browser downloads the
+    budget (measured 129945 B, budget 130245 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -288,17 +288,23 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     document the page names, the lookup of the field's label in it
     (`hover-name.ts`), and the two messages: 484 B on top of the 125637 B of
     origin/main then.
-    It was raised to 127077 B, the measured size plus 300 B, for the wait in the
-    preview while the site opens: the shape of a page, the line on top and the
-    pill (`preview-starting` in `shell.css`, `frame.tsx`), its three texts, and
-    the 20 s timer. That is 656 B on top of the 126121 B of origin/main then: 330 B
-    in the entry chunk, 266 B in the stylesheet and 60 B in the Spanish chunk. It
-    is 256 B over the 400 B allowed for this change, so the pull request asks for
-    it.
+    It was raised to 127124 B, the measured size plus 300 B, for the top of the
+    form: the slim bar that stays with the way back, the document's name and the
+    section in view, the switch between the page the person was on and the
+    document's own page, the heading in two lines, and their styles: 1250 B on
+    top of the 125574 B of origin/main then, agreed up to 1260 B.
+    It was raised to 130245 B, the measured size plus 300 B, for what an added
+    element still misses and what a refused Save says: 2611 B on top of the
+    127334 B of origin/main with origin/t3/sticky-heading then. Roughly: the rules of what is
+    missing, the words of a refusal, its lines in Save, the new document and the
+    optional reference 1080 B; the chips, limits and resting Add of the form
+    550 B; the new words in both languages 500 B; the list in the bar, with its
+    links and Discard buttons, 300 B; the styles 60 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
     it, and is recorded here with its reason.
+
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and
     for a Markdown document. The `landing/long` render budget (100 consecutive

@@ -170,7 +170,9 @@ describe('the form polish at /editor/ on the CMS origin', () => {
             const form = document.querySelector('section.form');
             const top = form === null ? 0 : form.getBoundingClientRect().top;
             return [
-              ...document.querySelectorAll('.form-top, section.form .field'),
+              ...document.querySelectorAll(
+                '.editor-header, section.form .field',
+              ),
             ].map((node) => {
               const box = node.getBoundingClientRect();
               return [Math.round(box.top - top), Math.round(box.height)];

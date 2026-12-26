@@ -10,9 +10,7 @@ import {
   BLOCK,
   control,
   createDocument,
-  errorOf,
   field,
-  list,
   messages,
   openFromTree,
   openRow,
@@ -196,27 +194,39 @@ describe('adding elements to a document of a strict schema', () => {
         'fixtures-strict',
         'Second strict',
       );
+      // It starts with what the schema asks for, one of each, with what is empty marked.
       for (const name of ['tags', 'cards', 'sections'])
-        await browserExpect(
-          list(page, name).locator(':scope > .error'),
-        ).toHaveCount(1);
+        await browserExpect(rowsOf(page, name)).toHaveCount(1);
+      await browserExpect(field(page, 'tags', 0)).toHaveAttribute(
+        'data-invalid',
+        'true',
+      );
 
-      await add(page, ['tags']);
       await control(page, 'tags', 0).fill('new');
-      await add(page, ['cards']);
+      await openRow(page, 'cards', 0);
       await control(page, 'cards', 0, 'name').fill('Basic');
       await control(page, 'cards', 0, 'badge').fill('New');
       await control(page, 'cards', 0, 'price').fill('10');
       await control(page, 'cards', 0, 'link').fill('https://example.com');
-      await add(page, ['sections'], BLOCK.product);
-      await control(page, 'sections', 0, 'sku').fill('XYZ-001');
-      await browserExpect(errorOf(page, 'sections', 0, 'sku')).toHaveCount(0);
+      await openRow(page, 'sections', 0);
+      await control(page, 'sections', 0, 'title').fill('How to order');
+      for (const step of [0, 1, 2]) {
+        await openRow(page, 'sections', 0, 'steps', step);
+        await control(page, 'sections', 0, 'steps', step, 'name').fill(
+          `Step ${step + 1}`,
+        );
+        for (const note of [0, 1])
+          await control(page, 'sections', 0, 'steps', step, 'notes', note).fill(
+            `Note ${note + 1}`,
+          );
+      }
+      await browserExpect(page.locator('section.form .error')).toHaveCount(0);
 
       expect(await save(page)).toBe(200);
       await browserExpect(messages(page)).toHaveCount(0);
       expect(await savedValue(page, key)).toMatchObject({
         tags: ['new'],
-        sections: [{ type: 'product', sku: 'XYZ-001' }],
+        sections: [{ type: 'steps', title: 'How to order' }],
       });
     });
   }, 180_000);
