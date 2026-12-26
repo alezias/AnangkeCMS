@@ -1227,7 +1227,9 @@ function FieldView({
             >
               <Icon name="plus" />
               {branch.title === undefined
-                ? strings.addBlock(branch.type)
+                ? strings.addBlock(
+                    lowerInitial(blockTagOf(branch) ?? branch.type),
+                  )
                 : strings.addTitledItem(lowerInitial(branch.title))}
             </button>
           ))
@@ -1250,7 +1252,9 @@ function FieldView({
         <FieldDescription
           id={idOfBlockDescription(id)}
           text={block.description}
-          label={strings.blockType(block.type)}
+          label={strings.blockType(
+            lowerInitial(blockTagOf(block) ?? block.type),
+          )}
           strings={strings}
         />
         {note !== undefined && <p class="note">{note}</p>}
@@ -1309,7 +1313,7 @@ function FieldView({
         }
       >
         <legend>
-          {strings.blockType(block.type)}
+          {strings.blockType(lowerInitial(blockTagOf(block) ?? block.type))}
           {mark}
         </legend>
         {inside}

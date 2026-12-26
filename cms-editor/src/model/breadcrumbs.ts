@@ -1,8 +1,9 @@
 // The breadcrumb line above the form: the page, the open document, and the path of the field that has the
 // focus. Pure, except `focusedPathOf`, which reads the element it is given.
 
-import type { FieldNode, FieldSegment } from 'cms-contract';
+import { branchOf, type FieldNode, type FieldSegment } from 'cms-contract';
 import { isMarkdown } from './field-values.ts';
+import { getPath } from './paths.ts';
 
 /** One step of the field path: the text it shows and the path `reveal` takes it to. */
 export interface FieldCrumb {
@@ -34,24 +35,28 @@ export function fieldCrumbsOf(
   }));
 }
 
-/** The fields a node holds: a group's own, and a block's (every branch's, so a key shared by two branches takes the first). */
-function fieldsOf(node: FieldNode): readonly FieldNode[] {
+/** The fields a node holds: a group's own, and those of the branch a block's value names. A block with one branch holds
+ *  that branch's fields, whatever its value names. */
+function fieldsOf(node: FieldNode, value: unknown): readonly FieldNode[] {
   if (node.kind === 'group') return node.fields;
-  return node.kind === 'union'
-    ? node.branches.flatMap((branch) => branch.fields)
-    : [];
+  if (node.kind !== 'union') return [];
+  const only = node.branches.length === 1 ? node.branches[0] : undefined;
+  return (branchOf(node, value) ?? only)?.fields ?? [];
 }
 
 /** The label of each step of a field path, read from the tree that `fields` make up: a key shows its field's label, and a
  *  list position has none (undefined). A key the tree does not hold, and every step after it, has none too. A block has no
- *  step of its own: its fields follow the list position of its row. */
+ *  step of its own: its fields follow the list position of its row, and `data`, the document's values, says which block
+ *  that is. */
 export function stepLabelsOf(
   fields: readonly FieldNode[],
   path: readonly FieldSegment[],
+  data: unknown,
 ): readonly (string | undefined)[] {
   // The fields the next key is looked up in, and the node the last step named: each is undefined once a step names nothing.
   let scope: readonly FieldNode[] | undefined = fields;
   let node: FieldNode | undefined;
+  let value = data;
   return path.map((segment) => {
     node =
       typeof segment === 'number'
@@ -59,7 +64,8 @@ export function stepLabelsOf(
           ? node.item
           : undefined
         : scope?.find((child) => child.key === segment);
-    scope = node === undefined ? undefined : fieldsOf(node);
+    value = getPath(value, [segment]);
+    scope = node === undefined ? undefined : fieldsOf(node, value);
     return typeof segment === 'number' ? undefined : node?.label || undefined;
   });
 }

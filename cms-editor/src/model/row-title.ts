@@ -1,7 +1,12 @@
 // The title of a list row: the first text its item holds, so a collapsed row says which item it is. Pure. The values come from
 // the site's content, so keys are looked up as own properties only.
 
-import { branchOf, type FieldNode, type UnionBranch } from 'cms-contract';
+import {
+  branchOf,
+  type FieldNode,
+  readableLabel,
+  type UnionBranch,
+} from 'cms-contract';
 
 /** The longest title: a longer text is cut, so a row never puts a whole paragraph in the page. The stylesheet folds the rest. */
 const TITLE_LENGTH = 120;
@@ -12,21 +17,6 @@ export function hasRowBody(item: FieldNode): boolean {
   return item.kind === 'group' || item.kind === 'union';
 }
 
-/** A type's name as words, as the field labels make a key readable: `howToOrder` is "How to order", `URLPath` "URL path". */
-function wordsOf(key: string): string {
-  const words = key
-    .split(/(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u)
-    .map((word, index) =>
-      index > 0 && /^\p{Lu}\p{Ll}/u.test(word)
-        ? word.charAt(0).toLowerCase() + word.slice(1)
-        : word,
-    )
-    .join(' ')
-    .replace(/[_-]+/g, ' ')
-    .trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** The tag of a block: the words its add button shows, its title when it has one, else its type's name as words. Undefined
  *  when there is no block, or no words for it. */
 export function blockTagOf(
@@ -34,7 +24,7 @@ export function blockTagOf(
 ): string | undefined {
   if (branch === undefined) return undefined;
   const title = branch.title?.trim() ?? '';
-  const words = title === '' ? wordsOf(branch.type) : title;
+  const words = title === '' ? readableLabel(branch.type) : title;
   return words === '' ? undefined : words;
 }
 
