@@ -15,6 +15,8 @@ const BUBBLE_MS = 4000;
 export interface VisibilitySwitchProps {
   /** The field's id: the switch takes it, and the lines under it derive theirs from it. */
   readonly id: string;
+  /** The field's name, which its help text's button is named with. */
+  readonly label: string;
   /** Where the field sits in the draft. */
   readonly path: FieldPath;
   readonly source: MarkSource;
@@ -32,6 +34,7 @@ export interface VisibilitySwitchProps {
 
 export function VisibilitySwitch({
   id,
+  label,
   path,
   source,
   shown,
@@ -117,7 +120,12 @@ export function VisibilitySwitch({
           <p class="visibility-state" id={stateId}>
             {state}
           </p>
-          <FieldDescription id={helpId} text={help} />
+          <FieldDescription
+            id={helpId}
+            text={help}
+            label={label}
+            strings={strings}
+          />
         </div>
       </div>
       {error !== undefined && (

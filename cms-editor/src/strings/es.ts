@@ -295,6 +295,8 @@ export const es: Strings = {
   goToPage: 'Ir a esta página',
   hiddenOnPage: 'oculto en esta página',
   notFoundOnPage: 'no se encontró en esta página',
+  showMore: 'Ver más',
+  showLess: 'Ver menos',
   alsoLabel: 'También:',
   addressName: 'Dirección',
   nothingToEdit: 'No editable',

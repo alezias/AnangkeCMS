@@ -153,6 +153,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     of a click on a text that several documents hold: the module that tells which
     document the clicked link points to, the check for a tie and the note that
     says so in both languages: 403 B on top of the 116391 B of origin/main then.
+    It was raised to 117509 B, the measured size plus 300 B, for a help text of
+    more than two drawn lines, which folds behind **Show more** and **Show less**
+    (**Ver más** and **Ver menos** in Spanish): the folding component (the line
+    count, its watch on the width, the button and its name), the note that a list
+    of simple values keeps for its later items, the styles and the four words:
+    415 B on top of the 116794 B of the branch it was made on.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

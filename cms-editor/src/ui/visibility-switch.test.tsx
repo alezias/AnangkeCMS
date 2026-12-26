@@ -15,6 +15,7 @@ function drawn(props: Partial<VisibilitySwitchProps> = {}) {
   render(
     <VisibilitySwitch
       id="field-draft"
+      label="Draft"
       path={['draft']}
       source={{
         documentKey: 'blog/a',
@@ -148,10 +149,12 @@ describe("VisibilitySwitch's bubble", () => {
   it('holds the state, then the field help, apart from the button', () => {
     const { root } = drawn({ description: 'Help' });
     const bubble = root.querySelector('.visibility-row > .visibility-bubble');
-    expect([...(bubble?.children ?? [])].map((child) => child.id)).toEqual([
-      'field-draft-state',
-      'field-draft-help',
-    ]);
+    // The help text's id is on the text inside its paragraph, so the button is not part of what it names.
+    expect(
+      [...(bubble?.children ?? [])].map(
+        (child) => child.querySelector('[id]')?.id ?? child.id,
+      ),
+    ).toEqual(['field-draft-state', 'field-draft-help']);
   });
 
   it('shows for 4 seconds after a press, counted from the newest one', () => {

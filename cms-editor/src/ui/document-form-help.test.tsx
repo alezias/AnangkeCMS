@@ -114,6 +114,14 @@ const DOCUMENTS: Record<string, unknown> = {
       banner: { type: 'cta', buttonLabel: 'Now' },
     },
   },
+  'pages/many': {
+    key: 'pages/many',
+    format: 'json',
+    editable: true,
+    revision: 'r4',
+    buildTime: false,
+    value: { headline: 'Welcome', tags: ['one', 'two', 'three'] },
+  },
   'landing/hero': {
     key: 'landing/hero',
     format: 'json',
@@ -352,5 +360,24 @@ describe('DocumentForm: the help text of a group, a list and a block', () => {
       'A closing call to action.',
       'The text on the last button.',
     ]);
+  });
+});
+
+describe('DocumentForm: the help text of a list of simple values', () => {
+  it('shows the note of an item on the first item only, and names it on every item', async () => {
+    const root = await formOf('pages/many');
+    const rows = [...root.querySelectorAll('.list-row.inline')];
+    expect(rows.length).toBe(3);
+    expect(
+      rows.map((row) =>
+        row.querySelector('.field-description')?.hasAttribute('hidden'),
+      ),
+    ).toStrictEqual([false, true, true]);
+    expect(
+      rows.map((row) => row.querySelector('.field-description')?.textContent),
+    ).toStrictEqual(['Tag note', 'Tag note', 'Tag note']);
+    expect(
+      rows.map((row) => describedBy(root, row.querySelector('input'))),
+    ).toStrictEqual([['Tag note'], ['Tag note'], ['Tag note']]);
   });
 });

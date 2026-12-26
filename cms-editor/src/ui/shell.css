@@ -1606,13 +1606,51 @@ footer select:hover {
   color: var(--ink-muted);
 }
 
-/* The site's own help text under a field's label, a group's or list's heading, or a block's legend: a muted note, shown in
-   full. */
+/* The site's own help text under a field's label, a group's or list's heading, or a block's legend: a muted note of at most
+   two lines. */
 .field-description {
+  position: relative;
   margin: 0;
   font-size: 0.8125rem;
+  line-height: 1.125rem;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
+}
+
+/* A help text of more than two lines folds: its button sits over the end of the second line, on the ground of the panel. */
+.field-description.is-folded {
+  max-height: 2lh;
+  overflow: hidden;
+}
+
+.field-description-toggle {
+  padding: 0 0 0 0.375rem;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.field-description-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.visibility-bubble .field-description-toggle {
+  --description-ground: var(--ink);
+  color: inherit;
+}
+
+.field-description.is-folded > .field-description-toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: var(--description-ground, var(--surface));
+}
+
+.field-description.is-folded > .field-description-toggle::before {
+  content: "… ";
 }
 
 .field .field-preview {
