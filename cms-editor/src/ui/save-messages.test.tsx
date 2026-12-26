@@ -27,7 +27,7 @@ const OTHER: Message = { level: 'error', field: 'pages/three', text: 'In use' };
 
 async function shown(props: Partial<SaveMessagesProps> = {}) {
   const onOpen = vi.fn();
-  const onDiscard = vi.fn();
+  const onDiscard = vi.fn(async () => true);
   await act(() => {
     render(
       <SaveMessages
@@ -115,12 +115,56 @@ describe('SaveMessages', () => {
     ]);
   });
 
-  it('discards one document, named on its button', async () => {
+  const press = async (selector: string) => {
+    await act(() => {
+      root.querySelector<HTMLButtonElement>(selector)?.click();
+    });
+  };
+  const discardOf = (name: string) =>
+    `button[aria-label="${en.discardDraft}: ${name}"]`;
+
+  it.each(['Cancel', 'Escape'])(
+    'asks before it discards, and %s changes nothing and gives the focus back',
+    async (way) => {
+      document.body.append(root);
+      const { onDiscard } = await shown();
+      await press(discardOf('One'));
+      expect(textsOf('.drawer-ask p')).toStrictEqual([en.askDiscardOne('One')]);
+      expect(document.activeElement?.textContent).toBe(en.cancel);
+      if (way === 'Cancel') await press('.drawer-cancel');
+      else
+        await act(() => {
+          document.body.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'Escape',
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        });
+      expect(textsOf('.drawer-ask')).toStrictEqual([]);
+      expect(textsOf('[role="alert"]')).toContain(REFUSED.text);
+      expect(document.activeElement).toBe(root.querySelector(discardOf('One')));
+      expect(onDiscard).not.toHaveBeenCalled();
+      root.remove();
+    },
+  );
+
+  it('discards only the document it asked about', async () => {
     const { onDiscard } = await shown();
-    const button = root.querySelector<HTMLButtonElement>(
-      `button[aria-label="${en.discardDraft}: pages/two"]`,
-    );
-    button?.click();
+    await press(discardOf('pages/two'));
+    // The other document keeps its lines and its button.
+    expect(textsOf('[role="alert"]')).toContain(REFUSED.text);
+    expect(root.querySelector(discardOf('One'))).not.toBeNull();
+    await press('.drawer-ask .btn-danger-filled');
     expect(onDiscard).toHaveBeenCalledExactlyOnceWith('pages/two');
+    expect(textsOf('.drawer-ask')).toStrictEqual([]);
+  });
+
+  it('takes the question away while the editor is busy', async () => {
+    await shown();
+    await press(discardOf('One'));
+    await shown({ busy: true });
+    expect(textsOf('.drawer-ask')).toStrictEqual([]);
   });
 });

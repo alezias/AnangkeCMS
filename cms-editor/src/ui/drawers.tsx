@@ -7,7 +7,8 @@ import type { ChangedDocument } from 'cms-contract';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ChangesState } from '../model/save-workflow.ts';
 import type { Strings } from '../strings/strings.ts';
-import { Drawer, type DrawerId, type DrawerQuestion } from './drawer.tsx';
+import { type Question, useEscape } from './ask-box.tsx';
+import { Drawer, type DrawerId } from './drawer.tsx';
 import { undoAllQuestionOf, undoQuestionOf } from './undo-question.ts';
 
 export interface DrawersProps {
@@ -183,7 +184,7 @@ export function Drawers({
     ]);
   };
   /** The question of a drawer, when one is asked of it: the drawer's own words and button. */
-  const questionOf = (drawer: DrawerId): DrawerQuestion | undefined => {
+  const questionOf = (drawer: DrawerId): Question | undefined => {
     if (asked === undefined || asked.drawer !== drawer) return undefined;
     const { key, height } = asked;
     const confirmAsked = () => void confirm();
@@ -226,22 +227,7 @@ export function Drawers({
     };
   };
 
-  // Escape cancels from anywhere in the editor. It moves the focus only from the drawers, or from nowhere: someone who
-  // went on to a field of the form keeps it. A dialog, and whatever took the key before, keep their Escape. The listener is
-  // set as the question is drawn: a deferred effect would miss a key pressed right after.
-  useLayoutEffect(() => {
-    if (asked === undefined) return;
-    const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if ((event.target as Element).closest('dialog') !== null) return;
-      event.preventDefault();
-      const active = document.activeElement;
-      if (active === document.body || wrap.current?.contains(active)) cancel();
-      else setAsking(undefined);
-    };
-    document.addEventListener('keydown', cancelOnEscape);
-    return () => document.removeEventListener('keydown', cancelOnEscape);
-  }, [asked]);
+  useEscape(asked, wrap, cancel, () => setAsking(undefined));
 
   const toggle = (id: DrawerId): void => {
     if (open[id] && asking?.drawer === id) setAsking(undefined);

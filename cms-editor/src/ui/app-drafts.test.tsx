@@ -730,6 +730,33 @@ describe('the discard of a removed page’s cover', () => {
     expect(saveOf(root)?.textContent).toBe('Save (1)');
   });
 
+  it('asks before the list of a refused Save discards, offers no Undo after it, and puts the focus on Save', async () => {
+    const store = storeOf();
+    const { root, undo, workflow } = await mount(store, {
+      open: 'blog/a',
+      view: removed('blog/a'),
+      fetchImpl: refusingServer('blog/a'),
+    });
+    document.body.append(root);
+    await edit(store, 'blog/a', 'A!');
+    await refusedSave(workflow);
+    await act(() => {
+      must(
+        root.querySelector<HTMLButtonElement>('.refused-document button'),
+      ).click();
+    });
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    await act(async () => {
+      must(
+        root.querySelector<HTMLButtonElement>('.refused .btn-danger-filled'),
+      ).click();
+    });
+    expect(store.dirtyKeys()).toEqual([]);
+    expect(root.querySelector('.bar-messages')).toBeNull();
+    expect(undo.offered.value).toBeUndefined();
+    expect(document.activeElement).toBe(saveOf(root));
+  });
+
   it('keeps the error of another document, and offers the Undo of the one discarded', async () => {
     const store = storeOf();
     const { root, undo, workflow } = await mount(store, {
