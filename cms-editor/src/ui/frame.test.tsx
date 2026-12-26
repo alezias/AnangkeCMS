@@ -555,6 +555,20 @@ describe('the preview toolbar', () => {
     expect(iframe.parentElement).toBe(box);
   });
 
+  it('takes the room of the Edit edge out of the first measure, as the observer does', async () => {
+    stubResizeObserver();
+    // The stage's client size counts its 5 px of padding on each side; the frame fits the 512 x 400 inside it.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(522);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(410);
+    const { root } = mount(EMPTY);
+    await act(async () => undefined);
+    expect(iframeOf(root).style.transform).toBe('scale(0.5)');
+    const box = root.querySelector<HTMLElement>('.preview-box');
+    expect(box?.style.width).toBe('512px');
+    expect(box?.style.height).toBe('400px');
+    vi.restoreAllMocks();
+  });
+
   it('never scales up, and shows the frame at its real size when Fit is off', async () => {
     const { resize } = stubResizeObserver();
     const { preview } = control({ size: 'desktop', fit: true });

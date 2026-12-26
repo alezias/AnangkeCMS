@@ -741,6 +741,10 @@ button > svg {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* The room the Edit edge is drawn in, around the frame's box. The padding is inside the scroll area, so overflow does not clip
+     the edge, and the negative margin leaves the page where it was. frame.tsx takes this room out of the size it measures. */
+  padding: 5px;
+  margin: -5px;
 }
 
 .preview-box {
@@ -748,7 +752,8 @@ button > svg {
   margin-inline: auto;
 }
 
-/* In Edit the frame has an accent edge, drawn inside the box so the page does not move: an outline, not a border. */
+/* In Edit the frame has an accent edge, drawn outside the box, in the stage's room, so it never covers the page: an outline, not a
+   border, and the page does not move. */
 .preview-box[data-clicks="edit"]::after {
   content: "";
   position: absolute;
@@ -756,7 +761,7 @@ button > svg {
   z-index: 1;
   pointer-events: none;
   outline: 5px solid var(--accent);
-  outline-offset: -5px;
+  outline-offset: 0;
 }
 
 /* While the cover shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight. */

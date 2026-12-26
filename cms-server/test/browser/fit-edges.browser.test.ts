@@ -85,7 +85,7 @@ async function waitForDrawnWidth(page: Page, width: number): Promise<void> {
 }
 
 interface Edges {
-  /** The pane's visible area, horizontally: the stage's border box inside its border and scrollbar. */
+  /** The pane's visible area, horizontally: the stage's content box, inside its border, scrollbar and padding. */
   readonly paneLeft: number;
   readonly paneRight: number;
   /** The frame as drawn, after its transform. */
@@ -93,6 +93,7 @@ interface Edges {
   readonly frameRight: number;
   readonly scale: number;
   readonly scrollWidth: number;
+  /** The stage's scroll area with its padding, which the scrolling counts. */
   readonly clientWidth: number;
 }
 
@@ -103,11 +104,13 @@ function edgesOf(page: Page): Promise<Edges> {
     const frame = document.querySelector<HTMLIFrameElement>('#preview');
     if (stage === null || frame === null) throw new Error('no preview stage');
     const pane = stage.getBoundingClientRect();
-    const paneLeft = pane.left + stage.clientLeft;
+    // The stage pads the Edit edge's room on each side, so the frame sits inside the padding.
+    const room = Number.parseFloat(getComputedStyle(stage).paddingLeft);
+    const paneLeft = pane.left + stage.clientLeft + room;
     const drawn = frame.getBoundingClientRect();
     return {
       paneLeft,
-      paneRight: paneLeft + stage.clientWidth,
+      paneRight: paneLeft + stage.clientWidth - 2 * room,
       frameLeft: drawn.left,
       frameRight: drawn.right,
       scale: drawn.width / frame.offsetWidth,
@@ -239,7 +242,9 @@ describe('the Fit frame at zoomed and narrow windows', () => {
             const label = `${viewport.label}, ${size}`;
             // The frame is scaled exactly when it is wider than the pane.
             const scaled = edges.scale < 0.999;
-            expect(scaled, `${label}: scaled`).toBe(width > edges.clientWidth);
+            expect(scaled, `${label}: scaled`).toBe(
+              width > edges.paneRight - edges.paneLeft,
+            );
             expect(
               edges.scrollWidth,
               `${label}: sideways scroll`,

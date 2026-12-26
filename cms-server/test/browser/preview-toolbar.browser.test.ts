@@ -90,11 +90,14 @@ function fieldRowOf(page: Page, label: RegExp) {
 }
 
 interface Geometry {
-  /** The stage's scroll area: what it shows (client) and what it holds (scroll). */
+  /** The stage's scroll area with its padding: what it shows (client) and what it holds (scroll). */
   readonly clientWidth: number;
   readonly clientHeight: number;
   readonly scrollWidth: number;
   readonly scrollHeight: number;
+  /** The stage's content box, where the frame is drawn: its client size less the padding of the Edit edge's room. */
+  readonly contentWidth: number;
+  readonly contentHeight: number;
   /** The frame as drawn, after its transform. */
   readonly frameWidth: number;
   readonly frameHeight: number;
@@ -109,11 +112,14 @@ function geometryOf(page: Page): Promise<Geometry> {
     const frame = document.querySelector<HTMLIFrameElement>('#preview');
     if (stage === null || frame === null) throw new Error('no preview stage');
     const drawn = frame.getBoundingClientRect();
+    const room = Number.parseFloat(getComputedStyle(stage).paddingLeft);
     return {
       clientWidth: stage.clientWidth,
       clientHeight: stage.clientHeight,
       scrollWidth: stage.scrollWidth,
       scrollHeight: stage.scrollHeight,
+      contentWidth: stage.clientWidth - 2 * room,
+      contentHeight: stage.clientHeight - 2 * room,
       frameWidth: drawn.width,
       frameHeight: drawn.height,
       scale: drawn.width / frame.offsetWidth,
@@ -188,6 +194,61 @@ function readyOf(page: Page): Promise<number> {
   );
 }
 
+interface Rectangle {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** The Edit edge and the box it goes round, as drawn now. The stage is the area the edge may be seen in. */
+interface EdgeView {
+  readonly offset: string;
+  readonly width: number;
+  readonly box: Rectangle;
+  readonly frame: Rectangle;
+  readonly stage: Rectangle;
+  readonly sideways: boolean;
+}
+
+function edgeOf(page: Page): Promise<EdgeView> {
+  return page.evaluate(() => {
+    const box = document.querySelector<HTMLElement>('.preview-box');
+    const stage = document.querySelector<HTMLElement>('.preview-stage');
+    const frame = document.querySelector<HTMLIFrameElement>('#preview');
+    if (box === null || stage === null || frame === null)
+      throw new Error('no preview stage');
+    const edge = getComputedStyle(box, '::after');
+    const rect = (element: Element) => {
+      const area = element.getBoundingClientRect();
+      return {
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+      };
+    };
+    return {
+      offset: edge.outlineOffset,
+      width: Number.parseFloat(edge.outlineWidth),
+      box: rect(box),
+      frame: rect(frame),
+      stage: rect(stage),
+      sideways: stage.scrollWidth > stage.clientWidth,
+    };
+  });
+}
+
+/** Whether `inner` lies inside `outer`, with half a pixel of rounding. */
+function insideOf(outer: Rectangle, inner: Rectangle): boolean {
+  return (
+    inner.left >= outer.left - 0.5 &&
+    inner.top >= outer.top - 0.5 &&
+    inner.right <= outer.right + 0.5 &&
+    inner.bottom <= outer.bottom + 0.5
+  );
+}
+
 /** The WCAG contrast ratio of two colours written as `rgb(r, g, b)`: from 1 to 21. */
 function contrastOf(first: string, second: string): number {
   const luminance = (css: string): number => {
@@ -224,10 +285,10 @@ describe('the preview toolbar', () => {
           geometry.clientHeight,
         );
         expect(
-          Math.abs(geometry.frameWidth - geometry.clientWidth),
+          Math.abs(geometry.frameWidth - geometry.contentWidth),
         ).toBeLessThanOrEqual(1);
         expect(
-          Math.abs(geometry.frameHeight - geometry.clientHeight),
+          Math.abs(geometry.frameHeight - geometry.contentHeight),
         ).toBeLessThanOrEqual(1);
         expect(geometry.scale).toBeLessThan(1);
         expect(await page.getByLabel(/^Width/).inputValue()).toBe('desktop');
@@ -272,7 +333,7 @@ describe('the preview toolbar', () => {
         expect(real.scale).toBe(1);
         // With a sideways scrollbar the frame still fills what the stage shows.
         expect(
-          Math.abs(real.frameHeight - real.clientHeight),
+          Math.abs(real.frameHeight - real.contentHeight),
         ).toBeLessThanOrEqual(1);
         await page.getByRole('button', { name: 'Fit', pressed: false }).click();
         await waitForScaleUnder(page, 1);
@@ -455,7 +516,7 @@ describe('the preview toolbar', () => {
         const shown = await geometryOf(page);
         expect(shown.scrollWidth).toBeLessThanOrEqual(shown.clientWidth);
         expect(
-          Math.abs(shown.frameWidth - shown.clientWidth),
+          Math.abs(shown.frameWidth - shown.contentWidth),
         ).toBeLessThanOrEqual(1);
       } finally {
         await context.close();
@@ -734,6 +795,71 @@ describe('the preview toolbar', () => {
         expect(browse.edge).toBe('none');
         expect(browse.box).toStrictEqual(edit.box);
         expect(browse.frame).toStrictEqual(edit.frame);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('draws the Edit edge outside the frame, in the stage, at a fit scale and with Fit off at both ends of the scroll', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        await waitForScaleUnder(page, 1);
+        const fitted = await edgeOf(page);
+        expect(fitted.offset).toBe('0px');
+        expect(fitted.width).toBe(5);
+        expect(insideOf(fitted.box, fitted.frame)).toBe(true);
+        expect(
+          insideOf(fitted.stage, {
+            left: fitted.box.left - fitted.width,
+            top: fitted.box.top - fitted.width,
+            right: fitted.box.right + fitted.width,
+            bottom: fitted.box.bottom + fitted.width,
+          }),
+        ).toBe(true);
+
+        await page.getByRole('button', { name: 'Fit', pressed: true }).click();
+        await waitForDrawnWidth(page, 1024);
+        // At the top left the edge's left and top sides are in view; at the bottom right its right and bottom sides are.
+        for (const [to, sides] of [
+          [0, 'top left'],
+          [Number.MAX_SAFE_INTEGER, 'bottom right'],
+        ] as const) {
+          await page.evaluate((position) => {
+            const stage = document.querySelector<HTMLElement>('.preview-stage');
+            if (stage === null) throw new Error('no preview stage');
+            stage.scrollLeft = position;
+            stage.scrollTop = position;
+          }, to);
+          const real = await edgeOf(page);
+          const edge = {
+            left: real.box.left - real.width,
+            top: real.box.top - real.width,
+            right: real.box.right + real.width,
+            bottom: real.box.bottom + real.width,
+          };
+          expect(real.sideways, `scrolled to ${sides}: sideways`).toBe(true);
+          expect(insideOf(real.box, real.frame), `scrolled to ${sides}`).toBe(
+            true,
+          );
+          if (to === 0)
+            expect(
+              edge.left >= real.stage.left - 0.5 &&
+                edge.top >= real.stage.top - 0.5,
+              `scrolled to ${sides}: edge in view`,
+            ).toBe(true);
+          else
+            expect(
+              edge.right <= real.stage.right + 0.5 &&
+                edge.bottom <= real.stage.bottom + 0.5,
+              `scrolled to ${sides}: edge in view`,
+            ).toBe(true);
+        }
       } finally {
         await context.close();
       }
