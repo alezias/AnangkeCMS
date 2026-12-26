@@ -172,8 +172,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     recorded for origin/t3/click-marks then.
     It was raised to 119711 B, the measured size plus 300 B, for the click on a
     chosen item: the rule that finds who holds it, the bubble with its two
-    icons, placement, focus and styles, and the line of an item from another
-    page in both languages: 1474 B on top of the 117937 B of origin/main then.
+    icons, placement, focus and styles: 1474 B on top of the 117937 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

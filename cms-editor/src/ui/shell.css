@@ -1734,19 +1734,6 @@ footer select:hover {
   color: var(--ink-muted);
 }
 
-/* The line on top of the form of an item from another page: its link ends the line it is in. */
-.doc-elsewhere {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--ink-muted);
-}
-
-.doc-elsewhere > .doc-page-link {
-  display: inline;
-  min-height: 0;
-  margin: 0;
-}
-
 .field .hint {
   margin: 0;
   font-size: 0.8125rem;

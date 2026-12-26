@@ -19,9 +19,6 @@ export interface DocumentHeadingProps {
   /** Shows the document's page in the preview. Absent for a document with no page of its own, while the preview is on
    *  that page, and while it cannot be asked for one. */
   readonly onShowPage?: (() => void) | undefined;
-  /** Shows the page of an item that a click opened on another page: a line on top of the form says so, and the key's line
-   *  has no link of its own. */
-  readonly onShowItsPage?: (() => void) | undefined;
   readonly strings: Strings;
   /** What the heading ends with: the switch that shows the document on the site. */
   readonly children?: ComponentChildren;
@@ -32,25 +29,18 @@ export function DocumentHeading({
   nameOf,
   fields,
   onShowPage,
-  onShowItsPage,
   strings,
   children,
 }: DocumentHeadingProps) {
   const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
   return (
     <>
-      {onShowItsPage !== undefined && (
-        <p class="doc-elsewhere">
-          {strings.fromAnotherPage}{' '}
-          <PageLink onShow={onShowItsPage} label={strings.showItsPage} />
-        </p>
-      )}
       <h2 tabIndex={-1} data-document-heading>
         {name}
       </h2>
       <div class="doc-key">
         <p class="doc-id">{documentKey}</p>
-        {onShowPage !== undefined && onShowItsPage === undefined && (
+        {onShowPage !== undefined && (
           <PageLink onShow={onShowPage} label={strings.viewThisPage} />
         )}
       </div>

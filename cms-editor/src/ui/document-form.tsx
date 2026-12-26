@@ -114,8 +114,6 @@ export interface DocumentFormProps {
   readonly hasPage?: boolean;
   /** Shows that page in the preview. Absent while there is nothing to show: see the heading. */
   readonly onShowPage?: (() => void) | undefined;
-  /** Shows the page of an item a click opened on another page. Absent for any other open document. */
-  readonly onShowItsPage?: (() => void) | undefined;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -186,7 +184,6 @@ export function DocumentForm({
   nameOf,
   hasPage = false,
   onShowPage,
-  onShowItsPage,
   goToPage,
   saving = false,
 }: DocumentFormProps) {
@@ -446,7 +443,6 @@ export function DocumentForm({
         nameOf={nameOf}
         fields={openedData.current?.data}
         onShowPage={onShowPage}
-        onShowItsPage={onShowItsPage}
         strings={strings}
       >
         {visibility !== undefined && (

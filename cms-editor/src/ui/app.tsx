@@ -310,8 +310,6 @@ export function App({
   const [question, setQuestion] = useState<
     Omit<ItemQuestion, 'close'> | undefined
   >(undefined);
-  /** The open of the document a click opened as it is: not the one that holds it. */
-  const [clicked, setClicked] = useState<number | undefined>(undefined);
   const noteCount = useRef(0);
   const clickSeq = useRef(0);
   /** The preview path the render last saw: a new page invalidates a held click search. */
@@ -366,12 +364,6 @@ export function App({
     if (clickSeq.current !== seq) return;
     if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
   }
-  /** Remembers that a click opened this document itself, for the line that says it is from another page. */
-  const noteClicked = (documentKey: string, seq: number): void => {
-    const open = session.current.peek();
-    if (clickSeq.current === seq && open?.key === documentKey)
-      setClicked(open.generation);
-  };
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
   async function ask(
     point: { readonly x: number; readonly y: number },
@@ -464,11 +456,6 @@ export function App({
         named?.path.length === 0 && click.path !== undefined
           ? undefined
           : named;
-      if (marked !== undefined && marked.path.length === 0) {
-        await openAtTop(marked.document, seq);
-        noteClicked(marked.document, seq);
-        return;
-      }
       let cut = false;
       let several = false;
       let targets: readonly ClickTarget[];
@@ -490,6 +477,18 @@ export function App({
         ...listedRows.shared,
         ...listedRows.metadata,
       ];
+      // A mark says what was clicked, not why the item is there, so a marked click asks too. The open document never does.
+      if (marked !== undefined && marked.path.length === 0) {
+        const openTop = (at: number): Promise<void> =>
+          openAtTop(marked.document, at);
+        if (
+          marked.document !== openKey &&
+          (await ask(click, marked.document, listed, seq, openTop))
+        )
+          return;
+        await openTop(seq);
+        return;
+      }
       if (marked !== undefined) targets = [marked];
       else {
         targets = await targetsOfClick(click, {
@@ -561,13 +560,10 @@ export function App({
         const entries = matched.filter((entry) => entry !== undefined);
         entriesOf = () => entries;
       }
-      const openClicked = async (at: number): Promise<void> => {
-        await openAndReveal(first, at, 'page', entriesOf);
-        noteClicked(first.document, at);
-      };
-      // A mark says what to open, and clicks on the open document's card go straight to the field.
+      const openClicked = (at: number): Promise<void> =>
+        openAndReveal(first, at, 'page', entriesOf);
+      // Clicks on the open document's card go straight to the field.
       if (
-        marked === undefined &&
         first.document !== openKey &&
         (await ask(click, first.document, listed, seq, openClicked))
       )
@@ -827,23 +823,6 @@ export function App({
     view.frameText === undefined &&
     !samePage(sitePath, itsPage)
       ? itsPage
-      : undefined;
-  // A document a click opened while the preview is on another page than its own says so on top of its form. The settings
-  // file's first address of a document wins over its permalink.
-  const addressNamed = [...namedPages].find(([, key]) => key === openKey)?.[0];
-  const clickedPage =
-    openKey !== undefined &&
-    openNow?.generation === clicked &&
-    openKey !== pageKey &&
-    drafts?.entry(openKey)?.value.baseRevision !== null
-      ? (addressNamed ?? namedPage)
-      : undefined;
-  const otherPageOfClicked =
-    clickedPage !== undefined &&
-    sitePath !== undefined &&
-    view.frameText === undefined &&
-    !samePage(sitePath, clickedPage)
-      ? clickedPage
       : undefined;
   // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
   // document, and that document is the page's own or a data file. Another entry the page only lists would lose its edit for
@@ -1140,14 +1119,6 @@ export function App({
                       ? undefined
                       : () =>
                           shell.openPage(withBase(base?.value, pageElsewhere))
-                  }
-                  onShowItsPage={
-                    otherPageOfClicked === undefined
-                      ? undefined
-                      : () =>
-                          shell.openPage(
-                            withBase(base?.value, otherPageOfClicked),
-                          )
                   }
                   goToPage={(text) => {
                     const address = pageAddressOf(text, {

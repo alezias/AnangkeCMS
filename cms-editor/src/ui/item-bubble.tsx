@@ -68,6 +68,7 @@ export function ItemBubble({
   const element = useRef<HTMLDivElement>(null);
   const close = useRef(question.close);
   close.current = question.close;
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Placed before it takes the focus.
   usePlacedAt(element, point, box);
   useLayoutEffect(() => {
@@ -88,6 +89,7 @@ export function ItemBubble({
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
+      clearTimeout(leaving.current);
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
@@ -102,10 +104,16 @@ export function ItemBubble({
       ref={element}
       role="dialog"
       aria-labelledby="item-bubble-title"
+      // A press on its title or padding keeps the focus inside.
+      tabIndex={-1}
       onFocusOut={(event) => {
-        const next = event.relatedTarget;
-        if (next instanceof Node && !event.currentTarget.contains(next))
-          close.current();
+        const bubble = event.currentTarget;
+        // Where the focus ends up is read after the move: a move into the preview frame, which is of another origin, names
+        // no element. A window that loses the focus leaves it where it was.
+        clearTimeout(leaving.current);
+        leaving.current = setTimeout(() => {
+          if (!bubble.contains(document.activeElement)) close.current();
+        });
       }}
     >
       <p id="item-bubble-title">

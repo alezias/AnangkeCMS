@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// A click on an item somebody chose for its place: the bubble and its two choices, what opens at once, and the line on top
-// of the form of an item from another page.
+// A click on an item somebody chose for its place: the bubble and its two choices, and what opens at once.
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -107,7 +106,6 @@ afterEach(() => {
 function mount(props: Partial<AppProps> = {}) {
   const view = signal<ShellView>(VIEW);
   const click = signal<ClickMessage | undefined>(undefined);
-  const openPage = vi.fn();
   const shell: Shell = {
     view,
     imageState: signal(NO_IMAGE_STATE),
@@ -133,7 +131,7 @@ function mount(props: Partial<AppProps> = {}) {
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
-    openPage,
+    openPage: vi.fn(),
     showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
@@ -163,7 +161,10 @@ function mount(props: Partial<AppProps> = {}) {
   /** A click the page named: on the name of a product, unless `message` says otherwise. */
   const clickOn = async (
     document: string,
-    message: Partial<ClickMessage> = {},
+    message: {
+      readonly mark?: string;
+      readonly path?: ClickMessage['path'] | undefined;
+    } = {},
   ): Promise<void> => {
     at += 1;
     await act(async () => {
@@ -177,7 +178,7 @@ function mount(props: Partial<AppProps> = {}) {
         document,
         path: ['name'],
         ...message,
-      };
+      } as ClickMessage;
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
     await settle();
@@ -193,7 +194,7 @@ function mount(props: Partial<AppProps> = {}) {
     });
     await settle();
   };
-  return { root, session, view, openPage, clickOn, bubble, choice };
+  return { root, session, view, clickOn, bubble, choice };
 }
 
 async function settle(): Promise<void> {
@@ -207,10 +208,6 @@ const texts = (root: Element | null): readonly (string | null)[] =>
   [...(root?.querySelectorAll('b, p span, small') ?? [])].map(
     (node) => node.textContent,
   );
-
-const PERMALINKS = {
-  permalinks: signal(new Map([['products', '/products/{id}/']])),
-};
 
 describe('a click on a chosen item', () => {
   it('asks over the frame, and opens nothing until a choice is made', async () => {
@@ -258,13 +255,12 @@ describe('a click on a chosen item', () => {
   });
 
   it('opens the holder’s form on the clicked item of its list', async () => {
-    const { session, clickOn, choice, root } = mount(PERMALINKS);
+    const { session, clickOn, choice } = mount();
     await clickOn('products/green');
     await choice('swap');
     expect(session.current.value?.key).toBe('pages/home');
     expect(document.activeElement?.id).toContain('best');
     expect(document.activeElement?.id).toContain('1');
-    expect(root.querySelector('.doc-elsewhere')).toBeNull();
   });
 
   it('goes straight to the field once the item is open', async () => {
@@ -277,22 +273,63 @@ describe('a click on a chosen item', () => {
   });
 
   it.each([
-    ['nobody chose', 'products/loose', {}],
+    ['an item nobody chose', 'products/loose', {}],
     [
-      'a mark names a field of',
-      'products/mint',
-      { mark: 'products/mint#name' },
+      'the page’s own document, marked on its chosen field',
+      'pages/home',
+      { mark: 'pages/home#featured', path: undefined },
     ],
     [
-      'a mark names as a whole',
-      'products/mint',
-      { mark: 'products/mint', path: undefined },
+      'a marked item nobody chose',
+      'products/loose',
+      { mark: 'products/loose' },
     ],
-  ])('opens at once an item %s', async (_case, item, message) => {
+  ])('opens at once %s', async (_case, item, message) => {
     const { session, clickOn, bubble } = mount();
-    await clickOn(item, message as Partial<ClickMessage>);
+    await clickOn(item, message);
     expect(bubble()).toBeNull();
     expect(session.current.value?.key).toBe(item);
+  });
+
+  it.each([
+    ['a field of', { mark: 'products/mint#name', path: undefined }],
+    ['as a whole', { mark: 'products/mint', path: undefined }],
+  ])('asks on an item a mark names %s', async (_case, message) => {
+    const { session, clickOn, bubble } = mount();
+    await clickOn('products/mint', message);
+    expect(bubble()).not.toBeNull();
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('opens a marked item’s field with the first choice', async () => {
+    const { session, clickOn, choice } = mount();
+    await clickOn('products/mint', {
+      mark: 'products/mint#name',
+      path: undefined,
+    });
+    await choice('pencil');
+    expect(session.current.value?.key).toBe('products/mint');
+    expect(document.activeElement?.id).toBe('field-name');
+  });
+
+  it('opens an item marked as a whole at its top with the first choice', async () => {
+    const { root, session, clickOn, choice } = mount();
+    const pane = root.querySelector('.pane-scroll');
+    if (pane === null) throw new Error('no pane');
+    await clickOn('products/mint', { mark: 'products/mint', path: undefined });
+    pane.scrollTop = 80;
+    await choice('pencil');
+    expect(session.current.value?.key).toBe('products/mint');
+    expect(pane.scrollTop).toBe(0);
+    expect(document.activeElement?.id).not.toBe('field-name');
+  });
+
+  it('goes to the top at once on a whole mark of the open item', async () => {
+    const { clickOn, bubble, choice } = mount();
+    await clickOn('products/mint');
+    await choice('pencil');
+    await clickOn('products/mint', { mark: 'products/mint', path: undefined });
+    expect(bubble()).toBeNull();
   });
 
   it('asks on a field under a mark of the whole document, which gives way to it', async () => {
@@ -324,65 +361,5 @@ describe('a click on a chosen item', () => {
     await clickOn('products/loose');
     expect(bubble()).toBeNull();
     expect(session.current.value?.key).toBe('products/loose');
-  });
-});
-
-describe('the line of an item from another page', () => {
-  const line = (root: Element) => root.querySelector('.doc-elsewhere');
-
-  it('says so on top of its form, in place of the key line’s link, and shows its page', async () => {
-    const { clickOn, choice, root, openPage } = mount(PERMALINKS);
-    await clickOn('products/mint');
-    await choice('pencil');
-    expect(line(root)?.textContent).toBe('From another page. Show its page');
-    expect(root.querySelector('.doc-key button')).toBeNull();
-    expect(line(root)?.nextElementSibling?.tagName).toBe('H2');
-    await act(async () => line(root)?.querySelector('button')?.click());
-    expect(openPage).toHaveBeenCalledWith('/products/mint/');
-  });
-
-  it('is there for an item that opened at once', async () => {
-    const { clickOn, root } = mount(PERMALINKS);
-    await clickOn('products/loose');
-    expect(line(root)).not.toBeNull();
-  });
-
-  it('goes to the address the settings file names for the document', async () => {
-    const { clickOn, root, openPage } = mount({
-      ...PERMALINKS,
-      pageDocuments: signal(
-        new Map([
-          ['/loose', 'products/loose'],
-          ['/second', 'products/loose'],
-        ]),
-      ),
-    });
-    await clickOn('products/loose');
-    await act(async () => line(root)?.querySelector('button')?.click());
-    expect(openPage).toHaveBeenCalledWith('/loose');
-  });
-
-  it('is not there for an item with no page', async () => {
-    const { clickOn, choice, root } = mount();
-    await clickOn('products/mint');
-    await choice('pencil');
-    expect(line(root)).toBeNull();
-  });
-
-  it('is not there on the item’s own page, and leaves when the preview gets there', async () => {
-    const { clickOn, root, view } = mount(PERMALINKS);
-    await clickOn('products/loose');
-    await act(async () => {
-      view.value = { ...VIEW, path: '/products/loose/' };
-    });
-    expect(line(root)).toBeNull();
-  });
-
-  it('is not there for the page’s own document', async () => {
-    const { clickOn, root } = mount({
-      permalinks: signal(new Map([['pages', '/{id}/']])),
-    });
-    await clickOn('pages/home', { path: ['title'] });
-    expect(line(root)).toBeNull();
   });
 });

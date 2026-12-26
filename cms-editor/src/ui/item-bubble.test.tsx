@@ -6,12 +6,16 @@ import { ItemBubble, type ItemQuestion } from './item-bubble.tsx';
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) {
     render(null, root);
     root.remove();
   }
   for (const node of [...document.body.children]) node.remove();
 });
+
+const tick = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A bubble drawn after a button that had the focus, as the preview frame has it after a click. */
 async function mount() {
@@ -120,11 +124,48 @@ describe('ItemBubble', () => {
   });
 
   it('closes when the focus leaves it, not while it moves inside', async () => {
-    const { opener, buttons, question } = await mount();
+    const { opener, buttons, dialog, question } = await mount();
     buttons[1]?.focus();
+    await tick();
+    dialog.focus();
+    await tick();
     expect(question.close).not.toHaveBeenCalled();
     opener.focus();
+    await tick();
     expect(question.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('can take the focus itself, out of the Tab order, for a press on its title', async () => {
+    const { dialog } = await mount();
+    expect(dialog.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('closes when the focus goes into the preview frame, which names no element', async () => {
+    const { buttons, question } = await mount();
+    const frame = document.createElement('div');
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame);
+    buttons[0]?.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: null }),
+    );
+    await tick();
+    expect(question.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays while the window loses the focus, which stays on its choice', async () => {
+    const { buttons, question } = await mount();
+    buttons[0]?.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: null }),
+    );
+    await tick();
+    expect(question.close).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of a focus that left as it was taken away', async () => {
+    const { opener, root, question } = await mount();
+    opener.focus();
+    await act(async () => render(null, root));
+    await tick();
+    expect(question.close).not.toHaveBeenCalled();
   });
 
   it('stops listening once it is gone', async () => {

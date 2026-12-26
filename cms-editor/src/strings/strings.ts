@@ -333,9 +333,6 @@ export interface Strings {
   readonly changeWhichShown: string;
   readonly changesHereOnly: string;
   readonly changeThisList: string;
-  /** The line on top of the form of an item that has a page of its own, and the link that ends it. */
-  readonly fromAnotherPage: string;
-  readonly showItsPage: string;
   readonly listActions: string;
   /** For a list whose length the schema fixes. */
   readonly fixedListActions: string;

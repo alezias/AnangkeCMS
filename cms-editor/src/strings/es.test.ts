@@ -424,8 +424,6 @@ describe('es', () => {
     );
     expect(es.alwaysShown).toBe('El sitio siempre muestra esta página.');
     expect(es.viewThisPage).toBe('Ver esta página');
-    expect(es.fromAnotherPage).toBe('De otra página.');
-    expect(es.showItsPage).toBe('Mostrar su página');
   });
 
   it('has the texts of the status bar disclosures, the panel toggle, the search box and the version', () => {

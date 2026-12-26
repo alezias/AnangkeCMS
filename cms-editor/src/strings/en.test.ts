@@ -79,8 +79,6 @@ describe('en', () => {
     expect(en.bodyNotShown).toBe('This page does not show this text');
     expect(en.showInPreview).toBe('Show in preview');
     expect(en.viewThisPage).toBe('View this page');
-    expect(en.fromAnotherPage).toBe('From another page.');
-    expect(en.showItsPage).toBe('Show its page');
     expect(en.notShownOnPage).toBe('Not shown on this page');
     expect(en.usedInMetadata).toBe("In the page's information, not visible");
     expect(en.goToPage).toBe('Go to this page');
