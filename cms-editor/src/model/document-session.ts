@@ -92,9 +92,10 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
-  /** The unsaved draft of a document, whole, with its format: undefined when it has none, or when this session has not read
-   *  the document. Read at once, so a caller reads it when it draws. */
-  draftOf(
+  /** The value this session holds for a document it has read, whole, with its format: the draft when there is one, else
+   *  the saved value (also after a save or a discard). Undefined when this session has not read the document. Read at once,
+   *  so a caller reads it when it draws. */
+  heldValue(
     key: string,
   ):
     | { readonly value: unknown; readonly format: DocumentBody['format'] }
@@ -344,10 +345,10 @@ export function createDocumentSession(
       );
     },
 
-    draftOf(key) {
+    heldValue(key) {
       const doc = records.get(key);
       const entry = store.entry(key)?.peek();
-      return doc === undefined || entry === undefined || !entry.dirty
+      return doc === undefined || entry === undefined
         ? undefined
         : { value: entry.value, format: doc.format };
     },

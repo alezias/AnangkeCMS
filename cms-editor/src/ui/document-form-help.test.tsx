@@ -10,7 +10,7 @@ import {
   createDocumentSession,
   type DocumentSession,
 } from '../model/document-session.ts';
-import { createDraftStore } from '../model/draft-store.ts';
+import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
@@ -220,10 +220,15 @@ async function sessionAndForm(
   key: string,
   nameOf?: (key: string) => string | undefined,
   beforeOpen?: (session: DocumentSession) => Promise<void>,
-): Promise<{ root: HTMLElement; session: DocumentSession }> {
+): Promise<{
+  root: HTMLElement;
+  session: DocumentSession;
+  store: DraftStore;
+}> {
+  const store = createDraftStore();
   const session = createDocumentSession({
     fetchImpl: fakeFetch(),
-    store: createDraftStore(),
+    store,
     changed: vi.fn(),
   });
   await beforeOpen?.(session);
@@ -240,7 +245,7 @@ async function sessionAndForm(
     />,
     root,
   );
-  return { root, session };
+  return { root, session, store };
 }
 
 async function formOf(
@@ -480,6 +485,37 @@ describe('DocumentForm: the codes of a help text', () => {
         });
       },
     );
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code with the value its document holds after a save and after a discard, not the value the form opened with', async () => {
+    const { root, session, store } = await sessionAndForm('pages/shelf');
+    await act(async () => {
+      await session.open('pages/home');
+    });
+    await act(() => {
+      session.write(['headline'], 'Hello');
+    });
+    // What a save leaves: the saved value is the held one, and the draft is clean.
+    store.saved('pages/home', 'r2', session.value.value);
+    await act(async () => {
+      await session.open('pages/shelf');
+    });
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
+    ]);
+    await act(async () => {
+      await session.open('pages/home');
+    });
+    await act(() => {
+      session.write(['headline'], 'Bye');
+    });
+    store.discard('pages/home');
+    await act(async () => {
+      await session.open('pages/shelf');
+    });
     expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
       'Keep {store} Hello and {qty} as they are.',
     ]);

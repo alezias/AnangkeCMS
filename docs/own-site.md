@@ -353,7 +353,7 @@ A help text may name a code that the site's build fills in, such as `{threshold}
 ```
 
 - The value is the one of the document named by `from`, as it is saved: `30`, not `$30`. A text or a number is shown, cut at 40 characters; an empty text is no value. Any other value (true or false, a list, an object, nothing) leaves the code as it is written.
-- The value is the draft when the editor holds an unsaved draft of that document, so the chip follows an edit you have not saved yet, in the open document or in another one you have opened in this editor. A draft restored from an earlier visit counts once its document is opened. Otherwise the editor shows the saved value, read when the document with the help text opens.
+- Once you have opened that document in this editor, the value is the one its form shows, saved or not. A draft restored from an earlier visit counts once its document is opened. Otherwise the editor shows the saved value, read when the document with the help text opens.
 - A code that the settings file does not declare, or a help text that names none, is shown as written. The text is text: a value is never read as HTML.
 - The build checks the key. A key of the wrong shape stops the build, with its name. A `from` whose document is not in the build, or whose field the build can read and finds missing, is a warning in the build's log and in `npm run doctor`.
 

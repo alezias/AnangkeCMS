@@ -283,8 +283,8 @@ export function DocumentForm({
 
   const value = session.value.value;
   const markdown = isMarkdown(open.format);
-  // A code's value is the draft's when the document it reads from has one, else the value that document had when this one
-  // opened (the server's answer).
+  // A code's value is the one the session holds for the document it reads from (its draft, or its saved value, once this
+  // session has read it), else the value that document had when this one opened (the server's answer).
   const codeText = (name: string): string | undefined => {
     const code = Object.hasOwn(open.placeholders ?? {}, name)
       ? open.placeholders?.[name]
@@ -294,10 +294,10 @@ export function DocumentForm({
     const path = source.path.split('.');
     if (source.key === open.key)
       return codeTextOf(getPath(dataOf(markdown, value), path));
-    const draft = session.draftOf(source.key);
-    if (draft === undefined) return code.text;
+    const held = session.heldValue(source.key);
+    if (held === undefined) return code.text;
     return codeTextOf(
-      getPath(dataOf(isMarkdown(draft.format), draft.value), path),
+      getPath(dataOf(isMarkdown(held.format), held.value), path),
     );
   };
   const { tree } = open;
