@@ -152,31 +152,6 @@ describe('createDocumentSession.searchable', () => {
   });
 });
 
-describe('createDocumentSession.loaded', () => {
-  it('gives a document that is read already, with its draft, and asks the server nothing', async () => {
-    const fetchImpl = fakeFetch();
-    const { session } = sessionWith(fetchImpl);
-    expect(session.loaded?.('blog/a')).toBeUndefined();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    await session.open('blog/a');
-    session.write(['data', 'title'], 'Draft');
-    fetchImpl.mockClear();
-    expect(session.loaded?.('blog/a')).toMatchObject({
-      key: 'blog/a',
-      format: 'md',
-      value: { data: { title: 'Draft' }, body: 'Text' },
-    });
-    expect(session.loaded?.('blog/b')).toBeUndefined();
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('gives none for a document that does not parse', async () => {
-    const { session } = sessionWith(fakeFetch());
-    await session.searchable('blog/broken');
-    expect(session.loaded?.('blog/broken')).toBeUndefined();
-  });
-});
-
 describe('createDocumentSession.write', () => {
   it('reports the key of the open document to edited, on each write', async () => {
     const store = createDraftStore();

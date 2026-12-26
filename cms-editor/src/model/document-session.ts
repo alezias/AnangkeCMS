@@ -92,8 +92,6 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
-  /** The same, for a document that is read already: nothing is asked of the server. Undefined for any other. */
-  loaded?(key: string): SearchableDocument | undefined;
   /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
    *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
   listed(key: string): Promise<boolean>;
@@ -351,20 +349,14 @@ export function createDocumentSession(
         doc = answer.body;
         records.set(key, doc);
       }
-      return session.loaded?.(key);
-    },
-
-    loaded(key) {
-      const doc = records.get(key);
-      if (doc === undefined || doc.error !== undefined) return undefined;
-      if (collections === undefined) return undefined;
+      if (doc.error !== undefined) return undefined;
       const draft = store.entry(doc.key)?.peek().value;
       const value = draft === undefined ? doc.value : draft;
       return {
         key: doc.key,
         format: doc.format,
         value,
-        tree: treeFrom(doc, collections, value),
+        tree: treeFrom(doc, schema.entries, value),
       };
     },
 

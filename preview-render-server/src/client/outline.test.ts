@@ -642,7 +642,8 @@ describe('createOutline: the box under a resting pointer', () => {
       (_target: Element, _x: number, _y: number): HoverPlace | undefined =>
         place('h1'),
     );
-    const move = (selector: string, x = 5, y = 6): void => {
+    /** A movement over an element, by default at a point inside the elements' box. */
+    const move = (selector: string, x = 25, y = 35): void => {
       outline.point(
         { target: get(selector), clientX: x, clientY: y } as never,
         ask,
@@ -670,7 +671,7 @@ describe('createOutline: the box under a resting pointer', () => {
   }
 
   it('asks once, for the last place, when the pointer has rested 100 ms, and nothing while it moves', () => {
-    const { ask, move, get, rest } = made();
+    const { ask, move, get } = made();
     move('p');
     vi.advanceTimersByTime(60);
     move('em', 7, 8);
@@ -680,9 +681,71 @@ describe('createOutline: the box under a resting pointer', () => {
     expect(ask).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(ask.mock.calls).toEqual([[get('h1'), 9, 10]]);
+  });
+
+  it('asks again on a rest at a new point of the same element, and leaves the box of the same place as it is', () => {
+    const { draw, move, rest, ask, shown, hover } = made();
+    draw();
+    const set = vi.spyOn(hover() as HTMLElement, 'append');
+    const before = hover()?.getAttribute('style');
+    move('h1', 30, 40);
+    expect(shown()).toBe(true);
+    rest();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(shown()).toBe(true);
+    expect(hover()?.getAttribute('style')).toBe(before);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing for an answer that comes after the pointer moved within the target', () => {
+    const { move, rest, answer, shown } = made();
     move('h1');
     rest();
-    expect(ask).toHaveBeenCalledTimes(1);
+    move('h1', 26, 36);
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('goes from one field to the other under one link that covers both', () => {
+    withLayout();
+    const { outline, get, ask, place, move, rest, answer, hover, shown } =
+      made();
+    get('h1').getBoundingClientRect = () =>
+      ({ left: 20, top: 40, right: 120, bottom: 70 }) as DOMRect;
+    get('p').getBoundingClientRect = () =>
+      ({ left: 20, top: 90, right: 120, bottom: 120 }) as DOMRect;
+    // The target is the link for every point; what is beneath it goes by the point.
+    ask.mockImplementation((_target, _x, y) =>
+      y < 80 ? place('h1') : place('p', ['text']),
+    );
+    const name = () => hover()?.textContent;
+    move('#card', 30, 50);
+    rest();
+    answer();
+    expect(name()).toBe('Title');
+    move('#card', 30, 100);
+    expect(shown()).toBe(false);
+    rest();
+    answer({ path: ['text'], name: 'Text' });
+    expect(shown()).toBe(true);
+    expect(name()).toBe('Text');
+    expect(hover()?.style.top).toBe('83px');
+    move('#card', 30, 50);
+    rest();
+    answer();
+    expect(name()).toBe('Title');
+    outline.end();
+  });
+
+  it('draws the field a later rest finds on the same target, after a rest that found none', () => {
+    const { ask, move, rest, answer, shown } = made();
+    ask.mockReturnValueOnce(undefined);
+    move('#card');
+    rest();
+    move('#card', 30, 40);
+    rest();
+    answer();
+    expect(shown()).toBe(true);
   });
 
   it('draws nothing until the name comes, then line and name together', () => {
@@ -755,25 +818,42 @@ describe('createOutline: the box under a resting pointer', () => {
     expect(shown()).toBe(false);
   });
 
-  it('keeps the box while the pointer stays in the element, and takes it at once when it leaves', () => {
-    const { draw, move, shown } = made();
-    draw();
-    move('em');
-    expect(shown()).toBe(true);
-    move('span');
-    expect(shown()).toBe(false);
-  });
+  it.each([
+    ['left of', 19, 35],
+    ['right of', 121, 35],
+    ['above', 25, 29],
+    ['below', 25, 61],
+  ])(
+    'takes the box at once when the pointer is %s the element',
+    (_side, x, y) => {
+      const { draw, move, shown } = made();
+      draw();
+      move('em', 120, 60);
+      expect(shown()).toBe(true);
+      move('h1', x, y);
+      expect(shown()).toBe(false);
+    },
+  );
 
   it('asks again on the way back to an element that was left', () => {
     const { draw, move, rest, ask } = made();
     draw();
-    move('p');
+    move('p', 5, 6);
     move('h1');
     rest();
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('takes the old box away as it asks about an element inside it', () => {
+  it('takes the old box away as a rest finds another place in it', () => {
+    const { draw, move, rest, shown, ask, place } = made();
+    draw();
+    ask.mockReturnValue(place('em'));
+    move('em');
+    rest();
+    expect(shown()).toBe(false);
+  });
+
+  it('takes the old box away as a rest finds no place', () => {
     const { draw, move, rest, shown, ask } = made();
     draw();
     ask.mockReturnValue(undefined);

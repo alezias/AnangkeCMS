@@ -223,10 +223,9 @@ export function createOutline(
   /** The element under the pointer that shows its box. */
   let hovered: Element | undefined;
   let hoverCutters: Cutters = [];
-  /** The place that waits for its name. */
+  /** The place that waits for its name, and the element of the place whose box shows. */
   let asked: HoverPlace | undefined;
-  /** The pointer's target that was last asked about. */
-  let askedTarget: Element | undefined;
+  let named: Element | undefined;
   let rest = 0;
 
   const cuttersOf = (target: Element): Cutters => {
@@ -334,7 +333,6 @@ export function createOutline(
   const forget = (): void => {
     win.clearTimeout(rest);
     asked = undefined;
-    askedTarget = undefined;
     unhover();
   };
   /** A press or a key is about to change what is there, a scroll moves it away from under the pointer, and a
@@ -349,13 +347,22 @@ export function createOutline(
       for (const type of ['pointerdown', 'keydown', 'scroll', 'pointerout'])
         doc.addEventListener(type, leave, true);
       win.clearTimeout(rest);
-      const node = target as Element;
-      if (node === askedTarget) return;
-      if (!hovered?.contains(node)) forget();
-      rest = win.setTimeout(() => {
+      // An answer on its way is for where the pointer was.
+      asked = undefined;
+      // Under a link that covers a card the target is the link all over: the point says whether the element was left.
+      const at = hovered?.getBoundingClientRect();
+      if (
+        at &&
+        (clientX < at.left ||
+          clientX > at.right ||
+          clientY < at.top ||
+          clientY > at.bottom)
+      )
         unhover();
-        askedTarget = node;
-        asked = ask(node, clientX, clientY);
+      // Each rest asks, on the same target too. The box of the same element stays, so that it does not flicker.
+      rest = win.setTimeout(() => {
+        asked = ask(target as Element, clientX, clientY);
+        if (asked?.at !== named) unhover();
       }, REST_MS);
     },
     hear(data) {
@@ -386,6 +393,7 @@ export function createOutline(
           (element.contains(found) || found.contains(element)))
       )
         return;
+      named = asked.at;
       hovered = found;
       hoverCutters = cuttersOf(found);
       hoverTag.textContent = name;
