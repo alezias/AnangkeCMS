@@ -93,6 +93,8 @@ export type PreviewEvent =
       readonly y: number;
       readonly target: ClickMessage['target'];
       readonly offset?: number;
+      /** What the site marks at the clicked place. */
+      readonly mark?: string;
       readonly href?: string;
     }
   /** One of the editor's shortcuts, typed in the previewed page. */
@@ -286,6 +288,7 @@ export function createPreviewController(
       y: data.y,
       target: data.target,
       ...(data.offset === undefined ? {} : { offset: data.offset }),
+      ...(data.mark === undefined ? {} : { mark: data.mark }),
       ...(data.href === undefined ? {} : { href: data.href }),
     };
   }

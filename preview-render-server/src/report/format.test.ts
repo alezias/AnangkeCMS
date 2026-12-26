@@ -21,6 +21,7 @@ function reportOf(part: Partial<SiteReport> = {}): SiteReport {
     nothingToEdit: [],
     fixedWithoutDocument: [],
     sets: [],
+    marks: [],
     ...part,
   };
 }
@@ -70,6 +71,7 @@ describe('formatReport', () => {
         fixedWithoutDocument: ['/f'],
         readsWhole: [{ path: '/r', collections: ['a', 'b'] }],
         sets: ['s'],
+        marks: [{ path: '/m', mark: 'a/b#"c' }],
         pages: {
           listed: 4,
           complete: false,
@@ -116,6 +118,9 @@ describe('formatReport', () => {
       '',
       'Sets that look like lists',
       '  s',
+      '',
+      'Marks that name nothing, on the sampled pages (a click ignores them)',
+      '  /m: data-cms="a/b#\\"c"',
       ...LAST,
     ]);
   });

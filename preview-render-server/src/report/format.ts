@@ -78,6 +78,12 @@ export function formatReport(report: SiteReport): string[] {
       ),
     ),
     ...section('Sets that look like lists', report.sets),
+    ...section(
+      'Marks that name nothing, on the sampled pages (a click ignores them)',
+      report.marks.map(
+        ({ path, mark }) => `${path}: data-cms=${JSON.stringify(mark)}`,
+      ),
+    ),
     '',
     'Not checked: whether every text on a page can be found or is marked. Click through your pages to see it.',
   ];

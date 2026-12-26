@@ -168,6 +168,86 @@ describe('createDocumentSession.write', () => {
   });
 });
 
+describe('createDocumentSession.listed', () => {
+  /** A fake fetch with one schema collection, one data folder and the list of each. */
+  const listing = () =>
+    vi.fn<FetchLike>(async (url) => {
+      if (url === '/api/schema')
+        return Response.json({ ...SCHEMA, dataCollections: ['data:src/cfg'] });
+      const name = decodeURIComponent(url.split('collection=')[1] ?? '');
+      const key = name === 'blog' ? 'blog/a' : `${name}/menu.json`;
+      return Response.json({
+        documents: [
+          {
+            key,
+            revision: 'r',
+            format: 'json',
+            editable: true,
+            buildTime: false,
+            title: 'T',
+          },
+        ],
+      });
+    });
+  const asked = (fetchImpl: ReturnType<typeof listing>) =>
+    fetchImpl.mock.calls.map(([url]) => url);
+
+  it.each([
+    ['blog/a', '/api/documents?collection=blog'],
+    ['data:src/cfg/menu.json', '/api/documents?collection=data%3Asrc%2Fcfg'],
+  ])('finds %s in the list of its collection', async (key, list) => {
+    const fetchImpl = listing();
+    const { session } = sessionWith(fetchImpl);
+    await expect(session.listed(key)).resolves.toBe(true);
+    expect(asked(fetchImpl)).toStrictEqual(['/api/schema', list]);
+  });
+
+  it.each(['../x', 'other/a', 'blog', 'data:..', '__proto__/a', ''])(
+    'asks for no list and no document for %j',
+    async (key) => {
+      const fetchImpl = listing();
+      const { session } = sessionWith(fetchImpl);
+      await expect(session.listed(key)).resolves.toBe(false);
+      expect(
+        asked(fetchImpl).filter((url) => url !== '/api/schema'),
+      ).toStrictEqual([]);
+    },
+  );
+
+  it('does not ask for a key that the list of its collection lacks', async () => {
+    const fetchImpl = listing();
+    const { session } = sessionWith(fetchImpl);
+    await expect(session.listed('blog/../x')).resolves.toBe(false);
+    expect(asked(fetchImpl)).toStrictEqual([
+      '/api/schema',
+      '/api/documents?collection=blog',
+    ]);
+  });
+
+  it('knows a document it has read, without the list', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
+    await session.searchable('blog/a');
+    fetchImpl.mockClear();
+    await expect(session.listed('blog/a')).resolves.toBe(true);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('finds nothing when the schema or the list cannot be read', async () => {
+    const failing = (path: string) =>
+      createDocumentSession({
+        fetchImpl: async (url) =>
+          url === path
+            ? Response.json(SCHEMA)
+            : Response.json({ message: 'no' }, { status: 500 }),
+        store: createDraftStore(),
+        changed: vi.fn(),
+      });
+    await expect(failing('/nothing').listed('blog/a')).resolves.toBe(false);
+    await expect(failing('/api/schema').listed('blog/a')).resolves.toBe(false);
+  });
+});
+
 describe('createDocumentSession.open', () => {
   it('flags a restored document on open and clears only its own warning when resolved', async () => {
     const { session } = sessionWith(fakeFetch());

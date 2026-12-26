@@ -53,6 +53,8 @@ export interface ClickPoint {
   readonly id: number;
   /** True when the page's fields were never searched, so nothing is known about the clicked place. */
   readonly unsearched?: boolean | undefined;
+  /** True when the site marks the place as worked out by itself. */
+  readonly calculated?: boolean | undefined;
   /** True when several documents hold what was clicked, and none is opened. */
   readonly several?: boolean | undefined;
 }
@@ -320,11 +322,13 @@ export function Frame({
                 }}
                 box={{ width: box.boxWidth, height: box.boxHeight }}
                 text={
-                  note.several
-                    ? strings.severalDocuments
-                    : note.unsearched
-                      ? strings.pageNotSearched
-                      : strings.nothingToEdit
+                  note.calculated
+                    ? strings.calculatedBySite
+                    : note.several
+                      ? strings.severalDocuments
+                      : note.unsearched
+                        ? strings.pageNotSearched
+                        : strings.nothingToEdit
                 }
               />
             )}

@@ -5,6 +5,7 @@
 
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import {
+  collectionOfKey,
   type DocumentBody,
   type FieldNode,
   type FieldTree,
@@ -19,6 +20,7 @@ import type { DocumentRecord } from 'preview-contract';
 import {
   type ApiResult,
   type FetchLike,
+  getCollection,
   getDocument,
   getSchema,
 } from '../api/api.ts';
@@ -88,6 +90,9 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
+  /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
+   *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
+  listed(key: string): Promise<boolean>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
    *  document, not an earlier decision, so a reopened draft is still marked. False while the page has not rendered. */
   readonly offPage: ReadonlySignal<boolean>;
@@ -219,6 +224,8 @@ export function createDocumentSession(
   const expand = createExpandState();
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, SchemaEntry> | undefined;
+  /** The `data:` folders, which have no schema entry: read with the entries. */
+  let dataFolders: ReadonlySet<string> = new Set();
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
   let openSeq = 0;
   /** The opens started so far, for `openCount`. Unlike `openSeq`, a close does not count. */
@@ -245,6 +252,7 @@ export function createDocumentSession(
     collections = new Map(
       answer.body.collections.map((entry) => [entry.name, entry]),
     );
+    dataFolders = new Set(answer.body.dataCollections);
     return { ok: true, entries: collections };
   }
 
@@ -313,6 +321,18 @@ export function createDocumentSession(
         format: doc.format,
         unreadable: doc.error !== undefined,
       };
+    },
+
+    async listed(key) {
+      if (records.has(key) || store.entry(key) !== undefined) return true;
+      const schema = await entriesOf();
+      const name = collectionOfKey(key);
+      if (!schema.ok || name === undefined) return false;
+      if (!schema.entries.has(name) && !dataFolders.has(name)) return false;
+      const answer = await getCollection(fetchImpl, name);
+      return (
+        answer.ok && answer.body.documents.some((item) => item.key === key)
+      );
     },
 
     async searchable(key) {
