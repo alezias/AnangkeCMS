@@ -96,10 +96,6 @@ function collectionReport(
       'no entry in anangke.json: its name and pages come from the code',
     );
   else if (!named) missing.push('no label: the editor names it by its folder');
-  if (entry && (typeof label !== 'object' || label.new === undefined))
-    missing.push(
-      'no "new" label: the button for a new one does not use the site\'s words',
-    );
   if (wrong.length > 0)
     missing.push('anangke.json names something of it that is not there');
   if (!schema)
