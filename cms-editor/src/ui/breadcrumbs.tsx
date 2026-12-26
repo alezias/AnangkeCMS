@@ -186,9 +186,18 @@ function Trail({ steps, strings }: TrailProps) {
       )}
     </li>
   );
+  // A browser leaves a step that is partly in view where it is, so the line that scrolls brings the focused one in whole.
+  const reveal = (event: FocusEvent) => {
+    if (event.target instanceof Element)
+      event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
   return (
     <nav aria-label={strings.breadcrumbLabel} class="breadcrumbs" ref={nav}>
-      <ol ref={trail} class={lineClass}>
+      <ol
+        ref={trail}
+        class={lineClass}
+        onFocusCapture={expanded ? reveal : undefined}
+      >
         {steps.map((step, index) => {
           if (!folding || index === 0 || index === last)
             return item(step, index);
