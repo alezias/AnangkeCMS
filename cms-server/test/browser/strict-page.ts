@@ -60,12 +60,16 @@ export async function withEditor(
 }
 
 /** Waits for the status bar to report a render of this page. The words around the path differ by language. */
-export async function rendered(page: Page, path: string): Promise<void> {
+export async function rendered(
+  page: Page,
+  path: string,
+  options: { readonly timeout?: number } = {},
+): Promise<void> {
   const exact = path.replaceAll('/', '\\/');
   await page
     .locator('footer p[data-level="ok"]')
     .filter({ hasText: new RegExp(` ${exact} .*\\d ms`) })
-    .waitFor({ state: 'attached' });
+    .waitFor({ ...options, state: 'attached' });
 }
 
 export function formOf(page: Page, key: string): Locator {
@@ -155,10 +159,12 @@ export async function press(
   button: 'up' | 'down' | 'remove',
   ...path: PathSegments
 ): Promise<void> {
+  // The buttons of a row of one value sit beside its control, in the row itself or at the end of its field.
+  const places = ['.row-head', '.row-actions', '.row-field > .row-end'];
   await page
     .locator(`section.form .list-row[data-field-path='${at(path)}']`)
     .locator(
-      `:scope > .row-head .row-${button}, :scope > .row-actions .row-${button}`,
+      places.map((place) => `:scope > ${place} .row-${button}`).join(', '),
     )
     .click();
 }

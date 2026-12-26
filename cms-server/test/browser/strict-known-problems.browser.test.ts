@@ -1,5 +1,6 @@
-// Browser. Regular flows that do not work yet. Each test states what a person would expect and is expected to fail; one that
-// starts to pass is turned into an ordinary test. The steps before the last assertions hold today.
+// Browser. Regular flows that do not work yet. In each test the steps run as in any other; only what a person would expect
+// at the end is asserted to fail (`rejects`), so a broken step still fails the test. When a problem is fixed its test fails
+// too: the `expect(...).rejects.toThrow()` around the expectation is then taken off.
 import { type Browser, chromium } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -107,67 +108,73 @@ describe('flows on a strict schema that do not work yet', () => {
         await spoil(editor);
         expect(await save(page)).toBe(422);
         await browserExpect(messages(page)).toHaveCount(1);
-        await browserExpect(messages(page)).not.toContainText(RAW_WORDS, SOON);
+        await expect(
+          browserExpect(messages(page)).not.toContainText(RAW_WORDS, SOON),
+        ).rejects.toThrow();
       },
       { locale },
     );
   };
 
-  it.fails.each(REFUSED)(
+  it.each(REFUSED)(
     'words a refused Save of %s with no path and no schema text',
     (_name, spoil) => wordsOfRefusal(spoil, 'en-US'),
     180_000,
   );
 
   // The same text reaches an editor in Spanish.
-  it.fails.each(REFUSED.slice(0, 1))(
+  it.each(REFUSED.slice(0, 1))(
     'words a refused Save of %s in Spanish, with no English schema text',
     (_name, spoil) => wordsOfRefusal(spoil, 'es-EC'),
     180_000,
   );
 
   // Seen: the Add button stays on at the maximum, and the person learns of the limit from a refused Save.
-  it.fails('rests the Add button of a list at its maximum', async () => {
+  it('rests the Add button of a list at its maximum', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       for (let index = 1; index <= 4; index += 1) await add(page, ['tags']);
       await browserExpect(rowsOf(page, 'tags')).toHaveCount(5);
-      await browserExpect(
-        list(page, 'tags').locator(':scope > button'),
-      ).toBeDisabled(SOON);
+      const button = list(page, 'tags').locator(':scope > button');
+      await browserExpect(button).toBeVisible();
+      await expect(browserExpect(button).toBeDisabled(SOON)).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: a new item of a list of texts, left empty, has no mark, though the schema asks for two characters.
-  it.fails('marks an empty new item of a list of texts before Save', async () => {
+  it('marks an empty new item of a list of texts before Save', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       await add(page, ['tags']);
       await browserExpect(control(page, 'tags', 1)).toHaveValue('');
-      await browserExpect(field(page, 'tags', 1)).toHaveAttribute(
-        'data-invalid',
-        'true',
-        SOON,
-      );
+      await expect(
+        browserExpect(field(page, 'tags', 1)).toHaveAttribute(
+          'data-invalid',
+          'true',
+          SOON,
+        ),
+      ).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: a required number starts at 0, under its minimum of 5, with no mark until a refused Save.
-  it.fails('marks a new number that starts under its minimum before Save', async () => {
+  it('marks a new number that starts under its minimum before Save', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       await add(page, ['sections'], BLOCK.offer);
       await browserExpect(
         errorOf(page, 'sections', 2, 'website'),
       ).toBeVisible();
-      await browserExpect(
-        field(page, 'sections', 2, 'quantity'),
-      ).toHaveAttribute('data-invalid', 'true', SOON);
+      const quantity = field(page, 'sections', 2, 'quantity');
+      await browserExpect(quantity).toBeVisible();
+      await expect(
+        browserExpect(quantity).toHaveAttribute('data-invalid', 'true', SOON),
+      ).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: the other documents are saved, and the only message is the refusal, as if nothing had been saved.
-  it.fails('says what was saved when another document is refused', async () => {
+  it('says what was saved when another document is refused', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       await add(page, ['sections'], BLOCK.product);
@@ -177,16 +184,18 @@ describe('flows on a strict schema that do not work yet', () => {
       );
       expect(await save(page)).toBe(200);
       await browserExpect(messages(page).first()).toBeVisible();
-      await browserExpect(page.locator('.bar-messages')).toContainText(
-        /Homepage|homepage\/-index/,
-        SOON,
-      );
+      await expect(
+        browserExpect(page.locator('.bar-messages')).toContainText(
+          /Homepage|homepage\/-index/,
+          SOON,
+        ),
+      ).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: a new partner with only its title stops the preview of the page that lists the partners, and every edit of that
   // page with it: "Could not render /landing/home-v2: Unsaved changes do not fit the schema".
-  it.fails('keeps the preview of a page that lists an unfinished new document', async () => {
+  it('keeps the preview of a page that lists an unfinished new document', async () => {
     await withEditor(browser, async ({ page }) => {
       await createDocument(page, 'partners', 'Fresh partner');
       await browserExpect(errorOf(page, 'logo')).toBeVisible();
@@ -198,13 +207,13 @@ describe('flows on a strict schema that do not work yet', () => {
       await browserExpect(
         page.locator('footer p').filter({ hasText: '/landing/home-v2' }),
       ).not.toHaveCount(0);
-      await rendered(page, '/landing/home-v2');
+      await expect(rendered(page, '/landing/home-v2', SOON)).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: a new item of a list of references is empty with no mark; the preview of the whole page stops, with
   // "testimonials/ does not exist" on the block.
-  it.fails('marks a new reference in a list and keeps the preview going', async () => {
+  it('marks a new reference in a list and keeps the preview going', async () => {
     await withEditor(browser, async ({ page }) => {
       await page
         .frameLocator('#preview')
@@ -213,30 +222,38 @@ describe('flows on a strict schema that do not work yet', () => {
       await rendered(page, '/landing/product');
       await openFromTree(page, 'landing/product');
       await openRow(page, 'blocks', 3);
+      // The preview draws the block's heading, which is how it shows that it still follows.
+      const heading = control(page, 'blocks', 3, 'title');
+      const preview = page.frameLocator('#preview');
+      await browserExpect(
+        preview.getByText(await heading.inputValue()),
+      ).toBeVisible();
       await add(page, ['blocks', 3, 'items']);
       await browserExpect(rowsOf(page, 'blocks', 3, 'items')).toHaveCount(3);
-      await browserExpect(field(page, 'blocks', 3, 'items', 2)).toHaveAttribute(
-        'data-invalid',
-        'true',
-        SOON,
-      );
-      await browserExpect(page.locator('section.form')).not.toContainText(
-        'testimonials/',
-        SOON,
-      );
+      const added = field(page, 'blocks', 3, 'items', 2);
+      await browserExpect(added).toBeVisible();
+      await expect(
+        browserExpect(added).toHaveAttribute('data-invalid', 'true', SOON),
+      ).rejects.toThrow();
+      await heading.fill('Heading after a new reference');
+      await expect(
+        browserExpect(
+          preview.getByText('Heading after a new reference'),
+        ).toBeVisible(SOON),
+      ).rejects.toThrow();
     });
   }, 180_000);
 
   // Seen: the list of an optional reference has no empty entry once one is chosen, so it cannot be taken back.
-  it.fails('lets an optional reference be set back to none', async () => {
+  it('lets an optional reference be set back to none', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, 'blog/blog-1');
       const author = page.locator('#field-author');
       await browserExpect(author).not.toHaveValue('');
-      await browserExpect(author.locator('option[value=""]')).toHaveCount(
-        1,
-        SOON,
-      );
+      await browserExpect(author.locator('option')).not.toHaveCount(0);
+      await expect(
+        browserExpect(author.locator('option[value=""]')).toHaveCount(1, SOON),
+      ).rejects.toThrow();
     });
   }, 180_000);
 
