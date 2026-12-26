@@ -344,6 +344,9 @@ export default function previewRenderServer(
             builtAt: new Date().toISOString(),
             ...(astroSite === undefined ? {} : { site: astroSite }),
             ...(urlRules.base === '/' ? {} : { base: urlRules.base }),
+            ...(urlRules.trailingSlash === 'always'
+              ? { trailingSlash: 'always' as const }
+              : {}),
           };
           writeManifest(site, 'bundle.json', bundle);
           writeManifest(site, 'images.json', imageManifest(site.root));

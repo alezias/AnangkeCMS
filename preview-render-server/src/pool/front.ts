@@ -6,6 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isObject } from 'preview-protocol';
 import type { AddressBook } from '../book/types.ts';
+import { OWN_ROUTES } from '../own-routes.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
 import { parseEnvelope } from '../render/envelope.ts';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
@@ -20,15 +21,6 @@ const FRAME_HEADER = 'x-preview-frame';
 /** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
 export const SPARES_HEADER = 'x-avc-render-spares';
 
-/** The node's own routes under `__preview`: the ones integration.ts injects. */
-export const OWN_ROUTES: ReadonlySet<string> = new Set([
-  '/__preview/anchor',
-  '/__preview/render',
-  '/__preview/validate',
-  '/__preview/warm',
-  '/__preview/addresses',
-  '/__preview/config',
-]);
 /** How often a path is percent-decoded: one encoded deeper than this is no page of a site. */
 const MAX_DECODES = 8;
 

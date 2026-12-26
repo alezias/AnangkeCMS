@@ -10,7 +10,7 @@ export const bundleIdPattern = /^[A-Za-z0-9][\w.-]*$/;
 /** The whole of bundle.json. `siteCommit` is null outside a git checkout.
  *  `site` is the Astro config's `site`, written only when the site sets one
  *  the render node gives it to Astro.site. `base` is the Astro config's `base`, written only when the site is not
- *  at the root. */
+ *  at the root. `trailingSlash` is the Astro config's, written only when it is `always`. */
 export const bundleJsonSchema = z.strictObject({
   bundleId: z.string().regex(bundleIdPattern),
   siteCommit: z
@@ -25,6 +25,7 @@ export const bundleJsonSchema = z.strictObject({
   builtAt: z.iso.datetime(),
   site: z.string().optional(),
   base: z.string().optional(),
+  trailingSlash: z.literal('always').optional(),
 });
 
 /** bundle.json, as the parsed value gives it. */

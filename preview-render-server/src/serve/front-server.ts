@@ -7,6 +7,7 @@ import {
 import type { AddressBook } from '../book/types.ts';
 import { safeErrorLine } from '../error-line.ts';
 import { errorMessage } from '../error-message.ts';
+import type { AdapterHandler } from '../own-routes.ts';
 import { handlePoolRoute } from '../pool/front.ts';
 import type { RenderPool } from '../pool/pool.ts';
 import type { ReloadMarks } from '../reload/marks.ts';
@@ -15,15 +16,6 @@ import { answerEmptyFailure, failedPageHtml } from './failed-page.ts';
 import type { Gate } from './gate.ts';
 import { missingPageHtml } from './missing-page.ts';
 import { serveStatic } from './static.ts';
-
-// The adapter's handler in middleware mode (`handler` from the built entry).
-// It calls `next` when no route matches.
-export type AdapterHandler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  next: () => void,
-  locals?: object,
-) => Promise<void> | void;
 
 interface FrontServerOptions {
   readonly clientDir: string;

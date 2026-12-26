@@ -11,6 +11,7 @@ import {
 } from 'preview-contract';
 import { createAddressBook } from './book/address-book.ts';
 import { choosePort, parseCliOptions } from './cli-options.ts';
+import { type AdapterHandler, ownRoutesHandler } from './own-routes.ts';
 import { createRenderPool } from './pool/pool.ts';
 import {
   FOOTPRINT,
@@ -19,13 +20,10 @@ import {
   sizeSpares,
 } from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
-import { builtBase } from './preview-config.ts';
+import { builtBase, builtTrailingSlash } from './preview-config.ts';
 import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
 import { createReloadMarks } from './reload/marks.ts';
-import {
-  type AdapterHandler,
-  createFrontServer,
-} from './serve/front-server.ts';
+import { createFrontServer } from './serve/front-server.ts';
 import { createGate } from './serve/gate.ts';
 import { parseEditorOrigins, readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
@@ -137,7 +135,10 @@ const pool = createRenderPool({
 });
 const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),
-  handler: entry.handler as AdapterHandler,
+  handler: ownRoutesHandler(
+    entry.handler as AdapterHandler,
+    builtTrailingSlash(site.manifestDir),
+  ),
   csp: settings.csp,
   editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
   base,
