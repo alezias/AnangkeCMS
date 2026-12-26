@@ -165,37 +165,61 @@ export function boxOf(element: Element, climb?: boolean): Element | undefined {
   return undefined;
 }
 
+/** The visible part of a scroll container, or of the window for the page. */
+function viewOf(scroller: Element, win: ScrollWindow): Extent & Span {
+  return scroller === scroller.ownerDocument.documentElement
+    ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
+    : innerBox(scroller);
+}
+
+/** Whether any part of an element is in view: inside the window and inside each scroll container around it. */
+export function isInView(element: Element, win: ScrollWindow): boolean {
+  let { top, right, bottom, left } = element.getBoundingClientRect();
+  const window = { node: element.ownerDocument.documentElement };
+  // The window too: the scroll containers of a fixed element do not reach it.
+  for (const { node } of [window, ...scrollersOf(element, win)]) {
+    const view = viewOf(node, win);
+    top = Math.max(top, view.top);
+    left = Math.max(left, view.left);
+    bottom = Math.min(bottom, view.top + view.height);
+    right = Math.min(right, view.left + view.width);
+  }
+  return top < bottom && left < right;
+}
+
 /** Brings an element into view: each scroll container around it moves it into the band of its visible height (and the least
  *  horizontal distance), innermost first and the page last. A container that is still leaves an element in its view. Each
  *  container's scroll moves the element by what the container really moved, so the next container sees where the element is. A
  *  visitor who prefers reduced motion gets an instant scroll, also on a page whose CSS asks for smooth scrolling; otherwise the
- *  page's own scroll behavior applies. */
-export function revealElement(element: Element, win: ScrollWindow): void {
-  const page = element.ownerDocument.documentElement;
+ *  page's own scroll behavior applies. `whole`, for the box of a list item or group: no heading lands with it, and nothing
+ *  moves down or up while its top is in the band. */
+export function revealElement(
+  element: Element,
+  win: ScrollWindow,
+  whole?: boolean,
+): void {
   const behavior: ScrollBehavior = win.matchMedia(
     '(prefers-reduced-motion: reduce)',
   ).matches
     ? 'instant'
     : 'auto';
   const target = element.getBoundingClientRect();
-  const heading = headingOf(element);
+  const heading = whole ? undefined : headingOf(element);
   const headingBox = heading?.getBoundingClientRect();
   // How far the target and the heading have moved so far: the target with every container, the heading with those that hold it.
   let movedX = 0;
   let movedY = 0;
   let movedHeading = 0;
   for (const { node: scroller, still } of scrollersOf(element, win)) {
-    const view =
-      scroller === page
-        ? { top: 0, left: 0, height: win.innerHeight, width: win.innerWidth }
-        : innerBox(scroller);
+    const view = viewOf(scroller, win);
     const holdsHeading = heading !== undefined && scroller.contains(heading);
     const targetTop = target.top - movedY;
     const inView =
       targetTop >= view.top &&
       targetTop + target.height <= view.top + view.height;
+    const at = (targetTop - view.top) / view.height;
     const dy =
-      still && inView
+      (still && inView) || (whole && at >= BAND_TOP && at <= BAND_BOTTOM)
         ? 0
         : verticalShift(
             { top: targetTop, height: target.height },

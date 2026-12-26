@@ -19,6 +19,7 @@ import {
   type ProbeOptions,
   protocolMismatch,
   type ScrollResultMessage,
+  type ScrollToMessage,
   type Shortcut,
   type ShownMessage,
   shortcutOf,
@@ -26,6 +27,9 @@ import {
 
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
+
+/** What a scroll request asks besides the field: no relative, or a move only for an element out of view. */
+export type ScrollAsk = Partial<Pick<ScrollToMessage, 'relative' | 'ifAway'>>;
 
 /** What the page answered to a `preview:scroll-to`. */
 export type ScrollOutcome = ScrollResultMessage['found'];
@@ -140,6 +144,7 @@ export interface PreviewController {
   scrollTo(
     document: string,
     path: readonly (string | number)[],
+    ask?: ScrollAsk,
   ): number | undefined;
   /** Marks the field in the page, or with no path clears the mark. A page that loads again is told once it is ready. */
   highlight(document: string, path?: readonly (string | number)[]): void;
@@ -305,7 +310,7 @@ export function createPreviewController(
       editClicks = on;
       if (announced && !mismatched) post({ type: 'preview:edit-clicks', on });
     },
-    scrollTo(document, path) {
+    scrollTo(document, path, ask) {
       if (mismatched) return undefined;
       const requestId = ++scrollCounter;
       post({
@@ -314,6 +319,7 @@ export function createPreviewController(
         document,
         path: [...path],
         relative: true,
+        ...ask,
       });
       return requestId;
     },
