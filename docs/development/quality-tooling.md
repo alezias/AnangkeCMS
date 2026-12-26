@@ -109,21 +109,28 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   a limit:
   - *Bridge size* (`src/client/bridge-size.test.ts`, a unit test): the bridge
     is bundled and gzipped; it must stay under its byte budget (measured
-    6597 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
+    6640 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
     chunk that says which field a click in the preview stands for, loaded when
-    edit-clicks turns on, imports nothing and stays under 2000 B gzipped
-    (measured 886 B).
+    edit-clicks turns on, imports nothing and stays under 1650 B gzipped
+    (measured 1555 B).
+  - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
+    chunk that finds the fields on the page and answers clicks, loaded on the
+    first page that takes them, stays under 8550 B gzipped (measured 8550 B;
+    raised from 8420 for the question a resting mouse pointer asks).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
-    chunk that draws the outline of the field being edited, loaded on the first
-    highlight, stays under 2500 B gzipped (measured 2067 B, with the field's tag and the tag that stands alone on the corner of the view).
+    chunk that draws the outline of the field being edited and the box under a
+    resting pointer, loaded on the first highlight or the first movement of a
+    mouse in Edit, stays under 2600 B gzipped (measured 2571 B, with the field's
+    tag and the tag that stands alone on the corner of the view; raised from
+    2500 for the box under the pointer).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 125637 B, budget 125937 B), because the browser downloads the
+    budget (measured 126121 B, budget 126421 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -276,6 +283,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the frame and the first measure of the stage that takes it out
     (`STAGE_ROOM` in `frame.tsx`), and the toolbar 5 px higher: 26 B on top
     of the 125611 B of origin/main then.
+    It was raised to 126421 B, the measured size plus 300 B, for the name of
+    the field under a resting pointer in the preview: the read of the one
+    document the page names, the lookup of the field's label in it
+    (`hover-name.ts`), and the two messages: 484 B on top of the 125637 B of
+    origin/main then.
     It was raised to 127174 B, the measured size plus 300 B, for the top of the
     form: the slim bar that stays with the way back, the document's name and the
     section in view, the switch between the page the person was on and the

@@ -24,6 +24,7 @@ import {
   type ShownMessage,
   shortcutOf,
 } from 'preview-protocol';
+import { sameFieldPath } from '../model/field-map.ts';
 
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
@@ -104,6 +105,14 @@ export type PreviewEvent =
       readonly mark?: string;
       readonly href?: string;
     }
+  /** A mouse pointer rests on a field of the page: the page asks for its name. */
+  | {
+      readonly kind: 'hover';
+      readonly document: string;
+      readonly path: FieldPath;
+      readonly text?: string;
+      readonly mark?: string;
+    }
   /** One of the editor's shortcuts, typed in the previewed page. */
   | { readonly kind: 'shortcut'; readonly shortcut: Shortcut }
   | {
@@ -121,7 +130,7 @@ export type PreviewEvent =
     };
 
 export interface PreviewControllerOptions {
-  /** Posts a draft, edit-clicks, scroll-to or probe-options message to the frame. The shell checks the origin before it posts. */
+  /** Posts a draft, edit-clicks, scroll-to, highlight, hover-name or probe-options message to the frame. The shell checks the origin before it posts. */
   readonly post: (message: EditorMessage) => void;
   /** Runs `run` after `ms` and returns a function that cancels it. */
   readonly schedule: (run: () => void, ms: number) => () => void;
@@ -156,6 +165,12 @@ export interface PreviewController {
     path?: readonly (string | number)[],
     tag?: string,
     chosen?: string,
+  ): void;
+  /** Answers a page's `preview:hover` with the name of that field. Nothing is sent for the field being edited. */
+  nameHover(
+    document: string,
+    path: readonly (string | number)[],
+    name: string,
   ): void;
   /** Tells the page, with the next draft, that the list item at `from` is at `path` now. */
   moved(
@@ -344,6 +359,21 @@ export function createPreviewController(
       if (announced && !mismatched)
         post(marked ?? { type: 'preview:highlight', kind: 'none' });
     },
+    nameHover(document, path, name) {
+      if (!announced || mismatched) return;
+      if (
+        marked?.kind === 'editing' &&
+        marked.document === document &&
+        sameFieldPath(marked.path, path)
+      )
+        return;
+      post({
+        type: 'preview:hover-name',
+        document,
+        path: [...path],
+        name,
+      });
+    },
     moved(document, path, from) {
       move = { document, path: [...path], from: [...from] };
     },
@@ -385,6 +415,15 @@ export function createPreviewController(
       }
       if (data.type === 'preview:click') {
         return clickEventOf(data);
+      }
+      if (data.type === 'preview:hover') {
+        return {
+          kind: 'hover',
+          document: data.document,
+          path: [...data.path],
+          ...(data.text === undefined ? {} : { text: data.text }),
+          ...(data.mark === undefined ? {} : { mark: data.mark }),
+        };
       }
       if (data.type === 'preview:scroll-result') {
         return {
