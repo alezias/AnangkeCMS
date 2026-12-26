@@ -484,17 +484,88 @@ describe('the preview map in the field rows', () => {
     onHighlight.mockClear();
     session.expand.reveal(['title'], 'page');
     await settled();
-    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', ['title']);
+    // Without a probe answer no field has a position in the body, so each field's tag goes with its outline.
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['title'],
+      'Title: Title',
+    );
     fieldRow(root, 'Description').querySelector('input')?.focus();
     expect(onHighlight.mock.calls.slice(-2)).toStrictEqual([
       ['pages/one'],
-      ['pages/one', ['description']],
+      ['pages/one', ['description'], 'Description: Description'],
     ]);
     (document.activeElement as HTMLElement).blur();
     expect(onHighlight).toHaveBeenLastCalledWith('pages/one');
     // The heading is no field.
     root.querySelector<HTMLElement>('[data-document-heading]')?.focus();
     expect(onHighlight).toHaveBeenLastCalledWith('pages/one', undefined);
+  });
+
+  it('gives the outline of a field with a position in the body no tag', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onHighlight = vi.fn();
+    const { root } = await formOf('pages/one', { shown, onHighlight });
+    onHighlight.mockClear();
+    const title = fieldRow(root, 'Title').querySelector('input');
+    if (title === null) throw new Error('no title input');
+    title.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', ['title']);
+    title.value = 'Changed';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith('pages/one', ['title']);
+  });
+
+  it('keeps the tag of a field with no position in the body as its value is typed', async () => {
+    const shown = shownFieldsOf(
+      '/pages/one',
+      { 'pages/one': { body: [['title']], head: [] } },
+      true,
+    );
+    const onHighlight = vi.fn();
+    const { root } = await formOf('pages/one', { shown, onHighlight });
+    const description = fieldRow(root, 'Description').querySelector('input');
+    if (description === null) throw new Error('no description input');
+    onHighlight.mockClear();
+    description.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['description'],
+      'Description: Description',
+    );
+    description.value = 'Changed';
+    description.dispatchEvent(new Event('input', { bubbles: true }));
+    await settled();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['description'],
+      'Description: Changed',
+    );
+  });
+
+  it('tags a switch with yes or no in lower case, and a field with an empty value with its label alone', async () => {
+    const onHighlight = vi.fn();
+    const { root } = await formOf('pages/one', { onHighlight });
+    onHighlight.mockClear();
+    fieldRow(root, 'Flag').querySelector('input')?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/one',
+      ['flag'],
+      'Flag: yes',
+    );
+    const second = await formOf('pages/two', { onHighlight });
+    onHighlight.mockClear();
+    fieldRow(second.root, 'Description').querySelector('input')?.focus();
+    expect(onHighlight).toHaveBeenLastCalledWith(
+      'pages/two',
+      ['description'],
+      'Description',
+    );
   });
 
   it('leaves no mark when its document closes while a field has the focus, also after the page loads again', async () => {

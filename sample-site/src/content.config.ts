@@ -488,6 +488,26 @@ const fixturesStrictCollection = defineCollection({
     }),
 });
 
+// Test-only (browser suite): sections of a dark and a light tone, each with an anchor and a switch. Neither field is shown
+// as text, so the outline of either one surrounds its section. The labels are Spanish, as the owner reads them.
+const fixturesSectionsCollection = defineCollection({
+  loader: glob({ pattern: "**/*.json", base: "src/content/fixtures-sections" }),
+  schema: z.object({
+    title: z.string(),
+    sections: z
+      .array(
+        z.object({
+          title: z.string().meta({ title: "Título" }),
+          note: z.string().meta({ title: "Nota" }),
+          anchor: z.string().meta({ title: "Ancla" }),
+          hidden: z.boolean().default(false).meta({ title: "Oculta" }),
+          tone: z.enum(["dark", "light"]).meta({ title: "Tono" }),
+        }),
+      )
+      .min(1),
+  }),
+});
+
 // The test-only collections exist only in a build with SAMPLE_SITE_FIXTURES=1, as their pages do.
 const fixtureCollections =
   process.env.SAMPLE_SITE_FIXTURES === "1"
@@ -496,6 +516,7 @@ const fixtureCollections =
         "fixtures-union": fixturesUnionCollection,
         "fixtures-help": fixturesHelpCollection,
         "fixtures-strict": fixturesStrictCollection,
+        "fixtures-sections": fixturesSectionsCollection,
       }
     : {};
 

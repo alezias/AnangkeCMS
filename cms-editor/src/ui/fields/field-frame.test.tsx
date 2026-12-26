@@ -69,6 +69,40 @@ describe('the Go to this page button of a field', () => {
   });
 });
 
+describe('the outline tag of a field row', () => {
+  it('names the tag of a field with no position in the body on its row, and names none for another', async () => {
+    const tagged = await mount(
+      propsOf({
+        previewPathKey: 'address',
+        preview: {
+          mark: undefined,
+          hasBody: false,
+          result: undefined,
+          onShow: vi.fn(),
+          tag: 'Address: /blog',
+        },
+      }),
+    );
+    expect(
+      tagged.querySelector('.field')?.getAttribute('data-preview-tag'),
+    ).toBe('Address: /blog');
+    const untagged = await mount(
+      propsOf({
+        previewPathKey: 'address',
+        preview: {
+          mark: undefined,
+          hasBody: true,
+          result: undefined,
+          onShow: vi.fn(),
+        },
+      }),
+    );
+    expect(
+      untagged.querySelector('.field')?.hasAttribute('data-preview-tag'),
+    ).toBe(false);
+  });
+});
+
 describe('the help text of a field: at most two drawn lines', () => {
   // Lines of 18 px: a text of 36 px is two lines, one of 54 px is three.
   const TWO_LINES = 36;

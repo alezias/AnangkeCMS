@@ -33,6 +33,11 @@ const FLASH: Keyframe[] = [
   { backgroundColor: FILL, offset: 0.35 },
   { backgroundColor: 'transparent' },
 ];
+/** A tag: a line of text on the top left corner of a box. Its offsets are set by `placeTag`, from the padding edge. */
+const TAG_STYLE =
+  'all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:#1d5c63;color:#fff;font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid #fff;border-bottom:0;border-radius:5px 5px 0 0';
+/** The room a tag needs above its box: its height and the box's white edge. Without it, the tag goes inside the corner. */
+const TAG_ROOM = 26;
 
 /** The box around the visible part of an element: its rectangle cut to each clip, then grown by the gap and kept inside
  *  the sides of the view. Undefined when no part of the element is left. */
@@ -69,8 +74,13 @@ export interface Outline {
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
    *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
    *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
-   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. */
-  show(next: Element | undefined, why?: 'field' | 'positions'): void;
+   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. `text`, given
+   *  with an element, is the tag on the box's top left corner: none without it. */
+  show(
+    next: Element | undefined,
+    why?: 'field' | 'positions',
+    text?: string,
+  ): void;
   /** The place on the page that a list item takes, by the places of its fields and of the fields of another item of the
    *  list, each a chain of child indexes from the body: the child that holds the item's in the element the two share.
    *  The places are the page's, so before the next probe those of an item still say where the item that moved there is.
@@ -91,6 +101,26 @@ export interface Outline {
 /** The ancestors that cut off what overflows them. */
 type Cutters = { node: Element; x: boolean; y: boolean }[];
 
+/** A tag, for a box to hold: an element with the look of a tag, hidden from assistive technology, which the form already
+ *  says. Its text is set by the caller, and `placeTag` puts it on the box. */
+function tagOf(doc: Document): HTMLElement {
+  const tag = doc.createElement('avc-tag');
+  tag.setAttribute('aria-hidden', 'true');
+  tag.style.cssText = TAG_STYLE;
+  return tag;
+}
+
+/** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above.
+ *  Hides it for no box. The offsets are from the padding edge, 6 px inside the white edge: 3 px of border and 3 px of line. */
+function placeTag(tag: HTMLElement, at: Box | undefined): void {
+  const inside = at !== undefined && at.top < TAG_ROOM;
+  const { style } = tag;
+  style.display = at === undefined ? 'none' : 'block';
+  style.left = inside ? '0px' : '-6px';
+  style.top = inside ? '0px' : 'auto';
+  style.bottom = inside ? 'auto' : 'calc(100% + 6px)';
+}
+
 export function createOutline(
   win: Window & typeof globalThis,
   /** The element with a box that stands for one; `climb` also looks above it. */
@@ -99,7 +129,11 @@ export function createOutline(
   const doc = win.document;
   const box = doc.createElement('avc-outline');
   box.style.cssText = STYLE;
+  const tagEl = tagOf(doc);
+  box.append(tagEl);
   let element: Element | undefined;
+  /** The text of the tag on the box, from the last show that named an element. Undefined for no tag. */
+  let tagText: string | undefined;
   let cutters: Cutters = [];
   /** The tint of a moved block, while it shows. */
   let tint:
@@ -131,13 +165,13 @@ export function createOutline(
   };
 
   /** Puts a layer over the visible part of an element, grown by the gap, or hides it. A tint also keeps inside the top
-   *  and the bottom of the view, so that its arrow is in sight on a tall block. */
+   *  and the bottom of the view, so that its arrow is in sight on a tall block. Returns the box put, if any. */
   const put = (
     layer: HTMLElement,
     target: Element | undefined,
     clipping: Cutters,
     gap?: number,
-  ): void => {
+  ): Box | undefined => {
     const view =
       gap === 0
         ? [
@@ -170,11 +204,12 @@ export function createOutline(
         : undefined;
     const { style } = layer;
     style.display = at ? (gap === 0 ? 'grid' : 'block') : 'none';
-    if (at === undefined) return;
+    if (at === undefined) return undefined;
     style.left = `${at.left}px`;
     style.top = `${at.top}px`;
     style.width = `${at.right - at.left}px`;
     style.height = `${at.bottom - at.top}px`;
+    return at;
   };
 
   const elementAt = (place: readonly number[]): Element | undefined => {
@@ -195,7 +230,8 @@ export function createOutline(
 
   // Each frame, so that the boxes follow a scroll, a resize, a patch and the site's own moving parts alike.
   const follow = (): void => {
-    put(box, element, cutters);
+    const at = put(box, element, cutters);
+    placeTag(tagEl, tagText === undefined ? undefined : at);
     putTint();
     frame = element || tint ? win.requestAnimationFrame(follow) : 0;
   };
@@ -211,7 +247,7 @@ export function createOutline(
   };
 
   return {
-    show(next, why) {
+    show(next, why, text) {
       if (why === 'field') {
         element = undefined;
         shown = '';
@@ -222,6 +258,11 @@ export function createOutline(
         : element?.isConnected
           ? element
           : undefined;
+      // A tag belongs to the element it was given with: a box that keeps its element keeps its tag.
+      if (next) {
+        tagText = text;
+        tagEl.textContent = text ?? '';
+      }
       if (element !== undefined) {
         cutters = cuttersOf(element);
         // A navigation that swaps the document takes the box with it.
