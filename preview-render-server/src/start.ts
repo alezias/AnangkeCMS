@@ -10,7 +10,9 @@ import {
   resolveRenderIsolation,
 } from 'preview-contract';
 import { createAddressBook } from './book/address-book.ts';
+import { checkJobOf } from './check-page.ts';
 import { choosePort, parseCliOptions } from './cli-options.ts';
+import { type AdapterHandler, ownRoutesHandler } from './own-routes.ts';
 import { createRenderPool } from './pool/pool.ts';
 import {
   FOOTPRINT,
@@ -19,13 +21,10 @@ import {
   sizeSpares,
 } from './pool/sizing.ts';
 import { childFactory } from './pool/worker-host.ts';
-import { builtBase } from './preview-config.ts';
+import { builtBase, builtTrailingSlash } from './preview-config.ts';
 import { createBuiltPages, readBuiltRoutes } from './reload/built.ts';
 import { createReloadMarks } from './reload/marks.ts';
-import {
-  type AdapterHandler,
-  createFrontServer,
-} from './serve/front-server.ts';
+import { createFrontServer } from './serve/front-server.ts';
 import { createGate } from './serve/gate.ts';
 import { parseEditorOrigins, readServeSettings } from './serve/settings.ts';
 import { loadSiteConfig } from './site-config.ts';
@@ -68,6 +67,7 @@ const settings = readServeSettings(process.env);
 const gate = createGate(settings.gate);
 // Reload mode: the pages that reload instead of patch, and the built HTML a reload starts from (reload/).
 const base = builtBase(site.manifestDir);
+const trailingSlash = builtTrailingSlash(site.manifestDir);
 const routes = readBuiltRoutes(site.manifestDir);
 const reload = createReloadMarks({
   base,
@@ -132,12 +132,17 @@ const pool = createRenderPool({
   mode: isolation.mode,
   spares: sizing.spares,
   idleMs: isolation.idleMinutes * 60_000,
+  // The check renders the page the site's own routes give it under its base (check-page.ts).
+  check: checkJobOf(routes, {
+    base: base ?? '/',
+    trailingSlash: trailingSlash ?? 'ignore',
+  }),
   createWorker: childFactory(site.outDir, timing),
   timing,
 });
 const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),
-  handler: entry.handler as AdapterHandler,
+  handler: ownRoutesHandler(entry.handler as AdapterHandler, trailingSlash),
   csp: settings.csp,
   editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
   base,

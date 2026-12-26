@@ -1364,6 +1364,44 @@ describe('createRenderPool: auto', () => {
     expect(harness.workers[0]?.rendered[0]).toEqual(CHECK_JOB);
   });
 
+  it('renders the check page it is given, twice in the shared worker, and no other page', async () => {
+    const check = {
+      ...CHECK_JOB,
+      page: '/docs/',
+      url: '/__preview/render?path=%2Fdocs%2F',
+    };
+    const harness = new Harness({ render: perPage({ '/docs/': [5, 5] }) });
+    const pool = poolOf(harness, 'auto', { check });
+    expect((await pool.render(jobFor('/blog'))).mode).toBe('shared');
+    expect(harness.workers[0]?.rendered.map((j) => j.page)).toEqual([
+      '/docs/',
+      '/docs/',
+      '/blog',
+    ]);
+    expect(harness.workers[0]?.rendered[0]).toEqual(check);
+    expect(pool.mode().effective).toBe('shared');
+  });
+
+  it('says which page did not answer with a document list when the check page is not the root', async () => {
+    const check = {
+      ...CHECK_JOB,
+      page: '/docs/',
+      url: '/__preview/render?path=%2Fdocs%2F',
+    };
+    const harness = new Harness({
+      render: (_w, job) =>
+        Promise.resolve(
+          job.page === '/docs/' ? replyWith(0, 404) : replyWith(2),
+        ),
+    });
+    const logged: string[] = [];
+    const pool = poolOf(harness, 'auto', { check, log: (m) => logged.push(m) });
+    expect((await pool.render(jobFor('/about'))).mode).toBe('fresh');
+    expect(logged).toContain(
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: the page /docs/ answered 404 without a document list',
+    );
+  });
+
   it('switches to fresh when the second render of the home page reads fewer documents than a fresh worker', async () => {
     const harness = new Harness({ render: stateful(7) });
     const logged: string[] = [];
@@ -1414,7 +1452,7 @@ describe('createRenderPool: auto', () => {
     expect((await pool.render(jobFor('/about'))).mode).toBe('fresh');
     expect(pool.mode().effective).toBe('fresh');
     expect(logged).toContain(
-      '[preview] the render isolation check did not finish, so this session renders in fresh workers: the home page answered 404 without a document list',
+      '[preview] the render isolation check did not finish, so this session renders in fresh workers: the page / answered 404 without a document list',
     );
   });
 

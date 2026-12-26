@@ -4,17 +4,14 @@
 // hang or a crash takes this process down and not the node. The entry at the bottom starts it only when this file is the forked
 // worker, so the tests import the rest.
 import { randomUUID } from 'node:crypto';
-import {
-  createServer,
-  type IncomingMessage,
-  request,
-  type ServerResponse,
-} from 'node:http';
+import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { safeErrorLine } from '../error-line.ts';
 import { errorMessage } from '../error-message.ts';
+import { type AdapterHandler, ownRoutesHandler } from '../own-routes.ts';
+import { builtTrailingSlash } from '../preview-config.ts';
 import { timingEnabled, timingFigure } from '../timing.ts';
 import { firstLine } from './errors.ts';
 import {
@@ -29,12 +26,6 @@ export interface WorkerPort {
   postMessage(message: FromWorker): void;
   on(event: 'message', listener: (message: ToWorker) => void): unknown;
 }
-
-type Handler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  next: () => void,
-) => Promise<void> | void;
 
 type Reply = Extract<FromWorker, { type: 'reply' }>;
 
@@ -64,7 +55,10 @@ export async function startServer(
       'The build is not in middleware mode: rebuild the preview, since the render worker needs the adapter in mode middleware',
     );
   }
-  const handler = entry.handler as Handler;
+  const handler = ownRoutesHandler(
+    entry.handler as AdapterHandler,
+    builtTrailingSlash(path.join(outDir, 'manifest')),
+  );
   const server = createServer((req, res) => {
     if (req.headers[WORKER_KEY_HEADER] !== key) {
       res.writeHead(403).end();

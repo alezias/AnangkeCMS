@@ -108,7 +108,7 @@ bundles/<id>/
    └─ code-languages.json   the code languages Shiki loads
 ```
 
-`site` in `bundle.json` is the `site` of the Astro config, recorded when it is set so that layouts that read `Astro.site` render. `base` is the config's `base`, recorded when the site is not at the root: the preview's addresses carry it, and route patterns, permalinks and `reload` paths are written without it. A `cms-server` older than either field refuses a bundle that has it: both ship from this repo, so there is no protocol bump.
+`site` in `bundle.json` is the `site` of the Astro config, recorded when it is set so that layouts that read `Astro.site` render. `base` is the config's `base`, recorded when the site is not at the root: the preview's addresses carry it, and route patterns, permalinks and `reload` paths are written without it. `trailingSlash` is recorded when it is `always` ([the preview node](preview-render-server.md#the-front-server-srcserve) says why). A `cms-server` older than any of these fields refuses a bundle that has it: both ship from this repo, so there is no protocol bump.
 
 A bundle is not self-running: it starts through `start.ts --out <bundle>`.
 

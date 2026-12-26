@@ -1,6 +1,11 @@
 import { type FieldNode, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { type SearchableDocument, textMatchesOf } from './field-text-match.ts';
+import {
+  closenessOf,
+  filledMatchesOf,
+  type SearchableDocument,
+  textMatchesOf,
+} from './field-text-match.ts';
 
 function jsonDoc(
   key: string,
@@ -582,5 +587,136 @@ describe('the text search of a root union', () => {
     ).toStrictEqual([
       { document: 'pages/a', path: ['title'], body: false, address: false },
     ]);
+  });
+});
+
+describe('the text search of formatting marks', () => {
+  function titledDoc(title: string): SearchableDocument {
+    return jsonDoc(
+      'pages/a',
+      { type: 'object', properties: { title: { type: 'string' } } },
+      { title },
+    );
+  }
+
+  it('finds a value by its text with the formatting taken out, and counts a whole value exact', () => {
+    const doc = titledDoc('The most wanted of the *week*');
+    expect(textMatchesOf([doc], 'The most wanted of the week')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+    expect(
+      closenessOf(
+        'The most wanted of the *week*',
+        'The most wanted of the week',
+      ),
+    ).toBe(0);
+  });
+
+  it.each([
+    ['**Bold** claim here', 'Bold claim here'],
+    ['__Strong__ claim here', 'Strong claim here'],
+    ['_Soft_ claim here', 'Soft claim here'],
+    ['~~Struck~~ claim here', 'Struck claim here'],
+    ['Use `code` here', 'Use code here'],
+    ['Say <em>this</em> here', 'Say this here'],
+    ['See [the notes](/made/up/notes) here', 'See the notes here'],
+    ['Both ***marks*** here', 'Both marks here'],
+    ['Italic *one* and *two*', 'Italic one and two'],
+    ['Nested **bold *italic* text** here', 'Nested bold italic text here'],
+  ])(
+    'takes the formatting out of %j, so the text %j finds it',
+    (value, text) => {
+      expect(textMatchesOf([titledDoc(value)], text)).toStrictEqual([
+        { document: 'pages/a', path: ['title'], body: false, address: false },
+      ]);
+      expect(closenessOf(value, text)).toBe(0);
+    },
+  );
+
+  it.each([
+    ['Ratio 2 * 3 * 4', 'Ratio 2 3 4'],
+    ['Set snake_case_names here', 'Set snakecasenames here'],
+    ['Keep 5* as written', 'Keep 5 as written'],
+    ['A lone * sign', 'A lone sign'],
+    ['An unclosed *star here', 'An unclosed star here'],
+    ['Line *one * two', 'Line one two'],
+    ['A stray ** pair', 'A stray pair'],
+    ['Joined __ marks __ here', 'Joined marks here'],
+  ])(
+    'keeps the signs of %j that are not formatting, so the text %j finds nothing',
+    (value, text) => {
+      expect(textMatchesOf([titledDoc(value)], text)).toStrictEqual([]);
+    },
+  );
+
+  it('still finds a value as written, marks and all', () => {
+    const value = 'Use `code` and *stars* here';
+    expect(textMatchesOf([titledDoc(value)], value)).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+    expect(closenessOf(value, value)).toBe(0);
+  });
+
+  it('keeps the underscores of an address, which is not formatting', () => {
+    const address = '/made/_build_/notes';
+    const doc = titledDoc(address);
+    expect(textMatchesOf([doc], 'made/build/notes')).toStrictEqual([]);
+    expect(textMatchesOf([doc], address)).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: true },
+    ]);
+  });
+
+  it('ranks a match with the formatting taken out by its words, as for a value as written', () => {
+    expect(
+      closenessOf('The most wanted of the *week*', 'wanted of the week'),
+    ).toBe(1);
+    expect(closenessOf('*week* ends', 'eek')).toBe(2);
+  });
+
+  it('finds a filled template that the page shows with its marks, as written', () => {
+    const doc = titledDoc('Ships *fast* to {city}');
+    expect(filledMatchesOf([doc], 'Ships *fast* to Oslo')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+  });
+
+  it('takes out a tag that shows only once the tag inside it is gone', () => {
+    const doc = titledDoc('Read the <<b>big</b>> news');
+    expect(textMatchesOf([doc], 'Read the news')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+  });
+
+  it('finds a filled template whose marks are taken out, as the page shows it', () => {
+    const doc = titledDoc('Free shipping from *{amount}*');
+    expect(filledMatchesOf([doc], 'Free shipping from $30')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
+  });
+
+  it('leaves the value as written after a search', () => {
+    const value = { title: 'The most wanted of the *week*' };
+    const doc = jsonDoc(
+      'pages/a',
+      { type: 'object', properties: { title: { type: 'string' } } },
+      value,
+    );
+    textMatchesOf([doc], 'The most wanted of the week');
+    expect(value).toStrictEqual({ title: 'The most wanted of the *week*' });
+  });
+
+  it('stays quick on long values of signs that pair with nothing', () => {
+    const hostile = [
+      '*a '.repeat(60000),
+      '**a '.repeat(40000),
+      '_a '.repeat(60000),
+      '~~a '.repeat(50000),
+      '`a '.repeat(60000),
+      '[a'.repeat(60000),
+      '[a]('.repeat(40000),
+      '<a'.repeat(60000),
+    ];
+    for (const value of hostile)
+      expect(textMatchesOf([titledDoc(value)], 'zzz')).toStrictEqual([]);
   });
 });

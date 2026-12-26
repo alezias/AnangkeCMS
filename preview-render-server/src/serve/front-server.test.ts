@@ -7,11 +7,12 @@ import path from 'node:path';
 import { writeResponse } from 'astro/app/node';
 import { mintPreviewToken, verifyPreviewToken } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdapterHandler } from '../own-routes.ts';
 import type { RenderPool } from '../pool/pool.ts';
 import { createReloadMarks, type ReloadMarks } from '../reload/marks.ts';
 import { RENDER_ERROR } from '../render-error.ts';
 import { failedPageHtml } from './failed-page.ts';
-import { type AdapterHandler, createFrontServer } from './front-server.ts';
+import { createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
 import { missingPageHtml } from './missing-page.ts';
 

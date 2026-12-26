@@ -138,6 +138,26 @@ describe('startServer', () => {
     expect(answer.text).toBe('');
   });
 
+  it('gives its own routes the slash in a build that recorded trailingSlash always', async () => {
+    fs.mkdirSync(path.join(dir, 'manifest'));
+    fs.writeFileSync(
+      path.join(dir, 'manifest/bundle.json'),
+      JSON.stringify({
+        bundleId: 'b',
+        siteCommit: null,
+        protocolVersion: 1,
+        astroVersion: '7.4.0',
+        builtAt: '2026-01-01T00:00:00.000Z',
+        trailingSlash: 'always',
+      }),
+    );
+    const port = await startServer(writeBuild(ECHO), 'k');
+    const answer = await call(port, { [WORKER_KEY_HEADER]: 'k' });
+    expect(JSON.parse(answer.text)).toMatchObject({
+      url: '/__preview/render/',
+    });
+  });
+
   it('answers 404 when the handler passes the request on', async () => {
     const port = await startServer(writeBuild(ECHO), 'k');
     const answer = await call(port, { [WORKER_KEY_HEADER]: 'k' }, '/elsewhere');

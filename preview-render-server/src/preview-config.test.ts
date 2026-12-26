@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type BundleIdentity,
   builtBase,
+  builtTrailingSlash,
   bundleIdentity,
   previewConfigResponse,
 } from './preview-config.ts';
@@ -226,5 +227,22 @@ describe('builtBase', () => {
       throw Object.assign(new Error('none'), { code: 'ENOENT' });
     };
     expect(builtBase('m', missing)).toBeUndefined();
+  });
+});
+
+describe('builtTrailingSlash', () => {
+  const read = (bundle: object) => () => JSON.stringify(bundle);
+
+  it('answers what the build recorded, and none without it', () => {
+    const slashed = { ...BUNDLE_JSON, trailingSlash: 'always' };
+    expect(builtTrailingSlash('m', read(slashed))).toBe('always');
+    expect(builtTrailingSlash('m', read(BUNDLE_JSON))).toBeUndefined();
+  });
+
+  it('answers none for a build with no bundle.json', () => {
+    const missing = () => {
+      throw Object.assign(new Error('none'), { code: 'ENOENT' });
+    };
+    expect(builtTrailingSlash('m', missing)).toBeUndefined();
   });
 });

@@ -31,6 +31,9 @@
     "test/fixtures/isolation-b",
     "test/fixtures/client-json-site",
     "test/fixtures/own-astro-site",
-    "test/fixtures/module-state-site"
+    "test/fixtures/module-state-site",
+    "test/fixtures/booked-own-site",
+    "test/fixtures/trailing-slash-site",
+    "test/fixtures/trailing-slash-base-site"
   ]
 }

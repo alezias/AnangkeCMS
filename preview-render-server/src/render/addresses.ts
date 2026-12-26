@@ -17,7 +17,12 @@ import {
   readEnvelope,
   validationFailure,
 } from './handlers.ts';
-import { pathSegments, routeUrl, type UrlRules } from './match-route.ts';
+import {
+  encodePath,
+  pathSegments,
+  routeUrl,
+  type UrlRules,
+} from './match-route.ts';
 import {
   idForms,
   isPaginated,
@@ -34,10 +39,6 @@ export interface AddressDeps extends HandlerDeps {
     loadPage(route: RouteRecord): Promise<PageModule> | undefined;
   };
 }
-
-/** A route URL as a request writes it: `?` and `#` are part of the path here, not the start of a query. */
-const encodePath = (path: string): string =>
-  encodeURI(path).replaceAll('?', '%3F').replaceAll('#', '%23');
 
 const contextOf = (envelope: Envelope) =>
   createOverlayContext({

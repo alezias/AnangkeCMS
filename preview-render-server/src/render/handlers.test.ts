@@ -1342,3 +1342,26 @@ describe('a marker render that fails on a marked value', () => {
     ]);
   });
 });
+
+describe('handleRender: the document of the address book', () => {
+  const booked = { route: '/', document: 'blog/a', rule: 'read' };
+
+  it('answers it, without the route, for the route that listed the address', async () => {
+    const response = await handleRender(
+      post({ documents: {}, booked }),
+      makeDeps(),
+    );
+    expect((await response.json()).own).toStrictEqual({
+      document: 'blog/a',
+      rule: 'read',
+    });
+  });
+
+  it('leaves it when another route answers the address', async () => {
+    const response = await handleRender(
+      post({ documents: {}, booked: { ...booked, route: '/[...slug]' } }),
+      makeDeps(),
+    );
+    expect(await response.json()).not.toHaveProperty('own');
+  });
+});
