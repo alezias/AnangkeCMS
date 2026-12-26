@@ -219,7 +219,7 @@ const LETTER = /\p{L}/u;
 
 /** Whether a text is a template with each of its places filled: its fixed words in order, with something in each place. */
 function fills(template: string, text: string): boolean {
-  const [first = '', ...rest] = fold(template).split(PLACEHOLDER);
+  const [first = '', ...rest] = fold(unformatted(template)).split(PLACEHOLDER);
   const last = rest.pop();
   if (last === undefined || !LETTER.test([first, ...rest, last].join('')))
     return false;

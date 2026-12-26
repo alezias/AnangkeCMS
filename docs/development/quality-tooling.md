@@ -153,11 +153,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     of a click on a text that several documents hold: the module that tells which
     document the clicked link points to, the check for a tie and the note that
     says so in both languages: 403 B on top of the 116391 B of origin/main then.
-    It was raised to 117325 B, the measured size plus 300 B, for the text search
+    It was raised to 117324 B, the measured size plus 300 B, for the text search
     that ignores formatting marks: the links, tags and paired marks taken out of a
-    value before it is compared (`unformatted` and `comparedOf` in
-    `cms-editor/src/model/field-text-match.ts`, with the patterns that take them
-    out): 231 B on top of the 116794 B of origin/t3/tied-matches then.
+    value before it is compared, and out of a filled template (`unformatted`,
+    `comparedOf` and `fills` in `cms-editor/src/model/field-text-match.ts`, with
+    the patterns that take them out): 230 B on top of the 116794 B of
+    origin/t3/tied-matches then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

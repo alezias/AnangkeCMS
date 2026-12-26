@@ -2,6 +2,7 @@ import { type FieldNode, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
   closenessOf,
+  filledMatchesOf,
   type SearchableDocument,
   textMatchesOf,
 } from './field-text-match.ts';
@@ -670,6 +671,13 @@ describe('the text search of formatting marks', () => {
       closenessOf('The most wanted of the *week*', 'wanted of the week'),
     ).toBe(1);
     expect(closenessOf('*week* ends', 'eek')).toBe(2);
+  });
+
+  it('finds a filled template whose marks are taken out, as the page shows it', () => {
+    const doc = titledDoc('Free shipping from *{amount}*');
+    expect(filledMatchesOf([doc], 'Free shipping from $30')).toStrictEqual([
+      { document: 'pages/a', path: ['title'], body: false, address: false },
+    ]);
   });
 
   it('leaves the value as written after a search', () => {
