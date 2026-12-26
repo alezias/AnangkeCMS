@@ -1689,6 +1689,51 @@ footer select:hover {
   border-width: 0 1px 1px 0;
 }
 
+/* The bubble of a click on a chosen item, over the frame: the editor's own surface, so it follows the theme, with a shadow
+   that lifts it off any site. */
+.item-bubble {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 24rem;
+  max-width: 100%;
+  padding: 0.625rem;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 28px #0006;
+}
+
+.item-bubble p {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.item-bubble p span {
+  color: var(--ink-muted);
+}
+
+.item-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.item-choices button {
+  display: grid;
+  place-content: start;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 0.625rem;
+  border-radius: 8px;
+  text-align: start;
+}
+
+.item-choices small {
+  color: var(--ink-muted);
+}
+
 .field .hint {
   margin: 0;
   font-size: 0.8125rem;
