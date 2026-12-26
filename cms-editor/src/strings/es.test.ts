@@ -131,6 +131,20 @@ function kindsOf(strings: Strings): Record<string, string> {
   );
 }
 
+describe('es: the words of a refused upload, exactly', () => {
+  it('has the Spanish reason of each refusal', () => {
+    expect(es.imageTypeRefused).toBe(
+      'Usa una imagen PNG, JPEG, WebP, AVIF o GIF.',
+    );
+    expect(es.imageSizeRefused).toBe(
+      'La imagen pesa más de 10 MB. Usa una más ligera.',
+    );
+    expect(es.imageUnreadable).toBe(
+      'El archivo no es una imagen que se pueda leer.',
+    );
+  });
+});
+
 describe('es, against en', () => {
   it('has every key of en, and no key en does not have', () => {
     const english = keysOf(en);

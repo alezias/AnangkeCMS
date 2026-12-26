@@ -53,6 +53,8 @@ export interface OpenDocument {
   readonly generation: number;
   readonly format: DocumentBody['format'];
   readonly tree: FieldTree;
+  /** The file that holds the document, from the site folder; absent for one that no file holds yet. */
+  readonly file?: string | undefined;
   /** The message of the file's parse error, when the file does not parse: the form shows it and edits nothing. */
   readonly unreadable?: string;
   readonly restoredChanged?: boolean;
@@ -410,6 +412,7 @@ export function createDocumentSession(
         generation: ++openCount,
         format: doc.format,
         tree,
+        file: doc.file,
         ...(pinned ? { pinned: true } : {}),
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),

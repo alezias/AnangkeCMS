@@ -49,6 +49,9 @@ const EXPECTED_STATUS: Record<ErrorCode, number> = {
   'publish-in-progress': 409,
   'remote-moved': 409,
   'build-failed': 424,
+  'media-type': 415,
+  'media-size': 413,
+  'media-unreadable': 415,
   internal_error: 500,
 };
 
@@ -95,6 +98,9 @@ const SAMPLE_FIELDS: { readonly [C in ErrorCode]: ErrorFields<C> } = {
   'publish-in-progress': { message: 'publishing' },
   'remote-moved': { message: 'moved' },
   'build-failed': { message: 'build', firstError: 'MDX parse' },
+  'media-type': { message: 'Supported types: image/png' },
+  'media-size': { message: 'Image must be between 1 byte and 10 MB' },
+  'media-unreadable': { message: 'Not a readable image' },
   internal_error: {},
 };
 

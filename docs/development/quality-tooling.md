@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 120834 B, budget 121134 B), because the browser downloads the
+    budget (measured 121314 B, budget 121614 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -190,11 +190,20 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     that follows the edited field: asking it to come back on a press or a change,
     and showing a list item or group as it opens: 264 B on top of the 120262 B
     of origin/main then.
-    It was raised to 121134 B, the measured size plus 300 B, for the section
+    It was raised to 121017 B, the measured size plus 300 B, for the picture of an
+    `image()` field that holds a path: its address, the lazy loading, the file's
+    name, and the layout that puts an image field's name and buttons beside its
+    picture: 191 B on top of the 120526 B of origin/main then.
+    It was raised to 121324 B, the measured size plus 300 B, for the words of a
+    refused upload (the three codes of the contract's table, each with its reason
+    in both languages, and the message that goes when the field's value changes)
+    and the publishing line that says it can take a few minutes: 307 B on top of the
+    120717 B of origin/main then.
+    It was raised to 121614 B, the measured size plus 300 B, for the section
     tags and the breadcrumb labels: a block's tag from the words of its add
     button, the name that falls back to them, the field label of each breadcrumb
-    step, and no required mark in an optional group that holds nothing: 308 B on
-    top of the 120526 B of origin/main then, more than the 150 B the change was
+    step, and no required mark in an optional group that holds nothing: 290 B on
+    top of the 121024 B of origin/main then, more than the 150 B the change was
     planned for.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
