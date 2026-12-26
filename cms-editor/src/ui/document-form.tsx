@@ -148,6 +148,8 @@ export interface DocumentFormProps {
 }
 
 interface FieldMapProps extends RowSource, UndoSource {
+  /** The file of the open document, which an image() field's relative path starts from. */
+  readonly file: string | undefined;
   /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
   readonly savedAt: (path: FieldPath) => unknown;
   /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
@@ -375,6 +377,7 @@ export function DocumentForm({
     shown,
     goToPage,
     documentKey: open.key,
+    file: open.file,
     moved: (path, from) => onMoved?.(open.key, path, from),
     generation: open.generation,
     changedAt: (path) => session.changedAt(open.key, path),
@@ -1370,7 +1373,7 @@ function FieldView({
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
     collection: node.kind === 'reference' ? node.collection : undefined,
-    thumbnail: thumbnailAddressOf(node, value, previewOrigin),
+    thumbnail: thumbnailAddressOf(node, value, previewOrigin, fieldMap.file),
     previewOrigin,
     services,
     strings,

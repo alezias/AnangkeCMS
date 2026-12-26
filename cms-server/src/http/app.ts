@@ -29,6 +29,7 @@ import {
   type PublishRouteDeps,
   registerPublishRoutes,
 } from './publish-routes.ts';
+import { registerSiteImageRoutes } from './site-image-routes.ts';
 import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
 
 // What the routes need from the outside. Each route group adds its own field.
@@ -92,9 +93,12 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
   app.route('/', editorRoutes(deps.editor));
   app.route('/', mediaRoutes(deps.media));
-  // GET /api/media/public: the images of the site's public folder. It reads only the working copy.
-  if (deps.workingCopy !== undefined)
+  // GET /api/media/public (the images of the site's public folder) and GET /api/media/file (the picture an image()
+  // field names). Both read only the working copy.
+  if (deps.workingCopy !== undefined) {
     registerPublicMediaRoutes(app, deps.workingCopy);
+    registerSiteImageRoutes(app, deps.workingCopy);
+  }
   if (deps.bundle !== undefined && deps.workingCopy !== undefined)
     registerBundleRoutes(
       app,
