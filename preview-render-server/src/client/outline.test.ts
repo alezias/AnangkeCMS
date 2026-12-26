@@ -562,6 +562,7 @@ describe('the corner tag', () => {
     ]);
     outline.corner(undefined, true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
+    expect(corners().map((tag) => tag.textContent)).toStrictEqual(['']);
     outline.corner('Publicada: no', true);
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['block']);
   });
