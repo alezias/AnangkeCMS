@@ -987,6 +987,44 @@ button[aria-disabled="true"] {
   --tip-x: calc(50% - 1rem);
 }
 
+/* "Fixed order", at the end of a group's heading. Its longer text shows under it, on hover and on keyboard focus of the
+   heading (a row's body has no heading, so there the words take the focus). */
+.fixed-order {
+  position: relative;
+  display: flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.fixed-order svg {
+  width: 0.75rem;
+}
+
+.fixed-order > span {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  top: 1.5rem;
+  right: 0;
+  width: 15rem;
+  padding: 0.5rem;
+  color: var(--surface);
+  background: var(--ink);
+  border-radius: 4px;
+}
+
+:is(
+    .fixed-order:hover,
+    .fixed-order:focus-visible,
+    :focus-visible > .fixed-order
+  )
+  > span {
+  display: block;
+}
+
 /* The Add buttons of a list keep their own width, at the start of the card, and the two buttons of the new document form are apart. */
 .form fieldset > button {
   justify-self: start;

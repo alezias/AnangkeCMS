@@ -1,5 +1,12 @@
 // What a collection's JSON Schema tells a developer: fields with no title, text fields that look like links, and sets of
 // objects that look like a list. Field names come from the site, so every lookup is an own-property one.
+import {
+  branchesOf,
+  isText,
+  propertiesOf,
+  setSize,
+  unwrapped,
+} from 'cms-contract';
 import { isObject } from 'preview-protocol';
 
 type Node = Readonly<Record<string, unknown>>;
@@ -11,55 +18,6 @@ export interface SchemaNotes {
   plainLinks: { path: string; collection: string }[];
   /** Objects whose parts are alike and could be a list. */
   sets: { path: string; parts: number }[];
-}
-
-const branchesOf = (node: Node): Node[] =>
-  [node.anyOf, node.oneOf].flatMap((list) =>
-    Array.isArray(list) ? list.filter(isObject) : [],
-  );
-
-const isNull = (node: Node): boolean => node.type === 'null';
-
-/** A nullable value as its one schema. */
-function unwrapped(node: Node): Node {
-  const branches = branchesOf(node).filter((branch) => !isNull(branch));
-  const [only] = branches;
-  return branches.length === 1 && only ? only : node;
-}
-
-const propertiesOf = (node: Node): [string, Node][] =>
-  isObject(node.properties)
-    ? Object.entries(node.properties).flatMap(([name, value]) =>
-        isObject(value) ? [[name, value] as [string, Node]] : [],
-      )
-    : [];
-
-/** Text a person writes: not a date, an image, a reference, a choice or a constant. */
-function isText(node: Node): boolean {
-  const value = unwrapped(node);
-  return (
-    value.type === 'string' &&
-    value.cms === undefined &&
-    value.format === undefined &&
-    value.enum === undefined &&
-    value.const === undefined
-  );
-}
-
-/** How many parts the object has when it looks like a list: three or more, all objects, with one text field in all. */
-function setSize(node: Node): number | undefined {
-  const parts = propertiesOf(node).map(([, part]) => unwrapped(part));
-  const [first, ...rest] = parts;
-  if (!first || parts.length < 3) return undefined;
-  if (parts.some((part) => propertiesOf(part).length === 0)) return undefined;
-  const texts = (part: Node): string[] =>
-    propertiesOf(part)
-      .filter(([, value]) => isText(value))
-      .map(([name]) => name);
-  const shared = texts(first).some((name) =>
-    rest.every((part) => texts(part).includes(name)),
-  );
-  return shared ? parts.length : undefined;
 }
 
 function uiOf(node: Node): Node {

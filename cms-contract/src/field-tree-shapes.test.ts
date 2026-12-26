@@ -156,3 +156,74 @@ describe('fieldTree: the shapes the mutation run reached', () => {
       ).toBe('json');
   });
 });
+
+describe('fieldTree: lists of one length and sets that look like lists', () => {
+  const list = (limits: Record<string, unknown>) =>
+    fieldsOf({
+      type: 'object',
+      properties: {
+        x: { type: 'array', items: { type: 'string' }, ...limits },
+      },
+    })[0];
+
+  it('marks a list whose schema allows one length only', () => {
+    expect(list({ minItems: 3, maxItems: 3 })).toStrictEqual({
+      kind: 'list',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      fixedLength: true,
+      item: { kind: 'string', path: 'x[]', label: 'X', hidden: false },
+    });
+  });
+
+  it.each([
+    ['no limits', {}],
+    ['a range', { minItems: 2, maxItems: 3 }],
+    ['a minimum only', { minItems: 3 }],
+    ['a maximum only', { maxItems: 3 }],
+    ['limits that are not numbers', { minItems: '3', maxItems: '3' }],
+  ])('does not mark a list with %s', (_, limits) => {
+    expect(list(limits)).not.toHaveProperty('fixedLength');
+  });
+
+  const card = {
+    type: 'object',
+    properties: { title: { type: 'string' } },
+  };
+  const set = (part: unknown) => ({
+    type: 'object',
+    properties: { a: part, b: part, c: part },
+  });
+  const cards = (schema: unknown, defs?: unknown) =>
+    fieldsOf({
+      type: 'object',
+      properties: { cards: schema },
+      $defs: defs,
+    })[0];
+
+  it.each([
+    ['written in place', set(card), undefined],
+    ['nullable', { anyOf: [set(card), { type: 'null' }] }, undefined],
+    ['with parts named in $defs', set({ $ref: '#/$defs/card' }), { card }],
+  ])('marks a set that looks like a list, %s', (_, schema, defs) => {
+    expect(cards(schema, defs)).toHaveProperty('fixedOrder', true);
+  });
+
+  it('marks no other group, nor the root of a document', () => {
+    expect(cards(card)).not.toHaveProperty('fixedOrder');
+    expect(cards(set({ $ref: '#/$defs/none' }))).not.toHaveProperty(
+      'fixedOrder',
+    );
+    const root = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: set(card) },
+    });
+    expect(root.fields.map((field) => field.kind)).toStrictEqual([
+      'group',
+      'group',
+      'group',
+    ]);
+    expect(root).not.toHaveProperty('fixedOrder');
+  });
+});
