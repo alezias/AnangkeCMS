@@ -87,6 +87,17 @@ describe('conflictFieldOf: the labels', () => {
       other: expect.any(Function),
     });
   });
+
+  it('takes only the path of the body itself for the body', () => {
+    const tree = treeOf('md');
+    const whole = { data: value, body: 'Text' };
+    expect(conflictFieldOf(tree, 'md', whole, ['data']).crumbs).toStrictEqual(
+      [],
+    );
+    expect(
+      conflictFieldOf(tree, 'md', whole, ['body', 0]).crumbs,
+    ).toStrictEqual(['body', 0]);
+  });
 });
 
 describe('conflictFieldOf: the other version', () => {
@@ -100,7 +111,19 @@ describe('conflictFieldOf: the other version', () => {
           color: { type: 'string', enum: ['red', 'blue'] },
           count: { type: 'number' },
           draft: { type: 'boolean' },
-          day: { type: 'string', format: 'date' },
+          day: { type: 'string', cms: 'date' },
+          banner: { type: 'string', ui: { widget: 'public-image' } },
+          blocks: {
+            cmsDiscriminator: 'type',
+            oneOf: [
+              {
+                type: 'object',
+                properties: { type: { type: 'string', const: 'a' } },
+                required: ['type'],
+              },
+            ],
+          },
+          body: { type: 'string', title: 'Summary' },
           photo: { type: 'string', cms: 'image' },
           author: { type: 'string', cms: 'reference', collection: 'authors' },
           extra: {},
@@ -126,6 +149,9 @@ describe('conflictFieldOf: the other version', () => {
     ['draft', true, en.yes],
     ['day', '2026-03-05', '2026-03-05'],
     ['day', 'soon', 'soon'],
+    ['day', '2026-03-05T10:30', '2026-03-05 10:30'],
+    ['banner', '/images/banner.png', 'banner.png'],
+    ['title', 'a/b', 'a/b'],
     ['photo', '../../assets/hero.jpg', 'hero.jpg'],
     ['photo', 'hero.jpg', 'hero.jpg'],
     ['author', 'ada', 'Ada Byron'],
@@ -144,11 +170,55 @@ describe('conflictFieldOf: the other version', () => {
     ['tags', ['a']],
     ['tags', undefined],
     ['seo', { title: 'x' }],
+    ['seo', undefined],
+    ['blocks', null],
     ['author', 7],
     ['unknown', { a: 1 }],
   ])('gives no line for %s holding %j', (key, held) => {
-    expect(other(key, held)).toBeUndefined();
+    expect(
+      conflictFieldOf(tree, 'json', { [key]: held }, [key]).other,
+    ).toBeUndefined();
   });
+
+  it('names a referred document by its id while no names are read', () => {
+    expect(
+      conflictFieldOf(tree, 'json', { author: 'ada' }, ['author']).other?.(en),
+    ).toBe('ada');
+  });
+
+  it('asks for the name of a referred document as it words the line', () => {
+    const ensure = vi.fn();
+    conflictFieldOf(tree, 'json', { author: 'ada' }, ['author']).other?.(en, {
+      nameOf: () => undefined,
+      ensure,
+    } as unknown as DocumentNames);
+    expect(ensure).toHaveBeenCalledExactlyOnceWith(['authors/ada']);
+  });
+
+  it('names a data field called body by its own label', () => {
+    expect(
+      conflictFieldOf(tree, 'json', { body: 'text' }, ['body']).crumbs,
+    ).toStrictEqual(['Summary']);
+  });
+
+  it.each([
+    [
+      ['unknown', 'deeper'],
+      ['unknown', 'deeper'],
+    ],
+    [
+      ['unknown', 0],
+      ['unknown', 0],
+    ],
+  ])(
+    'keeps the keys under a field the tree does not know: %j',
+    (path, crumbs) => {
+      const saved = { unknown: { deeper: 1 } };
+      expect(conflictFieldOf(tree, 'json', saved, path).crumbs).toStrictEqual(
+        crumbs,
+      );
+    },
+  );
 
   it('reads an item of a list by the kind of the list', () => {
     expect(

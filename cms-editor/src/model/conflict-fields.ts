@@ -52,10 +52,9 @@ function otherVersionOf(
     return (strings) => strings[value ? 'yes' : 'no'];
   else if (typeof value === 'object') return undefined;
   else text = String(value);
-  if (node?.kind === 'date')
-    text =
-      dateInputOf(value, node.dateTime === true).input.replace('T', ' ') ||
-      text;
+  // The text of a date input, which the form of the value decides.
+  if (kind === 'date')
+    text = dateInputOf(value, false).input.replace('T', ' ') || text;
   if (kind === 'image' || (node?.kind === 'string' && node.publicImage))
     text = fileNameOf(text);
   return () => text;
