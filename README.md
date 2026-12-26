@@ -55,7 +55,7 @@ What the automated tests and CI cover, and what they do not.
 
 **Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](SECURITY.md).
 
-You can run the CMS on a site you already build with Astro. Not every site works yet. Follow [run the CMS on your own site](docs/own-site.md) step by step; the [configuration reference](docs/configuration.md) lists every config field and what a site must satisfy.
+You can run the CMS on a site you already build with Astro. Not every site works yet. Follow [run the CMS on your own site](docs/own-site.md) step by step; the [configuration reference](docs/configuration.md) lists every config field and what a site must satisfy. [Build a site that edits well](docs/site-guidelines.md) tells a developer, or their coding agent, how to shape a site for the editor.
 
 ## Known limits
 
