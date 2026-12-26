@@ -1604,7 +1604,8 @@ footer select:hover {
 /* The places, one to a line; the line of the rest is muted. */
 .form-delete > ul {
   padding: 0;
-  list-style: none;
+  /* An empty marker, not none: Safari drops the list, and its count, when there is no marker at all. */
+  list-style: "";
   color: var(--ink-muted);
 }
 

@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 122229 B, budget 122529 B), because the browser downloads the
+    budget (measured 122231 B, budget 122531 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -219,10 +219,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     whose reference the draft no longer holds named by its document alone, and the
     Cancel on a line of its own: 897 B on top of the 121285 B of t3/form-names, within
     the 900 B allowed for this change.
-    It was raised to 122529 B, the measured size plus 300 B, for the in-use line naming
+    It was raised to 122531 B, the measured size plus 300 B, for the in-use line naming
     the document, in both languages, and the places as links in a list, one to a line,
-    with the rest counted in its last line: 47 B on top of the 122182 B of the branch
-    then, 944 B on top of the 121285 B of origin/main, within the 950 B allowed for the
+    with the rest counted in its last line: 49 B on top of the 122182 B of the branch
+    then, 946 B on top of the 121285 B of origin/main, within the 950 B allowed for the
     branch.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
