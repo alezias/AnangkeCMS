@@ -94,12 +94,8 @@ if (root) {
     copies: createPreviewCopies({
       treeOf: (key, value) => session.treeOf(key, value),
       savedOf: (key) => drafts.savedAt(key, []),
-      firstOf: async (collection) => {
-        const answer = await names.list(collection);
-        return answer.ok
-          ? choicesOf(collection, answer.body.documents)[0]?.id
-          : undefined;
-      },
+      firstOf: async (collection) =>
+        choicesOf(collection, await names.known(collection))[0]?.id,
     }),
     pageRendered: (documents) => session.pageRead(documents),
     pageChanged: (asked) => {

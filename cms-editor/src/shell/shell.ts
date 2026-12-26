@@ -265,6 +265,9 @@ function probeKeyOf(path: string, reads: readonly string[]): string {
 /** The most renders that one change of a draft asks for beside its own, each with more of what the site refuses held back. */
 const MOST_CORRECTIONS = 2;
 
+/** How long the drafts rest before what is held back is sent once more as it is: another field may have put it right. */
+const LIFT_PAUSE_MS = 1000;
+
 /** A message with its field paths as the page has them: an element that is held back has no place there. */
 function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
   if (!('document' in message)) return message;
@@ -275,9 +278,11 @@ function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
   const from = moved ? copies.toPage(document, message.from) : [];
   if (path === undefined || from === undefined)
     return { type: 'preview:highlight', kind: 'none' };
-  return moved
-    ? { ...message, path: [...path], from: [...from] }
-    : { ...message, path: [...path] };
+  return {
+    ...message,
+    path: [...path],
+    ...(moved && { from: [...from] }),
+  };
 }
 
 /** An event with its field paths as the drafts have them. */
@@ -473,6 +478,9 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** How many times in a row the copies of the same drafts were corrected after a refusal. */
   let corrections = 0;
+  /** True from a change that left something held back until it is lifted. */
+  let liftDue = false;
+  let cancelLift: (() => void) | undefined;
 
   const controller = createPreviewController({
     post(message) {
@@ -761,6 +769,7 @@ export function createShell(deps: ShellDeps): Shell {
           renderedPath: event.path,
         });
         // A render that opened the run from the pending start replays the answer held for it.
+        liftLater();
         const held = heldAnswer;
         heldAnswer = undefined;
         if (held !== undefined) acceptShown(held);
@@ -770,21 +779,42 @@ export function createShell(deps: ShellDeps): Shell {
         if (event.status === 409 || !event.current) return;
         // No answer from the node, as while it is restarted: the draft is sent again before anything is shown.
         if (unanswered(event.status, event.message)) {
-          retry.failed(() => showFailure(event));
+          retry.failed(() => failed(event));
           return;
         }
         retry.settled();
         if (event.status === 422 && copies !== undefined) {
           const { again, errors } = copies.refused(event.errors ?? []);
           if (again && corrections < MOST_CORRECTIONS) {
-            sendDrafts(corrections + 1);
+            sendCopies(corrections + 1);
             return;
           }
-          showFailure({ ...event, errors });
+          failed({ ...event, errors });
           return;
         }
-        showFailure(event);
+        failed(event);
     }
+  }
+
+  /** A failed render that nothing corrects: what was lifted is held back again, else the failure is shown. */
+  function failed(event: Extract<PreviewEvent, { kind: 'failed' }>): void {
+    if (copies?.restore()) {
+      sendCopies(MOST_CORRECTIONS);
+      return;
+    }
+    showFailure(event);
+    liftLater();
+  }
+
+  /** Lifts what is held back once the drafts have rested, one time for each change. */
+  function liftLater(): void {
+    if (!liftDue) return;
+    cancelLift?.();
+    cancelLift = schedule(() => {
+      liftDue = false;
+      copies?.lift();
+      sendCopies(0);
+    }, LIFT_PAUSE_MS);
   }
 
   /** The frame is on a page with no bridge: nothing it sent before can be answered now. */
@@ -951,18 +981,29 @@ export function createShell(deps: ShellDeps): Shell {
   }
 
   /** Sends the overlay the shell last read, with the drafts and the uploads on top, to the controller. Nothing is sent before a read. */
-  function sendDrafts(corrected = 0): void {
+  function sendDrafts(): void {
+    copies?.restore();
+    liftDue = false;
+    sendCopies(0, true);
+  }
+
+  /** Sends the copies of the drafts, corrected this many times in a row. `changed`: for a change, not for an answer. */
+  function sendCopies(corrected: number, changed = false): void {
+    cancelLift?.();
     corrections = corrected;
-    const send = (entries: Parameters<typeof mergeOverlay>[1]): void => {
-      if (overlayBody !== undefined)
-        controller.setEnvelope(
-          mergeOverlay(overlayBody, entries, Object.fromEntries(stagedMedia)),
-        );
-    };
-    if (copies === undefined || overlayBody === undefined)
-      send(drafts.entries());
+    const overlay = overlayBody;
+    if (overlay === undefined) return;
+    // The form is drawn again before the copies are made: the pause counts from here.
+    const began = performance.now();
+    const send = (entries: Parameters<typeof mergeOverlay>[1]): void =>
+      controller.setEnvelope(
+        mergeOverlay(overlay, entries, Object.fromEntries(stagedMedia)),
+        performance.now() - began,
+      );
+    if (copies === undefined) send(drafts.entries());
     else
       void copies.make(drafts.entries()).then((entries) => {
+        if (changed) liftDue = copies.holding();
         if (entries !== undefined) send(entries);
       });
   }

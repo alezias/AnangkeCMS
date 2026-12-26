@@ -32,6 +32,8 @@ export interface DocumentNames {
   refresh(): void;
   /** Reads one collection's list from the server and keeps its names. Calls made while one is on its way share it. */
   list: CollectionReader;
+  /** The documents of a collection as its last list gave them. It is read only when it never was: none when that failed. */
+  known(collection: string): Promise<readonly DocumentListItem[]>;
   /** Reads one collection's list again after a change (a save, a delete, a publish) and answers with a read that began after
    *  the call: when one is on its way, that one may have begun before the change, so the answer is the one more read queued for
    *  when it ends, the same one `refresh` queues. A view that shows the list uses this to reload it. */
@@ -111,6 +113,11 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
       for (const collection of asked) quietly(reload(collection));
     },
     list,
+    known: async (collection) => {
+      if (!asked.has(collection)) await start(collection);
+      if (!names.peek().has(collection)) await onItsWay.get(collection);
+      return [...(names.peek().get(collection)?.values() ?? [])];
+    },
     reload,
   };
 }

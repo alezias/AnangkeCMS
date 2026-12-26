@@ -145,6 +145,131 @@ describe('the copies of the drafts', () => {
   });
 });
 
+/** The copies of several documents, all of one schema and saved with the title "Saved". */
+function copiesOfMany() {
+  const tree = fieldTree({
+    document: { format: 'json' },
+    entry: { schema: schemaOf() },
+  });
+  const saved = { title: 'Saved' };
+  const state: { saved: unknown } = { saved };
+  const treeOf = vi.fn(async (_key: string, _value: unknown) => ({
+    tree,
+    format: 'json',
+    unreadable: false,
+  }));
+  const firstOf = vi.fn(async (): Promise<string | undefined> => 'ana');
+  const copies = createPreviewCopies({
+    treeOf,
+    savedOf: () => state.saved,
+    firstOf,
+  });
+  const send = async (drafts: Record<string, unknown>) => {
+    const made = await copies.make(
+      new Map(
+        Object.entries(drafts).map(([key, value]) => [
+          key,
+          { value, dirty: true },
+        ]),
+      ),
+    );
+    copies.posted();
+    return Object.fromEntries(
+      [...(made ?? [])].map(([key, entry]) => [key, entry.value]),
+    );
+  };
+  return { copies, send, treeOf, firstOf, state };
+}
+
+describe('the copies of several drafts', () => {
+  it('makes again only the copy of a draft that changed, or whose saved value did', async () => {
+    const { send, treeOf, state } = copiesOfMany();
+    const a = { title: 'A' };
+    const b = { title: 'B' };
+    const sent = await send({ a, b });
+    expect(await send({ a, b })).toStrictEqual(sent);
+    expect(treeOf.mock.calls.map(([key]) => key)).toStrictEqual(['a', 'b']);
+    await send({ a: { title: 'A2' }, b });
+    expect(treeOf.mock.calls.map(([key]) => key).slice(2)).toStrictEqual(['a']);
+    state.saved = { title: 'Other' };
+    await send({ b });
+    expect(treeOf.mock.calls.map(([key]) => key).slice(3)).toStrictEqual(['b']);
+  });
+
+  it('forgets a document that is no longer there, also when the page answers late', async () => {
+    const { copies, send } = copiesOfMany();
+    await send({ a: { title: 'Old' } });
+    copies.accepted(['a']);
+    await send({ a: { title: 'x' } });
+    copies.refused([refusal(['title'], 'no', 'a')]);
+    expect(copies.holding()).toBe(true);
+    await copies.make(new Map());
+    expect(copies.holding()).toBe(false);
+    // The page answers about the copies before.
+    copies.accepted(['a']);
+    copies.posted();
+    expect(await send({ a: { title: 'x' } })).toStrictEqual({
+      a: { title: 'x' },
+    });
+    copies.refused([refusal(['title'], 'no', 'a')]);
+    expect(await send({ a: { title: 'x' } })).toStrictEqual({
+      a: { title: 'Saved' },
+    });
+  });
+
+  it('sends a draft as it is when its copy cannot be made, and the others as copies', async () => {
+    const { send, treeOf, firstOf } = copiesOfMany();
+    const card = { name: '', link: 'https://a.example', tags: [] };
+    const a = { title: 'A', cards: [card] };
+    const filled = { title: 'A', cards: [{ ...card, name: 'Name' }] };
+    treeOf.mockRejectedValueOnce(new Error('offline'));
+    expect(await send({ a, b: a })).toStrictEqual({ a, b: filled });
+    firstOf.mockRejectedValueOnce(new Error('offline'));
+    const c = { ...a, authors: [''] };
+    expect(await send({ a, c })).toStrictEqual({ a: filled, c });
+  });
+});
+
+describe('what is held back, lifted', () => {
+  /** Copies with the title "x" refused and held back. */
+  async function heldTitle() {
+    const many = copiesOfMany();
+    await many.send({ a: { title: 'x' } });
+    many.copies.refused([refusal(['title'], 'no', 'a')]);
+    expect(await many.send({ a: { title: 'x' } })).toStrictEqual({
+      a: { title: 'Saved' },
+    });
+    return many;
+  }
+
+  it('is sent as it is, and forgotten once the site takes it', async () => {
+    const { copies, send } = await heldTitle();
+    copies.lift();
+    // An answer about the copies before says nothing of it.
+    copies.accepted(['a']);
+    expect(await send({ a: { title: 'x' } })).toStrictEqual({
+      a: { title: 'x' },
+    });
+    copies.accepted(['a']);
+    expect(copies.marks()).toStrictEqual([]);
+    expect(copies.restore()).toBe(false);
+    expect(copies.holding()).toBe(false);
+  });
+
+  it('is held back again when the site does not take it', async () => {
+    const { copies, send } = await heldTitle();
+    copies.lift();
+    copies.accepted(['a']);
+    await send({ a: { title: 'x' } });
+    expect(copies.restore()).toBe(true);
+    expect(copies.restore()).toBe(false);
+    expect(await send({ a: { title: 'x' } })).toStrictEqual({
+      a: { title: 'Saved' },
+    });
+    expect(copies.marks()).toStrictEqual([refusal(['title'], 'no', 'a')]);
+  });
+});
+
 describe('a field that the site refuses in a saved document', () => {
   it('keeps its last good value until it changes, and is marked', async () => {
     const { copies, send } = copiesOf({ title: 'Saved' });

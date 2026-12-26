@@ -24,18 +24,25 @@ interface Hold {
   readonly error?: FieldError;
 }
 
-/** One draft and its copy. */
-interface Copy {
+/** A draft with samples in what is new (`full`), and what it was made from. */
+interface Filled {
   readonly draft: unknown;
-  readonly sent: unknown;
+  readonly saved: unknown;
   readonly tree: FieldTree;
   /** The path of the fields in the value: a Markdown document has them under `data`. */
   readonly root: FieldPath;
+  readonly full: unknown;
+}
+
+/** One draft and its copy. */
+interface Copy extends Filled {
+  readonly sent: unknown;
   readonly holds: readonly Hold[];
 }
 
 export interface PreviewCopies {
-  /** The drafts as the preview is to be sent them; undefined when a later call has begun. */
+  /** The drafts as the preview is to be sent them; undefined when a later call has begun. A draft whose copy cannot be made
+   *  is in it as it is. */
   make(drafts: Drafts): Promise<Drafts | undefined>;
   /** The newest copies went out: the page's answers are about them. */
   posted(): void;
@@ -47,6 +54,13 @@ export interface PreviewCopies {
   };
   /** The site took the copies of these documents: their values are the last good ones. */
   accepted(documents: readonly string[]): void;
+  /** Whether anything is held back. */
+  holding(): boolean;
+  /** Holds nothing back in the next copies, to learn whether the site still refuses it: another field may have been put
+   *  right. What was held is forgotten once the site takes them. */
+  lift(): void;
+  /** Holds back again what `lift` let go, when the site has not taken the copies without it. False when there is none. */
+  restore(): boolean;
   /** What the person wrote that is held back. */
   marks(): readonly FieldError[];
   /** Where the page has a field of a draft: undefined for one that is left out. `next`: in the copies not yet sent. */
@@ -110,11 +124,14 @@ function pagePathOf(
 }
 
 /** Whether the check named an empty image, which it does beside any other refusal and which a render draws. */
-function isDrawnImage(node: FieldNode | undefined, value: unknown): boolean {
+function isDrawnImage(
+  node: FieldNode | undefined,
+  value: unknown,
+): boolean | undefined {
   return (
     value === '' &&
     (node?.kind === 'image' ||
-      (node?.kind === 'string' && node.publicImage === true && !node.minLength))
+      (node?.kind === 'string' && node.publicImage && !node.minLength))
   );
 }
 
@@ -223,75 +240,89 @@ export function createPreviewCopies(deps: {
   >;
   /** The saved value of a document; undefined for one that was never saved. */
   readonly savedOf: (key: string) => unknown;
-  /** The id of the first document of a collection; undefined when it has none. */
+  /** The id of the first document of a collection; undefined when it has none. Asked for each copy that needs it. */
   readonly firstOf: (collection: string) => Promise<string | undefined>;
 }): PreviewCopies {
-  const held = new Map<string, readonly Hold[]>();
+  let held = new Map<string, readonly Hold[]>();
+  /** What was held before `lift`, until the site takes copies made after it. */
+  let lifted: typeof held | undefined;
+  const filled = new Map<string, Filled>();
   /** The last copy of each draft that the site took. */
   const good = new Map<string, unknown>();
-  const firsts = new Map<string, string>();
   let made: ReadonlyMap<string, Copy> = new Map();
   let sent = made;
+  /** The newest copies made since `lift`. */
+  let trial: typeof made | undefined;
   let turn = 0;
 
-  /** `withSamples`, once the first document of each collection it needs is known. */
-  async function sampled(tree: FieldTree, data: unknown, saved: unknown) {
-    for (;;) {
-      const asked = new Set<string>();
-      const copy = withSamples(tree, data, saved, (collection) => {
-        const id = firsts.get(collection);
-        if (id === undefined) asked.add(collection);
-        return id ?? '';
-      });
-      if (asked.size === 0) return copy;
-      for (const collection of asked)
-        firsts.set(collection, (await deps.firstOf(collection)) ?? '');
+  /** The draft with samples: the one made before while the draft and the saved value are the same. Undefined when it cannot be
+   *  made. */
+  async function filledOf(
+    key: string,
+    draft: unknown,
+  ): Promise<Filled | undefined> {
+    const saved = deps.savedOf(key);
+    const before = filled.get(key);
+    if (before?.draft === draft && before?.saved === saved) return before;
+    try {
+      const described = await deps.treeOf(key, draft);
+      if (!described || described.unreadable) return undefined;
+      const { tree, format } = described;
+      const root = isMarkdown(format) ? ['data'] : [];
+      const firsts = new Map<string, string | undefined>();
+      for (;;) {
+        const asked = new Set<string>();
+        const data = withSamples(
+          tree,
+          getPath(draft, root),
+          getPath(saved, root),
+          (collection) => {
+            if (!firsts.has(collection)) asked.add(collection);
+            return firsts.get(collection) ?? '';
+          },
+        );
+        for (const collection of asked)
+          firsts.set(collection, await deps.firstOf(collection));
+        if (asked.size > 0) continue;
+        const full = setPath(draft, root, data);
+        const made = { draft, saved, tree, root, full };
+        // A collection with no document can have one the next time.
+        if (![...firsts.values()].includes(undefined)) filled.set(key, made);
+        return made;
+      }
+    } catch {
+      return undefined;
     }
   }
+
+  const holding = () => [...held.values()].some((holds) => holds.length > 0);
 
   return {
     async make(drafts) {
       const mine = ++turn;
       const copies = new Map<string, Copy>();
       const next = new Map(drafts);
+      // A document that was forgotten or is clean again leaves nothing: a new one can get its key.
+      for (const kept of [held, good, filled])
+        for (const key of kept.keys())
+          if (!drafts.get(key)?.dirty) kept.delete(key);
       for (const [key, { value, dirty }] of drafts) {
-        if (!dirty) {
-          held.delete(key);
-          good.delete(key);
-          continue;
-        }
-        const described = await deps.treeOf(key, value);
-        if (described === undefined || described.unreadable) continue;
-        const root = isMarkdown(described.format) ? ['data'] : [];
-        const full = setPath(
-          value,
-          root,
-          await sampled(
-            described.tree,
-            getPath(value, root),
-            getPath(deps.savedOf(key), root),
-          ),
-        );
+        if (!dirty) continue;
+        const found = await filledOf(key, value);
+        // A later call has begun: what is held is its to say.
+        if (mine !== turn) return undefined;
+        if (!found) continue;
         const holds = (held.get(key) ?? []).filter((hold) =>
           sameValue(getPath(value, hold.at), hold.value),
         );
         held.set(key, holds);
-        const copy = without(full, holds);
-        copies.set(key, {
-          draft: value,
-          sent: copy,
-          tree: described.tree,
-          root,
-          holds,
-        });
+        const copy = without(found.full, holds);
+        copies.set(key, { ...found, sent: copy, holds });
         if (copy === undefined) next.delete(key);
         else next.set(key, { value: copy, dirty });
       }
-      // A collection with no document is asked again: it can have one by then.
-      for (const [collection, id] of firsts)
-        if (id === '') firsts.delete(collection);
-      if (mine !== turn) return undefined;
       made = copies;
+      if (lifted !== undefined) trial = copies;
       return next;
     },
     posted() {
@@ -303,7 +334,7 @@ export function createPreviewCopies(deps: {
       for (const error of errors) {
         const { key } = error;
         const copy = sent.get(key);
-        if (copy === undefined) {
+        if (!copy) {
           own.push(error);
           continue;
         }
@@ -317,11 +348,11 @@ export function createPreviewCopies(deps: {
         if (wrote) own.push(mark);
         const saved = good.get(key) ?? deps.savedOf(key);
         // A refusal of a saved document that names no field says nothing of what to hold back.
-        const hold =
-          error.path.length === 0 && saved !== undefined
-            ? undefined
-            : holdOf(copy, saved, path, (from) => draftPathOf(copy, from));
-        if (hold === undefined) continue;
+        if (error.path.length === 0 && saved !== undefined) continue;
+        const hold = holdOf(copy, saved, path, (from) =>
+          draftPathOf(copy, from),
+        );
+        if (!hold) continue;
         again = true;
         held.set(key, [
           ...(held.get(key) ?? []).filter(
@@ -333,10 +364,22 @@ export function createPreviewCopies(deps: {
       return { again, errors: own };
     },
     accepted(documents) {
+      if (sent === trial) lifted = undefined;
       for (const key of documents) {
         const copy = sent.get(key);
-        if (copy?.sent !== undefined) good.set(key, copy.sent);
+        if (copy?.sent !== undefined && made.has(key)) good.set(key, copy.sent);
       }
+    },
+    holding,
+    lift() {
+      lifted = held;
+      held = new Map();
+    },
+    restore() {
+      const back = lifted;
+      held = back ?? held;
+      lifted = undefined;
+      return back !== undefined;
     },
     marks: () =>
       [...sent.values()].flatMap(({ holds }) =>

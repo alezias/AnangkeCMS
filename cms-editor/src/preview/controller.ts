@@ -146,8 +146,9 @@ export interface PreviewControllerOptions {
 }
 
 export interface PreviewController {
-  /** Sets the envelope to send. The send waits for the pause; a newer envelope replaces this one. */
-  setEnvelope(envelope: Envelope): void;
+  /** Sets the envelope to send. The send waits for the pause; a newer envelope replaces this one. `waited`: the part of the
+   *  pause, in ms, that went by while the envelope was made. */
+  setEnvelope(envelope: Envelope, waited?: number): void;
   /** Turns edit clicks on or off and tells the ready page now. */
   setEditClicks(on: boolean): void;
   /** Sends the envelope again now, for a draft the page could not render. A send already waiting does it instead. */
@@ -257,9 +258,9 @@ export function createPreviewController(
     return typeof pauseMs === 'function' ? pauseMs(currentPath) : pauseMs;
   }
 
-  function sendLater(): void {
+  function sendLater(waited = 0): void {
     cancelSend?.();
-    cancelSend = schedule(send, pauseFor());
+    cancelSend = schedule(send, pauseFor() - waited);
   }
 
   /** An answer is current when it answers the newest draft. An answer without an id (a bundle built before ids) is current. */
@@ -326,9 +327,9 @@ export function createPreviewController(
     resend() {
       if (cancelSend === undefined) send();
     },
-    setEnvelope(next) {
+    setEnvelope(next, waited) {
       envelope = { documents: { ...next.documents }, media: { ...next.media } };
-      sendLater();
+      sendLater(waited);
     },
     setEditClicks(on) {
       editClicks = on;

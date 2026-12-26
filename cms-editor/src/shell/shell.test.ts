@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { type FieldNode, fieldTree } from 'cms-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
@@ -82,6 +82,12 @@ function standardReplies(status: () => unknown) {
     return { status: 404, body: {} };
   };
 }
+
+/** The clock of the page: still, so a pause is asked for whole. */
+const clock = vi.spyOn(performance, 'now');
+beforeEach(() => {
+  clock.mockReturnValue(0);
+});
 
 interface Harness {
   readonly deps: ShellDeps;
@@ -5412,6 +5418,117 @@ describe('what the site refuses of a draft is held back from the preview', () =>
     expect(held.rowsSent()).toStrictEqual([old]);
     held.render();
     expect(held.h.shell.view.value.lastValid).toBe(false);
+  });
+
+  /** Lets the drafts rest: runs the live timer that lifts what is held back, and says whether there was one. */
+  const rest = (h: Harness): boolean => {
+    const timer = h.timers.findLast(
+      ({ ms, cancelled, done }) => ms === 1000 && !cancelled && !done,
+    );
+    if (timer === undefined) return false;
+    timer.done = true;
+    timer.run();
+    return true;
+  };
+
+  /** A shell where a rule over two fields refused the code, whose saved value is held, and then the name was changed. */
+  async function ruleShell() {
+    const held = await heldShell([{ name: 'Old', code: 'B2' }]);
+    held.refuse(['rows', 0, 'code']);
+    await held.sent();
+    held.render();
+    expect(held.rowsSent()).toStrictEqual([old]);
+    // The change that was refused is not sent again as it is.
+    expect(rest(held.h)).toBe(false);
+    held.drafts.set(KEY, ['rows', 0, 'name'], 'New');
+    held.h.shell.draftsChanged();
+    await held.sent();
+    return held;
+  }
+
+  it('shows a value that another field put right, and takes its mark away, once the drafts rest', async () => {
+    const held = await ruleShell();
+    held.render();
+    expect(held.h.shell.view.value.draftErrors).toHaveLength(1);
+    expect(rest(held.h)).toBe(true);
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([{ name: 'New', code: 'B2' }]);
+    held.render();
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([]);
+    expect(rest(held.h)).toBe(false);
+  });
+
+  it('does so too when the held value itself is what the other field makes wrong', async () => {
+    const held = await ruleShell();
+    held.refuse([]);
+    expect(held.h.shell.view.value.lastValid).toBe(true);
+    expect(rest(held.h)).toBe(true);
+    await held.sent();
+    held.render();
+    expect(held.h.shell.view.value.lastValid).toBe(false);
+    expect(held.h.shell.view.value.draftErrors).toStrictEqual([]);
+  });
+
+  it.each([422, 500])(
+    'holds a value back again when the page without it fails with %i, once for each change',
+    async (status) => {
+      const held = await ruleShell();
+      held.render();
+      const marks = held.h.shell.view.value.draftErrors;
+      rest(held.h);
+      await held.sent();
+      held.page({
+        type: 'preview:error',
+        path: '/',
+        status,
+        message: 'no',
+        ...(status === 422 && {
+          errors: [{ key: KEY, path: [], message: '' }],
+        }),
+        draftId: held.posted('preview:draft').at(-1)?.draftId,
+      });
+      expect(held.h.shell.view.value.lastValid).toBe(false);
+      expect(held.h.shell.view.value.message).toBeUndefined();
+      await held.sent();
+      expect(held.rowsSent()).toStrictEqual([{ name: 'New', code: 'A1' }]);
+      held.render();
+      expect(held.h.shell.view.value.draftErrors).toStrictEqual(marks);
+      expect(rest(held.h)).toBe(false);
+    },
+  );
+
+  it('holds a value back again when the drafts change before the page has answered', async () => {
+    const held = await ruleShell();
+    held.render();
+    rest(held.h);
+    await held.sent();
+    held.drafts.set(KEY, ['title'], 'U');
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([{ name: 'New', code: 'A1' }]);
+    held.render();
+    expect(rest(held.h)).toBe(true);
+  });
+
+  it('counts the time that a copy took as part of the pause before it is sent', async () => {
+    const held = await heldShell([old]);
+    held.drafts.set(KEY, ['title'], 'U');
+    const timers = held.h.timers.length;
+    held.h.shell.draftsChanged();
+    clock.mockReturnValue(50);
+    await vi.waitFor(() => expect(held.h.timers.length).toBe(timers + 1));
+    expect(held.h.timers.at(-1)?.ms).toBe(DRAFT_PAUSE_MS - 50);
+  });
+
+  it('waits again when the drafts change while they rest', async () => {
+    const held = await ruleShell();
+    held.render();
+    held.drafts.set(KEY, ['title'], 'U');
+    held.h.shell.draftsChanged();
+    expect(rest(held.h)).toBe(false);
+    await held.sent();
+    held.render();
+    expect(rest(held.h)).toBe(true);
   });
 
   it('says that the last valid version is shown when nothing can be held back', async () => {
