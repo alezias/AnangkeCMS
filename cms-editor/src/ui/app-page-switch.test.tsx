@@ -118,6 +118,7 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     onShortcut: () => () => undefined,
+    onHover: () => () => undefined,
     highlight: vi.fn(),
     moved: vi.fn(),
     noteOpened: vi.fn(),
