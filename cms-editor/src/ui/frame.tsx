@@ -73,6 +73,9 @@ const STAGE_ROOM = 5;
 
 /** The wait's pill says the start is slow after this long: the site has not opened yet, which is not yet a fault. */
 const SLOW_START_MS = 20_000;
+/** How long the wait stays in the frame after the page is drawn, while it fades out (shell.css fades it over 0.25 s). */
+const FADE_MS = 300;
+
 /** The note of a click that leads nowhere, drawn over the frame by the editor. `point` is the click's place in the box. */
 function ClickNote({
   point,
@@ -128,17 +131,6 @@ function PreviewCover({ children }: { readonly children: ComponentChildren }) {
   return <div class="preview-cover">{children}</div>;
 }
 
-/** Whether the frame's text says the page is still on its way: the first text, before the node has answered, and the two
- *  texts of a node that starts. A failed, stopped or unanswered preview keeps its own text. */
-function waitingFor(strings: Strings, text: string | undefined): boolean {
-  return (
-    text === undefined ||
-    text === strings.frameWaiting ||
-    text === strings.nodeStarting ||
-    text === strings.nodeRestarting
-  );
-}
-
 export function Frame({
   view,
   shell,
@@ -152,11 +144,17 @@ export function Frame({
 }: FrameProps) {
   const [settings, setSettings] = useState(preview.initial);
   // The wait shows the page's shape from the first paint until the page is drawn (the frame's load or its first ready), then fades
-  // it out. Once drawn it never comes back, so a page change or a reload shows none.
+  // it out and leaves the frame after FADE_MS, so a reduced-motion setting needs no transition end. Once drawn it never comes
+  // back, so a page change or a reload shows none.
   const [loaded, setLoaded] = useState(false);
   const drawn = loaded || view.path !== undefined;
-  const waiting =
-    !drawn && !view.unanswered && waitingFor(strings, view.frameText);
+  const waiting = !drawn && !view.unanswered && view.frameWaits;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!drawn) return;
+    const timer = setTimeout(() => setGone(true), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [drawn]);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!waiting) return;
@@ -383,7 +381,7 @@ export function Frame({
               box={boxSize}
             />
           )}
-          {(waiting || drawn) && (
+          {(waiting || (drawn && !gone)) && (
             <div
               class={drawn ? 'preview-starting leaving' : 'preview-starting'}
             >

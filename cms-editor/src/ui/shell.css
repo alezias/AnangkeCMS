@@ -907,6 +907,13 @@ button > svg {
   visibility: hidden;
 }
 
+/* The blocks dip to half strength, not to the progress bar's quarter, so their edges stay clear at the lowest point of the pulse. */
+@keyframes starting-fade {
+  50% {
+    opacity: 0.5;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .preview-starting {
     transition:
@@ -915,7 +922,7 @@ button > svg {
   }
 
   .starting-shape i {
-    animation: progress-fade 1.8s ease-in-out infinite;
+    animation: starting-fade 1.8s ease-in-out infinite;
   }
 }
 
@@ -933,7 +940,7 @@ button > svg {
 .starting-shape i {
   display: block;
   border-radius: 6px;
-  background: var(--tonal);
+  background: var(--ink-muted);
 }
 
 .starting-menu {

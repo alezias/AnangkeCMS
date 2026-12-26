@@ -21,6 +21,8 @@ const EMPTY: ShellView = {
   frameSrc: undefined,
   frameLoads: 0,
   frameText: undefined,
+  frameWaits: true,
+  firstBuild: false,
   unanswered: false,
   loading: false,
   path: undefined,
@@ -967,7 +969,7 @@ describe('Frame, the wait while the site opens', () => {
 
   it('keeps the node line, with no shape, when the node failed or stopped', () => {
     for (const frameText of [en.nodeStopped, en.nodeFailed('boom')]) {
-      const { root } = mount({ ...EMPTY, frameText });
+      const { root } = mount({ ...EMPTY, frameText, frameWaits: false });
       expect(root.querySelector('.preview-starting')).toBeNull();
       expect(
         root.querySelector('.preview-status [role="status"]')?.textContent,
@@ -1026,5 +1028,36 @@ describe('Frame, the wait while the site opens', () => {
     expect(root.querySelector('.preview-starting')?.className).toBe(
       'preview-starting leaving',
     );
+  });
+
+  it('leaves the frame once the fade is over, so the Edit edge of the box shows again', async () => {
+    const { root } = await mountInAct({ ...EMPTY, frameSrc: READY });
+    await act(() => {
+      root.querySelector('iframe')?.dispatchEvent(new Event('load'));
+    });
+    expect(root.querySelector('.preview-starting')).not.toBeNull();
+    await act(() => {
+      vi.advanceTimersByTime(299);
+    });
+    expect(root.querySelector('.preview-starting')).not.toBeNull();
+    await act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(root.querySelector('.preview-starting')).toBeNull();
+    expect(root.querySelector('.preview-box')).not.toBeNull();
+  });
+
+  it('shows no wait for a page that is drawn, though its node is starting again', async () => {
+    const { root, draw } = await mountInAct({ ...EMPTY, path: '/' });
+    await act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    await act(() => {
+      draw({ ...EMPTY, path: '/', frameText: en.nodeStarting });
+    });
+    expect(root.querySelector('.preview-starting')).toBeNull();
+    expect(
+      root.querySelector('.preview-status [role="status"]')?.textContent,
+    ).toBe(en.nodeStarting);
   });
 });
