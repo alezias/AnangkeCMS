@@ -226,17 +226,17 @@ const CODE_NAME = /^[\w-]+$/;
 /** The `from` of a code: a document key, a `#`, then the field's dotted path. */
 const CODE_FROM = /^[^#]+#[^#]+$/;
 
-/** A code of the help texts: the document and field its value is read from, and the label the buttons that insert it show. */
+/** A code of the help texts: the document and field its value is read from, and an optional label for the buttons that insert it. */
 const placeholder = leaf(
   (value) => {
-    if (!isObject(value)) return 'must be an object with from and label';
+    if (!isObject(value)) return 'must be an object with from';
     if (typeof value.from !== 'string' || !CODE_FROM.test(value.from))
       return 'from must be "collection/name#field"';
-    return labelText.check(value.label);
+    return value.label === undefined ? undefined : labelText.check(value.label);
   },
   {
     type: 'object',
-    required: ['from', 'label'],
+    required: ['from'],
     properties: {
       from: { type: 'string', pattern: CODE_FROM.source },
       label: labelText.json,
@@ -446,7 +446,10 @@ const siteSettingsSchema = z.object({
     .optional(),
   extraLanguages: z.array(z.string()).optional(),
   placeholders: z
-    .record(z.string(), z.object({ from: z.string(), label: z.string() }))
+    .record(
+      z.string(),
+      z.object({ from: z.string(), label: z.string().optional() }),
+    )
     .optional(),
 });
 

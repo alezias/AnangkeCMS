@@ -19,10 +19,10 @@ export function codeSourceOf(from: string): { key: string; path: string } {
 }
 
 /** The text a code draws for a value: a string or a number, as it is stored, cut to 40 characters. Undefined for any other
- *  value, and the code is then drawn as it is written. */
+ *  value and for an empty text, and the code is then drawn as it is written. */
 export function codeTextOf(value: unknown): string | undefined {
   const text = typeof value === 'number' ? String(value) : value;
-  return typeof text === 'string'
+  return typeof text === 'string' && text !== ''
     ? [...text].slice(0, CODE_VALUE_MAX).join('')
     : undefined;
 }

@@ -411,24 +411,33 @@ async function placeholdersOf(
   return Object.fromEntries(
     await Promise.all(
       codes.map(async ([name, { from }]) => {
-        const source = codeSourceOf(from);
-        const document = await documentOf(
-          bundle,
-          source.key,
-          workingCopy,
-          repo,
-        );
-        if (document === undefined) return [name, { from }] as const;
-        const facts = await revisionOfDocument(
-          workingCopy,
-          document,
-          reads,
-          true,
-        );
-        const text = codeTextOf(
-          valueAtPath(fieldsOf(facts?.value, document.format), source.path),
-        );
-        return [name, text === undefined ? { from } : { from, text }] as const;
+        try {
+          const source = codeSourceOf(from);
+          const document = await documentOf(
+            bundle,
+            source.key,
+            workingCopy,
+            repo,
+          );
+          if (document === undefined) return [name, { from }] as const;
+          const facts = await revisionOfDocument(
+            workingCopy,
+            document,
+            reads,
+            true,
+          );
+          const text = codeTextOf(
+            valueAtPath(fieldsOf(facts?.value, document.format), source.path),
+          );
+          return [
+            name,
+            text === undefined ? { from } : { from, text },
+          ] as const;
+        } catch {
+          // A source that cannot be read (git fails, a file is unreadable) leaves its code as it is written: the document
+          // it appears in still opens.
+          return [name, { from }] as const;
+        }
       }),
     ),
   );

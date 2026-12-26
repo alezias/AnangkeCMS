@@ -233,12 +233,12 @@ describe('the help text of a field: at most two drawn lines', () => {
     );
     const chips = [...root.querySelectorAll('.code-value')];
     expect(chips.map((chip) => chip.textContent)).toEqual([
-      '{store}Shop',
-      '{threshold}30',
-      '{threshold}30',
+      '{store} Shop',
+      '{threshold} 30',
+      '{threshold} 30',
     ]);
     expect(root.querySelector('[id="address%help"]')?.textContent).toBe(
-      'Ship from {store}Shop, above {threshold}30, {threshold}30, {ghost}.',
+      'Ship from {store} Shop, above {threshold} 30, {threshold} 30, {ghost}.',
     );
     expect(root.querySelector('.field-description')?.className).toBe(
       'field-description is-folded',
@@ -255,7 +255,7 @@ describe('the help text of a field: at most two drawn lines', () => {
     expect(root.querySelector('.code-value i')).toBeNull();
     expect(root.querySelector('.code-value b')?.textContent).toBe('<i>y</i>');
     expect(root.querySelector('[id="address%help"]')?.textContent).toBe(
-      '{tag}<i>y</i> <b>x</b> {tag}<i>y</i>',
+      '{tag} <i>y</i> <b>x</b> {tag} <i>y</i>',
     );
   });
 });

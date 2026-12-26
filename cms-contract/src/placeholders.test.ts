@@ -34,7 +34,7 @@ describe('codeTextOf', () => {
     [1.5, '1.5'],
     [0, '0'],
     ['30', '30'],
-    ['', ''],
+    [' ', ' '],
     ['x'.repeat(40), 'x'.repeat(40)],
     ['x'.repeat(41), 'x'.repeat(40)],
     ['😀'.repeat(41), '😀'.repeat(40)],
@@ -42,7 +42,7 @@ describe('codeTextOf', () => {
     expect(codeTextOf(value)).toBe(text);
   });
 
-  it.each([[true], [null], [undefined], [{}], [[]], [['30']]])(
+  it.each([[true], [null], [undefined], [{}], [[]], [['30']], ['']])(
     'draws no text for %j, which leaves the code as written',
     (value) => {
       expect(codeTextOf(value)).toBeUndefined();

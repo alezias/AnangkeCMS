@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   documentListAnswerSchema,
@@ -2167,6 +2167,24 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
     return { dir, root };
   };
 
+  /** A repo whose change list fails, as git does when it cannot run. Nothing else is used by these reads. */
+  const repoWhoseGitFails = (): Repo => ({
+    changedPaths: () =>
+      Promise.reject(
+        new GitError('failed', 'git diff --name-status failed (exit 128)'),
+      ),
+    mergeBase: async () => 'base',
+    revParse: () => Promise.reject(new Error('revParse is not used here')),
+    showAtBytes: async () => null,
+    overwrittenSince: async () => new Map(),
+    fetchOrigin: () =>
+      Promise.reject(new Error('fetchOrigin is not used here')),
+    changesetReader: () =>
+      Promise.reject(new Error('changesetReader is not used here')),
+    locked: () => Promise.reject(new Error('GET takes no lock')),
+    showAt: () => Promise.reject(new Error('GET reads no text')),
+  });
+
   it('draws each code the help texts name with the saved value of its field, as text, and names no others', async () => {
     const { dir, root } = await codesBundle(
       '{"note":"x"}',
@@ -2194,6 +2212,67 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
     expect(body.placeholders.store).toEqual({
       from: 'settings/shipping#name',
       text: 'n'.repeat(40),
+    });
+  });
+
+  it('leaves a code as written, and still opens the document, when git cannot read its source', async () => {
+    const { dir, root } = await codesBundle(
+      '{"note":"x"}',
+      JSON.stringify({ rates: { threshold: 30 }, name: 'Shop', enabled: true }),
+    );
+    const response = await createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(dir)),
+      workingCopy: root,
+      repo: repoWhoseGitFails(),
+    }).request('/api/documents?key=pages/home');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.key).toBe('pages/home');
+    expect(body.placeholders.city).toEqual({ from: 'settings/missing#city' });
+  });
+
+  it('leaves a code as written, and still opens the document, when its source file cannot be read', async () => {
+    const dir = await bundleFolder({
+      'documents.json': JSON.stringify([
+        record({
+          key: 'pages/home',
+          file: 'src/pages/home.json',
+          format: 'json',
+        }),
+        record({
+          key: 'settings/shipping',
+          file: 'src/settings/shipping.json',
+          format: 'json',
+        }),
+      ]),
+      'schema.json': JSON.stringify({
+        pages: {
+          schema: {
+            type: 'object',
+            properties: {
+              note: { type: 'string', description: 'Ship from {store}.' },
+            },
+          },
+        },
+      }),
+      'settings.json': JSON.stringify({
+        settings: {
+          placeholders: {
+            store: { from: 'settings/shipping#name', label: 'Store' },
+          },
+        },
+        warnings: [],
+      }),
+    });
+    const root = await tempWorkingCopy({ 'src/pages/home.json': '{}' });
+    // A folder where the source file should be: reading it fails, and it is not a missing file.
+    await mkdir(join(root, 'src/settings/shipping.json'), { recursive: true });
+    const body = await (
+      await appOver(dir, root).request('/api/documents?key=pages/home')
+    ).json();
+    expect(body.placeholders).toEqual({
+      store: { from: 'settings/shipping#name' },
     });
   });
 

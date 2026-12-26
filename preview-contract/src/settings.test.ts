@@ -231,7 +231,7 @@ describe('parseSettings', () => {
     ],
     [
       { placeholders: { t: 'x' } },
-      'placeholders.t must be an object with from and label',
+      'placeholders.t must be an object with from',
     ],
     [
       { placeholders: { t: { from: 'x/y', label: 'A' } } },
@@ -242,7 +242,7 @@ describe('parseSettings', () => {
       'placeholders.t from must be "collection/name#field"',
     ],
     [
-      { placeholders: { t: { from: 'x/y#z' } } },
+      { placeholders: { t: { from: 'x/y#z', label: 1 } } },
       'placeholders.t label must be a string',
     ],
     [
@@ -253,6 +253,22 @@ describe('parseSettings', () => {
     expect(failureOf({ version: 1, ...value })).toBe(
       `anangke.json: ${message}`,
     );
+  });
+
+  it('accepts a code without a label', () => {
+    expect(
+      parse({
+        version: 1,
+        placeholders: { threshold: { from: 'settings/shipping#threshold' } },
+      }),
+    ).toEqual({
+      settings: {
+        placeholders: {
+          threshold: { from: 'settings/shipping#threshold' },
+        },
+      },
+      warnings: [],
+    });
   });
 
   it('warns on unknown keys at every level, with the nearest name', () => {

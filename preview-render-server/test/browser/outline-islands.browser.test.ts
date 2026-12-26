@@ -150,7 +150,7 @@ describe('an element with no box of its own', () => {
       path: ['pairs', 1],
     });
     await vi.waitFor(() =>
-      expect(edges('avc-outline')).toStrictEqual(edges('#pairs', 6)),
+      expect(edges('avc-outline')).toStrictEqual(edges('#pairs', 7)),
     );
     expect(document.querySelector('avc-moved')?.getClientRects()).toHaveLength(
       0,

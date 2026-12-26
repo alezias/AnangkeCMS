@@ -157,6 +157,20 @@ const DOCUMENTS: Record<string, unknown> = {
       qty: { from: 'shop/info#count' },
     },
   },
+  // The codes of its help text read the headline of pages/home: the draft of that headline, when this session has one, is
+  // what the code draws.
+  'pages/shelf': {
+    key: 'pages/shelf',
+    format: 'json',
+    editable: true,
+    revision: 'r7',
+    buildTime: false,
+    value: { greetingTemplate: 'Hi', headline: 'Shelf' },
+    placeholders: {
+      store: { from: 'pages/home#headline', text: 'Welcome' },
+      qty: { from: 'shop/info#count' },
+    },
+  },
   'pages/codes': {
     key: 'pages/codes',
     format: 'json',
@@ -205,12 +219,14 @@ function servicesStub(): FieldServices {
 async function sessionAndForm(
   key: string,
   nameOf?: (key: string) => string | undefined,
+  beforeOpen?: (session: DocumentSession) => Promise<void>,
 ): Promise<{ root: HTMLElement; session: DocumentSession }> {
   const session = createDocumentSession({
     fetchImpl: fakeFetch(),
     store: createDraftStore(),
     changed: vi.fn(),
   });
+  await beforeOpen?.(session);
   await session.open(key);
   const root = document.createElement('div');
   render(
@@ -449,20 +465,36 @@ describe('DocumentForm: the codes of a help text', () => {
   it('draws a code with the saved value its document gave when the form opened, and a code with none as written', async () => {
     const root = await formOf('pages/codes');
     expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
-      'Keep {store}Shop and {qty} as they are.',
+      'Keep {store} Shop and {qty} as they are.',
+    ]);
+  });
+
+  it('draws a code with the unsaved draft of the document it reads from, when that document is not the open one', async () => {
+    const { root } = await sessionAndForm(
+      'pages/shelf',
+      undefined,
+      async (session) => {
+        await session.open('pages/home');
+        await act(() => {
+          session.write(['headline'], 'Hello');
+        });
+      },
+    );
+    expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
+      'Keep {store} Hello and {qty} as they are.',
     ]);
   });
 
   it('draws a code of the open document with its draft value, as the form changes it', async () => {
     const { root, session } = await sessionAndForm('pages/self');
     expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
-      'Keep {store}Welcome and {qty} as they are.',
+      'Keep {store} Welcome and {qty} as they are.',
     ]);
     await act(() => {
       session.write(['headline'], 'Hello');
     });
     expect(describedBy(root, control(root, 'greetingTemplate'))).toStrictEqual([
-      'Keep {store}Hello and {qty} as they are.',
+      'Keep {store} Hello and {qty} as they are.',
     ]);
   });
 });

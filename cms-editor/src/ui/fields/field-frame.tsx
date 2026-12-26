@@ -54,8 +54,7 @@ function withCodes(text: string, codeText: CodeText): ComponentChildren {
     if (value === undefined) return `{${part}}`;
     return (
       <span class="code-value">
-        <code>{`{${part}}`}</code>
-        <b>{value}</b>
+        <code>{`{${part}}`}</code> <b>{value}</b>
       </span>
     );
   });

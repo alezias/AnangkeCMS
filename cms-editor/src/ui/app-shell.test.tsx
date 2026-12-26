@@ -97,6 +97,7 @@ function sessionStub(): DocumentSession {
     write: vi.fn(),
     treeOf: async () => undefined,
     searchable: async () => undefined,
+    draftOf: () => undefined,
     listed: async () => false,
     savedAt: () => undefined,
     savedValue: () => signal<unknown>(undefined),

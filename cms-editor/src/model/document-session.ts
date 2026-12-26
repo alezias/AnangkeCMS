@@ -92,6 +92,13 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
+  /** The unsaved draft of a document, whole, with its format: undefined when it has none, or when this session has not read
+   *  the document. Read at once, so a caller reads it when it draws. */
+  draftOf(
+    key: string,
+  ):
+    | { readonly value: unknown; readonly format: DocumentBody['format'] }
+    | undefined;
   /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
    *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
   listed(key: string): Promise<boolean>;
@@ -335,6 +342,14 @@ export function createDocumentSession(
       return (
         answer.ok && answer.body.documents.some((item) => item.key === key)
       );
+    },
+
+    draftOf(key) {
+      const doc = records.get(key);
+      const entry = store.entry(key)?.peek();
+      return doc === undefined || entry === undefined || !entry.dirty
+        ? undefined
+        : { value: entry.value, format: doc.format };
     },
 
     async searchable(key) {

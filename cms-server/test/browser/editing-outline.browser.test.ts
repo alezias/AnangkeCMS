@@ -1,6 +1,7 @@
 // Browser. The outline in the preview of the field being edited, driven through the editor and the real preview of the
 // sample site: it surrounds the field's element while the field has the focus, flashes on a change, follows a scroll, and
-// for a field with no position of its own surrounds its relative. The texts are the English ones of
+// for a field with no position of its own surrounds its list item. The preview also comes back to a field that is edited
+// after a scroll away, and goes to a list item that is opened. The texts are the English ones of
 // cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -55,7 +56,7 @@ async function opened(
   return frame;
 }
 
-/** Waits until the box surrounds the element: 6 px around it, kept inside the sides of the view. */
+/** Waits until the box surrounds the element: 7 px around it, kept inside the sides of the view. */
 async function surrounds(frame: Frame, selector: string): Promise<void> {
   await frame.waitForFunction(
     (query) => {
@@ -68,10 +69,10 @@ async function surrounds(frame: Frame, selector: string): Promise<void> {
       const near = (a: number, b: number) => Math.abs(a - b) < 1;
       return (
         box.width > 0 &&
-        near(box.left, Math.max(at.left - 6, 2)) &&
-        near(box.top, at.top - 6) &&
-        near(box.right, Math.min(at.right + 6, width - 2)) &&
-        near(box.bottom, at.bottom + 6)
+        near(box.left, Math.max(at.left - 7, 3)) &&
+        near(box.top, at.top - 7) &&
+        near(box.right, Math.min(at.right + 7, width - 3)) &&
+        near(box.bottom, at.bottom + 7)
       );
     },
     selector,
@@ -163,6 +164,105 @@ describe('the outline of the field being edited', () => {
           .waitFor();
         await page.locator('#field-main-0-icon').focus();
         await surrounds(frame, 'footer .social-icons li:nth-child(1) a');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('comes back to the field being edited after a scroll away, on a press and on typing', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          `/${POST}`,
+          POST,
+        );
+        const inView = () =>
+          frame.waitForFunction(
+            () => {
+              const at = document
+                .querySelector('article h1')
+                ?.getBoundingClientRect();
+              return (
+                at !== undefined && at.bottom > 0 && at.top < window.innerHeight
+              );
+            },
+            undefined,
+            { timeout: 30_000 },
+          );
+        const scrollAway = async () => {
+          await frame.evaluate(() =>
+            window.scrollTo({ top: 1e6, behavior: 'instant' }),
+          );
+          expect(
+            await frame.evaluate(
+              () =>
+                (document.querySelector('article h1')?.getBoundingClientRect()
+                  .bottom ?? 0) <= 0,
+            ),
+          ).toBe(true);
+        };
+        const title = page.locator('#field-title');
+        await title.click();
+        await surrounds(frame, 'article h1');
+
+        await scrollAway();
+        await title.click();
+        await inView();
+
+        await scrollAway();
+        await title.press('End');
+        await title.press('!');
+        await inView();
+        await surrounds(frame, 'article h1');
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('goes to a list item that is opened by a key, and outlines the whole of it', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browser?.newContext();
+      if (context === undefined) throw new Error('Chromium did not start');
+      try {
+        const page = await context.newPage();
+        const frame = await opened(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          '/faq',
+          SOCIAL,
+        );
+        const toggle = page.locator('section.form .row-toggle').first();
+        // The first press opens the row once the probe has answered: the button says so.
+        await toggle.click();
+        await page
+          .getByRole('button', { name: 'Show in preview' })
+          .first()
+          .waitFor();
+        await toggle.click();
+        await frame.evaluate(() =>
+          window.scrollTo({ top: 0, behavior: 'instant' }),
+        );
+        await toggle.press('Enter');
+        await surrounds(frame, 'footer .social-icons li:nth-child(1) a');
+        await frame.waitForFunction(
+          () => {
+            const at = document
+              .querySelector('footer .social-icons li a')
+              ?.getBoundingClientRect();
+            return at !== undefined && at.top < window.innerHeight;
+          },
+          undefined,
+          { timeout: 30_000 },
+        );
       } finally {
         await context.close();
       }

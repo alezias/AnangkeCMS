@@ -670,9 +670,11 @@ describe('App click-to-field', () => {
       expect(alsoOf(root).names).toStrictEqual(['One › Shared']),
     );
     // The link is not the page: the page is asked to show the field.
-    expect(shell.scrollTo).toHaveBeenCalledExactlyOnceWith('pages/two', [
-      'shared',
-    ]);
+    expect(shell.scrollTo).toHaveBeenCalledExactlyOnceWith(
+      'pages/two',
+      ['shared'],
+      undefined,
+    );
   });
 
   it('offers the address beside a field the page named, by its label alone', async () => {
