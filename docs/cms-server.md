@@ -163,7 +163,7 @@ A save never converts a format. Read-only formats (`toml`, `other`) answer `422 
 
 ### Media (D5, D12)
 
-`POST /api/media` takes a raw image body (`image/png`, `jpeg`, `webp`, `avif` or `gif`), at most 10 MB, measures it once with `sharp` (SVG, TIFF and decompression bombs are refused with 415), stores it as `.cms/<site>/staging/<sha256>.<ext>` and answers `201 { id, url, width, height, format }`. The `url` is on the CMS origin, `/media/staging/<name>`; the name is a hash that cannot be guessed, and the file is served without a cookie so that the preview iframe can load it. A save moves the image into `media.folder` (default `src/assets/uploads`) as `<id16>.<format>`, where `id16` is the `images.json` hash. `media.json` caches the metadata, keyed by the full id. Uploads go only into `image()` fields. A public-image field (a string with the `public-image` hint) holds a path into `public/`: the editor lists the choices with `GET /api/media/public`, and a save only warns when such a path has no file.
+`POST /api/media` takes a raw image body (`image/png`, `jpeg`, `webp`, `avif` or `gif`), at most 10 MB, measures it once with `sharp` (SVG, TIFF and decompression bombs are refused as `media-unreadable`), stores it as `.cms/<site>/staging/<sha256>.<ext>` and answers `201 { id, url, width, height, format }`. The `url` is on the CMS origin, `/media/staging/<name>`; the name is a hash that cannot be guessed, and the file is served without a cookie so that the preview iframe can load it. A save moves the image into `media.folder` (default `src/assets/uploads`) as `<id16>.<format>`, where `id16` is the `images.json` hash. `media.json` caches the metadata, keyed by the full id. Uploads go only into `image()` fields. A public-image field (a string with the `public-image` hint) holds a path into `public/`: the editor lists the choices with `GET /api/media/public`, and a save only warns when such a path has no file.
 
 ## The git model
 
@@ -294,7 +294,7 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
 | `POST /api/changes/undo` | Takes saved changes back to the published version (see above) | 200, 400, 409, 413, 422, 500, 503 |
 | `GET /api/overlay` | The working copy against the bundle in the render request's shape (`{ documents, media }`) | 200, 500 `changes-unavailable`, plus the bundle errors |
-| `POST /api/media` | An upload to staging | 201, plain-text 413 (over 10 MB or empty) and 415 (type, or not a readable image) |
+| `POST /api/media` | An upload to staging | 201; a refusal answers its code: `media-size` 413 (over 10 MB or empty), `media-type` 415 (type), `media-unreadable` 415 (not a readable image) |
 | `GET /api/media/public` | The image files under the site's `public/` folder, for the public image chooser: `{ files: [{ path, size }], truncated }`. `path` is the percent-encoded URL the site serves the file at, `size` is in bytes, the list is in path order and holds at most 5,000 files (`truncated` is set when the cap cut it). A live walk of the working copy, never a bundle field. Symlinks and junctions are never followed: inside the tree they are skipped, and a file name with a backslash is not listed. A file that vanishes or changes type during the walk is skipped, files are looked at 16 at a time, and the walk stops at the first additional eligible image after the cap, which makes `truncated` exact; each folder it visits is still read and sorted in full. The optional `folder` query narrows the walk to a sub-folder of `public/`. It is refused as written, with `400 invalid-path`, when it has a backslash, a `..` segment anywhere, a leading `/` or a drive letter. It is also refused with `400 invalid-path` when `public/` itself, or any part of the folder, is a symlink or junction (so a link that the default walk skips cannot be listed under its alias), or when the real path leaves the site's `public/`. A folder that does not exist is an empty listing. Registered with the working copy; no bundle needed | 200, 400 |
 | `GET /api/media/usage` | Which documents name each image. No parameters. `{ images: [{ file, usedBy: [{ document, path }] }], unread: [{ document, reason }], complete }`; see [Image usage](#image-usage). With the bundle and the working copy | 200, 500, 503 |
 | `GET /media/staging/<file>` | A staged image, immutable and cacheable, readable cross-origin | 200, plain-text 404 |
@@ -374,6 +374,9 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `publish-in-progress` | 409 | `message` | A publish is running: a save or a second publish is refused, nothing written |
 | `remote-moved` | 409 | `message` | The remote moved while a candidate built; publish again |
 | `build-failed` | 424 | `message`, `firstError` | The candidate did not build; nothing was pushed |
+| `media-type` | 415 | `message` | An upload whose type is not PNG, JPEG, WebP, AVIF or GIF |
+| `media-size` | 413 | `message` | An upload over 10 MB, or an empty one |
+| `media-unreadable` | 415 | `message` | Bytes that are not an image the CMS can read: also SVG, TIFF and a decompression bomb |
 | `internal_error` | 500 | | An error no route caught (`server.ts`) |
 
 ## Configuration and secrets

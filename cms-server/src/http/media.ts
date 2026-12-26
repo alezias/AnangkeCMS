@@ -1,11 +1,12 @@
 // POST /api/media and GET /media/staging/<file>. Hono only
 // routes: the checks and the files live in media/ and in body.ts and guard.ts.
-import type { MediaBody } from 'cms-contract';
+import { apiError, type MediaBody } from 'cms-contract';
 import { Hono } from 'hono';
 import { type MediaFormat, measureImage } from '../media/measure.ts';
 import { recordMedia } from '../media/metadata.ts';
 import { readStaged, stagedFormat, stageImage } from '../media/staging.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
+import { errorResponse } from './errors.ts';
 import { rejectUnlessContentType } from './guard.ts';
 
 /** Largest upload, in bytes: 10 MB, the limit the removed stopgap route used. */
@@ -38,7 +39,11 @@ const CONTENT_TYPE_OF: Record<MediaFormat, string> = {
 };
 
 const tooLarge = () =>
-  new Response('Image must be between 1 byte and 10 MB', { status: 413 });
+  errorResponse(
+    apiError('media-size', {
+      message: 'Image must be between 1 byte and 10 MB',
+    }),
+  );
 
 export function mediaRoutes(deps: MediaRouteDeps): Hono {
   const app = new Hono();
@@ -53,9 +58,11 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       .replace(/;.*/s, '')
       .trim();
     if (!UPLOAD_TYPES.has(declared)) {
-      return new Response(`Supported types: ${[...UPLOAD_TYPES].join(', ')}`, {
-        status: 415,
-      });
+      return errorResponse(
+        apiError('media-type', {
+          message: `Supported types: ${[...UPLOAD_TYPES].join(', ')}`,
+        }),
+      );
     }
 
     let bytes: Uint8Array;
@@ -70,7 +77,9 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
     // Measured once, here: an SVG, a TIFF or a bomb is refused with 415.
     const measures = await measureImage(bytes);
     if (measures === undefined) {
-      return new Response('Not a readable image', { status: 415 });
+      return errorResponse(
+        apiError('media-unreadable', { message: 'Not a readable image' }),
+      );
     }
     const { id, name } = await stageImage(
       deps.stagingDir,

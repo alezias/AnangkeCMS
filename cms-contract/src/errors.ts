@@ -1,7 +1,7 @@
 // The error codes of the CMS API. One table holds each code with its HTTP status and the fields its
 // body adds beside `error`. Routes and the save and publish stages build every error answer with `apiError`, which takes
-// only a code of this table, so a code that is not in the union does not compile. Plain-text answers (media, the cross-site
-// refusal) are not in the table: they carry no code.
+// only a code of this table, so a code that is not in the union does not compile. Plain-text answers (the guards' refusals)
+// are not in the table: they carry no code.
 import { z } from 'zod';
 import {
   conflictingDocumentSchema,
@@ -80,6 +80,10 @@ export const errorTable = {
     status: 424,
     fields: z.object({ message: z.string(), firstError: z.string() }),
   },
+  // POST /api/media: an upload the server refuses (http/media.ts).
+  'media-type': { status: 415, fields: messageFields },
+  'media-size': { status: 413, fields: messageFields },
+  'media-unreadable': { status: 415, fields: messageFields },
   // Answered by the server itself, outside the routes (server.ts).
   internal_error: { status: 500, fields: noFields },
 } as const;

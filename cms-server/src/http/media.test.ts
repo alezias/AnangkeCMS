@@ -145,10 +145,13 @@ describe('POST /api/media: the answer and the stored file', () => {
     expect(fs.readdirSync(stagingDir)).toEqual([`${PNG_HASH}.png`]);
   });
 
-  it('answers 415 with a plain message for bytes that are not a readable image', async () => {
+  it('answers 415 with the code media-unreadable for bytes that are not a readable image', async () => {
     const response = await upload('not an image', 'image/png');
     expect(response.status).toBe(415);
-    expect(await text(response)).toBe('Not a readable image');
+    expect(await response.json()).toEqual({
+      error: 'media-unreadable',
+      message: 'Not a readable image',
+    });
     expect(fs.existsSync(stagingDir)).toBe(false);
   });
 
@@ -163,16 +166,21 @@ describe('POST /api/media: the answer and the stored file', () => {
   it('answers 415 to a header whose pixel count is over the limit (a decompression bomb)', async () => {
     const response = await upload(pngWithHeader(20000, 20000), 'image/png');
     expect(response.status).toBe(415);
-    expect(await text(response)).toBe('Not a readable image');
+    expect(await response.json()).toEqual({
+      error: 'media-unreadable',
+      message: 'Not a readable image',
+    });
     expect(fs.existsSync(stagingDir)).toBe(false);
   });
 
   it('lists the supported types in the 415 answer for an unsupported declared type', async () => {
     const response = await upload('<svg/>', 'image/svg+xml');
     expect(response.status).toBe(415);
-    expect(await text(response)).toBe(
-      'Supported types: image/png, image/jpeg, image/webp, image/avif, image/gif',
-    );
+    expect(await response.json()).toEqual({
+      error: 'media-type',
+      message:
+        'Supported types: image/png, image/jpeg, image/webp, image/avif, image/gif',
+    });
   });
 
   it.each([
@@ -236,20 +244,29 @@ describe('POST /api/media: size', () => {
   it('answers 413 with the reason to an empty body', async () => {
     const response = await upload(new Uint8Array(0), 'image/png');
     expect(response.status).toBe(413);
-    expect(await text(response)).toBe('Image must be between 1 byte and 10 MB');
+    expect(await response.json()).toEqual({
+      error: 'media-size',
+      message: 'Image must be between 1 byte and 10 MB',
+    });
   });
 
   it('answers 413 to a body over the limit that declares its length', async () => {
     const response = await upload(new Uint8Array(MAX_BYTES + 1), 'image/png');
     expect(response.status).toBe(413);
-    expect(await text(response)).toBe('Image must be between 1 byte and 10 MB');
+    expect(await response.json()).toEqual({
+      error: 'media-size',
+      message: 'Image must be between 1 byte and 10 MB',
+    });
   });
 
   it('answers 413 to a body over the limit that does not declare its length, after reading up to the cap', async () => {
     const { stream, state } = countedBody(11, 1024 * 1024);
     const response = await upload(stream, 'image/png');
     expect(response.status).toBe(413);
-    expect(await text(response)).toBe('Image must be between 1 byte and 10 MB');
+    expect(await response.json()).toEqual({
+      error: 'media-size',
+      message: 'Image must be between 1 byte and 10 MB',
+    });
     // Ten chunks of 1 MiB fit the cap, the eleventh passes it, and nothing after it is read.
     expect(state.pulled).toBe(11);
     expect(fs.existsSync(stagingDir)).toBe(false);

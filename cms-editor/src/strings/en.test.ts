@@ -11,6 +11,15 @@ describe('en', () => {
     expect(en.imageUploadFailed('too big')).toBe(
       'The image was not uploaded: too big',
     );
+    expect(en.imageTypeRefused).toBe(
+      'Use a PNG, JPEG, WebP, AVIF or GIF image.',
+    );
+    expect(en.imageSizeRefused).toBe(
+      'The image must be between 1 byte and 10 MB.',
+    );
+    expect(en.imageUnreadable).toBe(
+      'The file is not an image that can be read.',
+    );
     expect(en.choicesFailed('gone')).toBe(
       'The choices could not be loaded: gone',
     );
