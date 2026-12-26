@@ -28,6 +28,8 @@ function git(
   const result = spawnSync('git', args, {
     cwd,
     encoding: 'utf8',
+    // ls-files --stage lists every file of the worktree, so its output grows with the repository; Node's default limit is 1 MB.
+    maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
   });
   return {

@@ -196,7 +196,9 @@ describe('the preview map in the field rows', () => {
     );
     const { root } = await formOf('pages/one', { shown });
     const title = fieldRow(root, 'Title');
-    expect(title.querySelector('button')?.textContent).toBe(en.showInPreview);
+    expect(title.querySelector('button')?.getAttribute('aria-label')).toBe(
+      en.showInPreview,
+    );
     expect(title.querySelector('.field-mark')).toBeNull();
     expect(
       fieldRow(root, 'Meta').querySelector('.field-mark')?.textContent,

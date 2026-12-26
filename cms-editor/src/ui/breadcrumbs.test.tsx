@@ -216,7 +216,7 @@ describe('Breadcrumbs', () => {
     focusOn(root, '#field-metadata-openGraph-image');
     await settled();
     const items = [...root.querySelectorAll('nav li')];
-    expect(items[0]?.querySelector('button')?.textContent).toBe('metadata');
+    expect(items[0]?.querySelector('button')?.textContent).toBe('Metadata');
     expect(items.at(-1)?.querySelector('button')).toBeNull();
     expect(items.at(-1)?.getAttribute('aria-current')).toBe('location');
     expect(items[0]?.getAttribute('aria-current')).toBeNull();
@@ -226,7 +226,7 @@ describe('Breadcrumbs', () => {
     const { root } = await mounted();
     focusOn(root, '#field-metadata-openGraph-image');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['metadata', 'openGraph', 'image']);
+    expect(stepsOf(root)).toStrictEqual(['Metadata', 'Open graph', 'Image']);
     const items = [...root.querySelectorAll('nav li')];
     expect(
       items.map((item) => item.getAttribute('aria-current')),
@@ -237,10 +237,10 @@ describe('Breadcrumbs', () => {
     const { root } = await mounted();
     focusOn(root, '#field-blocks-1-heading');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 2', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 2', 'Heading']);
     focusOn(root, '#field-tags-0');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['tags', 'Item 1']);
+    expect(stepsOf(root)).toStrictEqual(['Tags', 'Item 1']);
   });
 
   it('keeps the last path when the focus leaves the form, and is empty again for another document', async () => {
@@ -253,7 +253,7 @@ describe('Breadcrumbs', () => {
     outside.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await settled();
     outside.remove();
-    expect(stepsOf(root)).toStrictEqual(['title']);
+    expect(stepsOf(root)).toStrictEqual(['Title']);
     await session.open('post/second');
     await settled();
     expect(stepsOf(root)).toStrictEqual([]);
@@ -271,7 +271,7 @@ describe('Breadcrumbs', () => {
     const reveal = vi.spyOn(session.expand, 'reveal');
     const step = [
       ...root.querySelectorAll<HTMLButtonElement>('nav button'),
-    ].find((button) => button.textContent === 'openGraph');
+    ].find((button) => button.textContent === 'Open graph');
     step?.click();
     await settled();
     expect(reveal).toHaveBeenCalledWith(['metadata', 'openGraph'], 'form');
@@ -284,10 +284,10 @@ describe('Breadcrumbs', () => {
     const { root } = await mounted();
     focusOn(root, 'button[aria-label="Move item 1 down"]');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 1']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 1']);
     focusOn(root, 'button[aria-label="Remove item 2"]');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 2']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 2']);
   });
 
   it('shows a field with an empty key under a name', async () => {
@@ -331,7 +331,7 @@ describe('Breadcrumbs', () => {
     const reveal = vi.spyOn(session.expand, 'reveal');
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('nav button')];
     buttons.find((button) => button.textContent === 'Item 2')?.click();
-    buttons.find((button) => button.textContent === 'blocks')?.click();
+    buttons.find((button) => button.textContent === 'Blocks')?.click();
     expect(reveal.mock.calls).toStrictEqual([
       [['blocks', 1], 'form'],
       [['blocks'], 'form'],
@@ -343,17 +343,17 @@ describe('Breadcrumbs', () => {
     focusOn(root, '#field-title');
     await settled();
     // The `data` level of the file is not a step; the last step is plain text.
-    expect(stepsOf(root)).toStrictEqual(['title']);
+    expect(stepsOf(root)).toStrictEqual(['Title']);
     expect(stepButtonsOf(root)).toHaveLength(0);
 
     // A field of the front matter that is itself named `data` is a step like any other.
     focusOn(root, '#field-data-title');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['data', 'title']);
+    expect(stepsOf(root)).toStrictEqual(['Data', 'Title']);
     const reveal = vi.spyOn(session.expand, 'reveal');
     await act(async () => {
       [...root.querySelectorAll<HTMLButtonElement>('nav button')]
-        .find((button) => button.textContent === 'data')
+        .find((button) => button.textContent === 'Data')
         ?.click();
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
@@ -372,10 +372,11 @@ describe('Breadcrumbs', () => {
     nested.focus();
     nested.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['box', 'hero', 'title']);
+    // The hero names no branch, so its branch is not read from the value: its title is the one of the schema's branch.
+    expect(stepsOf(root)).toStrictEqual(['Box', 'Hero', 'Title']);
     const heroStep = [
       ...root.querySelectorAll<HTMLButtonElement>('nav button'),
-    ].find((button) => button.textContent === 'hero');
+    ].find((button) => button.textContent === 'Hero');
     if (heroStep === undefined) throw new Error('no hero step');
     await act(async () => {
       heroStep.click();
@@ -414,7 +415,7 @@ describe('Breadcrumbs when a control that is not a field is pressed', () => {
     focusOn(root, '#field-title');
     await settled();
     const before = shapeOf(root);
-    expect(before.steps).toStrictEqual(['title']);
+    expect(before.steps).toStrictEqual(['Title']);
     focusOnLooseButton(root);
     await settled();
     expect(shapeOf(root)).toStrictEqual(before);
@@ -514,7 +515,7 @@ describe('Breadcrumbs that do not fit', () => {
 
   it('folds the steps between the first and the last into one button', async () => {
     const { root } = await deep();
-    expect(stepsOf(root)).toStrictEqual(['blocks', '…', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', '…', 'Heading']);
     const more = root.querySelector<HTMLButtonElement>(
       `button[aria-label="${MORE}"]`,
     );
@@ -525,7 +526,7 @@ describe('Breadcrumbs that do not fit', () => {
   it('keeps the first step as a button, and the last step plain text that is current', async () => {
     const { root } = await deep();
     const items = [...root.querySelectorAll('nav li')];
-    expect(items[0]?.querySelector('button')?.textContent).toBe('blocks');
+    expect(items[0]?.querySelector('button')?.textContent).toBe('Blocks');
     expect(items[2]?.querySelector('button')).toBeNull();
     expect(items[2]?.getAttribute('aria-current')).toBe('location');
     expect(items[1]?.getAttribute('aria-current')).toBeNull();
@@ -540,7 +541,7 @@ describe('Breadcrumbs that do not fit', () => {
     expect(document.activeElement).toBe(more);
     more?.click();
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 2', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 2', 'Heading']);
     expect(root.querySelector(`button[aria-label="${MORE}"]`)).toBeNull();
     expect(document.activeElement?.textContent).toBe('Item 2');
     expect(
@@ -565,14 +566,14 @@ describe('Breadcrumbs that do not fit', () => {
     expect(
       root.querySelector('nav ol')?.classList.contains('is-one-line'),
     ).toBe(true);
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 2', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 2', 'Heading']);
   });
 
   it('does not fold a trail of two steps, however narrow the line, and keeps it on one line', async () => {
     const { root } = await mounted();
     focusOn(root, '#field-tags-0');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['tags', 'Item 1']);
+    expect(stepsOf(root)).toStrictEqual(['Tags', 'Item 1']);
     expect(root.querySelector(`button[aria-label="${MORE}"]`)).toBeNull();
     expect(
       root.querySelector('nav ol')?.classList.contains('is-one-line'),
@@ -598,7 +599,7 @@ describe('Breadcrumbs that do not fit', () => {
     expect(items.map((item) => item.getAttribute('title'))).toStrictEqual([
       null,
       null,
-      'image',
+      'Image',
     ]);
   });
 
@@ -610,7 +611,7 @@ describe('Breadcrumbs that do not fit', () => {
     await settled();
     focusOn(root, '#field-metadata-openGraph-image');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['metadata', '…', 'image']);
+    expect(stepsOf(root)).toStrictEqual(['Metadata', '…', 'Image']);
   });
 
   it('measures the trail again when the width of the line changes, and leaves shown steps shown', async () => {
@@ -647,7 +648,7 @@ describe('Breadcrumbs that do not fit', () => {
       ?.click();
     await settled();
     await resize(250);
-    expect(stepsOf(root)).toStrictEqual(['blocks', 'Item 2', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', 'Item 2', 'Heading']);
   });
 
   it('watches the line while the breadcrumbs show, and stops when they go away', async () => {
@@ -691,7 +692,7 @@ describe('Breadcrumbs that do not fit', () => {
     const { root } = await mounted();
     focusOn(root, '#field-blocks-0-heading');
     await settled();
-    expect(stepsOf(root)).toStrictEqual(['blocks', '…', 'heading']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', '…', 'Heading']);
   });
 
   it('folds all the steps between the first and the last into the one button, however many there are', async () => {
@@ -768,7 +769,7 @@ describe('Breadcrumbs that do not fit', () => {
       const titles = [...root.querySelectorAll('nav li button')].map((button) =>
         button.getAttribute('title'),
       );
-      expect(titles).toStrictEqual(['blocks', null]);
+      expect(titles).toStrictEqual(['Blocks', null]);
     });
   });
 
@@ -788,7 +789,7 @@ describe('Breadcrumbs that do not fit', () => {
     focusOn(root, '#by-name');
     await settled();
     // The names are the same, the paths are not: this is a new trail, folded again and on one line.
-    expect(stepsOf(root)).toStrictEqual(['blocks', '…', 'x']);
+    expect(stepsOf(root)).toStrictEqual(['Blocks', '…', 'x']);
     expect(line()).toBe(true);
   });
 
@@ -945,7 +946,7 @@ describe('Breadcrumbs and the focus of the page', () => {
     focusIn(outside);
     await settled();
     outside.remove();
-    expect(stepsOf(root)).toStrictEqual(['title']);
+    expect(stepsOf(root)).toStrictEqual(['Title']);
   });
 
   it('ignores a focus event whose target is not an element', async () => {
@@ -963,7 +964,7 @@ describe('Breadcrumbs and the focus of the page', () => {
     }
     await settled();
     expect(errors).toStrictEqual([]);
-    expect(stepsOf(root)).toStrictEqual(['title']);
+    expect(stepsOf(root)).toStrictEqual(['Title']);
   });
 
   it('reveals the field step it is told, from the step of that field', async () => {
@@ -973,7 +974,7 @@ describe('Breadcrumbs and the focus of the page', () => {
     const reveal = vi.spyOn(session.expand, 'reveal');
     const step = [
       ...root.querySelectorAll<HTMLButtonElement>('nav button'),
-    ].find((button) => button.textContent === 'metadata');
+    ].find((button) => button.textContent === 'Metadata');
     step?.click();
     expect(reveal).toHaveBeenCalledExactlyOnceWith(['metadata'], 'form');
   });
@@ -1047,11 +1048,11 @@ describe('Breadcrumbs of the switch that shows a document on the site', () => {
     const steps = await crumbsOf('#field-seo-draft', 'json', {
       seo: { draft: false },
     });
-    expect(steps.slice(-2)).toEqual(['seo', 'draft']);
+    expect(steps.slice(-2)).toEqual(['Seo', 'Draft']);
   });
 
   it('keeps the key when the value is no boolean and the field stays in the form', async () => {
     const steps = await crumbsOf('#field-draft', 'json', { draft: 'yes' });
-    expect(steps.at(-1)).toBe('draft');
+    expect(steps.at(-1)).toBe('Draft');
   });
 });

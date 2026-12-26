@@ -13,7 +13,7 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { InlineRow, type ListRowProps } from './list-row.tsx';
+import { RowButtons } from './list-row.tsx';
 
 const SERVICES: FieldServices = {
   uploadImage: () => Promise.reject(new Error('not used')),
@@ -66,6 +66,14 @@ const SCHEMA = {
       },
     },
     tags: { type: 'array', items: { type: 'string' } },
+    matrix: {
+      type: 'array',
+      items: {
+        type: 'array',
+        description: 'Each row holds words',
+        items: { type: 'string' },
+      },
+    },
   },
 };
 
@@ -85,14 +93,19 @@ const VALUE = {
     { type: 'spacer', size: 4 },
   ],
   tags: ['red', 'blue'],
+  matrix: [['red'], ['green', 'blue']],
 };
 
-function pagesFetch(readOnly = false): FetchLike {
+function pagesFetch(
+  readOnly = false,
+  schema: unknown = SCHEMA,
+  value: unknown = VALUE,
+): FetchLike {
   return async (url) => {
     if (url === '/api/schema')
       return Response.json({
         collections: [
-          { name: 'pages', schema: SCHEMA, ...(readOnly ? { readOnly } : {}) },
+          { name: 'pages', schema, ...(readOnly ? { readOnly } : {}) },
         ],
       });
     return Response.json({
@@ -102,7 +115,7 @@ function pagesFetch(readOnly = false): FetchLike {
       editable: true,
       buildTime: false,
       revision: 'r1',
-      value: structuredClone(VALUE),
+      value: structuredClone(value),
     });
   };
 }
@@ -125,10 +138,12 @@ async function formOf(
     readonly errors?: readonly FieldError[];
     readonly strings?: Strings;
     readonly readOnly?: boolean;
+    readonly schema?: unknown;
+    readonly value?: unknown;
   } = {},
 ) {
   const session = createDocumentSession({
-    fetchImpl: pagesFetch(options.readOnly),
+    fetchImpl: pagesFetch(options.readOnly, options.schema, options.value),
     store: createDraftStore(),
     changed: vi.fn(),
   });
@@ -252,19 +267,27 @@ describe('a list of items with fields', () => {
     ]);
   });
 
-  it('draws a block with its type before its title', async () => {
+  it('draws the tag of a block after its title, and leaves the tag out where the title reads the same', async () => {
     const { root } = await formOf();
     const rows = rowsOf(listOf(root, 'Blocks'));
     expect(
       rows.map((row) => toggleOf(row).querySelector('.row-block')?.textContent),
-    ).toStrictEqual(['banner', 'banner', 'spacer']);
-    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Item 3']);
+    ).toStrictEqual(['Banner', 'Banner', undefined]);
+    // A block with no text takes its tag as its name, so the name is the tag's words and not its position.
+    expect(rows.map(titleOf)).toStrictEqual(['Welcome', 'Second', 'Spacer']);
     // A row of cards has no type to show.
     expect(
       rowsOf(listOf(root, 'Cards')).every(
         (row) => toggleOf(row).querySelector('.row-block') === null,
       ),
     ).toBe(true);
+  });
+
+  it('reads the name of a row before its tag, which is what the button of the row says aloud', async () => {
+    const { root } = await formOf();
+    const rows = rowsOf(listOf(root, 'Blocks'));
+    expect(toggleOf(rows[0] as HTMLElement).textContent).toBe('WelcomeBanner');
+    expect(toggleOf(rows[2] as HTMLElement).textContent).toBe('Spacer');
   });
 
   it('names the buttons of a row by its number, and keeps the Move up of the first row and the Move down of the last disabled', async () => {
@@ -403,6 +426,51 @@ describe('the Add buttons of a list', () => {
   });
 });
 
+describe('the words of a block with no title of its own', () => {
+  it('are the same on its Add button, its tag and the label of its help text', async () => {
+    const block = {
+      oneOf: [
+        {
+          type: 'object',
+          required: ['type'],
+          description: 'Numbered steps.',
+          properties: {
+            type: { const: 'howToOrder' },
+            size: { type: 'number' },
+          },
+        },
+      ],
+      cmsDiscriminator: 'type',
+    };
+    const { root } = await formOf({
+      schema: {
+        type: 'object',
+        properties: {
+          blocks: { type: 'array', items: block },
+          hero: block,
+        },
+      },
+      value: { blocks: [], hero: { type: 'howToOrder' } },
+    });
+    const add = [...listOf(root, 'Blocks').querySelectorAll('button')].find(
+      (button) => button.textContent === en.addBlock('how to order'),
+    );
+    expect(add).toBeDefined();
+    await act(() => {
+      add?.click();
+    });
+    const row = rowsOf(listOf(root, 'Blocks')).at(-1) as HTMLElement;
+    expect(row.querySelector('.row-toggle')?.textContent).toContain(
+      'How to order',
+    );
+    // A block that is not a row of a list is headed by its words.
+    expect(
+      [...root.querySelectorAll('legend')].map((legend) => legend.textContent),
+    ).toContain(en.blockType('how to order'));
+    expect(root.textContent).not.toContain('howToOrder');
+  });
+});
+
 describe('the title of a row', () => {
   it('follows what is typed, and draws the title text only', async () => {
     const { root, session } = await formOf();
@@ -525,10 +593,8 @@ describe('a move that wrote nothing', () => {
     const root = document.createElement('div');
     document.body.append(root);
     const row = (index: number) => (
-      <InlineRow
-        {...({} as ListRowProps)}
+      <RowButtons
         strings={en}
-        path={['tags', 0]}
         index={index}
         count={4}
         disabled={false}
@@ -778,5 +844,84 @@ describe('reveal in a list of rows', () => {
     expect(field?.hasAttribute('data-arrival')).toBe(true);
     expect(root.querySelectorAll('[data-arrival]')).toHaveLength(1);
     expect(document.activeElement?.id).toBe('field-cards-0-title');
+  });
+});
+
+describe('a list of lists', () => {
+  it('keeps the arrows and Remove of each row, and they move and remove it', async () => {
+    const { root } = await formOf();
+    const buttonOf = (row: HTMLElement, name: string) =>
+      row.querySelector<HTMLButtonElement>(`:scope > .row-actions > .${name}`);
+    const rows = rowsOf(listOf(root, 'Matrix'));
+    expect(rows).toHaveLength(2);
+    expect(buttonOf(rows[0] as HTMLElement, 'row-up')?.disabled).toBe(true);
+    expect(buttonOf(rows[0] as HTMLElement, 'row-down')?.disabled).toBe(false);
+    expect(buttonOf(rows[1] as HTMLElement, 'row-down')?.disabled).toBe(true);
+    expect(buttonOf(rows[1] as HTMLElement, 'row-remove')?.disabled).toBe(
+      false,
+    );
+    const valuesOf = (row: HTMLElement | undefined) =>
+      [...(row?.querySelectorAll<HTMLInputElement>('input') ?? [])].map(
+        (input) => input.value,
+      );
+    await act(() => {
+      buttonOf(rows[0] as HTMLElement, 'row-down')?.click();
+    });
+    expect(valuesOf(rowsOf(listOf(root, 'Matrix'))[0])).toStrictEqual([
+      'green',
+      'blue',
+    ]);
+    await act(() => {
+      buttonOf(
+        rowsOf(listOf(root, 'Matrix'))[0] as HTMLElement,
+        'row-remove',
+      )?.click();
+    });
+    expect(rowsOf(listOf(root, 'Matrix')).map(valuesOf)).toStrictEqual([
+      ['red'],
+    ]);
+  });
+
+  it('draws the help text of its items once in each row, and not under the list', async () => {
+    const { root } = await formOf();
+    const list = listOf(root, 'Matrix');
+    const noteIn = (element: Element) =>
+      element.textContent?.split('Each row holds words').length ?? 1;
+    expect(
+      [...list.querySelectorAll(':scope > .field-description')].map(noteIn),
+    ).toStrictEqual([]);
+    expect(rowsOf(list).map(noteIn)).toStrictEqual([2, 2]);
+  });
+});
+
+describe('a row of one value', () => {
+  it('names its control as changed while the value differs from the saved one', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Tags'))[1] as HTMLElement;
+    expect(row.querySelector('label.row-mark')?.textContent).toBe('Tags 2');
+    await act(() => {
+      typeInto(row.querySelector('input') as Element, 'green');
+    });
+    // The name is the label's text and its dot: the dot's own name is the changed word, so the control reads "Tags 2 …".
+    expect(
+      row
+        .querySelector('label.row-mark .draft-dot')
+        ?.getAttribute('aria-label'),
+    ).toBe(en.changedMark);
+    expect(row.querySelector('label.row-mark')?.textContent).toBe('Tags 2');
+  });
+
+  it('draws no label, names its control with its position, and ends with the mark, Undo, the icon, the arrows and remove', async () => {
+    const { root } = await formOf();
+    const row = rowsOf(listOf(root, 'Tags'))[1] as HTMLElement;
+    expect(row.querySelector('.label-line, .label')).toBeNull();
+    const name = row.querySelector('label.row-mark');
+    expect(name?.textContent).toBe('Tags 2');
+    expect(name?.getAttribute('for')).toBe(row.querySelector('input')?.id);
+    expect(
+      [...(row.querySelector('.row-end')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual(['row-mark', 'undo-slot', 'row-actions']);
   });
 });
