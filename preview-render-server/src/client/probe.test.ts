@@ -7,6 +7,7 @@ import {
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as clickModule from './click.ts';
+import type { HoverAsk } from './outline.ts';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
 
@@ -58,8 +59,16 @@ const outlined = vi.hoisted(() => ({
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
   /** The tag each show was given, in the order of `calls`. */
   texts: [] as (string | undefined)[],
+  /** The text each corner tag shows after a call: undefined for a hide. */
+  corners: [] as (string | undefined)[],
+  /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
+  cornerShown: undefined as string | undefined,
   tints: [] as [string, boolean | undefined][],
   ended: 0,
+  /** The movements of a mouse given to the module, and the last question it was given. */
+  points: [] as MouseEvent[],
+  ask: undefined as HoverAsk | undefined,
+  heard: [] as unknown[],
 }));
 vi.mock('./outline.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./outline.ts')>();
@@ -75,9 +84,26 @@ vi.mock('./outline.ts', async (importOriginal) => {
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
         },
+        corner: (
+          text: string | undefined,
+          known: boolean,
+          why?: 'field' | 'positions',
+        ) => {
+          const keeps = outlined.cornerShown !== undefined && why !== 'field';
+          outlined.cornerShown =
+            text !== undefined && (known || keeps) ? text : undefined;
+          outlined.corners.push(outlined.cornerShown);
+        },
         itemOf: actual.createOutline(win, (element) => element).itemOf,
         end: () => {
           outlined.ended += 1;
+        },
+        point: (event: MouseEvent, ask: HoverAsk) => {
+          outlined.points.push(event);
+          outlined.ask = ask;
+        },
+        hear: (data: unknown) => {
+          outlined.heard.push(data);
         },
         tint: (place: readonly number[], up?: boolean) => {
           outlined.tints.push([String(place), up]);
@@ -7035,12 +7061,16 @@ describe('startProbe: the highlight', () => {
     vi.restoreAllMocks();
   });
 
-  /** A page whose probe has answered. */
-  async function probed(): Promise<Harness> {
+  /** A page whose probe has answered, with the answer `answer` gives (the page's own by default). */
+  async function probed(
+    answer: () => Response = () => answerWith(PROBED, tokens),
+  ): Promise<Harness> {
     outlined.made = 0;
     outlined.calls.length = 0;
+    outlined.corners.length = 0;
+    outlined.cornerShown = undefined;
     const h = setup();
-    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    h.fetch.mockResolvedValue(answer());
     document.body.innerHTML = BODY;
     h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
     h.idle();
@@ -7135,6 +7165,122 @@ describe('startProbe: the highlight', () => {
       select('h1'),
       'field',
     ]);
+  });
+
+  it('shows the tag of a field with no place alone on the corner, and none on a box', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    expect(
+      await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' }),
+    ).toStrictEqual([undefined, 'field']);
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+    // A field of the page with a place of its own: no corner.
+    await highlight(h, { ...editing(['title']), tag: 'Title: Hello' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('shows the tag of a field in the head only alone on the corner', async () => {
+    const h = await probed(() =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head><title>xcms4x Guía</title></head><body>${PROBED}</body></html>`,
+        probe: {
+          tokens: { ...tokens, xcms4x: titleToken(['meta']) },
+          capped: false,
+        },
+      }),
+    );
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+  });
+
+  it('shows the tag of a switch the page does not show, which no token stands for, alone on the corner', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+  });
+
+  it('keeps the tag of a field in a section on its section, and gives the corner none', async () => {
+    const h = await probed();
+    await highlight(h, {
+      ...editing(['links', 0, 'anchor']),
+      tag: 'Ancla: por-que',
+    });
+    expect(outlined.texts.at(-1)).toBe('Ancla: por-que');
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('follows the typing of a field with no place on the corner, and goes when the focus leaves it or the page resets', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    const field = editing(['meta']);
+    await highlight(h, { ...field, tag: 'Meta título: Gu' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Gu');
+    await highlight(h, { ...field, tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBe('Meta título: Guía');
+    await highlight(h, { kind: 'none' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    await highlight(h, { ...field, tag: 'Meta título: Guía' });
+    h.probe.reset();
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('gives no corner tag for a document the page does not read', async () => {
+    const h = await probed(() =>
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    await highlight(h, {
+      kind: 'editing',
+      document: 'blog/other',
+      path: ['meta'],
+      tag: 'Meta título: Guía',
+    });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  it('gives no corner tag before the probe has answered, and shows it once the answer shows the field has no place', async () => {
+    outlined.corners.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      answerWith(PROBED, { ...tokens, xcms4x: titleToken(['meta']) }),
+    );
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    h.idle();
+    await vi.waitFor(() =>
+      expect(outlined.corners.at(-1)).toBe('Meta título: Guía'),
+    );
+  });
+
+  it('keeps the tag of a switch through a change of its value while a probe is due, and shows the new text at once', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    // The value changed: the page renders again, and its probe is due until it answers.
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: Sí' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: Sí');
+    expect(outlined.corners.every((text) => text !== undefined)).toBe(true);
+  });
+
+  it('gives a new field no corner tag while a probe is due, though the field before it had one, and shows it once the probe answers', async () => {
+    const h = await probed();
+    await highlight(h, { ...editing(['published']), tag: 'Publicada: no' });
+    expect(outlined.corners.at(-1)).toBe('Publicada: no');
+    // Each probe reads its own response: the body of one answer can be read once.
+    h.fetch.mockImplementation(async () => answerWith(PROBED, tokens));
+    h.probe.rendered('/blog/c', ['blog/a'], { documents: {}, media: {} });
+    await highlight(h, { ...editing(['meta']), tag: 'Meta título: Guía' });
+    expect(outlined.corners.at(-1)).toBeUndefined();
+    h.idle();
+    await vi.waitFor(() =>
+      expect(outlined.corners.at(-1)).toBe('Meta título: Guía'),
+    );
   });
 
   it('starts the outline over for the same path in another document', async () => {
@@ -8154,5 +8300,136 @@ describe('startProbe: a field in no list that names a document', () => {
     const box = document.querySelector('li:nth-child(2)');
     expect(revealed.sink).toStrictEqual([box]);
     expect(revealed.checked.at(-1)).toBe(box);
+  });
+});
+
+describe('startProbe: the hover', () => {
+  const mouse = (
+    target: Element | string = 'h1',
+    pointerType = 'mouse',
+    point = { clientX: 5, clientY: 6 },
+  ): void => {
+    (typeof target === 'string'
+      ? document.querySelector(target)!
+      : target
+    ).dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType,
+        ...point,
+      }),
+    );
+  };
+
+  /** A page with Edit on whose probe has found the title in its h1 and nothing in its aside. */
+  async function hovering(
+    loadOutline?: Parameters<typeof startProbe>[0]['loadOutline'],
+  ): Promise<Harness> {
+    outlined.points.length = 0;
+    outlined.heard.length = 0;
+    outlined.ask = undefined;
+    const h = setup(loadOutline ? { loadOutline } : {});
+    h.fetch.mockResolvedValue(
+      answerWith('<h1>xcms1x Hello</h1><aside>More</aside>', {
+        xcms1x: titleToken(['title']),
+      }),
+    );
+    document.body.innerHTML = '<h1>Hello</h1><aside>More</aside>';
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    h.sent.length = 0;
+    return h;
+  }
+
+  it('loads the module that draws at the first mouse movement in Edit, not when Edit turns on', async () => {
+    const loadOutline = vi.fn(() => import('./outline.ts'));
+    await hovering(loadOutline);
+    expect(loadOutline).not.toHaveBeenCalled();
+    mouse();
+    await vi.waitFor(() => expect(outlined.points).toHaveLength(1));
+    expect(loadOutline).toHaveBeenCalledTimes(1);
+    mouse();
+    expect(outlined.points).toHaveLength(2);
+    expect(loadOutline).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['touch', 'pen', ''])(
+    'loads nothing for a pointer of type "%s"',
+    async (type) => {
+      const loadOutline = vi.fn(() => import('./outline.ts'));
+      await hovering(loadOutline);
+      mouse('h1', type);
+      expect(loadOutline).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes no movement in Browse', async () => {
+    const loadOutline = vi.fn(() => import('./outline.ts'));
+    const h = await hovering(loadOutline);
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    mouse();
+    expect(loadOutline).not.toHaveBeenCalled();
+    expect(outlined.points).toEqual([]);
+  });
+
+  it('asks the editor for the field whose position is known, and says where it is', async () => {
+    const h = await hovering();
+    mouse();
+    await vi.waitFor(() => expect(outlined.ask).toBeDefined());
+    const title = document.querySelector('h1')!;
+    expect(outlined.ask?.(title, 5, 6)).toEqual({
+      at: title,
+      document: 'blog/a',
+      path: ['title'],
+    });
+    expect(h.sent).toEqual([
+      {
+        type: 'preview:hover',
+        text: 'Hello',
+        tag: 'H1',
+        x: 5,
+        y: 6,
+        target: 'text',
+        document: 'blog/a',
+        path: ['title'],
+      },
+    ]);
+  });
+
+  it('asks nothing where no position is known, so a click there would search its text', async () => {
+    const h = await hovering();
+    mouse('aside');
+    await vi.waitFor(() => expect(outlined.ask).toBeDefined());
+    expect(
+      outlined.ask?.(document.querySelector('aside')!, 5, 6),
+    ).toBeUndefined();
+    expect(h.sent).toEqual([]);
+  });
+
+  it('asks nothing once Edit is off', async () => {
+    const h = await hovering();
+    mouse();
+    await vi.waitFor(() => expect(outlined.ask).toBeDefined());
+    h.probe.handle({ type: 'preview:edit-clicks', on: false });
+    expect(outlined.ask?.(document.querySelector('h1')!, 5, 6)).toBeUndefined();
+    expect(h.sent).toEqual([]);
+  });
+
+  it('gives the module that draws each message of the editor', async () => {
+    const h = await hovering();
+    mouse();
+    await vi.waitFor(() => expect(outlined.points).toHaveLength(1));
+    const answer = {
+      type: 'preview:hover-name',
+      document: 'blog/a',
+      path: ['title'],
+      name: 'Title',
+    };
+    h.probe.handle(answer);
+    expect(outlined.heard).toEqual([answer]);
   });
 });

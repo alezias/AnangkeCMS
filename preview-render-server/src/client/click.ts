@@ -231,13 +231,22 @@ export function resolveClick(
   page: ClickPage,
   element: Element,
   caret: Caret,
+  /** Told the element that stands for the field: where it was found, or the block of a body. */
+  hit?: (at: Element) => void,
 ): ClickedField | undefined {
   const starts = bodyStarts(page);
-  const field = (entry: ProbeToken, block?: Element): ClickedField => ({
-    document: entry.document,
-    path: entry.path,
-    ...(block && blockText(block, caret)),
-  });
+  const field = (
+    entry: ProbeToken,
+    at: Element,
+    block?: Element,
+  ): ClickedField => {
+    hit?.(block ?? at);
+    return {
+      document: entry.document,
+      path: entry.path,
+      ...(block && blockText(block, caret)),
+    };
+  };
   const marked = markedDocument(element);
   let node: Element | null = element;
   while (node && node !== page.body && node !== marked) {
@@ -254,6 +263,7 @@ export function resolveClick(
         if (entry && page.trusted(node, locator, entry))
           return field(
             entry,
+            node,
             isBody(entry) && locator.attribute === undefined
               ? blockOf(element, firstBlock(node, entry.list))
               : undefined,
@@ -262,17 +272,17 @@ export function resolveClick(
       return undefined;
     }
     const entry = bodyOfBlock(node, starts);
-    if (entry !== undefined) return field(entry, blockOf(element, node));
+    if (entry !== undefined) return field(entry, node, blockOf(element, node));
     if (node === element) {
       // The space between two blocks belongs to their container.
       for (const [start, entry] of starts)
-        if (start.parentElement === node) return field(entry);
+        if (start.parentElement === node) return field(entry, node);
       // What the element holds comes before what is around it. Of several texts none is the clicked one.
       const [text, other] =
         !marked && page.body.contains(node) ? textsInside(page, node) : [];
       if (other) return undefined;
       // A body alone is left to the rule of its blocks.
-      if (text && !isBody(text)) return field(text);
+      if (text && !isBody(text)) return field(text, node);
     }
     node = node.parentElement;
   }

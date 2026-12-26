@@ -64,6 +64,10 @@ export interface ClickPoint {
 /** The width of the frame's border, which its page starts after. */
 const FRAME_BORDER = 1;
 
+/** The room the stage gives the Edit edge on each side (its padding in shell.css). clientWidth and clientHeight count it, the
+ *  observer's size does not, so the first measure takes it out too. */
+const STAGE_ROOM = 5;
+
 /** The note of a click that leads nowhere, drawn over the frame by the editor. `point` is the click's place in the box. */
 function ClickNote({
   point,
@@ -168,7 +172,10 @@ export function Frame({
       setPane((was) =>
         was.width === width && was.height === height ? was : { width, height },
       );
-    measure(element.clientWidth, element.clientHeight);
+    measure(
+      element.clientWidth - 2 * STAGE_ROOM,
+      element.clientHeight - 2 * STAGE_ROOM,
+    );
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;

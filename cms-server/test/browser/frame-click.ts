@@ -3,9 +3,12 @@
 // the pane is narrower than the chosen width.
 import type { Locator, Page } from 'playwright';
 
-/** Clicks the middle of a preview element (a locator in the preview frame) with the real pointer, at the place where the
- *  scaled frame draws it. */
-export async function clickInFrame(page: Page, target: Locator): Promise<void> {
+/** The point of the page where the scaled frame draws the middle of a preview element (a locator in the preview frame),
+ *  once it is scrolled into view. */
+export async function pointInFrame(
+  page: Page,
+  target: Locator,
+): Promise<{ x: number; y: number }> {
   await target.scrollIntoViewIfNeeded();
   const inside = await target.evaluate((element) => {
     const box = element.getBoundingClientRect();
@@ -21,8 +24,14 @@ export async function clickInFrame(page: Page, target: Locator): Promise<void> {
       scale: box.width / iframe.offsetWidth,
     };
   });
-  await page.mouse.click(
-    drawn.left + inside.x * drawn.scale,
-    drawn.top + inside.y * drawn.scale,
-  );
+  return {
+    x: drawn.left + inside.x * drawn.scale,
+    y: drawn.top + inside.y * drawn.scale,
+  };
+}
+
+/** Clicks the middle of a preview element with the real pointer, at the place where the scaled frame draws it. */
+export async function clickInFrame(page: Page, target: Locator): Promise<void> {
+  const { x, y } = await pointInFrame(page, target);
+  await page.mouse.click(x, y);
 }

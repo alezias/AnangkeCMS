@@ -650,7 +650,7 @@ section[aria-label] {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  padding: 1rem;
+  padding: calc(1rem - 5px) 1rem 1rem;
   /* The margin around the framed page is the surface, so a white page does not glare against a dark editor. */
   background: var(--surface);
 }
@@ -822,6 +822,11 @@ button > svg {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  /* The room the Edit edge is drawn in, around the frame's box. The padding is inside the scroll area, so overflow does not clip
+     the edge. The negative margin on the sides and the bottom leaves the page where it was; the top has none, because the pane's
+     top padding is 5 px less instead, which moves the toolbar up 5 px. frame.tsx takes this room out of the size it measures. */
+  padding: 5px;
+  margin: 0 -5px -5px;
 }
 
 .preview-box {
@@ -829,7 +834,8 @@ button > svg {
   margin-inline: auto;
 }
 
-/* In Edit the frame has an accent edge, drawn inside the box so the page does not move: an outline, not a border. */
+/* In Edit the frame has an accent edge, drawn outside the box, in the stage's room, so it never covers the page: an outline, not a
+   border, and the page does not move. */
 .preview-box[data-clicks="edit"]::after {
   content: "";
   position: absolute;
@@ -837,7 +843,7 @@ button > svg {
   z-index: 1;
   pointer-events: none;
   outline: 5px solid var(--accent);
-  outline-offset: -5px;
+  outline-offset: 0;
 }
 
 /* While the cover shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight. */
