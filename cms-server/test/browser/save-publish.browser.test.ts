@@ -98,8 +98,10 @@ describe('editor save and publish', () => {
             response.url().endsWith('/api/publish') &&
             response.request().method() === 'POST',
         );
+        // The button is named by the count of saved documents only once the server's list is read after the reload, so the
+        // test waits for that name: the two documents saved above.
         await page
-          .getByRole('button', { name: 'Publish', exact: true })
+          .getByRole('button', { name: 'Publish (2)', exact: true })
           .click();
         const answer = await publish;
         expect(answer.status()).toBe(200);
