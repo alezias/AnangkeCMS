@@ -199,6 +199,11 @@ describe('en', () => {
     expect(en.nodeStopped).toBe('The preview node is stopped.');
     expect(en.nodeStarting).toBe('The preview node is starting.');
     expect(en.nodeRestarting).toBe('The preview node is restarting.');
+    expect(en.openingSite).toBe('Opening your site…');
+    expect(en.slowStart).toBe('This is taking longer than usual…');
+    expect(en.firstBuildStart).toBe(
+      'Preparing your site for the first time. This can take a few minutes.',
+    );
     expect(en.previewUnanswered).toBe(
       'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
     );

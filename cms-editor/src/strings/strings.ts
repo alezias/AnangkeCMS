@@ -161,6 +161,12 @@ export interface Strings {
   readonly nodeStopped: string;
   readonly nodeStarting: string;
   readonly nodeRestarting: string;
+  /** The pill over the page's shape while the site opens. */
+  readonly openingSite: string;
+  /** The pill once the opening has taken 20 s. */
+  readonly slowStart: string;
+  /** The pill while the site has no build yet: its first build can take minutes. */
+  readonly firstBuildStart: string;
   readonly nodeFailed: (line: string) => string;
   /** The message: the frame loaded and the node is ready, but no `preview:ready` came. */
   readonly previewUnanswered: string;

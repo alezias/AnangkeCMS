@@ -146,6 +146,10 @@ export const es: Strings = {
   nodeStopped: 'El nodo de vista previa está detenido.',
   nodeStarting: 'El nodo de vista previa se está iniciando.',
   nodeRestarting: 'El nodo de vista previa se está reiniciando.',
+  openingSite: 'Abriendo tu sitio…',
+  slowStart: 'Está tardando más de lo normal…',
+  firstBuildStart:
+    'Preparando tu sitio por primera vez. Puede tardar unos minutos.',
   nodeFailed: (line) => `El nodo de vista previa falló: ${line}`,
   previewUnanswered:
     'La vista previa no respondió. Es probable que este navegador bloquee la cookie de la vista previa: usa un navegador basado en Chromium (Chrome, Edge, Brave). Si ya usas uno, pulsa Recargar vista previa.',

@@ -141,6 +141,10 @@ export const en: Strings = {
   nodeStopped: 'The preview node is stopped.',
   nodeStarting: 'The preview node is starting.',
   nodeRestarting: 'The preview node is restarting.',
+  openingSite: 'Opening your site…',
+  slowStart: 'This is taking longer than usual…',
+  firstBuildStart:
+    'Preparing your site for the first time. This can take a few minutes.',
   nodeFailed: (line) => `The preview node failed: ${line}`,
   previewUnanswered:
     'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',

@@ -288,6 +288,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     document the page names, the lookup of the field's label in it
     (`hover-name.ts`), and the two messages: 484 B on top of the 125637 B of
     origin/main then.
+    It was raised to 127077 B, the measured size plus 300 B, for the wait in the
+    preview while the site opens: the shape of a page, the line on top and the
+    pill (`preview-starting` in `shell.css`, `frame.tsx`), its three texts, and
+    the 20 s timer. That is 656 B on top of the 126121 B of origin/main then: 330 B
+    in the entry chunk, 266 B in the stylesheet and 60 B in the Spanish chunk. It
+    is 256 B over the 400 B allowed for this change, so the pull request asks for
+    it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
