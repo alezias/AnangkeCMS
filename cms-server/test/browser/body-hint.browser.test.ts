@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 let browser: Browser | undefined;
@@ -43,11 +44,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens a document from the side panel of the page the preview shows, and waits for its form. */
 async function openDocument(page: Page, key: string): Promise<void> {
   await page.locator('aside li', { hasText: key }).getByRole('button').click();
@@ -61,7 +57,7 @@ describe('the body of a Markdown document at /editor/ on the CMS origin', () => 
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
@@ -77,7 +73,7 @@ describe('the body of a Markdown document at /editor/ on the CMS origin', () => 
           location.assign(next);
         }, '/blog');
         await frameOf(page, previewOrigin).waitForURL('**/blog');
-        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+        await renderedAt(page, '/blog').waitFor({
           state: 'attached',
         });
         await openDocument(page, 'blog/-index');

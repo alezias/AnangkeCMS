@@ -57,6 +57,12 @@ export function idOfDescription(field: string): string {
   return `${field}%help`;
 }
 
+/** The id of the help text of a list of simple values' item, drawn once under the list's own: the list's id and `%item`. `it`
+ *  is not two hex digits, so no encoded key has this id. */
+export function idOfItemDescription(list: string): string {
+  return `${list}%item`;
+}
+
 /** The id of the help text of a union's chosen block (its branch's description), beside the union field's own: the field's id
  *  and `%block`. `bl` is not two hex digits, so no encoded key has this id. */
 export function idOfBlockDescription(field: string): string {

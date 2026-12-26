@@ -10,6 +10,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -68,11 +69,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the editor and moves the preview frame to `path`, waiting for its render. */
 async function openPage(
   page: Page,
@@ -81,7 +77,7 @@ async function openPage(
   path: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   const frame = frameOf(page, previewOrigin);
@@ -89,7 +85,7 @@ async function openPage(
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
   return frame;
@@ -128,11 +124,18 @@ function unmarkedFields(page: Page, key: string): Promise<string[]> {
         .filter((row) => {
           const marked = row.querySelector('.field-mark') !== null;
           const acted = [...row.querySelectorAll('button')].some((button) =>
-            actions.test(button.textContent?.trim() ?? ''),
+            actions.test(
+              button.getAttribute('aria-label') ??
+                button.textContent?.trim() ??
+                '',
+            ),
           );
           return !marked && !acted;
         })
-        .map((row) => row.querySelector('.label')?.textContent?.trim() ?? '');
+        .map(
+          (row) =>
+            row.querySelector('.label, .row-mark')?.textContent?.trim() ?? '',
+        );
     }, ACTIONS.source);
 }
 

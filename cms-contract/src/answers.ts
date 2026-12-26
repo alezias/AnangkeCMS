@@ -100,6 +100,14 @@ export const documentAnswerSchema = z.object({
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
   error: documentErrorSchema.optional(),
+  // The settings file's codes that this document's help texts name, each with the document and field its value is read from
+  // (`from`) and the text it draws as, when that value is text or a number; additive.
+  placeholders: z
+    .record(
+      z.string(),
+      z.object({ from: z.string(), text: z.string().optional() }),
+    )
+    .optional(),
 });
 
 export type DocumentBody = z.infer<typeof documentAnswerSchema>;
@@ -388,3 +396,20 @@ export const mediaUsageAnswerSchema = z.object({
 });
 
 export type MediaUsageBody = z.infer<typeof mediaUsageAnswerSchema>;
+
+// GET /api/documents/usage?key=: the places that name a document, each a field of another document that points at it. `path`
+// is the field's path as the editor opens it (a Markdown or MDX document's fields are under `data`). The editor names each
+// place from the field's document and its tree, so the answer carries no labels of its own.
+export const documentUsageAnswerSchema = z.object({
+  places: z
+    .array(
+      z.object({
+        document: z.string(),
+        title: z.string(),
+        path: z.array(pathSegmentSchema).readonly(),
+      }),
+    )
+    .readonly(),
+});
+
+export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;

@@ -12,6 +12,7 @@ import {
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { chooseImage } from './public-image.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -54,11 +55,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The field of the form whose label starts with `label`. */
 function fieldOf(page: Page, label: RegExp) {
   return page
@@ -76,7 +72,7 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
 }
@@ -115,7 +111,7 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, '/blog/blog-1');
@@ -183,7 +179,7 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await goTo(page, previewOrigin, '/blog');

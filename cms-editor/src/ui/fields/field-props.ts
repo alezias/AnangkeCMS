@@ -56,8 +56,11 @@ export interface FieldProps {
   readonly label: string;
   /** The site's help text for the field (its schema's `description`), shown in full under the label; undefined when it has none. */
   readonly description?: string | undefined;
-  /** The item of a list of simple values after its first: its description is named by the control but not drawn. */
+  /** The item of a list of simple values: its description is named by the control but not drawn (the list draws it once). */
   readonly descriptionHidden?: boolean;
+  /** The item of a list of simple values: the buttons of its row, drawn at the end of its line after the change dot, Undo and
+   *  the preview icon. Undefined for any other field. */
+  readonly rowEnd?: ComponentChildren;
   /** The mark after the label that says the field is changed; drawn by its own component, not with the field. */
   readonly mark?: ComponentChildren;
   /** The button that undoes the field's change, beside the label. Drawn by its own component, as the mark is. */

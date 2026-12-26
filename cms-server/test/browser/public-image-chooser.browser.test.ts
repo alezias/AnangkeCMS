@@ -14,6 +14,8 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { ROW_WORDS } from './block-words.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PAGE = 'landing/product';
@@ -51,11 +53,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens landing/product in the form, and returns the image field of its first block (the banner). */
 async function openBannerImage(
   page: Page,
@@ -63,14 +60,14 @@ async function openBannerImage(
   previewOrigin: string,
 ): Promise<Locator> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PATH);
   await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-  await statusLine(page, /^Page \/landing\/product rendered in /).waitFor({
+  await renderedAt(page, '/landing/product').waitFor({
     state: 'attached',
   });
   await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
@@ -79,7 +76,7 @@ async function openBannerImage(
   const banner = page
     .getByRole('group', { name: /^Blocks/ })
     .locator('.list-row')
-    .filter({ has: page.locator('.row-block', { hasText: /^banner$/ }) })
+    .filter({ has: page.locator(ROW_WORDS, { hasText: /^Banner$/ }) })
     .first();
   await banner.locator(':scope > .row-head > .row-toggle').click();
   return banner

@@ -9,6 +9,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -54,11 +55,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** The control (input, text area or select) of the form's field whose label starts with `label`. */
 function fieldOf(page: Page, label: RegExp) {
   return page
@@ -76,7 +72,7 @@ async function openPage(
   path: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   const frame = frameOf(page, previewOrigin);
@@ -84,7 +80,7 @@ async function openPage(
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
   return frame;

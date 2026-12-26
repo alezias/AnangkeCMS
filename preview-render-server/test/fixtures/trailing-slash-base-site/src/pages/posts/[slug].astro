@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import { ClientRouter } from 'astro:transitions';
 
 export async function getStaticPaths() {
   const posts = await getCollection('posts');
@@ -8,7 +9,7 @@ export async function getStaticPaths() {
 const { post } = Astro.props;
 ---
 <html lang="en">
-  <head><title>{post.data.title}</title></head>
+  <head><title>{post.data.title}</title><ClientRouter /></head>
   <body>
     <h1>{post.data.title}</h1>
     <p>{Astro.url.pathname}</p>

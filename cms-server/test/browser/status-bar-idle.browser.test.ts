@@ -1,5 +1,5 @@
-// Browser. The status bar, with no build running, shows only the sync line, and it has no live region, so the status poll
-// that runs every few seconds announces nothing. A failed build's line is covered by the editor's unit tests. The texts are
+// Browser. The status bar, with no build running, shows the sync line and, on a site with builds off, that they are off. It
+// has no live region, so the status poll that runs every few seconds announces nothing. A failed build's line is covered by the editor's unit tests. The texts are
 // those of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
@@ -40,7 +40,7 @@ async function openEditor(page: Page, cmsOrigin: string): Promise<void> {
 }
 
 describe('the status bar, with nothing running', () => {
-  it('shows only the sync line, and no live region that an idle poll could announce', async () => {
+  it('shows the sync line and that builds are off, with no live region that an idle poll could announce', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         viewport: { width: 1024, height: 768 },
@@ -49,13 +49,14 @@ describe('the status bar, with nothing running', () => {
         const page = await context.newPage();
         await openEditor(page, cmsOrigin);
         const lines = page.locator('footer > ul > li');
-        await browserExpect(lines).toHaveCount(1, { timeout: 30_000 });
         await browserExpect(lines).toHaveText(
-          /^Synced \d{2}:\d{2}$|^Not synced yet$/,
+          [/^Synced \d{2}:\d{2}$|^Not synced yet$/, 'Builds are off'],
+          { timeout: 30_000 },
         );
+        const sync = lines.first();
         // A sync that happened shows its hours and minutes, and its tooltip has the full time with seconds.
-        if ((await lines.textContent())?.startsWith('Synced ') === true)
-          await browserExpect(lines).toHaveAttribute(
+        if ((await sync.textContent())?.startsWith('Synced ') === true)
+          await browserExpect(sync).toHaveAttribute(
             'title',
             /^Synced \d{2}:\d{2}:\d{2}$/,
           );

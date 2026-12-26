@@ -5,6 +5,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PATH = '/fixtures/load-failure';
@@ -31,10 +32,7 @@ afterAll(async () => {
 });
 
 const rendered = (page: Page, path: string) =>
-  page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: `Page ${path} rendered in ` })
-    .waitFor({ state: 'attached' });
+  renderedAt(page, path).waitFor({ state: 'attached' });
 
 /** Opens the editor on the home page and returns the preview frame. */
 async function openEditor(

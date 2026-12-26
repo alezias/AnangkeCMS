@@ -1,8 +1,9 @@
-// One row of a list. A row of fields has a header and a body: the header is a toggle that names the item (its block type, its
-// title and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
+// One row of a list. A row of fields has a header and a body: the header is a toggle that names the item (its title, then the
+// tag of its block, and the dot for a change) with the Move up, Move down and Remove buttons beside it, and the body holds the item's fields
 // and is hidden while the row is closed; the body is a fieldset that is disabled with the list. The state of the row is the form's shared one, by path, so reveal, a click in Edit, the
 // breadcrumbs and the opening of a row after an add all open it the same way. A row of one value (a list of texts) has no body:
-// its control is drawn in place between the same buttons.
+// its control is drawn in place, and its frame draws the buttons at its end (after the change dot and Undo). A list of lists
+// has no frame, so its row draws the buttons after the list.
 import type { ReadonlySignal } from '@preact/signals';
 import type { FieldNode, FieldSegment } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
@@ -10,6 +11,7 @@ import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import { idOfRowBody } from '../model/field-ids.ts';
 import type { FieldPath } from '../model/paths.ts';
+import { sameNameOf } from '../model/row-title.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import { Icon } from './icons.tsx';
@@ -27,17 +29,24 @@ export interface RowSource extends MarkSource {
 interface RowTitleProps {
   readonly title: ReadonlySignal<string>;
   readonly position: number;
+  /** The words of the row's block, when it holds one. */
+  readonly tag: string | undefined;
   readonly strings: Pick<Strings, 'itemTitle'>;
 }
 
-/** The title text. It reads the signal itself, so a change of the title draws this text only. A row with no text shows its
- *  position. */
-function RowTitle({ title, position, strings }: RowTitleProps) {
+/** The name and the tag of a row. It reads the signal itself, so a change of the title draws this text only. A row with no
+ *  text is named by its block's words, or by its position when it holds no block. The tag is left out when it reads as the
+ *  name. */
+function RowTitle({ title, position, tag, strings }: RowTitleProps) {
   const text = title.value;
+  const name = text === '' ? (tag ?? strings.itemTitle(position)) : text;
   return (
-    <span class="row-title">
-      {text === '' ? strings.itemTitle(position) : text}
-    </span>
+    <>
+      <span class="row-title">{name}</span>
+      {tag !== undefined && !sameNameOf(name, tag) && (
+        <span class="row-block">{tag}</span>
+      )}
+    </>
   );
 }
 
@@ -53,8 +62,8 @@ export interface ListRowProps {
   /** The row's place (the first row is 0) and the number of rows in the list. */
   readonly index: number;
   readonly count: number;
-  /** The type of the block a union row holds. */
-  readonly blockType: string | undefined;
+  /** The words of the block a union row holds (its tag). */
+  readonly blockTag: string | undefined;
   /** The id of the help text the row's body is described by (its group's or block's description); undefined for none. */
   readonly describedBy?: string | undefined;
   /** Whether the row's buttons cannot be used: the document or the list is read-only. */
@@ -62,12 +71,15 @@ export interface ListRowProps {
   /** Moves the row. False when nothing was written. */
   readonly onMove: (delta: number) => boolean;
   readonly onRemove: () => void;
+  /** A row of one value whose control is drawn by a field frame: the frame draws the row's buttons at its end. False for a
+   *  control the form draws without one, so InlineRow draws the buttons beside it. */
+  readonly framed?: boolean;
   /** The row's fields. */
   readonly children: ComponentChildren;
 }
 
 /** The three buttons of a row. A row keeps its key when it moves, so a handler made for it finds it by key, not by place. */
-function RowButtons({
+export function RowButtons({
   strings,
   index,
   count,
@@ -140,30 +152,22 @@ function RowButtons({
   );
 }
 
-/** A row that holds one value: the control, then the buttons. */
+/** A row that holds one value: its control, drawn in place. A control with a field frame draws the row's end, buttons
+ *  included; any other control (a list of lists) is followed by the buttons here. */
 export function InlineRow(props: ListRowProps) {
-  const { path, children } = props;
+  const { path, children, framed } = props;
   return (
     <div class="list-row inline" data-field-path={pathKeyOf(path)}>
       {children}
-      <RowButtons {...props} />
+      {framed !== true && <RowButtons {...props} />}
     </div>
   );
 }
 
 /** A row that holds fields: a header that opens and closes the body. */
 export function ListRow(props: ListRowProps) {
-  const {
-    source,
-    expand,
-    strings,
-    item,
-    path,
-    id,
-    index,
-    blockType,
-    disabled,
-  } = props;
+  const { source, expand, strings, item, path, id, index, blockTag, disabled } =
+    props;
   const pathKey = pathKeyOf(path);
   const { documentKey, generation } = source;
   // The row starts closed. Only the first read decides, so a request to open that came first is kept.
@@ -175,10 +179,11 @@ export function ListRow(props: ListRowProps) {
       <RowTitle
         title={source.titleAt(path, item)}
         position={index + 1}
+        tag={blockTag}
         strings={strings}
       />
     ),
-    [documentKey, generation, pathKey, item, index, strings],
+    [documentKey, generation, pathKey, item, index, blockTag, strings],
   );
   const bodyId = idOfRowBody(id);
   return (
@@ -192,9 +197,6 @@ export function ListRow(props: ListRowProps) {
           onClick={() => expand.set(path, !open)}
         >
           <Icon name="chevron" class="chevron" />
-          {blockType !== undefined && (
-            <span class="row-block">{blockType}</span>
-          )}
           {title}
           {mark}
         </button>

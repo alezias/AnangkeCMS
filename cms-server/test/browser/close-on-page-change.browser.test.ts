@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -48,11 +49,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Moves the frame to a page of the site, and waits for its render to be reported. The editor keeps its focus. */
 async function goTo(
   page: Page,
@@ -63,7 +59,7 @@ async function goTo(
     location.assign(next);
   }, path);
   await frameOf(page, previewOrigin).waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
 }
@@ -79,7 +75,7 @@ async function withEditor(
       const pageErrors: string[] = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
       await page.goto(`${cmsOrigin}/editor/`);
-      await statusLine(page, /^Page \/ rendered in /).waitFor({
+      await renderedAt(page, '/').waitFor({
         state: 'attached',
       });
       await check(page, previewOrigin);
@@ -148,7 +144,7 @@ describe('the panel when the frame moves to another page', () => {
       await reload(() =>
         page.getByRole('button', { name: 'Reload preview' }).click(),
       );
-      await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+      await renderedAt(page, '/blog/blog-1').waitFor({
         state: 'attached',
       });
       await browserExpect(formOf(page, POST)).toBeVisible();

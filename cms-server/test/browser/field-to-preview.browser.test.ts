@@ -14,6 +14,7 @@ import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { chooseClicks, waitForChoice } from './clicks-choice.ts';
 import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const CMS_DIR = path.resolve(import.meta.dirname, '../..');
@@ -53,11 +54,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Opens the editor and moves the preview frame to `path`, waiting for its render. */
 async function openPage(
   page: Page,
@@ -66,7 +62,7 @@ async function openPage(
   path: string,
 ): Promise<Frame> {
   await page.goto(`${cmsOrigin}/editor/`);
-  await statusLine(page, /^Page \/ rendered in /).waitFor({
+  await renderedAt(page, '/').waitFor({
     state: 'attached',
   });
   const frame = frameOf(page, previewOrigin);
@@ -74,7 +70,7 @@ async function openPage(
     location.assign(next);
   }, path);
   await frame.waitForURL(`**${path}`);
-  await statusLine(page, new RegExp(`^Page ${path} rendered in `)).waitFor({
+  await renderedAt(page, path).waitFor({
     state: 'attached',
   });
   return frame;
@@ -261,14 +257,14 @@ describe('click-to-field and show in preview in the editor', () => {
         // A document opened from the tree moves the preview to its own page, which shows the post. That move is answered
         // after the form opens: wait for it, then take the preview back to the blog list, where the post is not shown.
         await frame.waitForURL(`**/${POST}`);
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await frame.evaluate((next) => {
           location.assign(next);
         }, '/blog');
         await frame.waitForURL('**/blog');
-        await statusLine(page, /^Page \/blog rendered in /).waitFor({
+        await renderedAt(page, '/blog').waitFor({
           state: 'attached',
         });
         const titleRow = fieldRowOf(page, /^Title/);
@@ -496,7 +492,7 @@ describe('click-to-field and show in preview in the editor', () => {
       try {
         const page = await context.newPage();
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await waitForChoice(page, 'Edit');
@@ -514,7 +510,7 @@ describe('click-to-field and show in preview in the editor', () => {
         ).toBe('false');
 
         await page.reload();
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
         await waitForChoice(page, 'Browse');

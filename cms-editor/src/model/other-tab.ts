@@ -1,5 +1,5 @@
-// Two tabs on one document. localStorage is shared, so the last tab to
-// write wins; there is no locking. A tab that gets a `storage` event for a document it holds as dirty marks
+// Two tabs on one document. There is no locking: the drafts in localStorage are shared, so the last tab to write a draft
+// keeps it there, and a Save refused over the other tab's saved work joins the two (see merge.ts). A tab that gets a `storage` event for a document it holds as dirty marks
 // that form "this document is being edited in another tab".
 
 import { draftStorageKey } from './persist.ts';
