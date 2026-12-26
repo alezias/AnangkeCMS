@@ -7,6 +7,7 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import {
   collectionOfKey,
   type DocumentBody,
+  type DocumentUsageBody,
   type FieldNode,
   type FieldTree,
   fieldTree,
@@ -22,6 +23,7 @@ import {
   type FetchLike,
   getCollection,
   getDocument,
+  getDocumentUsage,
   getSchema,
 } from '../api/api.ts';
 import {
@@ -95,6 +97,9 @@ export interface DocumentSession {
   /** Whether the CMS has a document by this key: one it has read or drafted, or one its collection's list names. For a key
    *  that the page wrote, which is never asked for by itself: a key of no known collection asks the server nothing. */
   listed(key: string): Promise<boolean>;
+  /** The places that name a document, as the server finds them in the saved content: each field of another document that
+   *  points at it. Undefined when the server cannot answer. */
+  usersOf(key: string): Promise<DocumentUsageBody['places'] | undefined>;
   /** True while the open document is not among the documents the frame's page read. It follows the page and the open
    *  document, not an earlier decision, so a reopened draft is still marked. False while the page has not rendered. */
   readonly offPage: ReadonlySignal<boolean>;
@@ -335,6 +340,11 @@ export function createDocumentSession(
       return (
         answer.ok && answer.body.documents.some((item) => item.key === key)
       );
+    },
+
+    async usersOf(key) {
+      const answer = await getDocumentUsage(fetchImpl, key);
+      return answer.ok ? answer.body.places : undefined;
     },
 
     async searchable(key) {

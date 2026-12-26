@@ -382,3 +382,11 @@ describe('en', () => {
     expect(en.undoDiscard).toBe('Undo');
   });
 });
+
+describe('the in-use text of a delete', () => {
+  it('says the document is in use, and to save once its references are removed', () => {
+    expect(en.deleteInUse).toBe(
+      'In use. Before you delete, remove it here and save:',
+    );
+  });
+});

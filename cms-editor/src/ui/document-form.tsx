@@ -670,6 +670,7 @@ export function DocumentForm({
           documentKey={open.key}
           nameOf={nameOf}
           onRemove={onRemove}
+          session={session}
           strings={strings}
         />
       )}

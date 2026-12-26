@@ -388,3 +388,21 @@ export const mediaUsageAnswerSchema = z.object({
 });
 
 export type MediaUsageBody = z.infer<typeof mediaUsageAnswerSchema>;
+
+// GET /api/documents/usage?key=: the places that name a document, each a field of another document that points at it. `path`
+// is the field's path as the editor opens it (a Markdown or MDX document's fields are under `data`). `section` is the label of
+// the top-level field the place is in: absent when no top-level field of the value has that key or the field has no label.
+export const documentUsageAnswerSchema = z.object({
+  places: z
+    .array(
+      z.object({
+        document: z.string(),
+        title: z.string(),
+        section: z.string().optional(),
+        path: z.array(pathSegmentSchema).readonly(),
+      }),
+    )
+    .readonly(),
+});
+
+export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;

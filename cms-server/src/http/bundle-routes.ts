@@ -140,7 +140,7 @@ function permalinkOf(
 }
 
 /** The label the site config gives a collection, as a part of its schema entry. Empty when it names none: the editor then reads the slug. */
-function labelOf(
+export function labelOf(
   collections: CmsConfig['collections'],
   name: string,
 ): { readonly label?: string } {
