@@ -53,6 +53,8 @@ function git(cwd, argv, env = process.env) {
     cwd,
     env,
     encoding: 'utf8',
+    // for-each-ref prints every ref, so its output grows with the repository; Node's default limit is 1 MB.
+    maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
   });
 }
