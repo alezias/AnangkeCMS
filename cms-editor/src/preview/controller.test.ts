@@ -1101,3 +1101,81 @@ describe('createPreviewController: a moved item', () => {
     ).toStrictEqual([]);
   });
 });
+
+describe('createPreviewController: the name for a resting pointer', () => {
+  const ready = {
+    type: 'preview:ready',
+    path: '/a',
+    protocol: PROTOCOL_VERSION,
+  };
+  const names = (post: ReturnType<typeof setup>['post']) =>
+    post.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === 'preview:hover-name');
+
+  it('passes on the question of the page, with its text and mark, and sends nothing for it', () => {
+    const { post, controller } = setup();
+    const path = ['links', 0, 'name'];
+    const found = controller.handle({
+      type: 'preview:hover',
+      document: 'blog/x',
+      path,
+      text: 'Home',
+      mark: 'blog/x',
+      tag: 'A',
+    });
+    expect(found).toStrictEqual({
+      kind: 'hover',
+      document: 'blog/x',
+      path,
+      text: 'Home',
+      mark: 'blog/x',
+    });
+    expect((found as { path: unknown }).path).not.toBe(path);
+    expect(
+      controller.handle({
+        type: 'preview:hover',
+        document: 'blog/x',
+        path: ['title'],
+      }),
+    ).toStrictEqual({ kind: 'hover', document: 'blog/x', path: ['title'] });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('answers a ready page with the name of the field', () => {
+    const { post, controller } = setup();
+    controller.nameHover('blog/x', ['title'], 'Title');
+    expect(post).not.toHaveBeenCalled();
+    controller.handle(ready);
+    controller.nameHover('blog/x', ['title'], 'Title');
+    expect(names(post)).toStrictEqual([
+      {
+        type: 'preview:hover-name',
+        document: 'blog/x',
+        path: ['title'],
+        name: 'Title',
+      },
+    ]);
+  });
+
+  it('sends nothing to a page of another protocol', () => {
+    const { post, controller } = setup();
+    controller.handle({ ...ready, protocol: PROTOCOL_VERSION + 1 });
+    controller.nameHover('blog/x', ['title'], 'Title');
+    expect(names(post)).toStrictEqual([]);
+  });
+
+  it('does not name the field being edited, and names it again once the edit ends', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    controller.highlight('blog/x', ['title']);
+    controller.nameHover('blog/x', ['title'], 'Title');
+    expect(names(post)).toStrictEqual([]);
+    controller.nameHover('blog/y', ['title'], 'Title');
+    controller.nameHover('blog/x', ['other'], 'Other');
+    expect(names(post)).toHaveLength(2);
+    controller.highlight('blog/x');
+    controller.nameHover('blog/x', ['title'], 'Title');
+    expect(names(post)).toHaveLength(3);
+  });
+});

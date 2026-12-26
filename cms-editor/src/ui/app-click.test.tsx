@@ -220,6 +220,7 @@ function mount(
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
   const noteOpened = vi.fn();
+  const hovers: Parameters<Shell['onHover']>[0][] = [];
   const shown = signal<ShownFields | undefined>(undefined);
   const shell: Shell = {
     view,
@@ -240,6 +241,10 @@ function mount(
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
     onShortcut: () => () => undefined,
+    onHover: (name) => {
+      hovers.push(name);
+      return () => undefined;
+    },
     highlight: vi.fn(),
     moved: vi.fn(),
     noteOpened,
@@ -279,7 +284,7 @@ function mount(
     />,
     root,
   );
-  return { root, session, click, noteOpened, view, shown, shell };
+  return { root, session, click, noteOpened, view, shown, shell, hovers };
 }
 
 async function clickOn(
@@ -1199,5 +1204,35 @@ describe('App click-to-field', () => {
     });
     expect(session.current.value?.key).toBe('pages/one');
     expect(document.activeElement?.id).toBe('field-shared');
+  });
+});
+
+describe('App: the name for a resting pointer', () => {
+  it('is the field label, from what the editor has read, and opens and asks nothing more', async () => {
+    const documents = {
+      'pages/one': {
+        format: 'json' as const,
+        value: { title: 'Hello', shared: 'Same' },
+      },
+    };
+    const fetchImpl = vi.fn(serverFetch(documents));
+    const { session, hovers, root } = mount(
+      documents,
+      ['pages/one'],
+      fetchImpl,
+    );
+    const hover = () =>
+      hovers.at(-1)?.({ document: 'pages/one', path: ['title'] });
+    await session.searchable('pages/one');
+    await vi.waitFor(() => expect(hovers).not.toHaveLength(0));
+    const calls = fetchImpl.mock.calls.length;
+    const before = root.innerHTML;
+    expect(hover()).toBe('Title');
+    expect(
+      hovers.at(-1)?.({ document: 'pages/one', path: ['missing'] }),
+    ).toBeUndefined();
+    expect(fetchImpl.mock.calls).toHaveLength(calls);
+    expect(session.current.value).toBeUndefined();
+    expect(root.innerHTML).toBe(before);
   });
 });

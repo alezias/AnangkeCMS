@@ -29,6 +29,7 @@ import {
   shownFieldsOf,
   withoutNegativeClaims,
 } from '../model/field-map.ts';
+import type { PageHover } from '../model/hover-name.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { samePage } from '../model/page-owner.ts';
@@ -180,6 +181,8 @@ export interface Shell {
   readonly click: ReadonlySignal<ClickMessage | undefined>;
   /** Runs `run` for each of the editor's shortcuts typed in the preview. Returns the function that stops it. */
   onShortcut(run: (shortcut: Shortcut) => void): () => void;
+  /** Sets what names the field under the page's resting pointer, in Edit. Returns a function that removes it. */
+  onHover(name: (hover: PageHover) => string | undefined): () => void;
   /** Whether the preview is in Edit: its clicks report fields. In Browse the clicks are not reported and links navigate. */
   readonly clickToField: ReadonlySignal<boolean>;
   /** Switches the preview between Edit (true) and Browse (false) and tells the preview. */
@@ -399,6 +402,7 @@ export function createShell(deps: ShellDeps): Shell {
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
   let awaitingLoad = false;
   const shortcutListeners = new Set<(shortcut: Shortcut) => void>();
+  let hoverNamer: ((hover: PageHover) => string | undefined) | undefined;
   /** The newest refreshOverlay request. An older answer must not install, even when it arrives after a newer one. */
   let overlaySeq = 0;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
@@ -633,6 +637,14 @@ export function createShell(deps: ShellDeps): Shell {
       case 'shortcut':
         for (const run of shortcutListeners) run(event.shortcut);
         return;
+      case 'hover': {
+        // Nothing but the answer changes: no document opens, and nothing is read.
+        if (!clickToField.peek()) return;
+        const name = hoverNamer?.(event);
+        if (name !== undefined)
+          controller.nameHover(event.document, event.path, name);
+        return;
+      }
       case 'scroll-result': {
         const resolve = pendingScrolls.get(event.requestId);
         if (resolve === undefined) return;
@@ -1121,6 +1133,12 @@ export function createShell(deps: ShellDeps): Shell {
     },
     documentEdited(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
+    onHover(name) {
+      hoverNamer = name;
+      return () => {
+        if (hoverNamer === name) hoverNamer = undefined;
+      };
     },
     onShortcut(run) {
       shortcutListeners.add(run);

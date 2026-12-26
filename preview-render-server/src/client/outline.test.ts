@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boxOf } from './landing.ts';
-import { type Box, createOutline, outlineBox } from './outline.ts';
+import {
+  type Box,
+  createOutline,
+  type HoverPlace,
+  outlineBox,
+} from './outline.ts';
 
 /** happy-dom has no layout: every element has a box, but for one whose own style says it has none, and a template. */
 const withLayout = (): void => {
@@ -590,5 +595,315 @@ describe('the corner tag', () => {
     const outline = createOutline(window as Window & typeof globalThis, boxOf);
     outline.corner('Meta título: Guía', false);
     expect(corners().every((tag) => tag.style.display === 'none')).toBe(true);
+  });
+});
+
+describe('createOutline: the box under a resting pointer', () => {
+  const frames: FrameRequestCallback[] = [];
+  let time = 0;
+
+  afterEach(() => {
+    frames.length = 0;
+    time = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    for (const layer of document.querySelectorAll('avc-outline,avc-hover'))
+      layer.remove();
+  });
+
+  /** A page of a card with a title and a note, and another paragraph, with the rest time on fake timers. */
+  function made() {
+    withLayout();
+    vi.useFakeTimers();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
+      frames.push(frame),
+    );
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+    } as MediaQueryList);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(800);
+    vi.spyOn(window.performance, 'now').mockImplementation(() => time);
+    document.body.innerHTML =
+      '<div id="card"><h1><em>Big</em> title</h1><span>note</span></div><p>other</p>';
+    const get = (selector: string) =>
+      document.querySelector(selector) as HTMLElement;
+    for (const element of document.body.querySelectorAll('*'))
+      element.getBoundingClientRect = () =>
+        ({ left: 20, top: 30, right: 120, bottom: 60 }) as DOMRect;
+    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const place = (selector: string, path = ['title']): HoverPlace => ({
+      at: get(selector),
+      document: 'blog/a',
+      path,
+    });
+    const ask = vi.fn(
+      (_target: Element, _x: number, _y: number): HoverPlace | undefined =>
+        place('h1'),
+    );
+    const move = (selector: string, x = 5, y = 6): void => {
+      outline.point(
+        { target: get(selector), clientX: x, clientY: y } as never,
+        ask,
+      );
+    };
+    const answer = (more: object = {}): void => {
+      outline.hear({
+        type: 'preview:hover-name',
+        document: 'blog/a',
+        path: ['title'],
+        name: 'Title',
+        ...more,
+      });
+    };
+    const hover = () => document.querySelector<HTMLElement>('avc-hover');
+    const shown = () => hover()?.style.display === 'block';
+    const rest = () => vi.advanceTimersByTime(100);
+    /** The box drawn for the title. */
+    const draw = () => {
+      move('h1');
+      rest();
+      answer();
+    };
+    return { outline, get, place, ask, move, answer, hover, shown, rest, draw };
+  }
+
+  it('asks once, for the last place, when the pointer has rested 100 ms, and nothing while it moves', () => {
+    const { ask, move, get, rest } = made();
+    move('p');
+    vi.advanceTimersByTime(60);
+    move('em', 7, 8);
+    vi.advanceTimersByTime(60);
+    move('h1', 9, 10);
+    vi.advanceTimersByTime(99);
+    expect(ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ask.mock.calls).toEqual([[get('h1'), 9, 10]]);
+    move('h1');
+    rest();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws nothing until the name comes, then line and name together', () => {
+    const { move, rest, answer, hover, shown, get } = made();
+    // Low enough that the tag has its room above the box.
+    get('h1').getBoundingClientRect = () =>
+      ({ left: 20, top: 40, right: 120, bottom: 70 }) as DOMRect;
+    move('h1');
+    rest();
+    expect(hover()).toBeNull();
+    answer();
+    expect(shown()).toBe(true);
+    expect(hover()?.parentElement).toBe(document.documentElement);
+    expect(hover()?.style.pointerEvents).toBe('none');
+    expect(hover()?.style.left).toBe('13px');
+    expect(hover()?.style.width).toBe('114px');
+    expect(hover()?.style.border).toContain('2px solid');
+    const tag = hover()?.querySelector<HTMLElement>('avc-tag');
+    expect(tag?.textContent).toBe('Title');
+    expect(tag?.style.display).toBe('block');
+    expect(tag?.style.opacity).toBe('.85');
+    expect(tag?.style.left).toBe('-3px');
+    expect(tag?.style.bottom).toBe('calc(100% + 3px)');
+  });
+
+  it.each([
+    ['another document', { document: 'blog/b' }],
+    ['another field', { path: ['description'] }],
+    ['a name that is no text', { name: 1 }],
+    ['another kind of message', { type: 'preview:hover' }],
+  ])('draws nothing for an answer with %s', (_name, more) => {
+    const { move, rest, answer, shown } = made();
+    move('h1');
+    rest();
+    answer(more);
+    expect(shown()).toBe(false);
+  });
+
+  it('draws nothing for a late answer, after the pointer moved on', () => {
+    const { move, answer, shown, rest } = made();
+    move('h1');
+    rest();
+    move('p');
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('draws nothing for an answer that no question waits for', () => {
+    const { answer, shown } = made();
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('draws nothing when the page asked about no place', () => {
+    const { ask, move, rest, answer, shown } = made();
+    ask.mockReturnValue(undefined);
+    move('h1');
+    rest();
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('keeps the box while the pointer stays in the element, and takes it at once when it leaves', () => {
+    const { draw, move, shown } = made();
+    draw();
+    move('em');
+    expect(shown()).toBe(true);
+    move('span');
+    expect(shown()).toBe(false);
+  });
+
+  it('asks again on the way back to an element that was left', () => {
+    const { draw, move, rest, ask } = made();
+    draw();
+    move('p');
+    move('h1');
+    rest();
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the old box away as it asks about an element inside it', () => {
+    const { draw, move, rest, shown, ask } = made();
+    draw();
+    ask.mockReturnValue(undefined);
+    move('em');
+    rest();
+    expect(shown()).toBe(false);
+  });
+
+  it.each([
+    ['a press', () => new PointerEvent('pointerdown', { bubbles: true })],
+    ['a key', () => new KeyboardEvent('keydown', { bubbles: true })],
+    ['a scroll', () => new Event('scroll')],
+    [
+      'the pointer leaving the page',
+      () => new PointerEvent('pointerout', { bubbles: true }),
+    ],
+  ])('goes at once on %s', (_name, event) => {
+    const { draw, shown, get } = made();
+    draw();
+    get('h1').dispatchEvent(event());
+    expect(shown()).toBe(false);
+  });
+
+  it('stays while the pointer goes from one element to another inside the page', () => {
+    const { draw, shown, get } = made();
+    draw();
+    get('h1').dispatchEvent(
+      new PointerEvent('pointerout', {
+        bubbles: true,
+        relatedTarget: get('em'),
+      }),
+    );
+    expect(shown()).toBe(true);
+  });
+
+  it('asks nothing after a press that came before the pointer had rested', () => {
+    const { move, get, rest, ask } = made();
+    move('h1');
+    get('h1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    rest();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('goes when Edit turns off, and drops a question that waits', () => {
+    const { outline, draw, shown, answer } = made();
+    draw();
+    outline.hear({ type: 'preview:edit-clicks', on: false });
+    expect(shown()).toBe(false);
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('goes at a render or another field, also for a question that waits', () => {
+    const { outline, draw, shown, move, rest, answer } = made();
+    draw();
+    outline.show(undefined);
+    expect(shown()).toBe(false);
+    move('p');
+    move('h1');
+    rest();
+    outline.show(undefined, 'field');
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('goes at the end of a page', () => {
+    const { outline, draw, shown } = made();
+    draw();
+    outline.end();
+    expect(shown()).toBe(false);
+  });
+
+  it('draws nothing on the element being edited', () => {
+    const { outline, get, move, rest, answer, shown } = made();
+    outline.show(get('h1'), 'field');
+    move('h1');
+    rest();
+    answer();
+    expect(shown()).toBe(false);
+  });
+
+  it('draws over another element while one is being edited', () => {
+    const { outline, get, draw, shown } = made();
+    outline.show(get('p'), 'field');
+    draw();
+    expect(shown()).toBe(true);
+  });
+
+  it.each([
+    ['inside', '#card', 'h1'],
+    ['around', 'h1', '#card'],
+  ])(
+    'draws nothing %s the element whose change flashes, until the flash ends',
+    (_name, edited, hovered) => {
+      const { outline, get, ask, place, move, rest, answer, shown } = made();
+      ask.mockReturnValue(place(hovered));
+      outline.show(get(edited), 'field');
+      time = 5000;
+      get(edited).setAttribute('data-changed', '');
+      outline.show(get(edited));
+      move('h1');
+      rest();
+      answer();
+      expect(shown()).toBe(false);
+      time += 1400;
+      move('p');
+      move('h1');
+      rest();
+      answer();
+      expect(shown()).toBe(true);
+    },
+  );
+
+  it('draws nothing while the tint of a moved block shows, and takes a box that shows as the tint starts', () => {
+    const { outline, draw, shown, move, rest, answer } = made();
+    draw();
+    outline.tint([0], true);
+    expect(shown()).toBe(false);
+    move('p');
+    move('h1');
+    rest();
+    answer();
+    expect(shown()).toBe(false);
+    vi.advanceTimersByTime(1500);
+    move('p');
+    move('h1');
+    rest();
+    answer();
+    expect(shown()).toBe(true);
+  });
+
+  it('follows its element each frame, and hides for one a patch took away', () => {
+    const { draw, get, shown, hover } = made();
+    draw();
+    get('h1').getBoundingClientRect = () =>
+      ({ left: 40, top: 50, right: 140, bottom: 80 }) as DOMRect;
+    frames.at(-1)?.(0);
+    expect(hover()?.style.left).toBe('33px');
+    get('h1').remove();
+    frames.at(-1)?.(16);
+    expect(shown()).toBe(false);
   });
 });

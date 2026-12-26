@@ -191,6 +191,27 @@ export interface EditClicksMessage {
   on: boolean;
 }
 
+/** editor -> page: the name of the field the page asked about with `preview:hover`. The page draws the outline with it
+ *  only while the pointer still rests on that field. */
+export interface HoverNameMessage {
+  type: 'preview:hover-name';
+  document: string;
+  path: FieldPath;
+  name: string;
+}
+
+/** page -> editor: a mouse pointer rests on a field whose position is known, with edit-clicks on. Sent for the outline
+ *  and the name only: the editor changes nothing for it. */
+export interface HoverMessage {
+  type: 'preview:hover';
+  document: string;
+  path: FieldPath;
+  /** As in `preview:click`: for a body, the text of the block under the pointer. */
+  text?: string;
+  /** The `data-cms` mark at the place, as in `preview:click`. */
+  mark?: string;
+}
+
 /** editor -> page: scrolls the field of a document into view. */
 export interface ScrollToMessage {
   type: 'preview:scroll-to';
@@ -251,7 +272,8 @@ export type EditorMessage =
   | EditClicksMessage
   | ScrollToMessage
   | HighlightMessage
-  | ProbeOptionsMessage;
+  | ProbeOptionsMessage
+  | HoverNameMessage;
 
 /** page -> editor: a click on a located (or unlocated) element, with edit-clicks on. */
 export interface ClickMessage {
@@ -400,7 +422,8 @@ export type PageMessage =
   | ClickMessage
   | ScrollResultMessage
   | ShownMessage
-  | KeyMessage;
+  | KeyMessage
+  | HoverMessage;
 
 /** Whether a value is an object that is not a list. */
 export const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -463,6 +486,17 @@ export function isEditClicksMessage(data: unknown): data is EditClicksMessage {
   );
 }
 
+/** Runtime check for the name the editor answers a hover with. */
+export function isHoverNameMessage(data: unknown): data is HoverNameMessage {
+  return (
+    isObject(data) &&
+    data.type === 'preview:hover-name' &&
+    typeof data.document === 'string' &&
+    isFieldPath(data.path) &&
+    typeof data.name === 'string'
+  );
+}
+
 /** Runtime check for the scroll request the editor sends. */
 export function isScrollToMessage(data: unknown): data is ScrollToMessage {
   return (
@@ -511,7 +545,8 @@ export function isEditorMessage(data: unknown): data is EditorMessage {
     isEditClicksMessage(data) ||
     isScrollToMessage(data) ||
     isHighlightMessage(data) ||
-    isProbeOptionsMessage(data)
+    isProbeOptionsMessage(data) ||
+    isHoverNameMessage(data)
   );
 }
 
@@ -575,6 +610,13 @@ export function isPageMessage(data: unknown): data is PageMessage {
         (data.mark === undefined || typeof data.mark === 'string') &&
         (data.offset === undefined ||
           (Number.isInteger(data.offset) && Number(data.offset) >= 0))
+      );
+    case 'preview:hover':
+      return (
+        typeof data.document === 'string' &&
+        isFieldPath(data.path) &&
+        (data.text === undefined || typeof data.text === 'string') &&
+        (data.mark === undefined || typeof data.mark === 'string')
       );
     case 'preview:scroll-result':
       return (

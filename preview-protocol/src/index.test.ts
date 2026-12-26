@@ -3,6 +3,7 @@ import {
   isDraftMessage,
   isEditClicksMessage,
   isEditorMessage,
+  isHoverNameMessage,
   isImagePlaceholderLimit,
   isOwnRule,
   isPageMessage,
@@ -841,5 +842,54 @@ describe('the chosen document of a request', () => {
     expect(isEditorMessage(message)).toBe(true);
     expect(isEditorMessage({ ...message, chosen: 'products/a' })).toBe(true);
     expect(isEditorMessage({ ...message, chosen: 1 })).toBe(false);
+  });
+});
+
+describe('the hover messages', () => {
+  const name = {
+    type: 'preview:hover-name',
+    document: 'blog/a',
+    path: ['links', 0, 'name'],
+    name: 'Name',
+  };
+  const hover = {
+    type: 'preview:hover',
+    document: 'blog/a',
+    path: ['body'],
+    text: 'x',
+    mark: 'blog/a',
+  };
+
+  it('accepts the name the editor answers with', () => {
+    expect(isHoverNameMessage(name)).toBe(true);
+    expect(isEditorMessage(name)).toBe(true);
+  });
+
+  it.each([
+    null,
+    { ...name, type: 'preview:hover' },
+    { ...name, document: 1 },
+    { ...name, path: 'title' },
+    { ...name, path: [null] },
+    { ...name, name: undefined },
+  ])('refuses %j as a name', (message) => {
+    expect(isHoverNameMessage(message)).toBe(false);
+  });
+
+  it('accepts a hover, with or without the text and the mark', () => {
+    expect(isPageMessage(hover)).toBe(true);
+    expect(
+      isPageMessage({ type: 'preview:hover', document: 'a', path: [] }),
+    ).toBe(true);
+  });
+
+  it.each([
+    { ...hover, document: undefined },
+    { ...hover, path: undefined },
+    { ...hover, path: [{}] },
+    { ...hover, text: 1 },
+    { ...hover, mark: 1 },
+  ])('refuses %j as a hover', (message) => {
+    expect(isPageMessage(message)).toBe(false);
   });
 });

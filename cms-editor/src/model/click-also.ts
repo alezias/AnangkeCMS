@@ -59,11 +59,16 @@ function walk(
   document: AlsoDocument,
   path: readonly FieldSegment[],
   labels: AlsoLabels,
-): { readonly trail: readonly string[]; readonly holder?: Container } {
+): {
+  readonly trail: readonly string[];
+  readonly holder?: Container;
+  /** Whether the path leads to a field of the tree. */
+  readonly found: boolean;
+} {
   const markdown = isMarkdown(document.format);
   const { tree } = document;
   if (tree.body !== undefined && path.length === 1 && path[0] === 'body')
-    return { trail: [tree.body.label] };
+    return { trail: [tree.body.label], found: true };
   const segments = markdown && path[0] === 'data' ? path.slice(1) : path;
   let fields = tree.fields;
   let value = dataOf(markdown, document.value);
@@ -90,7 +95,18 @@ function walk(
   }
   if (node !== undefined && BARE_ADDRESS_LABELS.has(node.label))
     trail[trail.length - 1] = labels.address;
-  return holder === undefined ? { trail } : { trail, holder };
+  const found = node !== undefined;
+  return holder === undefined ? { trail, found } : { trail, holder, found };
+}
+
+/** The name of the field at a path, as the form labels it; undefined when the tree has no field there. */
+export function fieldLabelOf(
+  document: AlsoDocument,
+  path: readonly FieldSegment[],
+  labels: AlsoLabels,
+): string | undefined {
+  const { trail, found } = walk(document, path, labels);
+  return found ? trail.at(-1) : undefined;
 }
 
 export function entryOf(

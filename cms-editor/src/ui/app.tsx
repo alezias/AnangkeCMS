@@ -48,6 +48,7 @@ import { pathKeyOf } from '../model/expand-state.ts';
 import { failedPageOf } from '../model/failed-pages.ts';
 import { sameFieldPath } from '../model/field-map.ts';
 import { dataOf, isMarkdown } from '../model/field-values.ts';
+import { hoverNameOf, type PageHover } from '../model/hover-name.ts';
 import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
@@ -303,6 +304,11 @@ export function App({
     };
   }, [shell]);
   const click = shell.click.value;
+  /** Names the field under the page's resting pointer, with what the editor holds now. */
+  const hoverName = useRef<(hover: PageHover) => string | undefined>(
+    () => undefined,
+  );
+  useEffect(() => shell.onHover((hover) => hoverName.current(hover)), [shell]);
   const [also, setAlso] = useState<AlsoState | undefined>(undefined);
   /** The place of the last click that led to no field, while its note shows. */
   const [note, setNote] = useState<ClickPoint | undefined>(undefined);
@@ -428,6 +434,14 @@ export function App({
     item: strings.breadcrumbItem,
     address: strings.addressName,
   };
+  hoverName.current = (hover) =>
+    canOpen()
+      ? hoverNameOf(hover, {
+          loaded: (key) => session.loaded?.(key),
+          entries: entries?.value,
+          labels: alsoLabels,
+        })
+      : undefined;
   // A click in the preview opens the best field and offers the others under it; with none, a note says so where the click
   // was. A new click, a new preview path and an explicit open invalidate a click still waiting for its reads.
   useEffect(() => {

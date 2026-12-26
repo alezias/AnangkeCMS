@@ -32,6 +32,15 @@ const ARROW_EDGE = INK;
 const TAG_GROUND = `rgb(${ORANGE})`;
 const TAG_TEXT = INK;
 const TAG_EDGE = INK;
+/** The box under a resting pointer (teal, #1d5c63, since orange means "being edited"): a soft line and its tag. */
+const TEAL = '29 92 99';
+const HOVER_LINE = `rgb(${TEAL}/.6)`;
+const HOVER_EDGE = 'rgb(255 255 255/.6)';
+const HOVER_TAG_GROUND = `rgb(${TEAL})`;
+const HOVER_TAG_TEXT = '#fff';
+const HOVER_TAG_EDGE = '#fff';
+/** How long the pointer rests before the page asks what a click there would open. */
+const REST_MS = 100;
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
 const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${EDGE}px ${LINE_EDGE}`;
@@ -42,6 +51,8 @@ const ARROW =
   'd="M12 20V4M5 11l7-7 7 7" style="fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:';
 /** An arrow with a thin dark edge, so that it shows on a light block and on a dark one. */
 const ARROW_SVG = `<svg viewBox="0 0 24 24" style="all:initial;width:44px;height:44px"><path ${ARROW}${ARROW_EDGE};stroke-width:6.5"/><path ${ARROW}${ARROW_COLOR};stroke-width:3.5"/></svg>`;
+/** How long the flash of a change runs. */
+const FLASH_MS = 1400;
 /** Changes closer together than this are one burst, as typing is, and flash once: at its start. */
 const BURST_MS = 1500;
 const FLASH: Keyframe[] = [
@@ -51,6 +62,8 @@ const FLASH: Keyframe[] = [
 ];
 /** A tag: a line of text on the top left corner of a box. Its offsets are set by `placeTag`, from the padding edge. */
 const TAG_STYLE = `all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:${TAG_GROUND};color:${TAG_TEXT};font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid ${TAG_EDGE};border-bottom:0;border-radius:5px 5px 0 0`;
+const HOVER_STYLE = `${LAYER}border:2px solid ${HOVER_LINE};border-radius:3px;box-shadow:0 0 0 1px ${HOVER_EDGE}`;
+const HOVER_TAG_STYLE = `${TAG_STYLE};background:${HOVER_TAG_GROUND};color:${HOVER_TAG_TEXT};border-color:${HOVER_TAG_EDGE};opacity:.85`;
 /** The room a tag needs above its box: its height and the box's dark edge. Without it, the tag goes inside the corner. */
 const TAG_ROOM = 26;
 /** A tag with no box: fixed on the top left corner of the view, so that it stays there while the page scrolls. */
@@ -87,7 +100,28 @@ function shared(a: readonly number[], b: readonly number[]): number {
   return length;
 }
 
+/** A place under the pointer whose field is known: the element that stands for it, and the field. */
+export interface HoverPlace {
+  readonly at: Element;
+  readonly document: string;
+  readonly path: readonly (string | number)[];
+}
+
+/** Asks the editor for the name of the field at a point, and returns the place it asked about: nothing when no position
+ *  there is known, and then nothing was sent. */
+export type HoverAsk = (
+  target: Element,
+  x: number,
+  y: number,
+) => HoverPlace | undefined;
+
 export interface Outline {
+  /** Takes a movement of the mouse pointer. Once it rests, `ask` is called for what it is on. The box under the pointer
+   *  goes as the pointer leaves its element. */
+  point(event: MouseEvent, ask: HoverAsk): void;
+  /** Takes a message from the editor: the name of the field under the pointer, which draws the box, or a change of the
+   *  Edit mode, which takes it away. */
+  hear(data: unknown): void;
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
    *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
    *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
@@ -138,16 +172,17 @@ function tagOf(doc: Document, style: string): HTMLElement {
 
 /** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above,
  *  where it stays in view while the top of the box is above the view, no lower than the box.
- *  Hides it for no box. The offsets are from the padding edge, 6 px inside the dark edge: 3 px of border and 3 px of line. */
-function placeTag(tag: HTMLElement, at: Box | undefined): void {
+ *  Hides it for no box. The offsets are from the padding edge, `out` px inside the outer edge: by default 3 px of border
+ *  and 3 px of line. */
+function placeTag(tag: HTMLElement, at: Box | undefined, out = 6): void {
   const inside = at !== undefined && at.top < TAG_ROOM;
   const { style } = tag;
   style.display = at === undefined ? 'none' : 'block';
-  style.left = inside ? '0px' : '-6px';
+  style.left = inside ? '0px' : `-${out}px`;
   style.top = inside
     ? `${Math.max(0, Math.min(-at.top, at.bottom - at.top - TAG_ROOM))}px`
     : 'auto';
-  style.bottom = inside ? 'auto' : 'calc(100% + 6px)';
+  style.bottom = inside ? 'auto' : `calc(100% + ${out}px)`;
 }
 
 export function createOutline(
@@ -180,6 +215,18 @@ export function createOutline(
   /** When what the element shows last changed, by the page's clock. */
   let changedAt = -Infinity;
   let frame = 0;
+  const hoverBox = doc.createElement('avc-hover');
+  hoverBox.style.cssText = HOVER_STYLE;
+  const hoverTag = tagOf(doc, HOVER_TAG_STYLE);
+  hoverBox.append(hoverTag);
+  /** The element under the pointer that shows its box. */
+  let hovered: Element | undefined;
+  let hoverCutters: Cutters = [];
+  /** The place that waits for its name. */
+  let asked: HoverPlace | undefined;
+  /** The pointer's target that was last asked about. */
+  let askedTarget: Element | undefined;
+  let rest = 0;
 
   const cuttersOf = (target: Element): Cutters => {
     const found: Cutters = [];
@@ -263,8 +310,9 @@ export function createOutline(
   const follow = (): void => {
     const at = put(box, element, cutters);
     placeTag(tagEl, tagText === undefined ? undefined : at);
+    if (hovered) placeTag(hoverTag, put(hoverBox, hovered, hoverCutters), 3);
     putTint();
-    frame = element || tint ? win.requestAnimationFrame(follow) : 0;
+    frame = element || tint || hovered ? win.requestAnimationFrame(follow) : 0;
   };
   const restart = (): void => {
     win.cancelAnimationFrame(frame);
@@ -277,8 +325,75 @@ export function createOutline(
     tint = undefined;
   };
 
+  const unhover = (): void => {
+    hovered = undefined;
+    hoverBox.style.display = 'none';
+  };
+  /** Takes the box under the pointer away, and whatever question waits for it. */
+  const forget = (): void => {
+    win.clearTimeout(rest);
+    asked = undefined;
+    askedTarget = undefined;
+    unhover();
+  };
+  /** A press or a key is about to change what is there, a scroll moves it away from under the pointer, and a
+   *  `pointerout` with nowhere it goes to is the pointer leaving the page. */
+  const leave = (event: Event): void => {
+    if (!(event as PointerEvent).relatedTarget) forget();
+  };
+
   return {
+    point({ target, clientX, clientY }, ask) {
+      // The same listener is added once, however often it is asked for.
+      for (const type of ['pointerdown', 'keydown', 'scroll', 'pointerout'])
+        doc.addEventListener(type, leave, true);
+      win.clearTimeout(rest);
+      const node = target as Element;
+      if (node === askedTarget) return;
+      if (!hovered?.contains(node)) forget();
+      rest = win.setTimeout(() => {
+        unhover();
+        askedTarget = node;
+        asked = ask(node, clientX, clientY);
+      }, REST_MS);
+    },
+    hear(data) {
+      const { type, document, path, name } = data as {
+        type?: unknown;
+        document?: unknown;
+        path?: unknown;
+        name?: unknown;
+      };
+      if (type === 'preview:edit-clicks') return forget();
+      // An answer for another place than the one that waits draws nothing.
+      if (
+        type !== 'preview:hover-name' ||
+        !asked ||
+        typeof name !== 'string' ||
+        document !== asked.document ||
+        String(path) !== String(asked.path)
+      )
+        return;
+      const found = boxOf(asked.at, true);
+      // None on the element being edited, over its flash, or beside the tint of a moved block.
+      if (
+        !found ||
+        tint ||
+        found === element ||
+        (element &&
+          win.performance.now() - changedAt < FLASH_MS &&
+          (element.contains(found) || found.contains(element)))
+      )
+        return;
+      hovered = found;
+      hoverCutters = cuttersOf(found);
+      hoverTag.textContent = name;
+      if (!hoverBox.isConnected) doc.documentElement.append(hoverBox);
+      restart();
+    },
     show(next, why, text) {
+      // A render, another field or new positions: what is under the pointer may no longer be what it was.
+      forget();
       if (why === 'field') {
         element = undefined;
         shown = '';
@@ -307,7 +422,7 @@ export function createOutline(
             at - changedAt >= BURST_MS &&
             !win.matchMedia('(prefers-reduced-motion: reduce)').matches
           )
-            box.animate?.(FLASH, { duration: 1400, easing: 'ease-out' });
+            box.animate?.(FLASH, { duration: FLASH_MS, easing: 'ease-out' });
           changedAt = at;
         }
         shown = now;
@@ -335,6 +450,7 @@ export function createOutline(
     },
     tint(place, up) {
       if (up !== undefined) {
+        forget();
         endTint();
         const layer = doc.createElement('avc-moved');
         layer.style.cssText = TINT_STYLE;
@@ -366,7 +482,10 @@ export function createOutline(
       restart();
       return tint.block;
     },
-    end: endTint,
+    end() {
+      endTint();
+      forget();
+    },
     corner(text, known, why) {
       const showing = cornerEl.style.display === 'block';
       if (text === undefined || !(known || (showing && why !== 'field'))) {
