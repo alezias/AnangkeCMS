@@ -100,7 +100,7 @@ const pricingCollection = defineCollection({
           title: z.string().meta({ title: "Title" }),
           subtitle: z.string().optional().meta({ title: "Subtitle" }),
           price: z.number().meta({ title: "Price" }),
-          price_yearly: z.number().optional().meta({ title: "Price yearly" }),
+          price_yearly: z.number().optional().meta({ title: "Yearly price" }),
           type: z.string().meta({ title: "Type" }),
           recommended: z.boolean().optional().meta({ title: "Recommended" }),
           features: z.array(z.string()).meta({ title: "Features" }),
@@ -142,7 +142,7 @@ const faqCollection = defineCollection({
         title: z.string().meta({ title: "Title" }),
         answer: z.string().meta({ title: "Answer" }),
       }),
-    ).meta({ title: "Faqs" }),
+    ).meta({ title: "Questions" }),
   }),
 });
 
@@ -178,7 +178,7 @@ const partnersCollection = defineCollection({
     z.object({
       name: z.string().meta({ title: "Name" }),
       logo: image().meta({ title: "Logo" }),
-      url: z.string().url().meta({ title: "Url" }),
+      url: z.string().url().meta({ title: "URL" }),
       order: z.number().meta({ title: "Order" }),
       since: z.coerce.date().meta({ title: "Since" }),
     }),
@@ -254,7 +254,7 @@ const landingBlock = z.discriminatedUnion("type", [
         title: z.string().meta({ title: "Title" }),
         subtitle: z.string().optional().meta({ title: "Subtitle" }),
         price: z.number().meta({ title: "Price" }),
-        price_yearly: z.number().optional().meta({ title: "Price yearly" }),
+        price_yearly: z.number().optional().meta({ title: "Yearly price" }),
         type: z.string().meta({ title: "Type" }),
         recommended: z.boolean().optional().meta({ title: "Recommended" }),
         features: z.array(z.string()).meta({ title: "Features" }),
@@ -321,7 +321,6 @@ const blogCollection = defineCollection({
           "Upload a picture for this post. It is shown instead of Image.",
       }),
     author: reference("authors").optional().meta({ title: "Author" }),
-    authors: z.array(z.string()).default(() => ["admin"]).meta({ title: "Authors" }),
     categories: z.array(z.string()).default(() => ["others"]).meta({ title: "Categories" }),
     tags: z.array(z.string()).default(() => ["others"]).meta({ title: "Tags" }),
     draft: z.boolean().optional().meta({ title: "Draft" }),

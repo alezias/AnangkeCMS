@@ -50,7 +50,7 @@ Build your site the way the Astro docs show, and the CMS will understand most of
 | Mark collections whose files your build needs as `fixed` | An editor can delete a page your build requires |
 | List pages whose scripts keep data in memory in `reload` | The preview shows old values after an edit. The live site is not affected |
 
-A label may also carry `new`, the text of the button for a new document. The CMS accepts it and the report asks for it, but the editor does not show it yet.
+A label may also carry `new`, the text of the button for a new document. The CMS accepts it, but the editor does not show it yet.
 
 The file cannot name the repository, the branch, the origins, a credential or the publish check: those stay in `cms.config.ts` on the machine that runs the CMS. A wrong value stops the build, and the message names the key.
 
