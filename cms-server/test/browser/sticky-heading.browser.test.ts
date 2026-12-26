@@ -233,7 +233,8 @@ describe('the top of the form', () => {
       await scrollForm(page, 0);
       await name.evaluate((input) => input.scrollIntoView({ block: 'center' }));
       await page
-        .locator('.form-bar nav button', { hasText: 'Feature' })
+        .locator('.form-bar nav')
+        .getByRole('button', { name: 'Feature', exact: true })
         .click();
       await expectClear(page);
     });
