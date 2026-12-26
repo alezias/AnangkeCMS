@@ -9,10 +9,13 @@ import { Icon, type IconName } from './icons.tsx';
 interface BubbleChoice {
   readonly label: string;
   readonly hint: string;
+  /** Which place the choice changes, as the form names it: there when several hold the item. */
+  readonly where?: string;
   readonly run: () => void;
 }
 
-/** What the bubble asks: where the click was, in the frame's viewport coordinates, and its two choices. `id` tells two
+/** What the bubble asks: where the click was, in the frame's viewport coordinates, and its choices: two, or one more for
+ *  each further place that holds the item. `id` tells two
  *  clicks at one place apart. */
 export interface ItemQuestion {
   readonly x: number;
@@ -23,6 +26,7 @@ export interface ItemQuestion {
   readonly kind: string;
   readonly edit: BubbleChoice;
   readonly change: BubbleChoice;
+  readonly more?: readonly BubbleChoice[];
   readonly close: () => void;
 }
 
@@ -95,9 +99,17 @@ export function ItemBubble({
     };
   }, []);
   const choices = [
-    { ...question.edit, icon: 'pencil' },
-    { ...question.change, icon: 'swap' },
-  ] satisfies readonly (BubbleChoice & { readonly icon: IconName })[];
+    { ...question.edit, id: 'pencil', icon: 'pencil' },
+    { ...question.change, id: 'swap', icon: 'swap' },
+    ...(question.more ?? []).map((choice, index) => ({
+      ...choice,
+      id: `swap-${index + 2}`,
+      icon: 'swap' as const,
+    })),
+  ] satisfies readonly (BubbleChoice & {
+    readonly id: string;
+    readonly icon: IconName;
+  })[];
   return (
     <div
       class="item-bubble"
@@ -119,18 +131,25 @@ export function ItemBubble({
       <p id="item-bubble-title">
         <b>{question.title}</b> <span>· {question.kind}</span>
       </p>
-      <div class="item-choices">
-        {choices.map(({ label, hint, icon, run }) => (
+      <div class={question.more ? 'item-choices places' : 'item-choices'}>
+        {choices.map(({ id, label, where, hint, icon, run }) => (
           <button
-            key={icon}
+            key={id}
             type="button"
-            aria-labelledby={`item-${icon}`}
-            aria-describedby={`item-${icon}-hint`}
+            aria-labelledby={
+              where ? `item-${id} item-${id}-where` : `item-${id}`
+            }
+            aria-describedby={`item-${id}-hint`}
             onClick={run}
           >
             <Icon name={icon} />
-            <b id={`item-${icon}`}>{label}</b>
-            <small id={`item-${icon}-hint`}>{hint}</small>
+            <b id={`item-${id}`}>{label}</b>
+            {where && (
+              <span class="item-where" id={`item-${id}-where`}>
+                {where}
+              </span>
+            )}
+            <small id={`item-${id}-hint`}>{hint}</small>
           </button>
         ))}
       </div>

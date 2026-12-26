@@ -19,7 +19,12 @@ import {
   useRef,
   useState,
 } from 'preact/hooks';
-import { keyPressOf, type Shortcut, shortcutOf } from 'preview-protocol';
+import {
+  type ClickMessage,
+  keyPressOf,
+  type Shortcut,
+  shortcutOf,
+} from 'preview-protocol';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
 import {
@@ -32,6 +37,7 @@ import {
 } from '../model/click-also.ts';
 import {
   type ClickTarget,
+  nearTargetsOf,
   targetOfMark,
   targetsOfClick,
 } from '../model/click-to-edit.ts';
@@ -392,7 +398,11 @@ export function App({
   }
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
   async function ask(
-    point: { readonly x: number; readonly y: number },
+    point: {
+      readonly x: number;
+      readonly y: number;
+      readonly near?: ClickMessage['near'];
+    },
     item: string,
     listed: readonly string[],
     seq: number,
@@ -405,11 +415,21 @@ export function App({
       others.map((key) => session.searchable(key)),
     );
     if (clickSeq.current !== seq) return true;
+    const read = documents.filter((document) => document !== undefined);
+    const near = await nearTargetsOf(
+      point.near ?? [],
+      async (key) => read.find((document) => document.key === key),
+      shell.draftRow,
+    );
+    if (clickSeq.current !== seq) return true;
     const choices = itemChoicesOf({
       item,
       own: pageKey,
-      documents: documents.filter((document) => document !== undefined),
+      documents: read,
       strings,
+      near,
+      nameOf: ({ key, format, value }) =>
+        nameOf?.(key) ?? documentName(key, dataOf(isMarkdown(format), value)),
     });
     if (choices.kind === 'open') return false;
     const clickedItem = await session.searchable(item);
@@ -421,6 +441,23 @@ export function App({
     };
     const collection = collectionOfKey(item) ?? '';
     const entry = schemaEntries?.get(collection);
+    const changesOf = (
+      places: readonly {
+        readonly holder: ClickTarget;
+        readonly change: { readonly label: string; readonly hint: string };
+        readonly where?: string;
+      }[],
+    ): Pick<ItemQuestion, 'change' | 'more'> => {
+      const [change, ...more] = places.map(({ holder, change, where }) => ({
+        ...change,
+        ...(where !== undefined && { where }),
+        run: choose((at) => openAndReveal(holder, at, 'page', () => [])),
+      }));
+      return {
+        change: change as ItemQuestion['change'],
+        ...(more.length > 0 && { more }),
+      };
+    };
     noteCount.current += 1;
     setQuestion({
       x: point.x,
@@ -434,12 +471,7 @@ export function App({
         ),
       kind: entry?.singular ?? collectionName(collection, entry?.label),
       edit: { ...choices.edit, run: choose(open) },
-      change: {
-        ...choices.change,
-        run: choose((at) =>
-          openAndReveal(choices.holder, at, 'page', () => []),
-        ),
-      },
+      ...changesOf(choices.kind === 'ask' ? [choices] : choices.places),
     });
     return true;
   }
@@ -479,10 +511,13 @@ export function App({
         click.mark === undefined
           ? undefined
           : // The page wrote the key: only a document the page read, or one the CMS lists, is asked for.
-            await targetOfMark(click.mark, async (key) =>
-              view.documents.includes(key) || (await session.listed(key))
-                ? session.searchable(key)
-                : undefined,
+            await targetOfMark(
+              click.mark,
+              async (key) =>
+                view.documents.includes(key) || (await session.listed(key))
+                  ? session.searchable(key)
+                  : undefined,
+              shell.draftRow,
             );
       if (clickSeq.current !== seq) return;
       // A mark of a whole document gives way to a field the page located below the marked element.

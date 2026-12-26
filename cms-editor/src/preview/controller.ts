@@ -103,6 +103,8 @@ export type PreviewEvent =
       readonly offset?: number;
       /** What the site marks at the clicked place. */
       readonly mark?: string;
+      /** What stands around the click in other documents, the closest first. */
+      readonly near?: NonNullable<ClickMessage['near']>;
       readonly href?: string;
     }
   /** A mouse pointer rests on a field of the page: the page asks for its name. */
@@ -319,6 +321,7 @@ export function createPreviewController(
       target: data.target,
       ...(data.offset === undefined ? {} : { offset: data.offset }),
       ...(data.mark === undefined ? {} : { mark: data.mark }),
+      ...(data.near === undefined ? {} : { near: [...data.near] }),
       ...(data.href === undefined ? {} : { href: data.href }),
     };
   }

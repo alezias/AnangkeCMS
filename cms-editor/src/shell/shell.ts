@@ -34,6 +34,7 @@ import type { PageHover } from '../model/hover-name.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { samePage } from '../model/page-owner.ts';
+import type { FieldPath } from '../model/paths.ts';
 import type { PreviewCopies } from '../model/preview-copy.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
@@ -189,6 +190,8 @@ export interface Shell {
   readonly click: ReadonlySignal<ClickMessage | undefined>;
   /** Runs `run` for each of the editor's shortcuts typed in the preview. Returns the function that stops it. */
   onShortcut(run: (shortcut: Shortcut) => void): () => void;
+  /** The position in the draft's list of a position in the page's, which lacks the rows that are held back. */
+  draftRow?(document: string, list: FieldPath, row: number): number;
   /** Sets what names the field under the page's resting pointer, in Edit. Returns a function that removes it. */
   onHover(name: (hover: PageHover) => Promise<string | undefined>): () => void;
   /** Whether the preview is in Edit: its clicks report fields. In Browse the clicks are not reported and links navigate. */
@@ -304,11 +307,22 @@ function ofDraft(event: PreviewEvent, copies: PreviewCopies): PreviewEvent {
         ]),
       ),
     };
-  return (event.kind === 'click' || event.kind === 'hover') &&
-    event.document !== undefined &&
-    event.path !== undefined
-    ? { ...event, path: [...copies.toDraft(event.document, event.path)] }
-    : event;
+  if (event.kind !== 'click' && event.kind !== 'hover') return event;
+  const { document, path } = event;
+  const moved =
+    document !== undefined && path !== undefined
+      ? { ...event, path: [...copies.toDraft(document, path)] }
+      : event;
+  return moved.kind === 'click' && moved.near
+    ? {
+        ...moved,
+        near: moved.near.map((one) =>
+          'mark' in one
+            ? one
+            : { ...one, path: [...copies.toDraft(one.document, one.path)] },
+        ),
+      }
+    : moved;
 }
 
 export function createShell(deps: ShellDeps): Shell {
@@ -1256,6 +1270,11 @@ export function createShell(deps: ShellDeps): Shell {
     },
     documentEdited(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
+    draftRow(document, list, row) {
+      if (!copies) return row;
+      const shown = copies.toPage(document, list) ?? list;
+      return Number(copies.toDraft(document, [...shown, row]).at(-1));
     },
     onHover(name) {
       hoverNamer = name;

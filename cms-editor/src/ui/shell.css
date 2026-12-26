@@ -2098,6 +2098,19 @@ footer select:hover {
   color: var(--ink-muted);
 }
 
+/* A choice for each place: one under the other, and no taller than the frame. */
+.item-choices.places {
+  grid-template-columns: 1fr;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.item-where {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .field .hint {
   margin: 0;
   font-size: 0.8125rem;

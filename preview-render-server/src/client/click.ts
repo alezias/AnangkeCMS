@@ -2,7 +2,7 @@
 // around it, and for a click in a Markdown body the block that was clicked. probe.ts loads it lazily, when edit-clicks turns on, as a chunk of its own,
 // so the probe chunk stays within its size budget. It takes only types from other modules: a chunk with an import of its
 // own makes the site's bundler add preload links to the page's <head>.
-import type { FieldPath, ProbeToken } from 'preview-protocol';
+import type { FieldPath, NearPlace, ProbeToken } from 'preview-protocol';
 
 import type { LocatedField, Locator } from './locate.ts';
 
@@ -27,6 +27,7 @@ export interface ClickedField {
   path: FieldPath;
   text?: string;
   offset?: number;
+  near?: NearPlace[];
 }
 
 type Caret = Pick<CaretPosition, 'offsetNode' | 'offset'> | null | undefined;
@@ -224,14 +225,75 @@ function textsInside(page: ClickPage, element: Element): ProbeToken[] {
   return [...texts.values()];
 }
 
-/** The field a click's element maps to, if any. A locator whose element does not show the field's current value is
- *  passed over, and with no other there the click falls back to its text. Inside an element marked with a whole
- *  document, only a field located below the marked element counts: the mark stands before any other. */
+/** The most documents a click says something of: a guard only. */
+const MOST_NEAR = 50;
+
+/** What stands around a clicked element, closest first: for each document but the clicked one, what the first element
+ *  around it says of that document. A `data-cms` mark that names a field or section stands before the located fields.
+ *  An element that holds a field of the clicked document twice ends the walk: nothing from there out says which of the
+ *  two was clicked. */
+function nearOf(page: ClickPage, element: Element, item: string): NearPlace[] {
+  const fields: [Element, ProbeToken, string][] = [];
+  for (const [token, entry] of Object.entries(page.tokens)) {
+    if (page.invalidated.has(entry.document)) continue;
+    for (const locator of page.located?.get(token)?.locators ?? []) {
+      const { attribute = '' } = locator;
+      // A data attribute can sit on a wrapper and says nothing of what is shown there.
+      if (attribute.startsWith('data-')) continue;
+      const at = page.trustedElement(locator, entry);
+      // One field shown as a text and as an image's alt is one showing of it.
+      if (at) fields.push([at, entry, JSON.stringify([entry.path, attribute])]);
+    }
+  }
+  const near = new Map<string, NearPlace>();
+  const add = (document: string, place: NearPlace): void => {
+    if (document !== item && !near.has(document)) near.set(document, place);
+  };
+  for (
+    let node: Element | null = element;
+    node && node !== page.body.parentElement;
+    node = node.parentElement
+  ) {
+    const starts = new Map<string, FieldPath>();
+    const copies: string[] = [];
+    for (const [at, { document, path }, key] of fields) {
+      if (!node.contains(at)) continue;
+      if (document === item) copies.push(key);
+      const start = starts.get(document) ?? path;
+      let length = 0;
+      while (length < start.length && start[length] === path[length]) length++;
+      starts.set(document, start.slice(0, length));
+    }
+    if (new Set(copies).size < copies.length) break;
+    const mark = node.getAttribute('data-cms') ?? '';
+    const cut = mark.indexOf('#');
+    if (cut > 0) add(mark.slice(0, cut), { mark });
+    for (const [document, path] of starts) add(document, { document, path });
+  }
+  return [...near.values()].slice(0, MOST_NEAR);
+}
+
+/** The field a click's element maps to, if any, and, for a click, what stands around the element. */
 export function resolveClick(
   page: ClickPage,
   element: Element,
   caret: Caret,
-  /** Told the element that stands for the field: where it was found, or the block of a body. */
+  /** Told the element that stands for the field: where it was found, or the block of a body. A resting pointer asks for
+   *  it, and nothing of what stands around. */
+  hit?: (at: Element) => void,
+): ClickedField | undefined {
+  const field = fieldOf(page, element, caret, hit);
+  const near = field && !hit ? nearOf(page, element, field.document) : [];
+  return field && near.length ? { ...field, near } : field;
+}
+
+/** The field a click's element maps to, if any. A locator whose element does not show the field's current value is
+ *  passed over, and with no other there the click falls back to its text. Inside an element marked with a whole
+ *  document, only a field located below the marked element counts: the mark stands before any other. */
+function fieldOf(
+  page: ClickPage,
+  element: Element,
+  caret: Caret,
   hit?: (at: Element) => void,
 ): ClickedField | undefined {
   const starts = bodyStarts(page);
