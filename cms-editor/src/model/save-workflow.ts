@@ -643,6 +643,8 @@ export function createSaveWorkflow(deps: {
       busy.value = true;
       publishConfirmation.end();
       publishState.value = 'running';
+      // The last refusal is old news: while it showed, the line that says a publish runs would not be drawn.
+      messages.value = [];
       try {
         const answer = await publishChanges(
           deps.fetchImpl,

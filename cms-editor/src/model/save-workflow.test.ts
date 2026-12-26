@@ -78,6 +78,36 @@ describe('save workflow', () => {
     expect(refresh).toHaveBeenCalledOnce();
     expect(workflow.busy.value).toBe(false);
   });
+  it('takes the last refusal off while the next publish runs', async () => {
+    let fail = true;
+    let release: () => void = () => undefined;
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) => {
+      if (init === undefined) return listedChanges();
+      if (fail) return Response.json({}, { status: 500 });
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return Response.json({ commit: null, overwritten: [], renamed: [] });
+    });
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.publish();
+    expect(workflow.messages.value).not.toStrictEqual([]);
+    fail = false;
+    const again = workflow.publish();
+    await vi.waitFor(() =>
+      expect(fetchImpl.mock.calls.length).toBeGreaterThan(1),
+    );
+    expect(workflow.busy.value).toBe(true);
+    expect(workflow.messages.value).toStrictEqual([]);
+    release();
+    await again;
+  });
   it('writes its messages in the language shown when they are made, and keeps them in it until the next action', async () => {
     // A save or publish answer is not kept, so a change of language does not write its messages again: they stay in the
     // language they were made in until the next save, delete or publish replaces them.
