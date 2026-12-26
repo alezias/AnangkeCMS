@@ -434,6 +434,7 @@ describe('es', () => {
     expect(es.panelSeparator).toBe('Cambiar el ancho del panel');
     expect(es.contentSearchPlaceholder).toBe('Buscar páginas e items');
     expect(es.productVersion('0.1.0')).toBe('AnangkeCMS 0.1.0');
+    expect([es.darkMode, es.lightMode]).toEqual(['Modo oscuro', 'Modo claro']);
   });
 });
 

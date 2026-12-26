@@ -9,6 +9,9 @@ import {
 } from 'cms-contract';
 import { foldText } from './fold-text.ts';
 
+/** The start of the name of a data folder's group (`data:src/config`). */
+const DATA_PREFIX = 'data:';
+
 type ContentKind = 'collection' | 'folder' | 'document' | 'status';
 
 /** The parts every row has. It has the shape a tree view takes (id, label, children, expandable). */
@@ -29,6 +32,8 @@ interface DocumentNode extends RowBase {
 /** A collection, a folder, or the row that says why one has no rows. */
 interface OtherNode extends RowBase {
   readonly kind: Exclude<ContentKind, 'document'>;
+  /** A grey word after the label that tells a collection from another of the same name. */
+  readonly note?: string | undefined;
 }
 
 export type ContentNode = DocumentNode | OtherNode;
@@ -73,6 +78,33 @@ export function collectionNamesOf(schema: SchemaBody): readonly string[] {
     ...schema.collections.map((entry) => entry.name),
     ...(schema.dataCollections ?? []),
   ];
+}
+
+/**
+ * What tells apart the collections that read the same name, case and accents aside: a data folder says its folder, and
+ * two or more collections of the schema say their code names. A collection whose name no other has is not in the map.
+ */
+function sameNameNotes(
+  collections: readonly string[],
+  labels: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  const groups = new Map<string, string[]>();
+  for (const name of collections) {
+    const shown = foldText(collectionName(name, labels.get(name)));
+    groups.set(shown, [...(groups.get(shown) ?? []), name]);
+  }
+  const notes = new Map<string, string>();
+  for (const names of groups.values()) {
+    if (names.length < 2) continue;
+    const plain = names.filter((name) => !name.startsWith(DATA_PREFIX));
+    for (const name of names) {
+      // The site's own folder has no path to say.
+      if (name.startsWith(DATA_PREFIX))
+        notes.set(name, name.slice(DATA_PREFIX.length) || '.');
+      else if (plain.length > 1) notes.set(name, name);
+    }
+  }
+  return notes;
 }
 
 /** Whether a document matches a search (its title or its key, folded). `needle` is already folded. */
@@ -179,6 +211,7 @@ export function contentTreeOf(
   texts: ContentTexts,
   labels: ReadonlyMap<string, string> = NO_LABELS,
 ): ContentTreeModel {
+  const notes = sameNameNotes(collections, labels);
   const needle = foldText(query.trim());
   const searching = needle !== '';
   let documents = 0;
@@ -202,10 +235,12 @@ export function contentTreeOf(
           ? [statusNode(name, texts.empty)]
           : rowsOfDocuments(name, shown);
     }
+    const note = notes.get(name);
     roots.push({
       id: collectionIdOf(name),
       kind: 'collection',
       label: collectionName(name, labels.get(name)),
+      ...(note === undefined ? {} : { note }),
       expandable: true,
       children,
     });

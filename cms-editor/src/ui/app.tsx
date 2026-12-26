@@ -64,6 +64,7 @@ import {
   saveShortcutLabel,
 } from '../model/shortcuts.ts';
 import type { SiteSchema } from '../model/site-schema.ts';
+import type { ThemeSwitch } from '../model/theme.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
@@ -109,8 +110,10 @@ export interface AppProps {
   /** The language shown and the action that changes it: the status bar's language select. Without it there is no select. */
   readonly language?: Omit<LanguageChoice, 'label'>;
   readonly siteName: ReadonlySignal<string>;
-  /** The product version the panel's footer shows. Without it there is no footer line. */
+  /** The product version the status bar shows. Without it the bar names no product. */
   readonly version?: string;
+  /** The theme shown and the action that changes it: the status bar's light or dark button. Without it there is none. */
+  readonly theme?: ThemeSwitch;
   /** Whether the panel starts hidden (the browser's remembered choice), and the action that keeps a new choice. */
   readonly panelHidden?: boolean;
   readonly onPanelHidden?: (hidden: boolean) => void;
@@ -159,6 +162,7 @@ export function App({
   language,
   siteName,
   version,
+  theme,
   panelHidden: initialPanelHidden = false,
   onPanelHidden,
   panelWidth = DEFAULT_PANEL_WIDTH,
@@ -1014,9 +1018,6 @@ export function App({
               </AlsoContext.Provider>
             </>
           )}
-          {version !== undefined && (
-            <p class="panel-version">{strings.productVersion(version)}</p>
-          )}
         </div>
         {workflow !== undefined && (
           <section aria-label={strings.savePublishLabel} class="save-bar">
@@ -1187,6 +1188,18 @@ export function App({
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
         detailsLabel={strings.detailsLabel}
+        product={
+          version === undefined ? undefined : strings.productVersion(version)
+        }
+        theme={
+          theme === undefined
+            ? undefined
+            : {
+                ...theme,
+                darkLabel: strings.darkMode,
+                lightLabel: strings.lightMode,
+              }
+        }
         {...(language === undefined
           ? {}
           : { language: { ...language, label: strings.languageLabel } })}

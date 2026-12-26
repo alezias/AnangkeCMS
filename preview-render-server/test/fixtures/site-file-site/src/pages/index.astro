@@ -1,0 +1,13 @@
+---
+import { readFileSync } from 'node:fs';
+
+// Relative to the current folder, which is the site's folder under `astro build`.
+const note = readFileSync('note.txt', 'utf8').trim();
+---
+
+<html lang="en">
+  <head><title>Site file</title></head>
+  <body>
+    <p>{note}</p>
+  </body>
+</html>

@@ -326,6 +326,18 @@ export interface Strings {
   readonly requiredLegend: string;
   readonly invalidJson: (text: string) => string;
   readonly otherFields: string;
+  /** The two choices of a click on a chosen item, and the text under each. */
+  readonly editContent: string;
+  readonly changesEverywhere: string;
+  readonly changeWhichShown: string;
+  readonly changesHereOnly: string;
+  readonly changeThisList: string;
+  readonly listActions: string;
+  /** For a list whose length the schema fixes. */
+  readonly fixedListActions: string;
+  /** Where a set that looks like a list would have a list's buttons, and the text that explains it. */
+  readonly fixedOrder: string;
+  readonly fixedOrderHint: string;
   /** The blank choice of a nullable enum: it writes null. */
   readonly clearChoice: string;
   /** The first choice of an enum's select while it has none (and its schema has no default): it is not a value. */
@@ -423,6 +435,9 @@ export interface Strings {
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
   readonly productVersion: (version: string) => string;
+  /** The names of the status bar's theme button: the theme a press changes to. */
+  readonly darkMode: string;
+  readonly lightMode: string;
   /** The label of the status bar's language select. The languages themselves are named in their own language (locales.ts). */
   readonly languageLabel: string;
   /** The status bar's message when the texts of a chosen language did not load: the editor stays in the language shown. */

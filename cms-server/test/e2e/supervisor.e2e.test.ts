@@ -73,6 +73,7 @@ describe('the supervisor with the real preview node', () => {
       editorOrigin: 'https://cms.example',
       secrets,
       siteConfig: path.join(RENDERER_DIR, 'sites/sample-site.config.ts'),
+      siteFolder: path.resolve(RENDERER_DIR, '../sample-site'),
       readyTimeoutMs: 60_000,
     });
   });

@@ -18,6 +18,8 @@ interface Manifest {
   readonly entry: string;
   readonly css: readonly string[];
   readonly files: readonly string[];
+  /** A classic script for the head of the page, run before the first draw. */
+  readonly boot?: string;
 }
 
 interface DistFile {
@@ -52,10 +54,15 @@ function escapeAttribute(text: string): string {
 
 function isManifest(value: unknown): value is Manifest {
   if (typeof value !== 'object' || value === null) return false;
-  const { entry, css, files } = value as Record<string, unknown>;
+  const { entry, css, files, boot } = value as Record<string, unknown>;
   const names = (list: unknown): boolean =>
     Array.isArray(list) && list.every((item) => typeof item === 'string');
-  return typeof entry === 'string' && names(css) && names(files);
+  return (
+    typeof entry === 'string' &&
+    names(css) &&
+    names(files) &&
+    (boot === undefined || typeof boot === 'string')
+  );
 }
 
 /** The /editor/ page for a manifest. The site name goes to the entry script in `data-site`. */
@@ -63,13 +70,17 @@ export function renderEditorHtml(manifest: Manifest, siteName: string): string {
   const styles = manifest.css
     .map((name) => `    <link rel="stylesheet" href="/editor/${name}" />\n`)
     .join('');
+  const boot =
+    manifest.boot === undefined
+      ? ''
+      : `    <script src="/editor/${manifest.boot}"></script>\n`;
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Editor</title>
-${styles}  </head>
+${boot}${styles}  </head>
   <body>
     <div id="app" data-site="${escapeAttribute(siteName)}"></div>
     <script type="module" src="/editor/${manifest.entry}"></script>

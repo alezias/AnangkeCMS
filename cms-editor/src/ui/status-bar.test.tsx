@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShellView } from '../shell/shell.ts';
 import { StatusBar } from './status-bar.tsx';
@@ -498,5 +500,73 @@ describe('StatusBar', () => {
     select.value = 'constructor';
     select.dispatchEvent(new Event('change'));
     expect(choose).not.toHaveBeenCalled();
+  });
+});
+
+describe('StatusBar: the product line and the theme button', () => {
+  it('puts the product before the language select, and the theme button between it and the "?"', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={EMPTY}
+        {...REPORT}
+        product="AnangkeCMS 1.2.3"
+        language={{ label: 'Language', current: 'en', choose: vi.fn() }}
+        theme={{
+          current: signal<'light' | 'dark'>('light'),
+          toggle: vi.fn(),
+          darkLabel: 'Dark mode',
+          lightLabel: 'Light mode',
+        }}
+      />,
+      root,
+    );
+    expect(
+      [...(root.querySelector('footer')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toStrictEqual([
+      '',
+      'product-line',
+      'language',
+      'theme-toggle',
+      'report-problem',
+    ]);
+    expect(root.querySelector('.product-line')?.textContent).toBe(
+      'AnangkeCMS 1.2.3',
+    );
+  });
+
+  it('names the theme a press changes to, draws its icon and switches on a press', async () => {
+    const root = document.createElement('div');
+    const current = signal<'light' | 'dark'>('light');
+    const toggle = vi.fn(() => {
+      current.value = 'dark';
+    });
+    await act(() =>
+      render(
+        <StatusBar
+          view={EMPTY}
+          {...REPORT}
+          theme={{
+            current,
+            toggle,
+            darkLabel: 'Dark mode',
+            lightLabel: 'Light mode',
+          }}
+        />,
+        root,
+      ),
+    );
+    const button = root.querySelector<HTMLButtonElement>('.theme-toggle');
+    const shown = () => [
+      button?.getAttribute('aria-label'),
+      button?.title,
+      button?.querySelector('path')?.getAttribute('d')?.slice(0, 6),
+    ];
+    expect(shown()).toStrictEqual(['Dark mode', 'Dark mode', 'M20 14']);
+    await act(() => button?.click());
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(shown()).toStrictEqual(['Light mode', 'Light mode', 'M12 8a']);
   });
 });

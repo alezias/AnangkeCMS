@@ -41,6 +41,15 @@ describe('renderEditorHtml', () => {
     expect(html.indexOf('/editor/a.css')).toBeLessThan(html.indexOf('<script'));
   });
 
+  it('runs the script of the head first, as a classic script, and none without one', () => {
+    const html = renderEditorHtml({ ...MANIFEST, boot: 'boot-a.js' }, 'x');
+    const boot = html.indexOf('<script src="/editor/boot-a.js"></script>');
+    expect(boot).toBeGreaterThan(0);
+    expect(boot).toBeLessThan(html.indexOf('<link'));
+    expect(boot).toBeLessThan(html.indexOf('</head>'));
+    expect(renderEditorHtml(MANIFEST, 'x').match(/<script/g)).toHaveLength(1);
+  });
+
   it('has no stylesheet link when the build made none', () => {
     expect(renderEditorHtml({ ...MANIFEST, css: [] }, 'x')).not.toContain(
       '<link',
@@ -110,6 +119,8 @@ describe('openEditorDist', () => {
       'files with a name that is not a string',
       { ...MANIFEST, files: ['main-aaa.js', null] },
     ],
+    ['a boot that is not a string', { ...MANIFEST, boot: 1 }],
+    ['a boot that is null', { ...MANIFEST, boot: null }],
     ['no entry', { css: MANIFEST.css, files: MANIFEST.files }],
     ['no css', { entry: MANIFEST.entry, files: MANIFEST.files }],
     ['no files', { entry: MANIFEST.entry, css: MANIFEST.css }],

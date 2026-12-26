@@ -833,8 +833,23 @@ function FieldView({
     if (groupEl.current !== null) groupEl.current.open = true;
   }, [nestedResult]);
   if (node.kind === 'group') {
+    const orderId = `${id}-order`;
+    // "Fixed order" sits where a list has its buttons, with its longer text in a note that shows on hover. A row's body has
+    // no heading, so there the words take the focus themselves.
+    const order = node.fixedOrder && (
+      <span
+        class="fixed-order"
+        tabIndex={bare ? 0 : undefined}
+        aria-describedby={bare ? orderId : undefined}
+      >
+        <Icon name="lock" />
+        {strings.fixedOrder}
+        <span id={orderId}>{strings.fixedOrderHint}</span>
+      </span>
+    );
     const inside = (
       <>
+        {bare && order}
         <FieldDescription id={idOfDescription(id)} text={node.description} />
         {note !== undefined && <p class="note">{note}</p>}
         {error !== undefined && (
@@ -897,10 +912,11 @@ function FieldView({
         ref={groupEl}
         onToggle={(event) => expand.set(path, event.currentTarget.open)}
       >
-        <summary>
+        <summary aria-describedby={node.fixedOrder ? orderId : undefined}>
           <Icon name="chevron" class="chevron" />
           {node.label}
           {mark}
+          {order}
         </summary>
         {inside}
       </details>

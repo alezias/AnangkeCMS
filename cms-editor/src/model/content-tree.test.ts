@@ -345,3 +345,67 @@ describe('contentTreeOf over 1,000 documents', () => {
     );
   });
 });
+
+describe('contentTreeOf: collections of the same name', () => {
+  const notesOf = (
+    names: readonly string[],
+    labels: ReadonlyMap<string, string> = new Map(),
+  ) =>
+    contentTreeOf(names, new Map(), '', TEXTS, labels).roots.map((node) =>
+      node.kind === 'document' ? undefined : node.note,
+    );
+
+  it('says nothing when the names differ', () => {
+    expect(notesOf(['blog', 'settings', 'data:src/config'])).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('says the folder of a data folder that reads as a collection, case and accents aside', () => {
+    expect(
+      notesOf(
+        ['prefs', 'data:src/data/settings'],
+        new Map([['prefs', 'SÉTTINGS']]),
+      ),
+    ).toStrictEqual([undefined, 'src/data/settings']);
+  });
+
+  it('says the code names of two collections', () => {
+    expect(
+      notesOf(['blog', 'news', 'faq'], new Map([['news', 'blog']])),
+    ).toStrictEqual(['blog', 'news', undefined]);
+  });
+
+  it('says both when two collections and a data folder read alike', () => {
+    expect(
+      notesOf(
+        ['settings', 'prefs', 'data:src/settings'],
+        new Map([['prefs', 'Settings']]),
+      ),
+    ).toStrictEqual(['settings', 'prefs', 'src/settings']);
+  });
+
+  it('says the folders of two data folders, and a dot for the folder of the site', () => {
+    expect(notesOf(['data:src/a/data', 'data:'], new Map())).toStrictEqual([
+      'src/a/data',
+      '.',
+    ]);
+  });
+
+  it('keeps the note while a search shows one of the two', () => {
+    const lists = new Map<string, ListState>([
+      ['settings', ready(item('settings/a', 'Alpha'))],
+      ['data:src/settings', ready(item('data:src/settings/b.json', 'Beta'))],
+    ]);
+    const { roots } = contentTreeOf(
+      ['settings', 'data:src/settings'],
+      lists,
+      'beta',
+      TEXTS,
+    );
+    expect(roots).toHaveLength(1);
+    expect(roots[0]).toMatchObject({ note: 'src/settings' });
+  });
+});

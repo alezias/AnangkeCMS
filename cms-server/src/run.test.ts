@@ -580,6 +580,7 @@ describe('run', () => {
           configDir,
           'preview-render-server/sites/sample-site.config.ts',
         ),
+        siteFolder: 'repo',
         reloadPaths: [],
         fixedPort: false,
       });
