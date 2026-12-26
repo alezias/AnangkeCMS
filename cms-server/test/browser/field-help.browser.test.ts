@@ -74,7 +74,10 @@ async function noteOf(control: Locator): Promise<string> {
   const note = control.page().locator(`[id="${id}"]`);
   await browserExpect(note).toHaveCount(1);
   await browserExpect(note).toBeVisible();
-  await browserExpect(note).toHaveClass('field-description');
+  // The id is on the text inside its paragraph, which is the one with the class.
+  await browserExpect(note.locator('xpath=..')).toHaveClass(
+    /field-description/,
+  );
   return (await note.textContent()) ?? '';
 }
 

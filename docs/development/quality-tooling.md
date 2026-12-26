@@ -173,6 +173,14 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was raised to 119521 B, the measured size plus 300 B, for the click on a
     chosen item: the rule that finds who holds it, the bubble with its two
     icons, placement, focus and styles: 1284 B on top of the 117937 B of origin/main then.
+    It was raised to 120196 B, the measured size plus 300 B, for a help text of
+    more than two drawn lines, which folds behind **Show more** and **Show less**
+    (**Ver más** and **Ver menos** in Spanish): the folding component (the lines
+    of its text counted and cut, its watch on the width, the button and its
+    name), the note that a list of simple values keeps for its later items, the
+    styles of the button and of the visibility switch's bubble, the bubble's
+    focus and hold, and the four words: 675 B on top of the 119221 B of
+    origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
