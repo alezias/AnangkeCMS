@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { parse } from 'yaml';
 import { git } from '../helpers/git.ts';
 import { BLOCK_WORDS } from './block-words.ts';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
@@ -80,11 +81,6 @@ function frameOf(page: Page, previewOrigin: string): Frame {
   return frame;
 }
 
-/** The status line of the footer whose text matches (its `ok` level). */
-function statusLine(page: Page, text: string | RegExp) {
-  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
-}
-
 /** Moves the frame to a page of the site, as a click inside it would: the frame keeps its preview cookie. */
 async function goTo(
   page: Page,
@@ -138,13 +134,13 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
         const pageErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
-        await statusLine(page, /^Page \/ rendered in /).waitFor({
+        await renderedAt(page, '/').waitFor({
           state: 'attached',
         });
 
         // The post: its page is the frame, and the side panel lists the post there.
         await goTo(page, previewOrigin, '/blog/blog-1');
-        await statusLine(page, /^Page \/blog\/blog-1 rendered in /).waitFor({
+        await renderedAt(page, '/blog/blog-1').waitFor({
           state: 'attached',
         });
         await page
@@ -187,9 +183,9 @@ describe('the forms of two sample documents at /editor/ on the CMS origin, saved
 
         // The product: a block list. Its highlight is removed, and then its call to action moves up.
         await goTo(page, previewOrigin, '/landing/product');
-        await statusLine(page, /^Page \/landing\/product rendered in /).waitFor(
-          { state: 'attached' },
-        );
+        await renderedAt(page, '/landing/product').waitFor({
+          state: 'attached',
+        });
         // The document that is open hides the list: Back closes it first, and its draft stays.
         if ((await page.locator('.panel-back').count()) > 0)
           await page.locator('.panel-back').click();

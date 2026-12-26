@@ -14,7 +14,7 @@ import {
   failureMessages,
   failureText,
   publishFailureMessages,
-  publishMessages,
+  publishWarnings,
   renderFailedMessage,
   saveFailureMessages,
   saveMessages,
@@ -380,33 +380,24 @@ async function publishRefusedWith(
   return result.failure;
 }
 
-describe('publishMessages', () => {
-  it('says nothing was published when the commit is null', () => {
+describe('publishWarnings', () => {
+  it('has no message for the commit or for nothing to publish: the editor says those under the buttons', () => {
     expect(
-      publishMessages({ commit: null, overwritten: [], renamed: [] }),
-    ).toEqual([
-      {
-        level: 'ok',
-        text: 'Nothing to publish. Nothing differs from upstream.',
-      },
-    ]);
-  });
-
-  it('says the commit, with its short id', () => {
+      publishWarnings({ commit: null, overwritten: [], renamed: [] }),
+    ).toEqual([]);
     expect(
-      publishMessages({ commit: 'c0ffee1234', overwritten: [], renamed: [] }),
-    ).toEqual([{ level: 'ok', text: 'Published c0ffee1.' }]);
+      publishWarnings({ commit: 'c0ffee1234', overwritten: [], renamed: [] }),
+    ).toEqual([]);
   });
 
   it('warns about each renamed document, so it is checked before the next publish', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [],
         renamed: [{ key: 'blog/b', from: 'blog/b.md', to: 'blog/b-2.md' }],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'blog/b was renamed from blog/b.md to blog/b-2.md. Check it before you publish again: a rename duplicate would be pushed.',
@@ -416,23 +407,22 @@ describe('publishMessages', () => {
 
   it('warns about a renamed document even when the commit is null', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: null,
         overwritten: [],
         renamed: [{ key: 'blog/b', from: 'blog/b.md', to: 'blog/b-2.md' }],
       }).map((message) => message.level),
-    ).toEqual(['ok', 'warning']);
+    ).toEqual(['warning']);
   });
 
   it('warns about each overwritten document, with the commit it replaced', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [{ key: 'blog/a', commit: 'abc123456' }],
         renamed: [],
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'Overwrote the upstream change to blog/a (from abc1234).',
@@ -442,14 +432,13 @@ describe('publishMessages', () => {
 
   it('warns when the build check was skipped because the upstream code does not build', () => {
     expect(
-      publishMessages({
+      publishWarnings({
         commit: 'c0ffee1234',
         overwritten: [],
         renamed: [],
         buildCheckSkipped: 'upstream-broken',
       }),
     ).toEqual([
-      { level: 'ok', text: 'Published c0ffee1.' },
       {
         level: 'warning',
         text: 'The upstream code does not build, so the build check was skipped.',

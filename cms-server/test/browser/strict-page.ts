@@ -3,6 +3,7 @@
 import type { Browser, Locator, Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { expect, inject } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 export const STRICT = 'fixtures-strict/valid';
@@ -59,17 +60,13 @@ export async function withEditor(
   });
 }
 
-/** Waits for the status bar to report a render of this page. The words around the path differ by language. */
+/** Waits for the preview frame to report a render of this page. */
 export async function rendered(
   page: Page,
   path: string,
   options: { readonly timeout?: number } = {},
 ): Promise<void> {
-  const exact = path.replaceAll('/', '\\/');
-  await page
-    .locator('footer p[data-level="ok"]')
-    .filter({ hasText: new RegExp(` ${exact} .*\\d ms`) })
-    .waitFor({ ...options, state: 'attached' });
+  await renderedAt(page, path).waitFor({ ...options, state: 'attached' });
 }
 
 function formOf(page: Page, key: string): Locator {

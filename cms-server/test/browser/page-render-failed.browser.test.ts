@@ -13,6 +13,7 @@ import path from 'node:path';
 import { type Browser, chromium } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
 const PATH = '/blog/blog-1';
@@ -62,10 +63,7 @@ describe('a page that cannot be rendered', () => {
       try {
         const page = await context.newPage();
         const rendered = (path: string) =>
-          page
-            .locator('footer p[data-level="ok"]')
-            .filter({ hasText: `Page ${path} rendered in ` })
-            .waitFor({ state: 'attached' });
+          renderedAt(page, path).waitFor({ state: 'attached' });
         await page.goto(`${cmsOrigin}/editor/`);
         await rendered('/');
         const frame = page
@@ -139,10 +137,7 @@ describe('a page that cannot be rendered', () => {
         try {
           const page = await context.newPage();
           await page.goto(`${cmsOrigin}/editor/`);
-          await page
-            .locator('footer p[data-level="ok"]')
-            .filter({ hasText: 'Page / rendered in ' })
-            .waitFor({ state: 'attached' });
+          await renderedAt(page, `/`).waitFor({ state: 'attached' });
           const frame = page
             .frames()
             .find((item) => item.url().startsWith(previewOrigin));

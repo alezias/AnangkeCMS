@@ -498,7 +498,6 @@ describe('the shell and the node', () => {
     h.shell.start();
     await settle();
     expect(h.shell.view.value.frameText).toBe('The preview node failed: boom');
-    expect(h.shell.view.value.status?.isolation).toBeUndefined();
   });
 
   it('shows the frame waiting text when the status has no node part, and the status bar still updates', async () => {
@@ -506,9 +505,7 @@ describe('the shell and the node', () => {
       status: { bundle: null, changesetSize: 3, renderMode: 'shared' },
     });
     h.shell.start();
-    await vi.waitFor(() =>
-      expect(h.shell.view.value.status?.isolation).toBe('Preview mode: shared'),
-    );
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
     expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
   });
 
@@ -541,7 +538,6 @@ describe('the shell and the node', () => {
       sync: undefined,
       syncDetail: undefined,
       buildsOff: undefined,
-      isolation: 'Preview mode: fresh',
       building: false,
     });
   });
@@ -558,7 +554,6 @@ describe('the shell and the node', () => {
     });
     h.shell.start();
     await settle();
-    expect(h.shell.view.value.status?.isolation).toBe('Preview mode: fresh');
     texts = es;
     h.shell.relabel();
     expect(h.shell.view.value.status).toStrictEqual({
@@ -566,7 +561,6 @@ describe('the shell and the node', () => {
       sync: 'Sincronizado: 10:05',
       syncDetail: 'Sincronizado: 10:05:09',
       buildsOff: undefined,
-      isolation: 'Modo de vista previa: limpio',
       building: false,
     });
     expect(h.shell.view.value.frameText).toBe(
@@ -621,7 +615,7 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.pageNamed).toBeUndefined();
   });
 
-  it('writes the last render message and the image and Markdown notes again in the language shown now, at relabel', async () => {
+  it('writes the image and Markdown notes again in the language shown now, at relabel', async () => {
     let texts: Strings = en;
     const h = harness({ status: statusBody('ready'), strings: () => texts });
     h.shell.start();
@@ -637,40 +631,26 @@ describe('the shell and the node', () => {
         renderMs: 12345,
       },
     });
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'Page /blog rendered in 12,345 ms',
-      chip: '/blog',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
     texts = es;
     h.shell.relabel();
     expect({
-      message: h.shell.view.value.message,
       placeholder: h.shell.view.value.placeholder,
       markdownPlugins: h.shell.view.value.markdownPlugins,
     }).toStrictEqual({
-      message: {
-        level: 'ok',
-        text: 'Página /blog renderizada en 12.345 ms',
-        chip: '/blog',
-      },
       placeholder: 'falta una imagen, se muestra un marcador',
       markdownPlugins:
         'Markdown mostrado sin los plugins ni el resaltado del sitio',
     });
     texts = en;
     h.shell.relabel();
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'Page /blog rendered in 12,345 ms',
-      chip: '/blog',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
     expect(h.shell.view.value.placeholder).toBe(
       'image missing, placeholder shown',
     );
   });
 
-  it('writes the page-ready message again at relabel, and leaves out notes a render did not show', async () => {
+  it('shows no message when a page is ready, and leaves out notes a render did not show', async () => {
     let texts: Strings = en;
     const h = harness({ status: statusBody('ready'), strings: () => texts });
     h.shell.start();
@@ -678,10 +658,7 @@ describe('the shell and the node', () => {
     h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
     texts = es;
     h.shell.relabel();
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'Página lista: /blog',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
     expect(h.shell.view.value.placeholder).toBeUndefined();
     expect(h.shell.view.value.markdownPlugins).toBeUndefined();
   });
@@ -711,6 +688,71 @@ describe('the shell and the node', () => {
       level: 'error',
       text: 'No se pudo renderizar /blog: title is not a string',
     });
+  });
+
+  it('brings back no cleared message at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: object): void =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send({
+      type: 'preview:error',
+      path: '/blog',
+      status: 500,
+      message: '{"message":"title is not a string"}',
+    });
+    expect(h.shell.view.value.message).toBeDefined();
+    send(renderedOf('/blog', ['blog/a']));
+    expect(h.shell.view.value.message).toBeUndefined();
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
+  it('brings back no message that a page with no address cleared, at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: object): void =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send({
+      type: 'preview:error',
+      path: '/blog',
+      status: 500,
+      message: '{"message":"title is not a string"}',
+    });
+    expect(h.shell.view.value.message).toBeDefined();
+    send({ type: 'preview:missing', path: '/gone' });
+    expect(h.shell.view.value.noPage).toBe(true);
+    expect(h.shell.view.value.message).toBeUndefined();
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
+  it('brings back no message that a missing page cleared, at relabel', async () => {
+    let texts: Strings = en;
+    const h = harness({ status: statusBody('ready'), strings: () => texts });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: object): void =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    send({
+      type: 'preview:error',
+      path: '/blog',
+      status: 500,
+      message: '{"message":"title is not a string"}',
+    });
+    expect(h.shell.view.value.message).toBeDefined();
+    send({ type: 'preview:error', path: '/blog', status: 404, message: '' });
+    expect(h.shell.view.value.pageMissing).toBe(true);
+    expect(h.shell.view.value.message).toBeUndefined();
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message).toBeUndefined();
   });
 
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
@@ -799,10 +841,8 @@ describe('the shell and the node', () => {
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(1);
-    expect(h.shell.view.value.status?.isolation).toBeUndefined();
     h.shell.relabel();
     expect(h.shell.view.value.frameText).toBeUndefined();
-    expect(h.shell.view.value.status?.isolation).toBeUndefined();
   });
 
   it('keeps the status of an origin-only view empty, however the node answers', async () => {
@@ -3133,10 +3173,7 @@ describe('the shell and the frame', () => {
       },
     });
     expect(h.shell.view.value.path).toBe('/blog');
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'Page ready: /blog',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
@@ -3149,11 +3186,8 @@ describe('the shell and the frame', () => {
       },
     });
     expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'authors/b']);
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'Page /blog rendered in 9 ms',
-      chip: '/blog',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
+    expect(h.shell.view.value.renderedPath).toBe('/blog');
   });
 
   it('shows the placeholder text while the last render shows a placeholder, and drops it on a render without one', async () => {
@@ -4696,10 +4730,7 @@ describe('the shell and a page the changes remove', () => {
     expect(h.shell.view.value.pageMissing).toBe(true);
     expect(h.shell.renderFailed.value).toEqual([]);
     expect(h.shell.view.value.lastValid).toBe(false);
-    expect(h.shell.view.value.message).toStrictEqual({
-      level: 'ok',
-      text: 'This page does not exist with your changes.',
-    });
+    expect(h.shell.view.value.message).toBeUndefined();
   });
 
   it.each([500, 503, 504])(
@@ -4915,7 +4946,7 @@ describe('the shell and a render the preview node did not answer', () => {
       expect(drafts()).toBe(sent + 1);
       send(rendered);
       elapse(GIVE_UP_MS);
-      expect(h.shell.view.value.message?.level).toBe('ok');
+      expect(h.shell.view.value.message).toBeUndefined();
       expect(h.shell.renderFailed.value).toStrictEqual([]);
     },
   );
@@ -4937,7 +4968,7 @@ describe('the shell and a render the preview node did not answer', () => {
       const sent = drafts();
       elapse(RETRY_PAUSE_MS);
       expect(drafts()).toBe(sent);
-      h.shell.report('ok', () => 'other');
+      h.shell.report('error', () => 'other');
       fail(status, text);
       expect(h.shell.view.value.message?.level).toBe('error');
     },
@@ -5007,7 +5038,7 @@ describe('the shell and a render the preview node did not answer', () => {
     fail(0, 'TypeError: Failed to fetch');
     send(readyOf('/other'));
     elapse(GIVE_UP_MS);
-    expect(h.shell.view.value.message?.level).toBe('ok');
+    expect(h.shell.view.value.message).toBeUndefined();
     expect(h.shell.renderFailed.value).toStrictEqual([]);
   });
 });
@@ -5056,17 +5087,16 @@ describe('the shell and a page that could not be rendered', () => {
     send(readyOf('/blog/a'));
     expect(h.shell.view.value.message).toEqual(failed);
     send(renderedOf('/blog/a', ['blog/a']));
-    expect(h.shell.view.value.message?.level).toBe('ok');
-    expect(h.shell.view.value.message?.text).toContain('/blog/a');
+    expect(h.shell.view.value.message).toBeUndefined();
     expect(h.shell.view.value.renderFailure).toBeUndefined();
   });
 
-  it('says another page is ready while the page before it was failing', async () => {
+  it('clears the failure of the page before when another page is ready', async () => {
     const { h, send } = await started();
     send(readyOf('/blog/a'));
     send(broken('/blog/a'));
     send(readyOf('/blog/b'));
-    expect(h.shell.view.value.message?.text).toBe(en.pageReady('/blog/b'));
+    expect(h.shell.view.value.message).toBeUndefined();
   });
 
   it('does not know what a page read that never rendered, whatever the page before it read', async () => {

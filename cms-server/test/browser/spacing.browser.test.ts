@@ -161,6 +161,18 @@ describe('the room of the bars and of the new document form, on the sample site'
             page.locator('.save-bar .bar-messages'),
           ).toHaveCount(0);
           kept = last;
+          // A publish that worked is told under the buttons; one that failed is a message over them.
+          await page.route('**/api/publish', (route) =>
+            route.request().method() === 'POST'
+              ? route.fulfill({
+                  status: 500,
+                  json: {
+                    error: 'publish-failed',
+                    message: 'The publish failed.',
+                  },
+                })
+              : route.continue(),
+          );
           await page.locator('.save-actions > button').last().click();
           const message = page.locator('.save-bar .bar-messages p');
           await message.first().waitFor();
