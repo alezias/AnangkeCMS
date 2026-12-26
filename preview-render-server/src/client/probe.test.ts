@@ -38,9 +38,9 @@ const revealed = vi.hoisted(() => ({
   inView: false,
   checked: [] as Element[],
 }));
-vi.mock('./landing.ts', () => ({
-  boxOf: (element: Element) =>
-    element === element.ownerDocument.body ? undefined : element,
+vi.mock('./landing.ts', async (importOriginal) => ({
+  // Which element stands for one, and that the body never does, is the real rule.
+  boxOf: (await importOriginal<typeof import('./landing.ts')>()).boxOf,
   isInView: (element: Element) => {
     revealed.checked.push(element);
     return revealed.inView;
@@ -7155,6 +7155,35 @@ describe('startProbe: the highlight', () => {
     expect(await shownFor(h, ['seo', 'anchor'])).toBeUndefined();
     // A field with a position of its own keeps its box.
     expect(await shownFor(h, ['seo', 'note'])).toBe(select('p'));
+  });
+
+  it.each([
+    [
+      'only the page holds a group shown in two far parts',
+      '<header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer>',
+      'yes',
+    ],
+    [
+      'only the page is visible around a hidden group',
+      '<section hidden><b>{xcms1x}</b><i>{xcms2x}</i></section>',
+      'hidden',
+    ],
+  ])('moves nothing for a group when %s', async (_name, markup, answer) => {
+    const h = await pageWith(markup, {
+      xcms1x: ['seo', 'title'],
+      xcms2x: ['seo', 'note'],
+    });
+    const found: Element[] = [];
+    revealed.sink = found;
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['seo'],
+      relative: false,
+    });
+    expect(found).toStrictEqual([]);
+    expect(h.sent.at(-1)).toMatchObject({ found: answer });
   });
 
   describe('a scroll request', () => {

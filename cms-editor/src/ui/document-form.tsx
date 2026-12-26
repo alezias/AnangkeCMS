@@ -417,9 +417,15 @@ export function DocumentForm({
   };
   /** A press in the field that has the focus already brings no focus event. */
   const onPointerDown = (event: PointerEvent): void => {
-    const row = (event.target as Element).closest('.field');
-    const path = focusedPath(row);
-    if (path && row?.contains(document.activeElement)) comeBack(path);
+    const target = event.target as HTMLElement;
+    const path = focusedPath(target);
+    // Show in preview asks for its own scroll.
+    if (
+      path &&
+      !target.dataset.previewAction &&
+      target.closest('.field')?.contains(document.activeElement)
+    )
+      comeBack(path);
   };
   /** A press or a key that opens a list item or a group shows the whole of it in the page, when the page shows a field
    *  of it. Read before the toggle acts, so it is still closed. */

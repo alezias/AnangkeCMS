@@ -735,6 +735,23 @@ describe('the preview comes back to the field being edited', () => {
     ]);
   });
 
+  it('asks only for its own scroll on a press of Show in preview in the field with the focus', async () => {
+    const { control, press, onScrollTo } = await treeForm();
+    await press(control<HTMLInputElement>('Title', 'input'));
+    onScrollTo.mockClear();
+    const show = control<HTMLButtonElement>('Title', '[data-preview-action]');
+    for (let pressed = 0; pressed < 2; pressed++) {
+      show.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      show.focus();
+      show.click();
+      await settled();
+    }
+    expect(onScrollTo.mock.calls).toStrictEqual([
+      ['tree/one', ['seo', 'title'], undefined],
+      ['tree/one', ['seo', 'title'], undefined],
+    ]);
+  });
+
   it('asks once for a burst of changes, and again after a pause of 1.5 s', async () => {
     let now = 10_000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
