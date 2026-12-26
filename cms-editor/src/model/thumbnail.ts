@@ -1,5 +1,6 @@
 // The address of a field's thumbnail. A public image's path is a file of the site, which the preview serves.
-// An image field also shows a staged upload: the CMS serves it at `<cms origin>/media/staging/<name>` (cms-server media.ts).
+// An image field also shows a staged upload, which the CMS serves at `<cms origin>/media/staging/<name>` (cms-server
+// media.ts), and the file a relative path names, which the CMS serves from the working copy (GET /api/media/file).
 // Any other value has no thumbnail.
 import type { FieldNode } from 'cms-contract';
 import { kindOf } from './public-images.ts';
@@ -12,11 +13,16 @@ export function isStagedUpload(value: string): boolean {
   return STAGED_URL.test(value);
 }
 
-/** The address of the thumbnail of a field whose value is `value`, or undefined for none. `previewOrigin` is the preview's origin. */
+/** The start of the address of a picture read from the working copy. */
+export const SITE_IMAGE = '/api/media/file?';
+
+/** The address of the thumbnail of a field whose value is `value`, or undefined for none. `previewOrigin` is the preview's
+ *  origin, `file` the file of the document, which a relative path starts from. */
 export function thumbnailAddressOf(
   node: FieldNode,
   value: unknown,
   previewOrigin: string | undefined,
+  file?: string,
 ): string | undefined {
   if (typeof value !== 'string') return undefined;
   const isImage =
@@ -25,6 +31,10 @@ export function thumbnailAddressOf(
   if (!isImage) return undefined;
   // Only an image() field holds a staged upload; a public image never shows one, and never an address of another site.
   if (node.kind === 'image' && isStagedUpload(value)) return value;
+  if (node.kind === 'image' && value !== '' && !value.startsWith('/'))
+    return (
+      file && SITE_IMAGE + new URLSearchParams({ from: file, path: value })
+    );
   if (previewOrigin === undefined || kindOf(value) !== 'local')
     return undefined;
   return `${previewOrigin}${value}`;

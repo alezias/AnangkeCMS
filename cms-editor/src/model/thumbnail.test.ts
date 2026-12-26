@@ -62,12 +62,41 @@ describe('thumbnailAddressOf: the address of a thumbnail', () => {
     expect(thumbnailAddressOf(node, value, PREVIEW)).toBeUndefined();
   });
 
-  it('gives no thumbnail to a path that does not start with a slash', () => {
+  it.each(['../../assets/a b&c#.png', 'images/a.png', './a.png'])(
+    'reads the relative path %j of an image field through the CMS, from the file of the document',
+    (value) => {
+      const node: FieldNode = { ...base, kind: 'image' };
+      const address = thumbnailAddressOf(
+        node,
+        value,
+        undefined,
+        'src/content/blog/a.md',
+      );
+      const url = new URL(address ?? '', 'http://cms.localhost:4400');
+      expect(url.pathname).toBe('/api/media/file');
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        from: 'src/content/blog/a.md',
+        path: value,
+      });
+    },
+  );
+
+  it('gives a relative path no thumbnail while no file holds the document', () => {
     const node: FieldNode = { ...base, kind: 'image' };
+    expect(thumbnailAddressOf(node, './a.png', PREVIEW)).toBeUndefined();
+  });
+
+  it('gives an empty value and a relative public image no thumbnail, also with a file', () => {
+    const image: FieldNode = { ...base, kind: 'image' };
+    const published: FieldNode = {
+      ...base,
+      kind: 'string',
+      publicImage: true,
+    };
+    expect(thumbnailAddressOf(image, '', PREVIEW, 'a.md')).toBeUndefined();
     expect(
-      thumbnailAddressOf(node, '../../assets/a.png', PREVIEW),
+      thumbnailAddressOf(published, './a.png', PREVIEW, 'a.md'),
     ).toBeUndefined();
-    expect(thumbnailAddressOf(node, 'images/a.png', PREVIEW)).toBeUndefined();
   });
 
   it('gives no thumbnail without a preview origin', () => {

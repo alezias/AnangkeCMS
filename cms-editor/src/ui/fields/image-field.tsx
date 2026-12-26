@@ -6,7 +6,7 @@ import {
   canClearImage,
   clearedImageValueOf,
 } from '../../model/field-values.ts';
-import { isStagedUpload } from '../../model/thumbnail.ts';
+import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -25,6 +25,8 @@ export function ImageField(props: FieldProps) {
   // when the saved document holds no file of it: a save leaves the staging address in the draft, and a list can move it.
   const staged = isStagedUpload(text);
   const address = staged ? '' : text;
+  // A picture of the working copy that does not load leaves the file's name alone; the other thumbnails keep the hint.
+  const own = props.thumbnail?.startsWith(SITE_IMAGE);
   const unsaved = staged && props.savedHolds?.(text) !== true;
   const upload = async (file: Blob) => {
     setUploading(true);
@@ -38,11 +40,16 @@ export function ImageField(props: FieldProps) {
     <FieldFrame
       {...props}
       error={failure ?? props.error}
-      hint={thumbnailHint.missing ? props.strings.imageFileMissing : undefined}
+      hint={
+        thumbnailHint.missing && !own
+          ? props.strings.imageFileMissing
+          : undefined
+      }
     >
-      {props.thumbnail !== undefined && (
+      {props.thumbnail !== undefined && !(thumbnailHint.missing && own) && (
         <img
           class="thumbnail"
+          loading="lazy"
           src={props.thumbnail}
           alt={props.strings.thumbnailOf(staged ? props.label : text)}
           width={64}
@@ -50,7 +57,11 @@ export function ImageField(props: FieldProps) {
           onError={thumbnailHint.onError}
         />
       )}
-      {address !== '' && <p class="value">{address}</p>}
+      {address !== '' && (
+        <p class="value" title={address}>
+          {address.slice(address.lastIndexOf('/') + 1)}
+        </p>
+      )}
       {unsaved && <p class="value">{props.strings.newImageNotSaved}</p>}
       {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the upload button; its own
           name stays the plain action, which is what the user sees. */}

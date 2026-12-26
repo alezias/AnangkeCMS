@@ -47,6 +47,21 @@ function isInside(root: string, path: string): boolean {
   return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
 }
 
+/**
+ * The real path of the file `file` (a path relative to `root`), links followed, or null when the path as written or the
+ * real path leaves `root`. The written path is checked first, so a path that leaves it is never looked at on disk.
+ * @throws {Error} the error of `realpath`, such as ENOENT.
+ */
+export async function realPathInside(
+  root: string,
+  file: string,
+): Promise<string | null> {
+  const path = resolve(root, file);
+  if (!isInside(root, path)) return null;
+  const real = await realpath(path);
+  return isInside(await realpath(root), real) ? real : null;
+}
+
 /** Reads the file at `path`, following symlinks: its real path must be inside the real `root`, else it is null
  *  (a symlink can point outside the working copy). A file that does not exist is null; any other read error is thrown. */
 async function readFromDisk(
@@ -55,8 +70,8 @@ async function readFromDisk(
   format: DocumentRecord['format'],
 ): Promise<FileRead | null> {
   try {
-    const real = await realpath(path);
-    if (!isInside(await realpath(root), real)) return null;
+    const real = await realPathInside(root, path);
+    if (real === null) return null;
     return fileRead(await readFile(real), format);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
