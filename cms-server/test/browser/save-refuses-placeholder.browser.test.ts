@@ -145,7 +145,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         ).toBeVisible();
         await browserExpect(
           page.getByRole('alert').filter({
-            hasText: /^landing\/product: Blocks › .+ › Image: empty$/,
+            hasText: /^Blocks › .+ › Image: empty$/,
           }),
         ).toBeVisible();
         await browserExpect(
@@ -213,7 +213,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
         await browserExpect(
           page.getByRole('alert').filter({
-            hasText: /^landing\/product: Blocks › .+ › Heading: empty$/,
+            hasText: /^Blocks › .+ › Heading: empty$/,
           }),
         ).toBeVisible();
         await browserExpect(
@@ -283,7 +283,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await save.click();
         await browserExpect(
           page.getByRole('alert').filter({
-            hasText: /^landing\/product: Title: empty$/,
+            hasText: /^Title: empty$/,
           }),
         ).toBeVisible();
         expect(saves).toEqual([]);

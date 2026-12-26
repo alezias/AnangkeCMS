@@ -47,6 +47,8 @@ Save and Publish show their state in words (saving, saved, publishing, published
 
 Each thing to fix is one line, naming the field by the labels down to it, such as `Sections › How to order › Title: empty`. A row is named by its own words, else by its position (`Item 2`). The words after the name say what the field lacks, in the editor's language: it is empty, the limit it breaks (a length, a number, how many items), or the shape it asks for (a web address, an email address, a pattern). A rule written in the site's own code keeps the site's message. The schema library's English text is never shown, in Save's lines or under a field.
 
+The lines are one list under **Not saved. Check:**, by document, after the names of the documents that were saved. A line's field name is a link that opens the field, and each document has a **Discard** button, which can be undone for a few seconds, as the one of the preview's cover. Publish waits while a document is unsaved.
+
 An edit of a document takes away what Save said of its values: the lines of the site's refusal go at once and the next Save asks again, and the line of an empty required field stays while that field is empty.
 
 ## A document changed elsewhere
@@ -66,7 +68,7 @@ Discarding a document from the **Unsaved changes** drawer drops all of its unsav
 ## Filling in a form
 
 - **Add.** A new list item or block starts with what the schema asks for, at every depth: its required fields, and each required list at its minimum number of items. In a list of blocks those first items are of the first type; remove one and add another type to change it. A new document starts the same way.
-- **What is still missing.** Before any Save, a row says on its header how many of its fields are still to fill in (**4 to fill in**, **Falta 1**). A row added since the last save that misses nothing says **Save to keep** until it is saved. An item of a list that the site refuses empty (a text with a rule, an image, a reference, a date) counts as missing.
+- **What is still missing.** Before any Save, a row with fields of its own says on its header how many of them are still to fill in (**4 to fill in**, **Falta 1**). A row added since the last save that misses nothing says **Save to keep** until it is saved. A row of a list of single values has no such label, only the dot for a change: an item that the site refuses empty (a text with a rule, an image, a reference, a date) says so under its field.
 - **Limits of a list.** A list with limits says them beside its name (**3 to 5**, **exactly 3**, **at least 1**, **at most 5**), and its **Add** button is described by them. At the maximum **Add** rests, and its tooltip says to remove one to add another.
 - **Optional reference.** An optional reference has an empty choice once one is chosen, which takes it out of the document.
 - **Long text.** A string field is an auto-growing text area (one to eight rows, then it scrolls) when its schema or `ui` hints say textarea or multiline, or when its *saved* value is over 60 characters or has a line break. The choice is made when the field first appears in an open document and is never made again while the user types, so typing past 60 characters in an input leaves the input where it is, and the control never changes under the cursor. A field chosen by length alone, with no line break in its saved value, is a one-line value: Enter does nothing in it, and line breaks that arrive by paste or drop become single spaces.

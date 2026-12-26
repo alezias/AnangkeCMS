@@ -108,13 +108,7 @@ import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
 import { FormBar } from './form-bar.tsx';
 import { Icon } from './icons.tsx';
-import {
-  InlineRow,
-  ListRow,
-  RowButtons,
-  RowChip,
-  type RowSource,
-} from './list-row.tsx';
+import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
 import {
   landedControlOf,
   landInBand,
@@ -1277,12 +1271,15 @@ function FieldView({
               const rowKey = keys[index] ?? -1;
               const rowPath = [...path, index];
               const rowId = idOfRow(id, index);
+              // A row of one value has no chip: it stays on one line, and an empty one says so under its field.
               const added = !inAdded && savedRows[index] === undefined;
-              const missing = missingIn(itemNode, item, [], true).length;
+              const missing = withBody
+                ? missingIn(itemNode, item, [], true).length
+                : 0;
               const chip =
                 missing > 0
                   ? strings.toFillIn(missing)
-                  : added
+                  : added && withBody
                     ? strings.saveToKeep
                     : undefined;
               return (
@@ -1325,17 +1322,14 @@ function FieldView({
                         ? {
                             position: index + 1,
                             end: (
-                              <>
-                                <RowChip text={chip} />
-                                <RowButtons
-                                  strings={strings}
-                                  index={index}
-                                  count={items.length}
-                                  disabled={blocked}
-                                  onMove={(delta) => moveBy(rowKey, delta)}
-                                  onRemove={() => removeRow(rowKey)}
-                                />
-                              </>
+                              <RowButtons
+                                strings={strings}
+                                index={index}
+                                count={items.length}
+                                disabled={blocked}
+                                onMove={(delta) => moveBy(rowKey, delta)}
+                                onRemove={() => removeRow(rowKey)}
+                              />
                             ),
                           }
                         : undefined

@@ -36,6 +36,7 @@ async function shown(props: Partial<SaveMessagesProps> = {}) {
         nameOf={(key) => (key === 'pages/one' ? 'One' : undefined)}
         onOpen={onOpen}
         onDiscard={onDiscard}
+        busy={false}
         strings={en}
         {...props}
       />,
@@ -78,6 +79,17 @@ describe('SaveMessages', () => {
     expect(textsOf('.delete-place')).toStrictEqual(['Title']);
     links[0]?.click();
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('pages/one', ['title']);
+  });
+
+  it('rests the Discard buttons while the editor is busy', async () => {
+    await shown({ busy: true });
+    const buttons = root.querySelectorAll<HTMLButtonElement>(
+      '.refused-document button',
+    );
+    expect([...buttons].map((button) => button.disabled)).toStrictEqual([
+      true,
+      true,
+    ]);
   });
 
   it('discards one document, named on its button', async () => {

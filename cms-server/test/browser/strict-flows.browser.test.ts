@@ -20,6 +20,7 @@ import {
   PNG,
   press,
   publishButton,
+  RAW_WORDS,
   rendered,
   rowsOf,
   STRICT,
@@ -91,6 +92,40 @@ describe('flows on a document of a strict schema', () => {
       },
       { edit: sixTags },
     );
+  }, 180_000);
+
+  it('lists what a Save refused after what it saved, opens a field from its line, and drops a document', async () => {
+    await withEditor(browser, async ({ page }) => {
+      await openFromTree(page, STRICT);
+      await control(page, 'title').fill('');
+      await add(page, ['sections'], BLOCK.product);
+      await add(page, ['sections'], BLOCK.offer);
+      await add(page, ['sections'], BLOCK.slogan);
+      await openFromTree(page, HOME);
+      await control(page, 'data', 'banner', 'title').fill('Saved first');
+
+      expect(await save(page)).toBe(200);
+      await browserExpect(messages(page)).toHaveCount(4);
+      const said = page.locator('.bar-messages');
+      await browserExpect(said.locator('p').first()).toContainText('Homepage');
+      await browserExpect(said.locator('.refused-heading')).toBeVisible();
+      await browserExpect(said).not.toContainText(RAW_WORDS);
+
+      // A line's name leads to its field, in the document it is of.
+      await said.locator('.delete-place').first().click();
+      await browserExpect(control(page, 'title')).toBeVisible();
+      await browserExpect(publishButton(page)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      await said.locator('.refused-document button').click();
+      await browserExpect(messages(page)).toHaveCount(0);
+      await browserExpect(publishButton(page)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
   }, 180_000);
 
   it('moves an unfinished section and an item inside an item, and what they miss moves with them', async () => {

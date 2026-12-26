@@ -1808,7 +1808,7 @@ footer select:hover {
 }
 
 /* A place: a text button drawn as a link, from the start of its line. */
-.form-delete .delete-place {
+:is(.form-delete, .bar-messages) .delete-place {
   justify-content: flex-start;
   min-height: 1.5rem;
   padding-inline: 0;
@@ -1820,6 +1820,25 @@ footer select:hover {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--ink-muted);
+}
+
+/* What Save refused: a heading, then each document with its Discard and its lines. The bar grows to show them, and
+   scrolls past that. */
+.bar-messages:has(.refused) {
+  max-height: 14rem;
+}
+
+.refused-heading {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.refused-document {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
 }
 
 /* The site's own help text under a field's label, a group's or list's heading, or a block's legend: a muted note of at most

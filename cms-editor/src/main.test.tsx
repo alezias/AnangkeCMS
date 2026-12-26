@@ -239,8 +239,8 @@ describe('the entry point: Save after a JSON box commit that repairs a container
     await settle();
     await until(() => !blocked(saveButtonOf(root)));
     saveButtonOf(root).click();
-    // The refusal names its document: the App writes it as `field: text`.
-    const shown = `shapes/repaired: Box › Label: ${en.emptyValue}`;
+    // The App lists the line under its document; the line names the field.
+    const shown = `Box › Label: ${en.emptyValue}`;
     await until(() => alertsOf(root).includes(shown));
     expect(alertsOf(root).filter((text) => text === shown)).toHaveLength(1);
     expect(saves).toEqual([]);

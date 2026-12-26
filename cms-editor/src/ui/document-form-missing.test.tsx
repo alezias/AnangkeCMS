@@ -199,11 +199,12 @@ describe('the chip of a row', () => {
     },
   );
 
-  it('marks an added row of a list of single values too', async () => {
+  it('gives no chip to a row of one value, which says what it lacks under its field', async () => {
     const root = await formOf();
     const any = listOf(root, 'Any');
     await press(addOf(any));
-    expect(chipsOf(any)).toStrictEqual([en.toFillIn(1)]);
+    expect(chipsOf(any)).toStrictEqual([]);
+    expect(any.querySelector('.error')?.textContent).toBe(en.requiredField);
   });
 });
 

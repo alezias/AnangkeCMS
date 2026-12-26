@@ -97,8 +97,6 @@ const CONTENT: Readonly<Record<string, (siteFolder: string) => Promise<void>>> =
   { 'a list over its maximum': sixTags };
 
 describe('flows on a strict schema that do not work yet', () => {
-  // Seen: the message is the file's path, the field's path and the schema library's English text, for example
-  // "fixtures-strict/valid: sections.0.steps: Too small: expected array to have >=3 items".
   const wordsOfRefusal = async (
     spoil: (editor: Editor) => Promise<void>,
     locale: string,
@@ -112,9 +110,7 @@ describe('flows on a strict schema that do not work yet', () => {
         await spoil(editor);
         expect(await save(page)).toBe(422);
         await browserExpect(messages(page)).toHaveCount(1);
-        await expect(
-          browserExpect(messages(page)).not.toContainText(RAW_WORDS, SOON),
-        ).rejects.toThrow();
+        await browserExpect(messages(page)).not.toContainText(RAW_WORDS);
       },
       { locale, edit: CONTENT[name] },
     );

@@ -11,6 +11,8 @@ export interface SaveMessagesProps {
   /** Opens the field a line names. */
   readonly onOpen: (key: string, path: Message['path']) => void;
   readonly onDiscard: (key: string) => void;
+  /** While a request of the editor runs, a Discard would be refused: its button rests. */
+  readonly busy: boolean;
   readonly strings: Strings;
 }
 
@@ -48,6 +50,7 @@ export function SaveMessages(props: SaveMessagesProps) {
               <button
                 type="button"
                 class="btn-text"
+                disabled={props.busy}
                 aria-label={`${strings.discardDraft}: ${name}`}
                 onClick={() => props.onDiscard(key)}
               >
