@@ -47,6 +47,8 @@ export interface FieldDescriptionProps {
   readonly strings: Pick<Strings, 'showMore' | 'showLess'>;
   /** The text is kept for `aria-describedby` but not drawn: the item of a list of simple values after its first. */
   readonly hidden?: boolean | undefined;
+  /** Told when the text opens in full or folds again, so a bubble that holds the text can stay open while it is read. */
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 /** The site's help text: under a label, a list's or a group's heading, or a block's. It draws at most two lines. A longer text
@@ -58,34 +60,37 @@ export function FieldDescription({
   label,
   strings,
   hidden = false,
+  onOpenChange,
 }: FieldDescriptionProps) {
-  const element = useRef<HTMLParagraphElement>(null);
+  // The text's own element is the one that folds, so its lines are the ones counted.
+  const textEl = useRef<HTMLSpanElement>(null);
   const [folded, setFolded] = useState(false);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
-    const el = element.current;
-    if (el === null || hidden) return;
+    const el = textEl.current;
+    // An open text is inline, beside its button, so it has no height of its own to count: the last count holds until it
+    // folds again.
+    if (el === null || hidden || open) return;
     const measure = () => setFolded(drawnLinesOf(el) > FOLDED_LINES);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [text, hidden]);
+  }, [text, hidden, open]);
   if (text === undefined) return null;
   // A hidden text has no button, and a text of one or two lines has none.
   const long = folded && !hidden;
   const toggle = open ? strings.showLess : strings.showMore;
+  let state = 'field-description';
+  if (long)
+    state = open ? 'field-description is-open' : 'field-description is-folded';
   return (
-    <p
-      class={
-        long && !open ? 'field-description is-folded' : 'field-description'
-      }
-      hidden={hidden}
-      ref={element}
-    >
+    <p class={state} hidden={hidden}>
       {/* The text has its own element, so the button is not part of what `aria-describedby` reads. */}
-      <span id={id}>{text}</span>
+      <span id={id} class="field-description-text" ref={textEl}>
+        {text}
+      </span>
       {long && (
         <button
           type="button"
@@ -93,7 +98,10 @@ export function FieldDescription({
           aria-expanded={open}
           aria-controls={id}
           aria-label={`${toggle}: ${label}`}
-          onClick={() => setOpen((was) => !was)}
+          onClick={() => {
+            setOpen(!open);
+            onOpenChange?.(!open);
+          }}
         >
           {toggle}
         </button>

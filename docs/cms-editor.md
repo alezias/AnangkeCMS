@@ -28,7 +28,7 @@ From the top: the line with the back button and the trail, the document's name, 
 
 - **Trail.** The trail shows only the steps to the field that has the focus, so it is empty until one does, and the line keeps its height. The switch adds no step. A step opens the collapsed groups on the way to its field.
 - **Its page.** A document whose collection has a permalink has a page of its own. Opening it from **All site content** also shows that page in the preview; the document stays open and keeps its unsaved changes. Opening it from **By page**, from a drawer or with a click in the preview leaves the preview where it is, and the key's line then ends in **View this page**, which shows the page. The link is there only while the preview is on another page, and there is none when the preview cannot be asked for one. A new document has a page once it is saved.
-- **Switch.** A bubble over the switch says what its state means, with the field's help text under it. It shows on hover, on keyboard focus and for 4 seconds after a press, and Escape hides it. It takes no room, so nothing moves.
+- **Switch.** A bubble over the switch says what its state means, with the field's help text under it. It shows on hover over the switch or the bubble, on keyboard focus (also when focus moves into its button) and for 4 seconds after a press; an open note keeps it until the note folds again. Escape hides it, and moves the focus to the switch when the focus was in the bubble. It takes no room, so nothing moves.
 - **Notes.** The note that a collection has a fixed set of documents is at the end of the form. Other notes and errors stay above the fields.
 
 ## How a change travels

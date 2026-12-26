@@ -118,6 +118,7 @@ describe('the help text of a field: at most two drawn lines', () => {
       'field-description is-folded',
     );
     expect(text?.textContent).toBe('Three lines.');
+    expect(text?.className).toBe('field-description-text');
     expect(text?.contains(button ?? null)).toBe(false);
     expect(button?.textContent).toBe('Show more');
     expect(button?.getAttribute('aria-label')).toBe('Show more: Address');
@@ -135,7 +136,7 @@ describe('the help text of a field: at most two drawn lines', () => {
     expect(button?.textContent).toBe('Show less');
     expect(button?.getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector('.field-description')?.className).toBe(
-      'field-description',
+      'field-description is-open',
     );
     await act(() => {
       button?.click();

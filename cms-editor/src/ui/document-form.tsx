@@ -499,10 +499,11 @@ export function DocumentForm({
           tree.description === undefined ? undefined : ROOT_DESCRIPTION_ID
         }
       >
-        <FieldDescription
+        <RootDescription
           id={ROOT_DESCRIPTION_ID}
           text={tree.description}
-          label={open.key}
+          documentKey={open.key}
+          nameOf={nameOf}
           strings={strings}
         />
         {hasRequiredField({ ...tree, fields: bodyFields }) && (
@@ -661,6 +662,31 @@ interface FieldViewProps {
 /** The items of a list value: a value that is not an array has none. */
 function arrayOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : [];
+}
+
+/** The form's own help text, its button named with the document's readable name. It reads the name itself, so a name that
+ *  arrives draws this text again and not the whole form. */
+function RootDescription({
+  id,
+  text,
+  documentKey,
+  nameOf,
+  strings,
+}: {
+  readonly id: string;
+  readonly text: string | undefined;
+  readonly documentKey: string;
+  readonly nameOf: DocumentFormProps['nameOf'];
+  readonly strings: Strings;
+}) {
+  return (
+    <FieldDescription
+      id={id}
+      text={text}
+      label={nameOf?.(documentKey) ?? documentKey}
+      strings={strings}
+    />
+  );
 }
 
 /** One field: its widget, with the props its node and value give it. */
