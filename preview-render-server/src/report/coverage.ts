@@ -4,11 +4,11 @@ import { Window as Page } from 'happy-dom';
 import {
   type FieldPath,
   isObject,
+  type ProbeResult,
   type RenderResponse,
 } from 'preview-protocol';
 import {
   buildLocators,
-  elementHash,
   elementKey,
   hashPositions,
   showsProbeText,
@@ -33,29 +33,21 @@ export interface Coverage {
   none: number;
 }
 
-type Marked = Pick<RenderResponse, 'html' | 'probe' | 'own'>;
-
 const startsWith = (path: FieldPath, start: FieldPath): boolean =>
   start.every((key, index) => key === path[index]);
 
 /** The coverage of one page, from its render and the same render with a marker in each value. */
 export async function coverageOf(
   html: string,
-  { html: markedHtml, probe, own }: Marked,
+  { html: markedHtml, own }: Pick<RenderResponse, 'html' | 'own'>,
+  { tokens, items = [], references = [], skipped = {} }: ProbeResult,
 ): Promise<Coverage> {
-  const page = new Page({
-    settings: {
-      disableJavaScriptFileLoading: true,
-      disableCSSFileLoading: true,
-      disableIframePageLoading: true,
-      handleDisabledFileLoadingAsSuccess: true,
-    },
-  });
+  // With no settings it runs no script and loads no file of the page.
+  const page = new Page();
   try {
     const win = page as unknown as Window & typeof globalThis;
     const doc = win.document;
     doc.write(html);
-    const tokens = probe?.tokens ?? {};
     const located = buildLocators(win, markedHtml, tokens);
     const hashes = hashPositions(
       win,
@@ -66,19 +58,18 @@ export async function coverageOf(
     const { bodies: _, ...content } = evidenceOf(doc, {
       tokens,
       located,
-      trusted: (element, locator, { kind }) => {
-        const hash = hashes.get(elementKey(locator.tagName, locator.indexes));
-        return kind === 'image' || kind === 'markdown'
-          ? hash !== undefined
-          : hash === elementHash(element) &&
-              showsProbeText(element, kind, locator);
-      },
-      marked: (mark) => fieldOfMark(mark, tokens, probe?.items ?? []),
+      // Nothing has changed the page since its render, so only its shape and its words can differ.
+      trusted: (element, locator, { kind }) =>
+        hashes.has(elementKey(locator.tagName, locator.indexes)) &&
+        (kind === 'image' ||
+          kind === 'markdown' ||
+          showsProbeText(element, kind, locator)),
+      marked: (mark) => fieldOfMark(mark, tokens, items),
     });
     const map = buildPageMap({
       ...content,
       body: doc.body,
-      references: probe?.references ?? [],
+      references,
       own: own?.document,
       hidden: () => false,
     });
@@ -90,7 +81,7 @@ export async function coverageOf(
       fields.set(document, paths.set(JSON.stringify(path), path));
     };
     for (const { document, path } of Object.values(tokens)) add(document, path);
-    for (const [document, paths] of Object.entries(probe?.skipped ?? {}))
+    for (const [document, paths] of Object.entries(skipped))
       for (const path of paths) add(document, path);
     for (const [document, paths] of fields) {
       const { unsure } = map.fieldsOf(document);
@@ -147,7 +138,7 @@ export async function countFields({
   createWorker,
   timeoutMs = JOB_TIMEOUT_MS,
 }: CountOptions): Promise<Counted> {
-  /** Does jobs in one new worker, until one gets no answer. */
+  /** The answers of jobs done in one new worker, until one gets none. */
   async function rendered(
     jobs: readonly RenderJob[],
   ): Promise<(RenderResponse | undefined)[]> {
@@ -164,7 +155,7 @@ export async function countFields({
     } finally {
       await worker.terminate(isLost);
     }
-    return found;
+    return jobs.map((_, index) => found[index]);
   }
 
   const coverage: Counted['coverage'] = new Map();
@@ -178,17 +169,15 @@ export async function countFields({
       plain[2 * index]?.documents.length !==
       plain[2 * index + 1]?.documents.length,
   );
-  const together = keepsContent
-    ? []
-    : await rendered(paths.map((path) => jobOf(path, true)));
+  const marked: (RenderResponse | undefined)[] = [];
+  for (const batch of keepsContent ? paths.map((path) => [path]) : [paths])
+    marked.push(...(await rendered(batch.map((path) => jobOf(path, true)))));
   for (const [index, path] of paths.entries()) {
-    const html = plain[2 * index]?.html;
-    const marked = keepsContent
-      ? (await rendered([jobOf(path, true)]))[0]
-      : together[index];
+    const now = plain[2 * index];
+    const answer = marked[index];
     try {
-      if (html === undefined || !marked?.probe) uncounted.push(path);
-      else coverage.set(path, await coverageOf(html, marked));
+      if (!now || !answer?.probe) uncounted.push(path);
+      else coverage.set(path, await coverageOf(now.html, answer, answer.probe));
     } catch {
       // The rest of the report does not depend on a page that cannot be read.
       uncounted.push(path);
