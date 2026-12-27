@@ -2907,9 +2907,19 @@ describe('save workflow: the lines of a refused Save', () => {
     properties: {
       title: { type: 'string', minLength: 3 },
       price: { type: 'number', exclusiveMinimum: 0 },
+      data: {
+        type: 'object',
+        properties: { amount: { type: 'number', exclusiveMinimum: 0 } },
+      },
     },
   };
-  function refusing(value: Record<string, unknown>, format = 'json') {
+  function refusing(
+    value: Record<string, unknown>,
+    format = 'json',
+    issue: { readonly path: readonly string[]; readonly code?: string } = {
+      path: ['price'],
+    },
+  ) {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: {} });
     store.set('a', [], value);
@@ -2918,11 +2928,7 @@ describe('save workflow: the lines of a refused Save', () => {
         {
           error: 'invalid',
           errors: [
-            {
-              key: 'a',
-              path: ['price'],
-              message: 'Too small: expected number',
-            },
+            { key: 'a', message: 'Too small: expected number', ...issue },
           ],
         },
         { status: 422 },
@@ -2988,6 +2994,36 @@ describe('save workflow: the lines of a refused Save', () => {
         name: 'Price',
         text: `Price: ${en.moreThan(0)}`,
       },
+    ]);
+  });
+
+  it('finds a field of a Markdown property that is itself named data', async () => {
+    const { workflow } = refusing(
+      { data: { title: 'Homepage', price: 1, data: { amount: 0 } }, body: '' },
+      'md',
+      { path: ['data', 'amount'] },
+    );
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        field: 'a',
+        path: ['data', 'data', 'amount'],
+        name: 'Data › Amount',
+        text: `Data › Amount: ${en.moreThan(0)}`,
+      },
+    ]);
+  });
+
+  it('takes the path of a refused image as it is: it starts at the value already', async () => {
+    const { workflow } = refusing(
+      { data: { title: 'Homepage', price: 1 }, body: '' },
+      'md',
+      { path: ['data', 'price'], code: 'media-collision' },
+    );
+    await workflow.save();
+    expect(workflow.messages.value.map(({ path }) => path)).toStrictEqual([
+      ['data', 'price'],
     ]);
   });
 

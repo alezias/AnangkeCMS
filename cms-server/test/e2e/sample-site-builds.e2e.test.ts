@@ -21,6 +21,7 @@ const FIXTURE_ROUTES = [
   '/fixtures/component-failure',
   '/fixtures/cross-doc',
   '/fixtures/empty-string',
+  '/fixtures/help',
   '/fixtures/json-lookup',
   '/fixtures/load-failure',
   '/fixtures/meta',
