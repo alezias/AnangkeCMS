@@ -139,4 +139,69 @@ describe('middlewareProbe', () => {
     const { onMiddleware } = await probe(graph);
     expect(onMiddleware).toHaveBeenCalledTimes(0);
   });
+
+  it('reads nothing and calls nothing when the build has failed', async () => {
+    const onMiddleware = vi.fn();
+    const resolve = vi.fn(async () => ({ id: SITE_FILE }));
+    const getModuleInfo = vi.fn(() => ({ importedIds: [ASTRO_MIDDLEWARE] }));
+    const plugin = middlewareProbe({
+      root,
+      ownMiddleware: OWN,
+      onMiddleware,
+    });
+    const buildEnd = plugin.buildEnd as unknown as (
+      this: unknown,
+      error?: Error,
+    ) => Promise<void>;
+    await expect(
+      buildEnd.call({ resolve, getModuleInfo }, new Error('build failed')),
+    ).resolves.toBeUndefined();
+    expect(resolve).toHaveBeenCalledTimes(0);
+    expect(getModuleInfo).toHaveBeenCalledTimes(0);
+    expect(onMiddleware).toHaveBeenCalledTimes(0);
+  });
+
+  it('swallows a failure to resolve a module, and says nothing', async () => {
+    const onMiddleware = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const plugin = middlewareProbe({ root, ownMiddleware: OWN, onMiddleware });
+    const buildEnd = plugin.buildEnd as unknown as (
+      this: unknown,
+    ) => Promise<void>;
+    const context = {
+      resolve: vi.fn(async () => {
+        throw new Error('resolver unavailable');
+      }),
+      getModuleInfo: vi.fn(() => null),
+    };
+    await expect(buildEnd.call(context)).resolves.toBeUndefined();
+    expect(onMiddleware).toHaveBeenCalledTimes(0);
+    expect(warn).toHaveBeenCalledTimes(0);
+    expect(error).toHaveBeenCalledTimes(0);
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it('swallows a failure to read the module graph, and says nothing', async () => {
+    const onMiddleware = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const plugin = middlewareProbe({ root, ownMiddleware: OWN, onMiddleware });
+    const buildEnd = plugin.buildEnd as unknown as (
+      this: unknown,
+    ) => Promise<void>;
+    const context = {
+      resolve: vi.fn(async (source: string) => ({ id: source })),
+      getModuleInfo: vi.fn(() => {
+        throw new Error('graph unavailable');
+      }),
+    };
+    await expect(buildEnd.call(context)).resolves.toBeUndefined();
+    expect(onMiddleware).toHaveBeenCalledTimes(0);
+    expect(warn).toHaveBeenCalledTimes(0);
+    expect(error).toHaveBeenCalledTimes(0);
+    warn.mockRestore();
+    error.mockRestore();
+  });
 });

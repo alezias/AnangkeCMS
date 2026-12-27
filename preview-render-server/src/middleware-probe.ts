@@ -33,20 +33,26 @@ export function middlewareProbe({
 }: MiddlewareProbeOptions): Plugin {
   return {
     name: 'preview-render-server:middleware-probe',
-    async buildEnd() {
-      const siteMiddleware = await this.resolve(
-        path.join(root, 'src', 'middleware'),
-      );
-      const astroMiddleware = await this.resolve('astro:middleware');
-      const moduleId = await this.resolve(ASTRO_MIDDLEWARE_MODULE);
-      const imported = moduleId
-        ? (this.getModuleInfo(moduleId.id)?.importedIds ?? [])
-        : [];
-      // Astro's own import and the preview's middleware are not the site's; anything else in the module is.
-      const known = new Set([comparable(ownMiddleware)]);
-      if (astroMiddleware) known.add(comparable(astroMiddleware.id));
-      if (siteMiddleware || imported.some((id) => !known.has(comparable(id))))
-        onMiddleware();
+    async buildEnd(error?: Error) {
+      // A failed build has nothing to report, and the notice must not add a second failure to it.
+      if (error) return;
+      try {
+        const siteMiddleware = await this.resolve(
+          path.join(root, 'src', 'middleware'),
+        );
+        const astroMiddleware = await this.resolve('astro:middleware');
+        const moduleId = await this.resolve(ASTRO_MIDDLEWARE_MODULE);
+        const imported = moduleId
+          ? (this.getModuleInfo(moduleId.id)?.importedIds ?? [])
+          : [];
+        // Astro's own import and the preview's middleware are not the site's; anything else in the module is.
+        const known = new Set([comparable(ownMiddleware)]);
+        if (astroMiddleware) known.add(comparable(astroMiddleware.id));
+        if (siteMiddleware || imported.some((id) => !known.has(comparable(id))))
+          onMiddleware();
+      } catch {
+        // A failure in the probe says nothing: the notice must never break or mark a build.
+      }
     },
   };
 }
