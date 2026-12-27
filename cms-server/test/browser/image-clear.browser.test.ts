@@ -165,8 +165,10 @@ describe('Clear on the cover of a post, at /editor/ on the CMS origin', () => {
             response.url().endsWith('/api/publish') &&
             response.request().method() === 'POST',
         );
+        // After a save the button reads "Publish" until the changes are read again, and then it names the one document
+        // saved: the test waits for that name, since a click that looks for the shorter one can come too late.
         await page
-          .getByRole('button', { name: 'Publish', exact: true })
+          .getByRole('button', { name: 'Publish (1)', exact: true })
           .click();
         expect((await publish).status()).toBe(200);
         const file = await git(remote, [
