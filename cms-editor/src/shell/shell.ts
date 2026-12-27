@@ -68,6 +68,11 @@ export interface ShellView {
   readonly frameLoads: number;
   /** Why the frame is not loaded (the node's state), or undefined when it is ready. */
   readonly frameText: string | undefined;
+  /** True while the frame's page is on its way: the node is ready, starting or restarting, or the site is on its first build.
+   *  False when the node failed or stopped, so the frame shows its line and no wait. */
+  readonly frameWaits: boolean;
+  /** True while the site has no build yet and its first build runs: the wait says so, and that it can take a few minutes. */
+  readonly firstBuild: boolean;
   /** True after the frame's first load found no `preview:ready` within 5 s. */
   readonly unanswered: boolean;
   /** True from the start of a load of the frame's page (the first load, Reload preview, a page asked for) until the page is on
@@ -111,6 +116,27 @@ export interface ShellView {
   /** True from a save of this page that asked for a build, until a status read finds no build running. */
   readonly updating: boolean;
   readonly message: ShellMessage | undefined;
+}
+
+/** Whether the frame's page is on its way, and whether the site is on its first build, from a status read. The wait shows while the
+ *  node is ready, starting or restarting, and during a first build; a node that failed or stopped keeps its own line. */
+function waitOf(body: StatusAnswerBody): {
+  readonly frameWaits: boolean;
+  readonly firstBuild: boolean;
+} {
+  const node = body.node;
+  // Without a served bundle the node is stopped while the first build runs. A failed build leaves the build state failed.
+  const firstBuild =
+    body.bundle === null &&
+    node?.state === 'stopped' &&
+    body.build?.state === 'building';
+  const frameWaits =
+    firstBuild ||
+    node === undefined ||
+    node.state === 'ready' ||
+    node.state === 'starting' ||
+    node.state === 'restarting';
+  return { frameWaits, firstBuild };
 }
 
 /** The part of a window the shell posts to. */
@@ -320,6 +346,8 @@ export function createShell(deps: ShellDeps): Shell {
     frameSrc: undefined,
     frameLoads: 0,
     frameText: strings().frameWaiting,
+    frameWaits: true,
+    firstBuild: false,
     unanswered: false,
     loading: false,
     path: undefined,
@@ -1134,10 +1162,13 @@ export function createShell(deps: ShellDeps): Shell {
     if (body.build?.state !== 'building') rebuildAsked = false;
     lastStatus = body;
     deps.changesetCounted?.(body.changesetSize ?? null);
+    const wait = waitOf(body);
     update({
       status: statusViewOf(body, strings(), timeZone),
       updating: rebuildAsked,
       frameText: nodeReady ? undefined : nodeTextOf(strings(), node),
+      frameWaits: wait.frameWaits,
+      firstBuild: wait.firstBuild,
     });
     if (!nodeReady) {
       frameAsked = false;

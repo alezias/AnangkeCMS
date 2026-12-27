@@ -41,6 +41,8 @@ export interface SidePanelProps {
   readonly noPage?: boolean;
   /** The first line of the error while the page could not be rendered. */
   readonly renderFailure?: string | undefined;
+  /** False until the page has rendered: the line that says it reads no documents waits for the render. */
+  readonly rendered?: boolean | undefined;
   /** Shows the home page: the button of the line that says there is no page. */
   readonly onHomePage?: () => void;
   /** The entries the page read by name while it rendered. */
@@ -158,6 +160,7 @@ export function SidePanel({
   picker,
   noPage = false,
   renderFailure,
+  rendered = true,
   onHomePage,
   named,
   elsewhere,
@@ -245,7 +248,7 @@ export function SidePanel({
           {renderFailure !== '' && <p>{renderFailure}</p>}
         </div>
       )}
-      {total === 0 && renderFailure === undefined && (
+      {total === 0 && renderFailure === undefined && rendered && (
         <p>{strings.noDocuments}</p>
       )}
       {(groups.thisPage.length > 0 || groups.thisPageLines.length > 0) && (

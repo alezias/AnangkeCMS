@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { createRef, render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { PreviewSettings } from '../model/preview-width.ts';
@@ -21,6 +21,8 @@ const EMPTY: ShellView = {
   frameSrc: undefined,
   frameLoads: 0,
   frameText: undefined,
+  frameWaits: true,
+  firstBuild: false,
   unanswered: false,
   loading: false,
   path: undefined,
@@ -100,6 +102,7 @@ function mount(
         {...(panel.preview === undefined ? {} : { preview: panel.preview })}
         {...(control === undefined ? {} : { openDocument: control })}
         note={panel.note}
+        firstBuild={next.firstBuild}
       />,
       root,
     );
@@ -166,18 +169,20 @@ describe('Frame', () => {
   });
 
   it('shows no cover while the page exists', () => {
-    const { root } = mount({ ...EMPTY, frameSrc: 'http://preview.localhost/' });
+    const { root } = mount({
+      ...EMPTY,
+      frameSrc: 'http://preview.localhost/',
+      path: '/',
+    });
     expect(root.querySelector('.preview-cover')).toBeNull();
     expect(root.querySelector('iframe')?.inert).toBe(false);
   });
 
-  it('shows why the frame is not loaded, and no 9.4 message while it is not', () => {
-    const { root } = mount({
-      ...EMPTY,
-      frameText: 'The preview node is starting.',
-    });
-    expect(root.querySelector('[role="status"]')?.textContent).toBe(
-      'The preview node is starting.',
+  it('shows the wait in place of the node line while the node starts, and no 9.4 message', () => {
+    const { root } = mount({ ...EMPTY, frameText: en.nodeStarting });
+    expect(root.querySelector('.preview-status')).toBeNull();
+    expect(root.querySelector('.starting-pill')?.textContent).toBe(
+      en.openingSite,
     );
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
@@ -892,5 +897,193 @@ describe('Frame, the cover of a page whose document is switched off', () => {
     buttonNamed(root, en.showAgain).click();
     expect(showAgain).toHaveBeenCalledOnce();
     expect(discard).not.toHaveBeenCalled();
+  });
+});
+
+describe('Frame, the wait while the site opens', () => {
+  const READY = 'http://preview.localhost/';
+
+  /** Mounts inside act, so the effects of the first paint (the 20 s timer) run before the clock moves. */
+  const mountInAct = async (
+    view: ShellView,
+    panel?: Parameters<typeof mount>[1],
+  ) => {
+    let mounted: ReturnType<typeof mount> | undefined;
+    await act(() => {
+      mounted = mount(view, panel);
+    });
+    return mounted as ReturnType<typeof mount>;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the page shape and the opening pill from the first paint, hidden from assistive technology', () => {
+    const { root } = mount({ ...EMPTY, frameText: en.frameWaiting });
+    const wait = root.querySelector('.preview-box > .preview-starting');
+    expect(
+      wait?.querySelector('.starting-shape')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(wait?.querySelector('[role="status"]')?.textContent).toBe(
+      en.openingSite,
+    );
+    expect(root.querySelector('.preview-status')).toBeNull();
+    expect(root.querySelector('iframe')?.inert).toBe(true);
+  });
+
+  it('shows the same pill while the node restarts, and says the start is slow after 20 s', async () => {
+    const { root } = await mountInAct({
+      ...EMPTY,
+      frameText: en.nodeRestarting,
+    });
+    const pill = () => root.querySelector('.starting-pill')?.textContent;
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(pill()).toBe(en.slowStart);
+  });
+
+  it('says the first build instead, and does not say the start is slow', async () => {
+    const { root } = await mountInAct({
+      ...EMPTY,
+      frameText: en.nodeStarting,
+      firstBuild: true,
+    });
+    await act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(root.querySelector('.starting-pill')?.textContent).toBe(
+      en.firstBuildStart,
+    );
+  });
+
+  it('counts the 20 s from the end of a first build, not from its start', async () => {
+    const { root, draw } = await mountInAct({
+      ...EMPTY,
+      frameText: en.nodeStopped,
+      frameWaits: true,
+      firstBuild: true,
+    });
+    const pill = () => root.querySelector('.starting-pill')?.textContent;
+    await act(() => {
+      vi.advanceTimersByTime(25_000);
+    });
+    expect(pill()).toBe(en.firstBuildStart);
+    await act(() => {
+      draw({ ...EMPTY, frameText: en.nodeStarting, frameWaits: true });
+    });
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(pill()).toBe(en.openingSite);
+    await act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(pill()).toBe(en.slowStart);
+  });
+
+  it('keeps the node line, with no shape, when the node failed or stopped', () => {
+    for (const frameText of [en.nodeStopped, en.nodeFailed('boom')]) {
+      const { root } = mount({ ...EMPTY, frameText, frameWaits: false });
+      expect(root.querySelector('.preview-starting')).toBeNull();
+      expect(
+        root.querySelector('.preview-status [role="status"]')?.textContent,
+      ).toBe(frameText);
+    }
+  });
+
+  it('shows no wait when the preview does not answer', () => {
+    const { root } = mount({
+      ...EMPTY,
+      frameText: en.nodeStarting,
+      unanswered: true,
+    });
+    expect(root.querySelector('.preview-starting')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      en.previewUnanswered,
+    );
+  });
+
+  it('does not take the load of an empty frame for the page being drawn', async () => {
+    const { root } = mount(EMPTY);
+    await act(() => {
+      root.querySelector('iframe')?.dispatchEvent(new Event('load'));
+    });
+    expect(root.querySelector('.preview-starting')?.className).toBe(
+      'preview-starting',
+    );
+  });
+
+  it('stays faded out once the frame loads the page, and does not show the wait again after a restart', async () => {
+    const { root, draw } = mount({ ...EMPTY, frameSrc: READY });
+    expect(root.querySelector('.starting-pill')?.textContent).toBe(
+      en.openingSite,
+    );
+    await act(() => {
+      root.querySelector('iframe')?.dispatchEvent(new Event('load'));
+    });
+    expect(root.querySelector('.preview-starting')?.className).toBe(
+      'preview-starting leaving',
+    );
+    expect(root.querySelector('.starting-pill')).toBeNull();
+    await act(() => {
+      draw({ ...EMPTY, frameSrc: READY, frameText: en.nodeRestarting });
+    });
+    expect(root.querySelector('.starting-pill')).toBeNull();
+    expect(
+      root.querySelector('.preview-status [role="status"]')?.textContent,
+    ).toBe(en.nodeRestarting);
+  });
+
+  it('stays faded out at the first ready of the page', async () => {
+    const { root, draw } = mount({ ...EMPTY, frameSrc: READY });
+    await act(() => {
+      draw({ ...EMPTY, frameSrc: READY, path: '/' });
+    });
+    expect(root.querySelector('.preview-starting')?.className).toBe(
+      'preview-starting leaving',
+    );
+  });
+
+  it('leaves the frame once the fade is over, so the Edit edge of the box shows again', async () => {
+    const { root } = await mountInAct({ ...EMPTY, frameSrc: READY });
+    await act(() => {
+      root.querySelector('iframe')?.dispatchEvent(new Event('load'));
+    });
+    expect(root.querySelector('.preview-starting')).not.toBeNull();
+    await act(() => {
+      vi.advanceTimersByTime(299);
+    });
+    expect(root.querySelector('.preview-starting')).not.toBeNull();
+    await act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(root.querySelector('.preview-starting')).toBeNull();
+    expect(root.querySelector('.preview-box')).not.toBeNull();
+  });
+
+  it('shows no wait for a page that is drawn, though its node is starting again', async () => {
+    const { root, draw } = await mountInAct({ ...EMPTY, path: '/' });
+    await act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    await act(() => {
+      draw({ ...EMPTY, path: '/', frameText: en.nodeStarting });
+    });
+    expect(root.querySelector('.preview-starting')).toBeNull();
+    expect(
+      root.querySelector('.preview-status [role="status"]')?.textContent,
+    ).toBe(en.nodeStarting);
   });
 });

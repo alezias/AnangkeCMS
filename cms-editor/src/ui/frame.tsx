@@ -1,9 +1,10 @@
 // The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, Reload, the Edit
 // or Browse choice, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and
-// shows them in a tooltip. Until the node is ready the frame shows why it is not loaded, on a line under the toolbar.
+// shows them in a tooltip. Until the page is drawn the frame shows a wait over its place, and a node that is not ready shows why it
+// is not loaded on a line under the toolbar.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
   DEFAULT_PREVIEW_SETTINGS,
@@ -46,6 +47,8 @@ export interface FrameProps {
   readonly question?: ItemQuestion | undefined;
   /** The open document, for the cover of a page the changes remove: its Discard changes drops the document's changes. */
   readonly openDocument?: OpenDocumentControl;
+  /** True while the site has no build yet: its first build can take minutes, and the wait says so. */
+  readonly firstBuild?: boolean | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -67,6 +70,11 @@ const FRAME_BORDER = 1;
 /** The room the stage gives the Edit edge on each side (its padding in shell.css). clientWidth and clientHeight count it, the
  *  observer's size does not, so the first measure takes it out too. */
 const STAGE_ROOM = 5;
+
+/** The wait's pill says the start is slow after this long: the site has not opened yet, which is not yet a fault. */
+const SLOW_START_MS = 20_000;
+/** How long the wait stays in the frame after the page is drawn, while it fades out (shell.css fades it over 0.25 s). */
+const FADE_MS = 300;
 
 /** The note of a click that leads nowhere, drawn over the frame by the editor. `point` is the click's place in the box. */
 function ClickNote({
@@ -130,10 +138,33 @@ export function Frame({
   panel,
   preview = NO_PREVIEW_CONTROL,
   openDocument = NO_OPEN_DOCUMENT,
+  firstBuild = false,
   note,
   question,
 }: FrameProps) {
   const [settings, setSettings] = useState(preview.initial);
+  // The wait shows the page's shape from the first paint until the page is drawn (the frame's load or its first ready), then fades
+  // it out and leaves the frame after FADE_MS, so a reduced-motion setting needs no transition end. Once drawn it never comes
+  // back, so a page change or a reload shows none.
+  const [loaded, setLoaded] = useState(false);
+  const drawn = loaded || view.path !== undefined;
+  const waiting = !drawn && !view.unanswered && view.frameWaits;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!drawn) return;
+    const timer = setTimeout(() => setGone(true), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [drawn]);
+  // The slow text counts from the end of a first build: its minutes are expected, and the count starts when the node does.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting || firstBuild) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_START_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [waiting, firstBuild]);
   // A cover button that leaves the page takes the focus with it. The focus then goes to the cover's remaining button while the
   // page is missing, and to Reload preview once the page is back.
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -194,7 +225,9 @@ export function Frame({
   const boxSize = { width: box.boxWidth, height: box.boxHeight };
   const panelName = panel.hidden ? strings.showPanel : strings.hidePanel;
   const messages =
-    view.frameText !== undefined || view.unanswered || view.lastValid;
+    (view.frameText !== undefined && !waiting) ||
+    view.unanswered ||
+    view.lastValid;
   return (
     <section aria-label={strings.previewTitle} className="preview-pane">
       <div class="preview-tools">
@@ -289,7 +322,7 @@ export function Frame({
       </div>
       {messages && (
         <div class="preview-status">
-          {view.frameText !== undefined && (
+          {view.frameText !== undefined && !waiting && (
             <p role="status">{view.frameText}</p>
           )}
           {view.unanswered && <p role="alert">{strings.previewUnanswered}</p>}
@@ -310,13 +343,17 @@ export function Frame({
             // The page whose newest render answered, for the browser tests that wait on a render.
             data-rendered={view.renderedPath}
             // Under the cover nobody sees the page, so Tab must not enter it.
-            inert={view.pageMissing}
+            inert={view.pageMissing || waiting}
             style={{
               width: `${box.frameWidth}px`,
               height: `${box.frameHeight}px`,
               transform: box.scale === 1 ? 'none' : `scale(${box.scale})`,
             }}
-            onLoad={() => shell.frameLoaded()}
+            onLoad={() => {
+              // An iframe with no address loads an empty page at once: that load does not draw the site.
+              if (view.frameSrc !== undefined) setLoaded(true);
+              shell.frameLoaded();
+            }}
           />
           {/* The live region is always there, so a note put in it is announced. */}
           <div class="click-notes" aria-live="polite" aria-atomic="true">
@@ -344,6 +381,36 @@ export function Frame({
               point={inBox(question)}
               box={boxSize}
             />
+          )}
+          {(waiting || (drawn && !gone)) && (
+            <div
+              class={drawn ? 'preview-starting leaving' : 'preview-starting'}
+            >
+              <div class="starting-shape" aria-hidden="true">
+                <div class="starting-menu">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                <i class="starting-title" />
+                <i class="starting-text" />
+                <i class="starting-button" />
+                <div class="starting-cards">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+              {waiting && (
+                <p role="status" class="starting-pill">
+                  {firstBuild
+                    ? strings.firstBuildStart
+                    : slow
+                      ? strings.slowStart
+                      : strings.openingSite}
+                </p>
+              )}
+            </div>
           )}
           {view.pageMissing && (
             <PreviewCover>

@@ -294,6 +294,30 @@ describe('SidePanel', () => {
     );
   });
 
+  it('says nothing about the documents while the page has not rendered', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel
+        documents={[]}
+        rendered={false}
+        strings={en}
+        onOpen={vi.fn()}
+      />,
+      root,
+    );
+    expect(root.querySelector('aside > p')).toBeNull();
+    expect(root.textContent).not.toContain(en.noDocuments);
+  });
+
+  it('says the page reads no documents once it has rendered and reads none', () => {
+    const root = document.createElement('div');
+    render(
+      <SidePanel documents={[]} rendered strings={en} onOpen={vi.fn()} />,
+      root,
+    );
+    expect(root.querySelector('aside > p')?.textContent).toBe(en.noDocuments);
+  });
+
   it('lists each document key of the page, in the order it was read', () => {
     const root = document.createElement('div');
     render(

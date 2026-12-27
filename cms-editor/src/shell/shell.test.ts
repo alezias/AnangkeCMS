@@ -53,7 +53,7 @@ function apiWith(replies: (url: string) => Reply) {
 }
 
 function statusBody(
-  state: 'ready' | 'starting' | 'restarting' | 'failed',
+  state: 'ready' | 'starting' | 'restarting' | 'stopped' | 'failed',
   extra = {},
 ) {
   return {
@@ -402,6 +402,8 @@ describe('the shell and the node', () => {
       frameSrc: undefined,
       frameLoads: 0,
       frameText: 'The preview opens when the preview node is ready.',
+      frameWaits: true,
+      firstBuild: false,
       unanswered: false,
       loading: false,
       path: undefined,
@@ -464,6 +466,44 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.frameSrc).toBeUndefined();
     expect(h.shell.view.value.frameText).toBe('The preview node is starting.');
     expect(urlCalls(h)).toStrictEqual([]);
+  });
+
+  it('waits through the first build of a site with no served bundle, and says so', async () => {
+    const h = harness({
+      status: statusBody('stopped', {
+        build: { state: 'building', error: null, failedCommit: null },
+      }),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.firstBuild).toBe(true);
+    expect(h.shell.view.value.frameWaits).toBe(true);
+  });
+
+  it('keeps the stopped line, with no wait, when no first build runs', async () => {
+    const h = harness({
+      status: statusBody('stopped', {
+        build: { state: 'failed', error: 'x', failedCommit: 'abc' },
+      }),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.firstBuild).toBe(false);
+    expect(h.shell.view.value.frameWaits).toBe(false);
+    expect(h.shell.view.value.frameText).toBe(en.nodeStopped);
+  });
+
+  it('waits without the first build text once the site has a served bundle', async () => {
+    const h = harness({
+      status: statusBody('starting', {
+        bundle: { bundleId: 'b1', siteCommit: 'abc' },
+        build: { state: 'building', error: null, failedCommit: null },
+      }),
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.status).toBeDefined());
+    expect(h.shell.view.value.firstBuild).toBe(false);
+    expect(h.shell.view.value.frameWaits).toBe(true);
   });
 
   it('asks for the overlay and then for the URL once the node is ready', async () => {
