@@ -140,7 +140,7 @@ describe('NumberField', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('');
   });
 
-  it.each(['-', '1e'])(
+  it.each(['-', '1e', '1.250.00'])(
     'waits for the box to be left before it says %s is no number',
     async (text) => {
       const onChange = vi.fn();

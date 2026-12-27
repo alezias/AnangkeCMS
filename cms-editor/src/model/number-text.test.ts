@@ -61,23 +61,36 @@ describe('readNumber', () => {
     expect(readNumber(text, false)).toEqual({ kind: 'empty' });
   });
 
-  it.each(['-', '.', ',', '-.', '1e', '1,5e+', '2e-'])(
-    'waits for the rest of %j',
-    (text) => {
-      expect(readNumber(text, false)).toEqual({ kind: 'partial' });
-    },
-  );
+  it.each([
+    '-',
+    '.',
+    ',',
+    '-.',
+    '1e',
+    '1,5e+',
+    '2e-',
+    '1.250.',
+    '1.250.0',
+    '1.250.00',
+    '1,250,',
+    '1,250,0',
+    '1,250,00',
+    '-12.500.000.',
+  ])('waits for the rest of %j', (text) => {
+    expect(readNumber(text, false)).toEqual({ kind: 'partial' });
+  });
 
   it.each([
     'abc',
     '1.2.3',
-    '1.250.00',
-    '1,250,00',
     '1.250.0000',
     '1.2500.000',
     '0.250.000',
     '1.250,000,000',
-    '1.250.',
+    '1.250..',
+    '1250.000.',
+    '0.250.',
+    '1.25.',
     '0.250,00',
     '1250.000,00',
     '1.25,00',

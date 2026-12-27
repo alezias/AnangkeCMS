@@ -132,7 +132,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 134890 B, budget 135190 B), because the browser downloads the
+    budget (measured 134901 B, budget 135201 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -328,7 +328,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
     it, and is recorded here with its reason.
-    It was set to 135190 B, the measured size plus 300 B, for numbers as people type them (about 1360 B: the text box
+    It was set to 135201 B, the measured size plus 300 B, for numbers as people type them (about 1370 B: the text box
     that reads a comma and a point, the question and its two buttons, the held text that Save refuses, and the words in
     both languages) and for the rule that takes the key of a cleared optional field out (about 120 B).
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after

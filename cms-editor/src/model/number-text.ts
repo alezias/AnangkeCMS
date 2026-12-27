@@ -18,6 +18,9 @@ const PLAIN = /^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
 /** A sign, a separator or an exponent that waits for its digits. */
 const UNFINISHED = /^(?:-?[.,]?|-?(?:\d+(?:[.,]\d*)?|[.,]\d+)e[+-]?)$/i;
 
+/** A grouped number on its way: a second thousands mark with less than its three digits (`1.250.`, `1,250,00`). */
+const UNGROUPED = /^-?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*\1\d{0,2}$/;
+
 /** Reads a typed text. A whole number has no decimals to mistake a thousands mark for, so it is never asked about. */
 export function readNumber(text: string, integer: boolean): NumberReading {
   const typed = text.trim();
@@ -38,7 +41,8 @@ export function readNumber(text: string, integer: boolean): NumberReading {
       ? { kind: 'number', value }
       : { kind: 'none' };
   }
-  return { kind: UNFINISHED.test(typed) ? 'partial' : 'none' };
+  const partial = UNFINISHED.test(typed) || UNGROUPED.test(typed);
+  return { kind: partial ? 'partial' : 'none' };
 }
 
 /** The number a text reads as, or undefined when it reads as none or as two. */
