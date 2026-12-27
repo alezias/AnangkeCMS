@@ -60,6 +60,44 @@ describe('SaveMessages', () => {
     ).toBe(true);
   });
 
+  it.each([en, es])(
+    'puts no name before a sentence that names its own document',
+    async (strings) => {
+      // The name is a word of the sentence too: the message says it names its document, its text is not searched.
+      const text = strings.referencedBySave('again', ['Home']);
+      await shown({
+        messages: [
+          {
+            level: 'error',
+            field: 'pages/again',
+            text,
+            named: true,
+          },
+        ],
+        refuses: () => false,
+        nameOf: () => 'again',
+        strings,
+      });
+      expect(textsOf('.save-message')).toStrictEqual([text]);
+    },
+  );
+
+  it.each([
+    ['elsewhere', en.deleteChanged],
+    ['changed', en.deleteChanged],
+    ['borró', es.deleteChanged],
+  ])(
+    'puts the name "%s" before a sentence that only happens to hold that word',
+    async (name, text) => {
+      await shown({
+        messages: [{ level: 'error', field: 'pages/one', text }],
+        refuses: () => false,
+        nameOf: () => name,
+      });
+      expect(textsOf('.save-message')).toStrictEqual([`${name}: ${text}`]);
+    },
+  );
+
   it('marks a line of one line as one line', async () => {
     await shown({ messages: [OTHER], refuses: () => false });
     expect(root.querySelector('.save-message')?.className).toBe('save-message');

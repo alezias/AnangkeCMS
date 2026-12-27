@@ -268,6 +268,34 @@ function contrastOf(first: string, second: string): number {
   return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
 }
 
+/** The bubble of a button's tooltip, in the window. The pseudo-element is not in the page's own tree, so the browser's
+ *  protocol is asked for its box. */
+async function bubbleBox(
+  page: Page,
+  name: string,
+): Promise<{ left: number; top: number; width: number }> {
+  const cdp = await page.context().newCDPSession(page);
+  const { result } = await cdp.send('Runtime.evaluate', {
+    expression: `document.querySelector('button[data-tip="${name}"]')`,
+  });
+  const { node } = await cdp.send('DOM.describeNode', {
+    objectId: result.objectId ?? '',
+  });
+  const after = node.pseudoElements?.find(
+    (item) => item.pseudoType === 'after',
+  );
+  if (after === undefined) throw new Error('no tooltip');
+  await cdp.send('DOM.getDocument');
+  const { nodeIds } = await cdp.send('DOM.pushNodesByBackendIdsToFrontend', {
+    backendNodeIds: [after.backendNodeId],
+  });
+  const { model } = await cdp.send('DOM.getBoxModel', {
+    nodeId: nodeIds[0] ?? 0,
+  });
+  const [left = 0, top = 0, right = 0] = model.border;
+  return { left, top, width: right - left };
+}
+
 describe('the preview toolbar', () => {
   it('fits the frame at 1440x900 with no sideways scrollbar, and remembers Width and Fit across a reload', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
@@ -628,6 +656,35 @@ describe('the preview toolbar', () => {
           text: '"Hide panel (Ctrl+\\\\)" / ""',
           position: 'fixed',
         });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('keeps a tooltip at its button in the one-column layout with the page scrolled', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 800, height: 600 },
+      });
+      try {
+        const page = await context.newPage();
+        await openPage(page, cmsOrigin, previewOrigin, '/');
+        const button = page.getByRole('button', { name: 'Reload preview' });
+        await button.evaluate((element) =>
+          element.scrollIntoView({ block: 'center' }),
+        );
+        await button.hover();
+        expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+        const at = await button.boundingBox();
+        const bubble = await bubbleBox(page, 'Reload preview');
+        if (at === null) throw new Error('no button box');
+        // Centred on the button, and just under its top edge by the tooltip's own offset.
+        expect(
+          Math.abs(bubble.left + bubble.width / 2 - (at.x + at.width / 2)),
+        ).toBeLessThanOrEqual(2);
+        expect(bubble.top - at.y).toBeGreaterThan(at.height - 8);
+        expect(bubble.top - at.y).toBeLessThan(at.height + 24);
       } finally {
         await context.close();
       }

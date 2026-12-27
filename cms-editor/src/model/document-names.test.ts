@@ -1,7 +1,7 @@
 import { type DocumentListBody, documentName } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../api/api.ts';
-import { createDocumentNames } from './document-names.ts';
+import { createDocumentNames, shownName } from './document-names.ts';
 
 function listOf(...titles: [string, string][]): ApiResult<DocumentListBody> {
   return {
@@ -380,5 +380,30 @@ describe('createDocumentNames', () => {
     names.ensure(['__proto__/x']);
     await vi.waitFor(() => expect(names.nameOf('__proto__/x')).toBe('Hostile'));
     expect(names.nameOf('constructor/x')).toBeUndefined();
+  });
+});
+
+describe('shownName', () => {
+  it('is the name the list gives, whatever the draft holds', () => {
+    expect(shownName('notes/a-b', 'Listed', { title: 'Draft' })).toBe('Listed');
+  });
+
+  it.each([
+    ['the draft’s title', { title: 'Draft' }, 'Draft'],
+    [
+      'a Markdown draft’s title',
+      { data: { title: 'Draft' }, body: 'Text' },
+      'Draft',
+    ],
+    ['not a Markdown draft’s body', { data: {}, body: 'Text' }, 'A b'],
+    [
+      'a field named body in a data draft',
+      { body: 'Text', data: 1, x: 2 },
+      'Text',
+    ],
+    ['its id, with no draft', undefined, 'A b'],
+    ['its id, with a draft that is not an object', null, 'A b'],
+  ])('is %s', (_what, draft, name) => {
+    expect(shownName('notes/a-b', undefined, draft)).toBe(name);
   });
 });

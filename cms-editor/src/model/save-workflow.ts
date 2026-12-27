@@ -13,6 +13,7 @@ import type {
 } from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
 import {
+  type ApiFailure,
   type FetchLike,
   getChanges,
   getDocument,
@@ -40,6 +41,7 @@ import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { hiddenDepthOf } from './breadcrumbs.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
+import { shownName } from './document-names.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { pathKeyOf } from './expand-state.ts';
 import { isMarkdown } from './field-values.ts';
@@ -101,6 +103,8 @@ export interface SaveWorkflow {
   readonly conflicts: ReadonlySignal<readonly Conflict[]>;
   /** The key whose delete is waiting for its answer, or undefined. */
   readonly removing: ReadonlySignal<string | undefined>;
+  /** A document's name, as its form shows it: never the key. The messages above the buttons use it. */
+  nameOf(key: string): string;
   /** Ends the publish line: a discard calls it, as the edits and the other actions do. */
   changed(): void;
   /** Drops the error messages next to a document: a discard supersedes the save error it had. Other messages stay. */
@@ -202,8 +206,10 @@ export function createSaveWorkflow(deps: {
   /** A saved change was undone and the document's unsaved changes were dropped with it: called after the draft is back to
    *  the published value, so the shell and the form are told as for a discard. */
   readonly reverted?: (key: string) => void;
-  /** The name of a document, which the messages of an undo show. Without it the key is shown. */
+  /** The name the list gives a document, which the messages show. */
   readonly nameOf?: (key: string) => string | undefined;
+  /** Reads the lists that name these documents, when they were not read yet. */
+  readonly readNames?: (keys: readonly string[]) => Promise<unknown>;
   /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
   /** The newest answer of GET /api/status. With it, a save the preview could not check is sent again once it can. */
@@ -443,6 +449,14 @@ export function createSaveWorkflow(deps: {
     if (empty !== undefined && deps.store.entry(key)?.peek() === entry)
       drop(key, ofRequired, new Set(empty.map(pathKeyOf)));
   }
+  /** A document's name in a message, as its form shows it. */
+  const nameOf = (key: string): string =>
+    shownName(key, deps.nameOf?.(key), deps.store.entry(key)?.peek().value);
+  /** The documents a refusal says use another may be of a list never read: it is read first, so they have their titles. */
+  const readReferrers = async (failure: ApiFailure): Promise<void> => {
+    if (failure.code === 'referenced-by')
+      await deps.readNames?.(failure.body.referrers);
+  };
   /** The lines of a document the check or the site refused, each naming its field. When the document cannot be described,
    *  the plain message `otherwise` stands for them all. */
   async function refusedLines(
@@ -738,7 +752,13 @@ export function createSaveWorkflow(deps: {
               message: issue.message,
             })),
         );
-      let answered = saveFailureMessages(answer.failure, created, strings());
+      await readReferrers(answer.failure);
+      let answered = saveFailureMessages(
+        answer.failure,
+        created,
+        strings(),
+        nameOf,
+      );
       if (
         answer.failure.code === 'invalid' &&
         answer.failure.body.errors.length > 0
@@ -782,9 +802,7 @@ export function createSaveWorkflow(deps: {
             at(
               'ok',
               strings().savedToo(
-                changes.map(
-                  ({ document }) => deps.nameOf?.(document) ?? document,
-                ),
+                changes.map(({ document }) => nameOf(document)),
               ),
             ),
           ];
@@ -806,6 +824,7 @@ export function createSaveWorkflow(deps: {
     return false;
   }
   return {
+    nameOf,
     busy,
     canSave,
     canPublish,
@@ -914,11 +933,12 @@ export function createSaveWorkflow(deps: {
             answer.failure.code === 'conflict'
           )
             await refreshChanges();
+          await readReferrers(answer.failure);
           messages.value = undoFailureMessages(
             answer.failure,
             strings(),
             deletedKeysOf(changes.peek()),
-            (key) => deps.nameOf?.(key) ?? key,
+            nameOf,
           );
           return false;
         }
@@ -1001,18 +1021,21 @@ export function createSaveWorkflow(deps: {
             if (answer.failure.code === 'conflict')
               for (const conflict of answer.failure.body.documents)
                 await settle(conflict);
+            await readReferrers(answer.failure);
             messages.value = [
-              ...deleteFailureMessages(answer.failure, strings()),
+              ...deleteFailureMessages(answer.failure, strings(), nameOf),
               ...joinedLine(),
             ];
             return;
           }
           rebuild = answer.body.rebuild;
         }
+        // Read before the draft goes: a new document is named by it.
+        const deleted = nameOf(key);
         deps.store.forget(key);
         deps.persist(key);
         deps.removed?.(key);
-        messages.value = [deletedMessage(key, strings())];
+        messages.value = [deletedMessage(deleted, strings())];
         forgetCount();
         changesOutdated();
         changed();
@@ -1039,9 +1062,10 @@ export function createSaveWorkflow(deps: {
           deps.fetchImpl,
           deps.failedReads?.(),
         );
+        if (!answer.ok) await readReferrers(answer.failure);
         const own = answer.ok
-          ? publishWarnings(answer.body, strings())
-          : publishFailureMessages(answer.failure, strings());
+          ? publishWarnings(answer.body, strings(), nameOf)
+          : publishFailureMessages(answer.failure, strings(), nameOf);
         messages.value = own;
         if (answer.ok) {
           // The commit, or nothing to publish, is said under the buttons, not in the strip.

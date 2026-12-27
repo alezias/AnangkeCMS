@@ -91,8 +91,9 @@ export function ContentCreate({
       setRefusal(strings.contentLoadFailed(collection));
       return;
     }
-    if (answer.body.documents.some((item) => item.key === key)) {
-      setRefusal(existsText(key, strings));
+    const taken = answer.body.documents.find((item) => item.key === key);
+    if (taken !== undefined) {
+      setRefusal(existsText(taken.title, strings));
       return;
     }
     onCreate(key, title.trim(), type);

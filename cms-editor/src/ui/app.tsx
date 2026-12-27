@@ -1072,9 +1072,9 @@ export function App({
               >
                 {conflict.fields
                   ? strings.conflictFields(
-                      nameOf?.(conflict.key) ?? conflict.key,
+                      nameOf?.(conflict.key) ?? workflow.nameOf(conflict.key),
                     )
-                  : `${(conflict.revision === null && nameOf?.(conflict.key)) || conflict.key}: ${strings.draftChanged}`}
+                  : `${nameOf?.(conflict.key) ?? workflow.nameOf(conflict.key)}: ${strings.draftChanged}`}
               </p>
               {conflict.fields && (
                 <ul>
@@ -1344,7 +1344,7 @@ export function App({
                 <SaveMessages
                   messages={workflow.messages.value}
                   refuses={workflow.refuses}
-                  nameOf={nameOf}
+                  nameOf={(key) => nameOf?.(key) ?? workflow.nameOf(key)}
                   strings={strings}
                   onOpen={(key, path = []) =>
                     openPlace({ document: key, path: [...path] })

@@ -1624,11 +1624,7 @@ describe('App', () => {
     );
     expect(
       [...root.querySelectorAll('[role="alert"]')].map((p) => p.textContent),
-    ).toEqual([
-      en.draftsNotKept,
-      'blog/a: title: Required',
-      'blog/b: title: Required',
-    ]);
+    ).toEqual([en.draftsNotKept, 'A: title: Required', 'B: title: Required']);
     expect(
       root.querySelector('.bar-messages [role="status"]')?.textContent,
     ).toBe('Saved.');
@@ -2036,7 +2032,7 @@ describe('App', () => {
     expect(controls?.textContent).toBe('save-labelpublish-labelreason-label');
     // The conflict is not in the bar: it sits at the top of the scroll area.
     expect(root.querySelector('.pane-scroll > .conflict')?.textContent).toBe(
-      'blog/a: warning-labelkeep-labeldiscard-label',
+      'A: warning-labelkeep-labeldiscard-label',
     );
   });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {
@@ -2733,7 +2729,7 @@ describe('the new-document paths through the real session and workflow', () => {
     await settle();
     await deleteFromForm(app.root);
     expect(app.root.querySelector('.conflict p')?.textContent).toBe(
-      en.conflictFields('blog/a'),
+      en.conflictFields('Mine'),
     );
     expect(app.root.querySelector('.conflict li button')).not.toBeNull();
     const line = app.root.querySelector('.conflict li p');

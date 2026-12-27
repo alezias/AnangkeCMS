@@ -150,13 +150,14 @@ describe('ContentCreate', () => {
 
   it('refuses an id that a document of the collection already has, with the text a save gives', async () => {
     const { root, listCollection, onCreate } = mount({}, [
-      documentOf('blog/blog-1'),
+      { ...documentOf('blog/blog-1'), title: 'First post' },
     ]);
     await typeTitle(root, 'Blog 1');
     submit(root);
     await settle();
     expect(listCollection).toHaveBeenCalledWith('blog');
-    expect(alertText(root)).toBe(existsText('blog/blog-1'));
+    // The document that is there is named as its form names it, not by its id.
+    expect(alertText(root)).toBe(existsText('First post'));
     expect(onCreate).not.toHaveBeenCalled();
   });
 

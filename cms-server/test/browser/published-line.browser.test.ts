@@ -228,7 +228,7 @@ describe('the line under the buttons after a publish (Chromium)', () => {
           .click();
         await browserExpect(
           page.locator('.save-bar .bar-messages [role="alert"]').filter({
-            hasText: 'authors/ana-torres is used by',
+            hasText: 'Ana Torres is used by',
           }),
         ).toHaveCount(1);
 

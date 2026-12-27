@@ -14,6 +14,8 @@ export interface Message {
   readonly text: string;
   /** The key of the document whose form the message belongs next to. */
   readonly field?: string;
+  /** `text` itself names that document, so no name goes in front of it. */
+  readonly named?: true;
   /** The field of that document a refusal is about, by its path in the value. */
   readonly path?: readonly (string | number)[];
   /** The words of that field's name, which `text` starts with: the link to it. */
@@ -25,6 +27,16 @@ export interface Message {
 function at(level: MessageLevel, text: string, field?: string): Message {
   return field === undefined ? { level, text } : { level, text, field };
 }
+
+/** An error of one document whose sentence names it. */
+function naming(text: string, field: string): Message {
+  return { level: 'error', text, field, named: true };
+}
+
+/** How a message names a document. The caller gives the form's name; the default, the key, is for a caller with none. */
+type NameOf = (key: string) => string;
+
+const byKey: NameOf = (key) => key;
 
 /** A path into a document, put in front of the text: `links.0.url: Invalid url`. */
 function withPath(text: string, path: readonly (string | number)[]): string {
@@ -95,21 +107,24 @@ export function saveFailureMessages(
   failure: ApiFailure,
   created: ReadonlySet<string>,
   strings: Strings = en,
+  nameOf: NameOf = byKey,
 ): Message[] {
-  if (failure.code !== 'conflict') return failureMessages(failure, strings);
+  if (failure.code !== 'conflict')
+    return failureMessages(failure, strings, nameOf);
   return failure.body.documents
     .filter((doc) => created.has(doc.key))
-    .map((doc) => at('error', existsText(doc.key, strings), doc.key));
+    .map((doc) => naming(existsText(nameOf(doc.key), strings), doc.key));
 }
 
 /** The messages of a failed request. */
 export function failureMessages(
   failure: ApiFailure,
   strings: Strings = en,
+  nameOf: NameOf = byKey,
 ): Message[] {
   if (failure.code === undefined)
     return [at('error', plainText(failure, strings))];
-  return codedMessages(failure, strings);
+  return codedMessages(failure, strings, nameOf);
 }
 
 function plainText(failure: ApiFailure, strings: Strings): string {
@@ -123,7 +138,11 @@ function plainText(failure: ApiFailure, strings: Strings): string {
   }
 }
 
-function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
+function codedMessages(
+  failure: CodedFailure,
+  strings: Strings,
+  nameOf: NameOf,
+): Message[] {
   switch (failure.code) {
     // The page answers a conflict itself: it joins the two changes, or asks in its own notice.
     case 'conflict':
@@ -136,13 +155,12 @@ function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
       );
     case 'exists':
       return [
-        at('error', existsText(failure.body.key, strings), failure.body.key),
+        naming(existsText(nameOf(failure.body.key), strings), failure.body.key),
       ];
     case 'fixed-collection':
       return [
-        at(
-          'error',
-          strings.saveFixedCollection(failure.body.key),
+        naming(
+          strings.saveFixedCollection(nameOf(failure.body.key)),
           failure.body.key,
         ),
       ];
@@ -156,9 +174,8 @@ function codedMessages(failure: CodedFailure, strings: Strings): Message[] {
       return [at('error', failure.body.message, failure.body.key)];
     case 'referenced-by':
       return [
-        at(
-          'error',
-          referrersText(failure.body, 'save', strings),
+        naming(
+          referrersText(failure.body, 'save', strings, nameOf),
           failure.body.document,
         ),
       ];
@@ -188,26 +205,26 @@ export function failureText(what: string, failure: ApiFailure): string {
     : `${what}: ${failure.text}`;
 }
 
-/** The text of a document id that is taken: the content tree's refusal of a new document, and the server's `exists`. */
-export function existsText(key: string, strings: Strings = en): string {
-  return strings.documentExists(key);
+/** The text of a document that is already there: the content tree's refusal of a new document, and the server's `exists`. */
+export function existsText(name: string, strings: Strings = en): string {
+  return strings.documentExists(name);
 }
 
 /** The message of a document deleted: the Save section shows it, as it shows a save's answer. */
-export function deletedMessage(key: string, strings: Strings = en): Message {
-  return at('ok', strings.documentDeleted(key));
+export function deletedMessage(name: string, strings: Strings = en): Message {
+  return at('ok', strings.documentDeleted(name));
 }
 
 /** The messages of a delete that did not happen: a document other documents refer to names them, and any other failure is the save's text. */
 export function deleteFailureMessages(
   failure: ApiFailure,
   strings: Strings = en,
+  nameOf: NameOf = byKey,
 ): Message[] {
   if (failure.code === 'referenced-by')
     return [
-      at(
-        'error',
-        referrersText(failure.body, 'delete', strings),
+      naming(
+        referrersText(failure.body, 'delete', strings, nameOf),
         failure.body.document,
       ),
     ];
@@ -215,7 +232,7 @@ export function deleteFailureMessages(
     return failure.body.documents.map((doc) =>
       at('error', strings.deleteChanged, doc.key),
     );
-  return failureMessages(failure, strings);
+  return failureMessages(failure, strings, nameOf);
 }
 
 /** The messages of an undo that did not happen. A list out of date says so (the page reads it again); a publish that runs, a
@@ -227,7 +244,7 @@ export function undoFailureMessages(
   failure: ApiFailure,
   strings: Strings = en,
   deleted: readonly string[] = [],
-  nameOf: (key: string) => string = (key) => key,
+  nameOf: NameOf = byKey,
 ): Message[] {
   if (failure.code === undefined) return [at('error', strings.undoUnconfirmed)];
   switch (failure.code) {
@@ -238,17 +255,15 @@ export function undoFailureMessages(
     case 'referenced-by': {
       const { body } = failure;
       const [referrer] = body.referrers;
-      const named = {
-        ...body,
-        document: nameOf(body.document),
-        referrers: body.referrers.map(nameOf),
-      };
       const text =
         !body.needsDeveloper &&
         referrer !== undefined &&
         deleted.includes(body.document)
-          ? strings.referencedByDeletedUndo(nameOf(referrer), named.document)
-          : referrersText(named, 'undo', strings);
+          ? strings.referencedByDeletedUndo(
+              nameOf(referrer),
+              nameOf(body.document),
+            )
+          : referrersText(body, 'undo', strings, nameOf);
       return [at('error', text)];
     }
     case 'unreadable':
@@ -263,18 +278,21 @@ function referrersText(
   body: ErrorFields<'referenced-by'>,
   again: 'save' | 'publish' | 'delete' | 'undo',
   strings: Strings,
+  nameOf: NameOf,
 ): string {
+  const document = nameOf(body.document);
+  const referrers = body.referrers.map(nameOf);
   if (body.needsDeveloper)
-    return strings.referencedByDeveloper(body.document, body.referrers);
+    return strings.referencedByDeveloper(document, referrers);
   switch (again) {
     case 'save':
-      return strings.referencedBySave(body.document, body.referrers);
+      return strings.referencedBySave(document, referrers);
     case 'publish':
-      return strings.referencedByPublish(body.document, body.referrers);
+      return strings.referencedByPublish(document, referrers);
     case 'delete':
-      return strings.referencedByDelete(body.document, body.referrers);
+      return strings.referencedByDelete(document, referrers);
     case 'undo':
-      return strings.referencedByUndo(body.document, body.referrers);
+      return strings.referencedByUndo(document, referrers);
   }
 }
 
@@ -283,16 +301,20 @@ function referrersText(
 export function publishWarnings(
   body: PublishBody,
   strings: Strings = en,
+  nameOf: NameOf = byKey,
 ): Message[] {
   const overwritten = body.overwritten.map((entry) =>
     at(
       'warning',
-      strings.publishOverwrote(entry.key, entry.commit.slice(0, 7)),
+      strings.publishOverwrote(nameOf(entry.key), entry.commit.slice(0, 7)),
     ),
   );
   // A rename duplicate would be pushed by the next publish, so the warning asks for a check first.
   const renamed = body.renamed.map((entry) =>
-    at('warning', strings.publishRenamed(entry.key, entry.from, entry.to)),
+    at(
+      'warning',
+      strings.publishRenamed(nameOf(entry.key), entry.from, entry.to),
+    ),
   );
   const skipped =
     body.buildCheckSkipped === undefined
@@ -305,10 +327,11 @@ export function publishWarnings(
 export function publishFailureMessages(
   failure: ApiFailure,
   strings: Strings = en,
+  nameOf: NameOf = byKey,
 ): Message[] {
   if (failure.code === undefined)
     return [at('error', plainPublishText(failure, strings))];
-  return codedPublishMessages(failure, strings);
+  return codedPublishMessages(failure, strings, nameOf);
 }
 
 /** The text of a failed publish with no code: no answer, an answer that is not the contract's, or another answer. */
@@ -327,17 +350,20 @@ function plainPublishText(failure: ApiFailure, strings: Strings): string {
 function codedPublishMessages(
   failure: CodedFailure,
   strings: Strings,
+  nameOf: NameOf,
 ): Message[] {
   switch (failure.code) {
     case 'referenced-by':
-      return [at('error', referrersText(failure.body, 'publish', strings))];
+      return [
+        at('error', referrersText(failure.body, 'publish', strings, nameOf)),
+      ];
     case 'invalid':
       if (failure.body.errors.length === 0)
         return [at('error', strings.publishInvalid)];
       return failure.body.errors.map((issue) =>
         at(
           'error',
-          `${issue.key}: ${withPath(issueText(issue, strings), issue.path)}`,
+          `${nameOf(issue.key)}: ${withPath(issueText(issue, strings), issue.path)}`,
         ),
       );
     case 'build-failed': {

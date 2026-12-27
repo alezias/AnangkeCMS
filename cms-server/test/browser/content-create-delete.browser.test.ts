@@ -115,7 +115,7 @@ describe('creating and deleting a document in the content tree, on the sample si
 
         await browserExpect(
           page.locator('section[aria-label="Save and publish"]'),
-        ).toContainText(`Deleted ${NEW_KEY}.`);
+        ).toContainText('Deleted Spring Notes.');
         await browserExpect(
           page.locator(`section.form[data-document="${NEW_KEY}"]`),
         ).toHaveCount(0);
@@ -139,7 +139,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await fillNewDocument(page, 'blog', 'Blog 1');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
         await browserExpect(newForm(page).getByRole('alert')).toHaveText(
-          '"blog/blog-1" already exists. Pick another title.',
+          '"What you need to know about Photography" already exists. Pick another title.',
         );
         await browserExpect(
           page.locator('section.form[data-document="blog/blog-1"]'),
@@ -211,7 +211,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
         await browserExpect(newForm(page).getByRole('alert')).toHaveText(
-          `"${NEW_KEY}" already exists. Pick another title.`,
+          '"Spring Notes" already exists. Pick another title.',
         );
         await browserExpect(
           page.locator(`section.form[data-document="${NEW_KEY}"]`),
@@ -286,9 +286,12 @@ describe('creating and deleting a document in the content tree, on the sample si
         await deleteOpenDocument(page);
         await browserExpect(
           page.getByRole('alert').filter({
-            hasText: 'authors/ana-torres is used by',
+            hasText: 'Ana Torres is used by',
           }),
-        ).toContainText('blog/blog-1');
+          // The sentence names the document, so no name goes in front of it.
+        ).toHaveText(
+          /^Ana Torres is used by What you need to know about Photography/,
+        );
 
         // The refused delete changed no document: the saved changes list stays empty.
         await browserExpect(
@@ -369,7 +372,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await newForm(page).getByRole('button', { name: 'Create' }).click();
         await browserExpect(newForm(page).getByRole('alert')).toHaveText(
-          `"${NEW_KEY}" already exists. Pick another title.`,
+          '"Spring Notes" already exists. Pick another title.',
         );
         await newForm(page).getByRole('button', { name: 'Cancel' }).click();
 
@@ -382,7 +385,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await deleteOpenDocument(page);
         await browserExpect(
           page.locator('section[aria-label="Save and publish"]'),
-        ).toContainText(`Deleted ${NEW_KEY}.`, { timeout: 30_000 });
+        ).toContainText('Deleted Spring Notes.', { timeout: 30_000 });
         await browserExpect(
           page.locator(`[data-tree-id="document:${NEW_KEY}"]`),
         ).toHaveCount(0);
