@@ -1001,7 +1001,7 @@ describe('an add', () => {
   });
 });
 
-describe('a row added after the last one was removed', () => {
+describe('a row added after one was removed', () => {
   it('says what it misses, though it starts with the value the removed one had', async () => {
     const text = { type: 'string' };
     const card = {
@@ -1025,7 +1025,7 @@ describe('a row added after the last one was removed', () => {
     const remove = [
       ...cards.querySelectorAll<HTMLButtonElement>('.row-remove'),
     ];
-    await act(() => remove.at(-1)?.click());
+    await act(() => remove[0]?.click());
     await act(() =>
       cards.querySelector<HTMLButtonElement>(':scope > button')?.click(),
     );

@@ -7,7 +7,6 @@ import {
   isRefusedKey,
 } from 'cms-contract';
 import { asItem, missingIn, savedRowsOf } from './missing.ts';
-import { keyOf } from './new-block.ts';
 import { getPath } from './paths.ts';
 import { hasRowBody } from './row-title.ts';
 
@@ -43,8 +42,9 @@ function inFields(
   nested: boolean,
 ): AddedRow[] {
   return fields.flatMap((field) => {
-    const key = keyOf(field);
-    return field.hidden || isRefusedKey(key)
+    const { key } = field;
+    // A document edited as one json field is one node with no key: it has no rows of its own.
+    return key === undefined || field.hidden || isRefusedKey(key)
       ? []
       : inNode(
           field,

@@ -5351,8 +5351,17 @@ describe('what the site refuses of a draft is held back from the preview', () =>
   const text = { type: 'string' };
 
   /** A ready shell on page `/`, with a draft of a page whose rows have a name and a code, and its copies. */
-  async function heldShell(rows: readonly unknown[], strings?: () => Strings) {
+  /** `whole`: a second document, whose file is a list and is edited as one json field. */
+  async function heldShell(
+    rows: readonly unknown[],
+    strings?: () => Strings,
+    whole?: string,
+  ) {
     const drafts = createDraftStore();
+    if (whole !== undefined) {
+      drafts.open(whole, { revision: 'r1', value: ['a'] });
+      drafts.set(whole, [1], 'b');
+    }
     drafts.open(KEY, { revision: 'r1', value: { title: 'T', rows: [old] } });
     drafts.set(KEY, ['rows'], rows);
     const row = {
@@ -5374,8 +5383,17 @@ describe('what the site refuses of a draft is held back from the preview', () =>
         },
       },
     });
+    const listTree = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: { type: 'array', items: text } },
+      value: ['a'],
+    });
     const copies = createPreviewCopies({
-      treeOf: async () => ({ tree, format: 'json', unreadable: false }),
+      treeOf: async (key) => ({
+        tree: key === whole ? listTree : tree,
+        format: 'json',
+        unreadable: false,
+      }),
       savedOf: (key) => drafts.savedAt(key, []),
       firstOf: async () => undefined,
     });
@@ -5487,6 +5505,22 @@ describe('what the site refuses of a draft is held back from the preview', () =>
         go: undefined,
       },
     ]);
+  });
+
+  it('sends the drafts with a document whose whole file is one field, which has no added rows', async () => {
+    const list = 'pages/list';
+    const held = await heldShell(
+      [old, { name: '', code: '' }],
+      undefined,
+      list,
+    );
+    const posted = held.posted('preview:draft').at(-1);
+    expect(Object.keys(posted?.documents ?? {}).sort()).toStrictEqual(
+      [KEY, list].sort(),
+    );
+    expect(
+      addedOf(held)?.map((item: { document: string }) => item.document),
+    ).toStrictEqual([KEY]);
   });
 
   it('names none once the document is as it was saved', async () => {

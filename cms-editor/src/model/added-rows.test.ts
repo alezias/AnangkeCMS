@@ -127,7 +127,7 @@ describe('the rows added since the last save', () => {
   });
 });
 
-describe('a row added after the last one was removed', () => {
+describe('a row added after one was removed', () => {
   it('is added, with what it misses and its tag, though it starts with the value the removed one had', () => {
     const text = { type: 'string' };
     const card = {
@@ -153,9 +153,21 @@ describe('a row added after the last one was removed', () => {
         { name: 'B', tone: 'dark' },
       ],
     };
-    const value = { cards: [saved.cards[0], { name: '', tone: 'dark' }] };
+    const value = { cards: [saved.cards[1], { name: '', tone: 'dark' }] };
     expect(addedRowsOf(fields, value, saved, [])).toMatchObject([
       { at: ['cards', 1], missing: 1, plain: false },
     ]);
+  });
+});
+
+describe('a document edited as one json field', () => {
+  it('has no added rows, though the whole file is a list', () => {
+    const { fields } = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: { type: 'array', items: { type: 'string' } } },
+      value: ['a', 'b'],
+    });
+    expect(fields.map((field) => field.key)).toStrictEqual([undefined]);
+    expect(addedRowsOf(fields, ['a', 'b'], ['a'], [])).toStrictEqual([]);
   });
 });
