@@ -244,6 +244,8 @@ export interface HoverMessage {
   path: FieldPath;
   /** As in `preview:click`: for a body, the text of the block under the pointer. */
   text?: string;
+  /** As in `preview:click`: on a text of a part the page does not know, a click looks for that text. */
+  target?: ClickMessage['target'];
   /** The `data-cms` mark at the place, as in `preview:click`. */
   mark?: string;
 }
@@ -720,6 +722,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
         typeof data.document === 'string' &&
         isFieldPath(data.path) &&
         (data.text === undefined || typeof data.text === 'string') &&
+        isOneOf(data.target, [undefined, 'text', 'image', 'other']) &&
         (data.mark === undefined || typeof data.mark === 'string')
       );
     case 'preview:scroll-result':

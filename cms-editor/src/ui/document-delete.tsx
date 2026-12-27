@@ -5,7 +5,7 @@
 // own so that a name arriving draws this and nothing else: the form above it is not drawn again, so a field being typed in
 // keeps its text.
 import { useState } from 'preact/hooks';
-import type { ClickTarget } from '../model/click-to-edit.ts';
+import type { ClickTarget } from '../model/click-also.ts';
 import type { UsageButtons } from '../model/usage-places.ts';
 import type { Strings } from '../strings/strings.ts';
 

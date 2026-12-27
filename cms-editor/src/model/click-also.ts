@@ -7,12 +7,19 @@ import {
   type FieldSegment,
   type FieldTree,
 } from 'cms-contract';
-import type { ClickTarget } from './click-to-edit.ts';
 import { sameFieldPath } from './field-map.ts';
 import { isAddress } from './field-text-match.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
-import { rowTitleOf } from './row-title.ts';
+import { blockTagOf, rowTitleOf } from './row-title.ts';
+
+/** A field a click leads to. */
+export interface ClickTarget {
+  readonly document: string;
+  readonly path: readonly FieldSegment[];
+  /** A part that is opened as a whole, at its heading row: no field of it was clicked. */
+  readonly part?: true;
+}
 
 /** The part of a document the names and the fields beside a field are read from. */
 export interface AlsoDocument {
@@ -64,6 +71,9 @@ function walk(
   readonly holder?: Container;
   /** Whether the path leads to a field of the tree. */
   readonly found: boolean;
+  /** The field there, and its value. The body has none. */
+  readonly node?: FieldNode;
+  readonly value?: unknown;
 } {
   const markdown = isMarkdown(document.format);
   const { tree } = document;
@@ -95,18 +105,42 @@ function walk(
   }
   if (node !== undefined && BARE_ADDRESS_LABELS.has(node.label))
     trail[trail.length - 1] = labels.address;
-  const found = node !== undefined;
-  return holder === undefined ? { trail, found } : { trail, holder, found };
+  return {
+    trail,
+    ...(holder && { holder }),
+    found: node !== undefined,
+    ...(node && { node }),
+    value,
+  };
 }
 
-/** The name of the field at a path, as the form labels it; undefined when the tree has no field there. */
+/** What a path leads to: a part, which holds fields of its own (a document, a group, a block, a list or a row of one), or a
+ *  field. Undefined when the tree has nothing there. */
+export function kindAt(
+  document: AlsoDocument,
+  path: readonly FieldSegment[],
+): 'part' | 'field' | undefined {
+  if (path.length === 0) return 'part';
+  const { found, node } = walk(document, path, { item: String, address: '' });
+  if (!found) return undefined;
+  return node && ['group', 'union', 'list'].includes(node.kind)
+    ? 'part'
+    : 'field';
+}
+
+/** The name of the field at a path, as the form labels it, with the kind of block before the name of a block in a list;
+ *  undefined when the tree has no field there. */
 export function fieldLabelOf(
   document: AlsoDocument,
   path: readonly FieldSegment[],
   labels: AlsoLabels,
 ): string | undefined {
-  const { trail, found } = walk(document, path, labels);
-  return found ? trail.at(-1) : undefined;
+  const { trail, found, node, value } = walk(document, path, labels);
+  const name = found ? trail.at(-1) : undefined;
+  if (node?.kind !== 'union' || typeof path.at(-1) !== 'number') return name;
+  const tag = blockTagOf(branchOf(node, value));
+  if (tag === undefined) return name;
+  return rowTitleOf(node, value) === '' ? tag : `${tag}: ${name}`;
 }
 
 export function entryOf(

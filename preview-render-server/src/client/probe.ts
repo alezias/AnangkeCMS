@@ -29,7 +29,7 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
-import type { aimClick, resolveClick } from './click.ts';
+import type { aimClick, Clicked, resolveClick } from './click.ts';
 import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
@@ -38,22 +38,29 @@ import {
   excludeUnlocated,
   fold,
   hashPositions,
-  indexesOf,
   type LocatedField,
   type Locator,
-  resolveLocator,
   samePath,
   showsProbeText,
   showsValue,
 } from './locate.ts';
 import type { createOutline, HoverAsk, Outline } from './outline.ts';
+import { cluesOf } from './page-clues.ts';
 import {
+  type Body,
   evidenceOf,
   isInClosedPanel,
   isUnseen,
   visibleAncestor,
 } from './page-evidence.ts';
-import { type Answer, buildPageMap, type PageMap } from './page-map.ts';
+import { hitsOf } from './page-hits.ts';
+import {
+  type Answer,
+  buildPageMap,
+  isMark,
+  type MapInput,
+  type PageMap,
+} from './page-map.ts';
 import type { Field } from './page-nodes.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
@@ -175,10 +182,11 @@ export function startProbe(deps: {
   let ownDocument: string | undefined;
   /** Which element of the page stands for what, until the page or its positions change. */
   let map: PageMap | undefined;
+  /** The same map read the other way: what a click is for, and what stands around it. */
+  let clicksOf: ReturnType<typeof clicksIn> | undefined;
   /** The documents that the probe behind `tokens` was sent. */
   let probeDocuments: Record<string, unknown> = {};
   let located: Map<string, LocatedField> | undefined;
-  let byLocator = new Map<string, Array<{ token: string; locator: Locator }>>();
   let scheduled = false;
   let probing = false;
   let probingKey: string | undefined;
@@ -202,24 +210,11 @@ export function startProbe(deps: {
   /** The documents the page reads in the render that landed last. */
   let pageReads: readonly string[] = [];
 
-  const rebuildIndex = (): void => {
-    byLocator = new Map();
-    for (const [token, field] of (!invalidated && located) || []) {
-      for (const locator of field.locators) {
-        const key = elementKey(locator.tagName, locator.indexes);
-        const list = byLocator.get(key) ?? [];
-        list.push({ token, locator });
-        byLocator.set(key, list);
-      }
-    }
-  };
-
   /** A structural, unmappable, image or block-signature change can move any
    *  element on the page, so it invalidates the locators of every document. */
   const invalidateAllDocuments = (): void => {
     invalidated = !!tokens;
     map = undefined;
-    rebuildIndex();
   };
 
   const isProbeToken = (value: unknown): value is ProbeToken =>
@@ -308,15 +303,6 @@ export function startProbe(deps: {
     return (
       hash === elementHash(element) && showsDraftValue(element, token, locator)
     );
-  };
-
-  /** The element at a position, when it can be trusted. */
-  const trustedElement = (
-    locator: Locator,
-    token: ProbeToken,
-  ): Element | undefined => {
-    const element = resolveLocator(doc, locator);
-    return element && trusted(element, locator, token) ? element : undefined;
   };
 
   /** Whether any value that differs between the two passes the test. */
@@ -681,7 +667,6 @@ export function startProbe(deps: {
       // Only a complete successful answer ends the invalidation and its retry. It covers every document.
       invalidated = false;
       failedKey = '';
-      rebuildIndex();
       retryUsed = false;
       cancelRetry();
       say = () =>
@@ -755,31 +740,24 @@ export function startProbe(deps: {
       },
     ));
 
-  const fieldAt = (
+  /** What the page map says of a click: undefined before the first positions, and while they are out of date and new ones
+   *  are due, since a mark alone can miss what stands inside it. */
+  const answerAt = (
     element: Element,
-    caret: CaretPosition | null | undefined,
-    hit?: (at: Element) => void,
-  ) =>
-    tokens &&
-    clicks?.resolveClick(
-      {
-        body: doc.body,
-        tokens,
-        located,
-        invalidated,
-        at: (node) =>
-          byLocator.get(elementKey(node.tagName, indexesOf(doc.body, node))),
-        trusted,
-        trustedElement,
-      },
-      element,
-      caret,
-      hit,
-    );
+    caret?: CaretPosition | null,
+  ): Clicked | undefined => {
+    if (!tokens || isLost()) return undefined;
+    pageMap();
+    return clicksOf && clicks?.resolveClick(clicksOf, element, caret);
+  };
 
-  /** What a click at a point says, but for the field, and the element it is aimed at. */
+  /** What a click at a point says, but for what it is for, and the element it is aimed at. */
   const aimAt = (target: Element, x: number, y: number) => {
-    const { element = target, ...aimed } = clicks?.aimClick(target, x, y) ?? {};
+    const {
+      element = target,
+      onText = true,
+      ...aimed
+    } = clicks?.aimClick(target, x, y) ?? {};
     const text = fold(element.textContent).slice(0, 200);
     const click = {
       type: 'preview:click' as const,
@@ -794,20 +772,47 @@ export function startProbe(deps: {
           : 'other',
       ...aimed,
     } satisfies PageMessage;
-    return [element, click] as const;
+    return { element, onText, click };
   };
 
-  /** The question for a resting pointer: the field a click there would open, when its position is known. A click that
-   *  would search for its text asks nothing. */
+  /** The message of a click or a hover with its answer. A click on no text of its own that found a part is on empty space. The mark
+   *  around it is left out where it has nothing more to say: the answer stands inside the marked element, or the mark
+   *  names the whole page. */
+  const withAnswer = (
+    { element, onText, click }: ReturnType<typeof aimAt>,
+    answer: Clicked | undefined,
+  ) => {
+    const { mark, ...rest } = click;
+    const marked = element.closest('[data-cms]');
+    const { at, behind: _, ...field }: Partial<Clicked> = answer ?? {};
+    return {
+      ...rest,
+      ...(at &&
+        !onText &&
+        field.text === undefined &&
+        click.target === 'text' && { target: 'other' as const }),
+      ...(mark !== undefined &&
+        marked &&
+        !clicksOf?.isSettled(marked, answer) && { mark }),
+      ...field,
+    };
+  };
+
+  /** The question for a resting pointer: what a click there would open, when it is known. A click that would search for its
+   *  text asks nothing. */
   const hover: HoverAsk = (target, x, y) => {
     if (!editClicks) return undefined;
-    let [at, click] = aimAt(target, x, y);
-    const field = fieldAt(at, undefined, (node) => {
-      at = node;
+    const aimed = aimAt(target, x, y);
+    const answer = answerAt(aimed.element);
+    if (answer === undefined) return undefined;
+    const { at, document, path } = answer;
+    send({
+      ...withAnswer(aimed, answer),
+      document,
+      path,
+      type: 'preview:hover',
     });
-    if (field === undefined) return undefined;
-    send({ ...click, ...field, type: 'preview:hover' });
-    return { at, ...field };
+    return { at, document, path };
   };
 
   /** A mouse that moves over the page: the first movement loads the module that draws. Touch and pen have no hover. */
@@ -830,21 +835,30 @@ export function startProbe(deps: {
     const answer = (): void => {
       // Of the clicks that wait for a probe only the last counts.
       release('click', true);
-      const [element, click] = aimAt(target as Element, x, y);
-      const reply = (field?: ReturnType<typeof fieldAt>): void => {
-        send({ ...click, ...field });
+      const aimed = aimAt(target as Element, x, y);
+      const { element } = aimed;
+      const reply = (found?: Clicked): void => {
+        const said = withAnswer(aimed, found);
+        // The editor reads the mark, and falls back on the rest when that names nothing real.
+        const { document, path } =
+          (said.mark && found?.path.length && found.behind) || said;
+        send({
+          ...said,
+          ...(path && { document, path }),
+          ...(found && clicksOf?.clues(element, found.document)),
+        });
       };
-      const field = fieldAt(element, caret);
+      const found = answerAt(element, caret);
       // Without the click module no probe can make a click's answer better.
-      if (field === undefined && clicks) askAgain();
-      if (field === undefined && clicks && probeDue()) {
+      if (found === undefined && clicks) askAgain();
+      if (found === undefined && clicks && probeDue()) {
         // Only new positions are worth a second look: the old ones have given their answer.
         const seen = located;
         hold('click', (dropped) => {
           if (!dropped)
-            reply(located === seen ? undefined : fieldAt(element, caret));
+            reply(located === seen ? undefined : answerAt(element, caret));
         });
-      } else reply(field);
+      } else reply(found);
     };
     // A click overtakes a scroll request. Now, so one that comes after this click still stands.
     release('scroll', true);
@@ -943,9 +957,9 @@ export function startProbe(deps: {
   /** Told of what a script changes: the map holds elements, so it is built again when it is asked after that. An element
    *  can also show or hide with no change of the page's content, as an accordion does. */
   const watcher = new win.MutationObserver((records) => {
-    const changes = pageChanges(records);
-    if (changes.some(({ type }) => type !== 'attributes')) map = undefined;
-    if (changes.length) recheckSoon();
+    if (!pageChanges(records).length) return;
+    map = undefined;
+    recheckSoon();
   });
   watcher.observe(doc.documentElement, {
     attributes: true,
@@ -962,6 +976,28 @@ export function startProbe(deps: {
   for (const type of ['transitionend', 'animationend'])
     doc.addEventListener(type, () => recheckSoon(), true);
 
+  /** The page map read from the page. */
+  const clicksIn = (input: MapInput, built: PageMap, bodies: Body[]) => ({
+    body: input.body,
+    bodies,
+    at: hitsOf(input, built),
+    clues: (element: Element, document: string) =>
+      cluesOf(input, element, document),
+    /** Whether the mark on an element has nothing to add to the answer: that stands inside the element, or is closer on it,
+     *  or the mark names the whole page. */
+    isSettled: (marked: Element, answer: Clicked | undefined): boolean => {
+      const own = input.evidence.find(
+        (one) => isMark(one) && one.element === marked,
+      );
+      if (answer && answer.at !== marked) return marked.contains(answer.at);
+      const node = own && built.nearest(own);
+      if (!node) return false;
+      return answer
+        ? node.document !== answer.document || !samePath(node.path, answer.path)
+        : built.isWholePage(node, marked);
+    },
+  });
+
   let mapLost = false;
   const pageMap = (): PageMap => {
     const lost = isLost();
@@ -977,18 +1013,21 @@ export function startProbe(deps: {
     if (invalidated)
       for (const [token, field] of now)
         now.set(token, { ...field, locators: [] });
-    map = buildPageMap({
-      ...evidenceOf(doc, {
-        tokens: tokens ?? {},
-        located: now,
-        trusted,
-        marked: markedField,
-      }),
+    const { bodies, ...found } = evidenceOf(doc, {
+      tokens: tokens ?? {},
+      located: now,
+      trusted,
+      marked: markedField,
+    });
+    const input: MapInput = {
+      ...found,
       body: doc.body,
       references,
       own: ownDocument,
       hidden: isUnseen,
-    });
+    };
+    map = buildPageMap(input);
+    clicksOf = clicksIn(input, map, bodies);
     return map;
   };
 
@@ -1397,8 +1436,8 @@ export function startProbe(deps: {
       renderHashes = undefined;
       invalidated = false;
       map = undefined;
+      clicksOf = undefined;
       say = undefined;
-      rebuildIndex();
       retryUsed = false;
       lastProbedKey = undefined;
       currentKey = undefined;

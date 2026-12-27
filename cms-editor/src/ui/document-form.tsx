@@ -24,7 +24,7 @@ import {
 import type { FieldError } from 'preview-protocol';
 import { carryAdds, noteAdd } from '../model/add-numbers.ts';
 import { bodyViewOf } from '../model/body-view.ts';
-import type { ClickTarget } from '../model/click-to-edit.ts';
+import type { ClickTarget } from '../model/click-also.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { sameValue } from '../model/draft-store.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
@@ -308,7 +308,15 @@ export function DocumentForm({
     if (requested === undefined || expand.request.peek() !== requested) return;
     const form = formEl.current;
     const target = form === null ? undefined : targetOf(form, requested);
-    const card = target === undefined ? null : cardOf(target.scrollTo);
+    // A part that is asked for as a whole is shown by its heading row alone, and by its box in the page.
+    const part = requested.kind === 'field' && requested.part === true;
+    const card =
+      target === undefined
+        ? null
+        : part
+          ? (target.scrollTo.closest<HTMLElement>('.row-head') ??
+            target.scrollTo)
+          : cardOf(target.scrollTo);
     if (target !== undefined && form !== null) {
       const landed = landedControlOf(target, card);
       // The rows that were closed when the form was drawn hold growing areas that were fitted to no height: they are fitted now,
@@ -327,6 +335,8 @@ export function DocumentForm({
     } else if (headingOwed.current) focusHeading();
     headingOwed.current = false;
     if (card !== null) pulseArrival(card);
+    if (part && target !== undefined && openKey !== undefined)
+      onHighlight?.(openKey, requested.path);
     expand.answered(requested);
   }, [requested, expand]);
   // The data of the document as it opened: it names the heading until the names arrive. It is read once per open, so typing

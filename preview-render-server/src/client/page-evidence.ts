@@ -27,8 +27,17 @@ export interface Positions {
   marked?(mark: string): Field | undefined;
 }
 
+/** A position of a Markdown body: the element that shows the text of its first block. */
+export interface Body extends Field {
+  element: Element;
+  /** The body starts with a list. */
+  list?: true | undefined;
+}
+
 /** Finds the deepest elements that show a text, as `matchText` does. The page is read once, for the first text. */
-function textFinder(doc: Document): (text: string) => readonly Element[] {
+function textFinder(
+  doc: Document,
+): (text: string | undefined) => readonly Element[] {
   let index: Map<string, Element[]> | undefined;
   return (text) => {
     if (!index) {
@@ -48,7 +57,7 @@ function textFinder(doc: Document): (text: string) => readonly Element[] {
         push(index, own, element);
       }
     }
-    return index.get(text) ?? [];
+    return index.get(text as string) ?? [];
   };
 }
 
@@ -65,12 +74,12 @@ function seenOf(element: Element): Element {
  *  its image when none does. */
 function isUnused(holder: Element, win: Window): boolean {
   const picture = holder.closest('picture');
-  const used = Array.from(picture?.children ?? []).find(
-    (one) =>
-      one.localName === 'img' ||
-      (one.localName === 'source' &&
-        win.matchMedia((one as HTMLSourceElement).media || 'all').matches),
-  );
+  // An image has no `media`: it fits every width.
+  const used =
+    picture &&
+    Array.from(picture.children).find(
+      (one) => win.matchMedia((one as HTMLSourceElement).media ?? '').matches,
+    );
   return !!used && used !== holder;
 }
 
@@ -78,17 +87,21 @@ function isUnused(holder: Element, win: Window): boolean {
 export function evidenceOf(
   doc: Document,
   { tokens, located, trusted, marked }: Positions,
-): Required<Pick<PageContent, 'evidence' | 'doubted' | 'head' | 'markdown'>> {
+): Required<Pick<PageContent, 'evidence' | 'doubted' | 'head' | 'markdown'>> & {
+  bodies: Body[];
+} {
   const evidence: Evidence[] = [];
   const doubted: (Field & { element: Element })[] = [];
   const head: Field[] = [];
   const markdown = new Set<string>();
+  const bodies: Body[] = [];
   const find = textFinder(doc);
   for (const [token, { locators, shown, head: isHead }] of located) {
     const entry = tokens[token];
     if (!entry) continue;
     const { document, path, kind } = entry;
-    if (entry.frontmatter) markdown.add(document);
+    const isBody = kind === 'markdown' && String(path) === 'body';
+    if (entry.frontmatter || isBody) markdown.add(document);
     if (isHead) head.push({ document, path });
     let found = false;
     for (const locator of locators) {
@@ -101,6 +114,8 @@ export function evidenceOf(
       }
       found = true;
       const { presence = 'text', attribute } = locator;
+      if (isBody && !attribute)
+        bodies.push({ document, path, element, list: entry.list });
       evidence.push({
         document,
         path,
@@ -113,8 +128,7 @@ export function evidenceOf(
       });
     }
     // A text that is on the page once is found wherever it stands.
-    if (found || shown === undefined || (kind !== 'string' && kind !== 'link'))
-      continue;
+    if (found || (kind !== 'string' && kind !== 'link')) continue;
     const [element, other] = find(shown);
     if (element && !other)
       evidence.push({
@@ -131,7 +145,7 @@ export function evidenceOf(
     if (field)
       evidence.push({ ...field, element, presence: 'text', source: 'mark' });
   }
-  return { evidence, doubted, head, markdown };
+  return { evidence, doubted, head, markdown, bodies };
 }
 
 /** Whether a person sees nothing of an element: it is hidden, or a text for screen readers only, cut to a point. */

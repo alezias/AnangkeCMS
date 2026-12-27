@@ -909,6 +909,7 @@ describe('the hover messages', () => {
     document: 'blog/a',
     path: ['body'],
     text: 'x',
+    target: 'text',
     mark: 'blog/a',
   };
 
@@ -936,6 +937,7 @@ describe('the hover messages', () => {
   });
 
   it.each([
+    { ...hover, target: 'button' },
     { ...hover, document: undefined },
     { ...hover, path: undefined },
     { ...hover, path: [{}] },

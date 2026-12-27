@@ -232,15 +232,23 @@ describe('an answer', () => {
     expect(map.resolve('p/a', ['title']).element?.id).toBe('a');
   });
 
-  it('takes every element as seen when nothing says which are not', () => {
-    const { input } = pageOf(
-      { name: '', html: '<main hidden><p>{p/a#title}</p></main>', expect: {} },
-      () => true,
+  it('takes a picture that is not in use for one that nobody sees now', () => {
+    // At this width the first file is in use.
+    const map = page(
+      '<main><h1>{p/a#title}</h1><picture><source media="(min-width: 1px)" srcset="{p/a#wide:image}"><img id="i" src="{p/a#small:image}"></picture><img id="again" src="{p/a#both:image}"></main>',
+      'p/a',
     );
-    const { hidden: _, ...rest } = input;
-    const answer = buildPageMap(rest).resolve('p/a', ['title']);
-    expect(answer.step).toBe('own');
-    expect(answer).not.toHaveProperty('hidden');
+    expect(map.resolve('p/a', ['wide'])).toMatchObject({ step: 'own' });
+    expect(map.resolve('p/a', ['small'])).toMatchObject({
+      step: 'later',
+      hidden: true,
+    });
+    // One that also stands in use elsewhere is seen there.
+    const again = page(
+      '<main><h1>{p/a#title}</h1><picture><source media="(min-width: 1px)" srcset="/x.png"><img src="{p/a#small:image}"></picture><img id="again" src="{p/a#small:image}"></main>',
+      'p/a',
+    ).resolve('p/a', ['small']);
+    expect([again.step, again.element?.id]).toEqual(['own', 'again']);
   });
 
   it('says that nobody sees its element now', () => {

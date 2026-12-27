@@ -51,7 +51,11 @@ function firstControlOf(container: HTMLElement): HTMLElement | undefined {
         ? isReachable(control, container)
         : false,
   );
-  if (found !== undefined) return found;
+  return found ?? headOf(container);
+}
+
+/** The control of a container's heading row, which takes the focus by script. */
+function headOf(container: HTMLElement): HTMLElement | undefined {
   const head = container.querySelector<HTMLElement>(
     ':scope > summary, :scope > legend, :scope > .row-head > .row-toggle',
   );
@@ -100,12 +104,18 @@ export function targetOf(
     return body === undefined ? undefined : answerOf(root, body);
   }
   const path: readonly FieldSegment[] = request.path;
+  if (request.part && path.length === 0) {
+    const heading = root.querySelector<HTMLElement>('[data-document-heading]');
+    return heading === null
+      ? undefined
+      : { scrollTo: heading, focusOn: heading };
+  }
   const key = pathKeyOf(path);
   const container = [...root.querySelectorAll<HTMLElement>('[data-path]')].find(
     (item) => item.getAttribute('data-path') === key,
   );
   if (container !== undefined) {
-    const first = firstControlOf(container);
+    const first = request.part ? headOf(container) : firstControlOf(container);
     return first === undefined
       ? undefined
       : { scrollTo: first, focusOn: first };

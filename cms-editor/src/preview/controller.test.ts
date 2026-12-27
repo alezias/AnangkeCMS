@@ -1165,6 +1165,7 @@ describe('createPreviewController: the name for a resting pointer', () => {
       document: 'blog/x',
       path,
       text: 'Home',
+      target: 'text',
       mark: 'blog/x',
       tag: 'A',
     });
@@ -1173,6 +1174,7 @@ describe('createPreviewController: the name for a resting pointer', () => {
       document: 'blog/x',
       path,
       text: 'Home',
+      target: 'text',
       mark: 'blog/x',
     });
     expect((found as { path: unknown }).path).not.toBe(path);

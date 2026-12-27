@@ -225,7 +225,7 @@ export function elementKey(tagName: string, indexes: number[]): string {
 
 /** The chain of child-element indexes from `body` to `element`. Empty when the
  *  element is not under the body. */
-export function indexesOf(body: Element, element: Element): number[] {
+function indexesOf(body: Element, element: Element): number[] {
   const chain: number[] = [];
   let node: Element = element;
   while (node !== body) {

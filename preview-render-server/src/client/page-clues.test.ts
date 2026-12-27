@@ -1,0 +1,258 @@
+// @vitest-environment happy-dom
+import type { FieldPath } from 'preview-protocol';
+import { describe, expect, it, vi } from 'vitest';
+import { cluesOf } from './page-clues.ts';
+import type { Evidence, Field, PageContent } from './page-nodes.ts';
+
+describe('what stands around a click', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const HOME = 'pages/home';
+  const TEA = 'products/tea';
+  const of = (doc: string, ...path: FieldPath): Field => ({
+    document: doc,
+    path,
+  });
+
+  /** A page where each field stands at one element, given by id; an attribute can be what shows it. */
+  const pageOf = (
+    html: string,
+    fields: [Field, string, Partial<Evidence>?][],
+  ): PageContent => {
+    document.body.innerHTML = html;
+    return {
+      body: document.body,
+      evidence: fields.map(([field, id, more]) => ({
+        ...field,
+        element: at(id),
+        presence: 'text',
+        source: 'marker',
+        ...more,
+      })),
+    };
+  };
+  const clues = (page: PageContent, id: string, item = TEA) => {
+    const { near, others } = cluesOf(page, at(id), item);
+    return { near, others };
+  };
+  const near = (path: FieldPath, doc = HOME) => ({ document: doc, path });
+
+  const HERO_AND_LIST =
+    '<main><section><h2 id="h">a</h2><h3 id="one">t</h3></section><section><h2 id="l">b</h2><h3 id="two">t</h3></section></main>';
+  const heroAndList = (): [Field, string][] => [
+    [of(HOME, 'hero', 'heading'), 'h'],
+    [of(TEA, 'name'), 'one'],
+    [of(HOME, 'list', 'title'), 'l'],
+    [of(TEA, 'name'), 'two'],
+  ];
+
+  it('gives the clues of the clicked copy and of the other copies of its document', () => {
+    const page = pageOf(HERO_AND_LIST, heroAndList());
+    expect(clues(page, 'two')).toEqual({
+      near: [near(['list', 'title'])],
+      others: [[near(['hero', 'heading'])], [near(['list', 'title'])]],
+    });
+  });
+
+  it('takes the start that the fields of one element have in common, for each document', () => {
+    const page = pageOf(
+      '<div><p id="a">a</p><p id="b">b</p><p id="c">c</p><p id="t">t</p></div>',
+      [
+        [of(HOME, 'sections', 1, 'title'), 'a'],
+        [of(HOME, 'sections', 1, 'lead'), 'b'],
+        [of('data:menu', 'title'), 'c'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([
+      near(['sections', 1]),
+      near(['title'], 'data:menu'),
+    ]);
+  });
+
+  it('orders the documents from the closest, and keeps the first it finds of each', () => {
+    const page = pageOf(
+      '<div><p id="far">a</p><section><p id="menu">m</p><div><p id="close">b</p><p id="t">t</p></div></section></div>',
+      [
+        [of(HOME, 'title'), 'far'],
+        [of('data:menu', 'title'), 'menu'],
+        [of(HOME, 'hero', 'title'), 'close'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([
+      near(['hero', 'title']),
+      near(['title'], 'data:menu'),
+    ]);
+  });
+
+  it('takes a mark of a field or section before the located fields of its element', () => {
+    const page = pageOf(
+      '<div data-cms="pages/home#featured"><p id="h">a</p><p id="t">t</p></div>',
+      [
+        [of(HOME, 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([{ mark: 'pages/home#featured' }]);
+  });
+
+  it.each(['pages/home', 'none', '#a', 'products/tea#name'])(
+    'takes nothing from the mark %s',
+    (mark) => {
+      const page = pageOf(
+        `<div data-cms="${mark}"><p id="h">a</p><p id="t">t</p></div>`,
+        [
+          [of(HOME, 'title'), 'h'],
+          [of(TEA, 'name'), 't'],
+        ],
+      );
+      expect(clues(page, 't').near).toEqual([near(['title'])]);
+    },
+  );
+
+  it('reads nothing of the clicked copy from an element that holds its field twice on', () => {
+    const page = pageOf(
+      '<main><h2 id="h">a</h2><div data-cms="pages/home#list"><p id="t">t</p><p id="u">t</p></div></main>',
+      [
+        [of(HOME, 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+        [of(TEA, 'name'), 'u'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({ near: undefined, others: undefined });
+  });
+
+  it('walks on for the other copies, past an element that holds one twice', () => {
+    const page = pageOf(
+      '<main><section><h2 id="h">a</h2><p id="t">t</p></section><section><h2 id="l">b</h2><div><p id="u">t</p><p id="v">t</p></div></section></main>',
+      [
+        [of(HOME, 'hero', 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+        [of(HOME, 'list', 'title'), 'l'],
+        [of(TEA, 'name'), 'u'],
+        [of(TEA, 'name'), 'v'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({
+      near: [near(['hero', 'title'])],
+      others: [[near(['hero', 'title'])], [near(['list', 'title'])]],
+    });
+  });
+
+  it('counts a field shown as a text and as an image’s text once', () => {
+    const page = pageOf(
+      '<div><h2 id="h">a</h2><a><img id="i" alt="t"><b id="t">t</b></a></div>',
+      [
+        [of(HOME, 'hero', 'title'), 'h'],
+        [of(TEA, 'name'), 'i', { presence: 'label', attribute: 'alt' }],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([near(['hero', 'title'])]);
+  });
+
+  it('takes no clue from what only carries a value, was found by its text, or is a mark for a whole document', () => {
+    const page = pageOf(
+      '<div><p id="d">a</p><p id="u">c</p><p id="m" data-cms="data:other">c</p><p id="t">t</p></div>',
+      [
+        [of(HOME, 'title'), 'd', { presence: 'carrier' }],
+        [of('data:moved', 'title'), 'u', { searched: true }],
+        [of('data:other'), 'm', { source: 'mark' }],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({ near: undefined, others: undefined });
+  });
+
+  it('names fifty documents and fifty differing clues at most', () => {
+    const many = Array.from({ length: 51 }, (_, index) => index);
+    const page = pageOf(
+      `${many.map((i) => `<p id="d${i}">d</p>`).join('')}<p id="t">t</p>`,
+      [
+        ...many.map((i): [Field, string] => [
+          of(`data:${i}`, 'title'),
+          `d${i}`,
+        ]),
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toHaveLength(50);
+    const copies = pageOf(
+      many
+        .map((i) => `<div><p id="h${i}">h</p><p id="c${i}">t</p></div>`)
+        .join(''),
+      many.flatMap((i): [Field, string][] => [
+        [of(HOME, 'rows', i, 'title'), `h${i}`],
+        [of(TEA, 'name'), `c${i}`],
+      ]),
+    );
+    const { others } = clues(copies, 'c0');
+    expect(others).toHaveLength(50);
+    expect(others?.[49]).toEqual([near(['rows', 49, 'title'])]);
+  });
+
+  it('takes the closest level of a nested page that shows the other document', () => {
+    const page = pageOf(
+      '<div id="page"><section><article><div><p id="a">a</p><p id="t">t</p></div></article></section><div><span id="b">b</span></div></div>',
+      [
+        [of(HOME, 'sections', 0, 'title'), 'a'],
+        [of(TEA, 'name'), 't'],
+        [of(HOME, 'sections', 1, 'lead'), 'b'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({
+      near: [near(['sections', 0, 'title'])],
+      others: [[near(['sections', 0, 'title'])]],
+    });
+  });
+
+  it('gives a sibling its own copy of the document, and the common start of the siblings above them', () => {
+    const page = pageOf(
+      '<main><div id="left"><p id="l">l</p><p id="t1">t</p></div><div id="right"><p id="r">r</p><p id="t2">t</p></div></main>',
+      [
+        [of(HOME, 'left', 'title'), 'l'],
+        [of(TEA, 'name'), 't1'],
+        [of(HOME, 'right', 'title'), 'r'],
+        [of(TEA, 'tagline'), 't2'],
+      ],
+    );
+    expect(clues(page, 't1')).toEqual({
+      near: [near(['left', 'title'])],
+      others: [[near(['left', 'title'])], [near(['right', 'title'])]],
+    });
+    expect(clues(page, 't2').near).toEqual([near(['right', 'title'])]);
+  });
+
+  it('takes the common start of sibling items, not the field of one of them', () => {
+    const page = pageOf(
+      '<ul id="list"><li id="x"><p id="a">a</p></li><li id="t"><p id="tp">t</p></li><li id="y"><p id="b">b</p></li></ul>',
+      [
+        [of(HOME, 'items', 0, 'name'), 'a'],
+        [of(TEA, 'name'), 'tp'],
+        [of(HOME, 'items', 2, 'name'), 'b'],
+      ],
+    );
+    expect(clues(page, 'tp').near).toEqual([near(['items'])]);
+  });
+
+  it('walks the fields once per click, not once per element and field', () => {
+    const rows = Array.from({ length: 40 }, (_, index) => index);
+    const page = pageOf(
+      `<main>${rows.map((i) => `<section><div><p id="h${i}">h</p><p id="c${i}">t</p></div></section>`).join('')}</main>`,
+      rows.flatMap((i): [Field, string][] => [
+        [of(HOME, 'rows', i, 'title'), `h${i}`],
+        [of(TEA, 'name'), `c${i}`],
+      ]),
+    );
+    const contains = vi.spyOn(Node.prototype, 'contains');
+    let comparisons = 0;
+    try {
+      expect(clues(page, 'c20').others).toHaveLength(40);
+      comparisons = contains.mock.calls.length;
+    } finally {
+      contains.mockRestore();
+    }
+    // A walk that rescans every field at each element makes about 16,000 comparisons here.
+    expect(comparisons).toBeLessThanOrEqual(80);
+  });
+});

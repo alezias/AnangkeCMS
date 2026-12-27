@@ -16,7 +16,7 @@ import {
 } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
 import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
-import type { ClickTarget } from './click-to-edit.ts';
+import type { ClickTarget } from './click-also.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { type FieldPath, getPath } from './paths.ts';
 import { referenceIdOf } from './reference-choices.ts';

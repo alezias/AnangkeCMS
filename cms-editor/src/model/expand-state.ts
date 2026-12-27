@@ -32,6 +32,8 @@ export type RevealRequest =
       readonly kind: 'field';
       readonly path: readonly FieldSegment[];
       readonly origin: Origin;
+      /** The part itself is asked for, at its heading row, and no field in it. The empty path is the document. */
+      readonly part?: true;
     }
   | { readonly kind: 'body'; readonly origin: Origin };
 
@@ -75,6 +77,8 @@ export interface ExpandState {
   open(path: readonly FieldSegment[]): void;
   /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control. */
   reveal(path: readonly FieldSegment[], origin: Origin): void;
+  /** The same for a part, which is opened too: the form brings its heading row into the band and focuses that. */
+  revealPart(path: readonly FieldSegment[], origin: Origin): void;
   /** Asks the form to bring the Markdown body into its band and focus it. */
   revealBody(origin: Origin): void;
   /** What `reveal` asked for, until the form has answered. */
@@ -124,6 +128,10 @@ export function createExpandState(): ExpandState {
     reveal(path, origin) {
       open(path);
       request.value = { kind: 'field', path, origin };
+    },
+    revealPart(path, origin) {
+      open(path);
+      request.value = { kind: 'field', path, origin, part: true };
     },
     revealBody(origin) {
       request.value = { kind: 'body', origin };
