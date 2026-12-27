@@ -19,6 +19,7 @@ import {
   rolldown,
   watch,
 } from 'rolldown';
+import { minify } from 'rolldown/utils';
 import { buildThroughCache } from '../../scripts/lib/build-cache.ts';
 import { editorBundleKey } from '../../scripts/lib/bundle-keys.ts';
 
@@ -227,14 +228,21 @@ function hashedName(stem: string, source: string, extension: string): string {
   return `${stem}-${hash}.${extension}`;
 }
 
-/** The script of the page's head is a classic script of its own, not part of the module bundle: it is copied as it is. */
+/** The script of the page's head is a classic script of its own, not part of the module bundle, so it is minified here:
+ *  its comments are for readers of the source, not for every visit. */
 function bootScriptPlugin(): Plugin {
   return {
     name: 'editor-boot-script',
     async generateBundle() {
-      const source = await readFile(BOOT_SCRIPT, 'utf8');
-      const fileName = hashedName('theme-boot', source, 'js');
-      this.emitFile({ type: 'asset', fileName, source });
+      const { code, errors } = await minify(
+        BOOT_SCRIPT,
+        await readFile(BOOT_SCRIPT, 'utf8'),
+        { module: false },
+      );
+      const [error] = errors;
+      if (error !== undefined) this.error(error.message);
+      const fileName = hashedName('theme-boot', code, 'js');
+      this.emitFile({ type: 'asset', fileName, source: code });
     },
   };
 }

@@ -125,21 +125,24 @@ describe('buildEditor', () => {
     expect(chunk).not.toContain('Save and publish');
   });
 
-  it('copies the script of the page head, named by the hash of its text', async () => {
+  it('writes the script of the page head without comments, named by the hash of the text it writes', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'cms-editor-build-'));
     await buildEditor(dir);
     const manifest = JSON.parse(
       await readFile(path.join(dir, 'manifest.json'), 'utf8'),
     ) as EditorManifest;
-    const source = await readFile(
-      new URL('../src/theme-boot.js', import.meta.url),
-      'utf8',
-    );
-    const hash = createHash('sha256').update(source).digest('hex').slice(0, 8);
+    const script = await readFile(path.join(dir, manifest.boot ?? ''), 'utf8');
+    const hash = createHash('sha256').update(script).digest('hex').slice(0, 8);
     expect(manifest.boot).toBe(`theme-boot-${hash}.js`);
-    expect(await readFile(path.join(dir, manifest.boot ?? ''), 'utf8')).toBe(
-      source,
+    expect(script).not.toContain('//');
+    expect(script).not.toContain('/*');
+    // What it does is unchanged: a classic script that sets the kept theme on the root element.
+    const root = { dataset: {} as Record<string, string> };
+    new Function('localStorage', 'document', script)(
+      { getItem: (key: string) => (key === 'avc:v1:theme' ? 'dark' : null) },
+      { documentElement: root },
     );
+    expect(root.dataset).toEqual({ theme: 'dark' });
   });
 
   it('writes the stylesheet without comments, named by the hash of the text it writes', async () => {
