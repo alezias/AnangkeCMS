@@ -73,6 +73,7 @@ const run = (
     draftFolder?: string;
     strict?: boolean;
     ownDocument?: () => string | undefined;
+    loadCounter?: () => Promise<never>;
   } = {},
 ) =>
   runReport({
@@ -151,5 +152,49 @@ describe('runReport', () => {
     const { lines, exitCode } = await run({ strict });
     expect(exitCode).toBe(0);
     expect(lines.some((line) => line.startsWith('--strict'))).toBe(false);
+  });
+
+  /** What Node says of a package that is not installed. */
+  const missing = (name: string, code = 'ERR_MODULE_NOT_FOUND'): Error =>
+    Object.assign(
+      new Error(
+        `Cannot find package '${name}' imported from C:\\x\\coverage.ts`,
+      ),
+      { code },
+    );
+  const NOT_COUNTED =
+    'The fields on the sampled pages were not counted: the development packages are not installed.';
+
+  it('prints all but the count when the package that reads the pages is not installed', async () => {
+    bundle();
+    const whole = await run();
+    const { lines, exitCode } = await run({
+      loadCounter: () => Promise.reject(missing('happy-dom')),
+    });
+    expect(exitCode).toBe(0);
+    expect(whole.lines).not.toContain(NOT_COUNTED);
+    expect(lines).toContain(NOT_COUNTED);
+    // The page of this site has no HTML to count, which the whole report says in two lines.
+    const isCount = (line: string): boolean =>
+      line === NOT_COUNTED || /^Fields on |^ {2}Not counted: /.test(line);
+    expect(lines.filter((line) => !isCount(line))).toStrictEqual(
+      whole.lines.filter((line) => !isCount(line)),
+    );
+  });
+
+  it.each([
+    ['another package', missing('happy-dom-extra')],
+    ['another error of the package', missing('happy-dom', 'ERR_OTHER')],
+    [
+      'a file',
+      Object.assign(new Error("Cannot find module 'C:/happy-dom'"), {
+        code: 'ERR_MODULE_NOT_FOUND',
+      }),
+    ],
+  ])('ends with the error for %s', async (_, error) => {
+    bundle();
+    await expect(
+      run({ loadCounter: () => Promise.reject(error) }),
+    ).rejects.toBe(error);
   });
 });

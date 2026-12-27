@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSettings } from 'preview-contract';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { coverageIn } from '../support/coverage.ts';
 import { childEnv, SERVER_DIR } from '../support/preview-server.ts';
 
 let site: string;
@@ -75,6 +76,32 @@ describe('site:report on the sample site', () => {
     expect(run.stdout).not.toContain('Not known:');
     expect(run.stdout).not.toContain('The list is not complete');
 
+    // An address made from a tag is not there when the tags are markers.
+    expect(coverageIn(run.stdout)).toStrictEqual([
+      '/ (1 page): own 101, near 12, unsure 0, page 5, none 10',
+      '/[regular] (3 pages): own 137, near 36, unsure 0, page 19, none 48',
+      '/blog (1 page): own 65, near 40, unsure 0, page 13, none 10',
+      '/blog/[...single] (3 pages): own 159, near 36, unsure 0, page 111, none 42',
+      '/blog/page/[slug] (1 page): own 50, near 12, unsure 0, page 44, none 10',
+      '/contact (1 page): own 50, near 12, unsure 0, page 6, none 10',
+      '/faq (1 page): own 57, near 12, unsure 0, page 6, none 10',
+      '/fixtures/[slug] (1 page): own 46, near 12, unsure 0, page 15, none 10',
+      '/fixtures/cross-doc (1 page): own 47, near 12, unsure 0, page 18, none 10',
+      '/fixtures/empty-string (1 page): own 45, near 12, unsure 0, page 16, none 10',
+      '/fixtures/help (1 page): own 45, near 12, unsure 0, page 9, none 10',
+      '/fixtures/json-lookup (1 page): own 45, near 12, unsure 0, page 12, none 10',
+      '/fixtures/meta (1 page): own 44, near 12, unsure 0, page 6, none 10',
+      '/fixtures/post-list (1 page): own 46, near 26, unsure 0, page 26, none 14',
+      '/fixtures/price (1 page): own 45, near 12, unsure 0, page 16, none 10',
+      '/fixtures/sections (1 page): own 48, near 14, unsure 0, page 6, none 10',
+      '/fixtures/sorted (1 page): own 50, near 15, unsure 0, page 8, none 10',
+      '/landing/[slug] (3 pages): own 832, near 36, unsure 0, page 1317, none 30',
+      '/pricing (1 page): own 76, near 12, unsure 0, page 6, none 10',
+      'Not counted: /tags/crafts.',
+      'Not counted: /tags/photography.',
+      'Not counted: /tags/design/2.',
+    ]);
+
     const draft = parseSettings(
       fs.readFileSync(path.join(site, 'anangke.json'), 'utf8'),
     );
@@ -94,5 +121,5 @@ describe('site:report on the sample site', () => {
       label: 'Pages',
       permalink: '/{id}',
     });
-  });
+  }, 120_000);
 });

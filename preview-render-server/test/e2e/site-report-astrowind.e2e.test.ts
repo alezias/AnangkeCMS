@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSettings } from 'preview-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { coverageIn } from '../support/coverage.ts';
 import { childEnv, SERVER_DIR } from '../support/preview-server.ts';
 
 const SITE = process.env.ASTROWIND_SITE ?? '';
@@ -39,7 +40,7 @@ describe.skipIf(!NAMED)('site:report on AstroWind', () => {
         draft,
       ],
       // The template reads src/config.yaml from the working folder, so the report runs from there.
-      { cwd: SITE, encoding: 'utf8', env: childEnv(), timeout: 120_000 },
+      { cwd: SITE, encoding: 'utf8', env: childEnv(), timeout: 300_000 },
     );
     expect(run.status, run.stderr).toBe(0);
     const lines = run.stdout.split('\n');
@@ -56,6 +57,21 @@ describe.skipIf(!NAMED)('site:report on AstroWind', () => {
     expect(lines).not.toContain('  /build-websites-with-ai');
     expect(run.stdout).not.toContain('Not known:');
 
+    // An address made from a tag is not there when the tags are markers.
+    expect(coverageIn(run.stdout)).toStrictEqual([
+      '/ (1 page): own 12, near 24, unsure 0, page 0, none 25',
+      '/[...blog] (3 pages): own 44, near 46, unsure 14, page 2, none 77',
+      '/[...blog]/[...page] (1 page): own 48, near 13, unsure 0, page 0, none 0',
+      '/homes/personal (1 page): own 12, near 24, unsure 0, page 0, none 25',
+      '/homes/saas (1 page): own 12, near 24, unsure 0, page 0, none 25',
+      'Not counted: /category/tutorials.',
+      'Not counted: /category/resources.',
+      'Not counted: /category/documentation.',
+      'Not counted: /tag/astro.',
+      'Not counted: /tag/front-end.',
+      'Not counted: /tag/blog.',
+    ]);
+
     const drafted = parseSettings(
       fs.readFileSync(path.join(draft, 'anangke.json'), 'utf8'),
     );
@@ -63,5 +79,5 @@ describe.skipIf(!NAMED)('site:report on AstroWind', () => {
     expect(drafted.settings.collections).toStrictEqual({
       post: { label: 'Post' },
     });
-  });
+  }, 300_000);
 });

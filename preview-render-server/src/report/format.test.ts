@@ -22,6 +22,8 @@ function reportOf(part: Partial<SiteReport> = {}): SiteReport {
     fixedWithoutDocument: [],
     sets: [],
     marks: [],
+    coverage: [],
+    uncounted: [],
     ...part,
   };
 }
@@ -132,6 +134,42 @@ describe('formatReport', () => {
       '',
       'Pages',
       "  No list of addresses: this bundle cannot list them, so no page's own document is known. Rebuild the preview.",
+    ]);
+  });
+
+  it('says in one line that nothing was counted', () => {
+    expect(
+      formatReport(reportOf({ coverage: undefined })).slice(5),
+    ).toStrictEqual([
+      '',
+      'The fields on the sampled pages were not counted: the development packages are not installed.',
+      ...LAST,
+    ]);
+  });
+
+  it('prints what the pages answer for their fields, and the pages not counted', () => {
+    const lines = formatReport(
+      reportOf({
+        coverage: [
+          {
+            route: '/a',
+            pages: 1,
+            fields: { own: 1, near: 2, unsure: 3, page: 4, none: 5 },
+          },
+          {
+            route: '/[id]',
+            pages: 2,
+            fields: { own: 6, near: 0, unsure: 0, page: 0, none: 0 },
+          },
+        ],
+        uncounted: ['/tags/x'],
+      }),
+    );
+    expect(lines.slice(6, -LAST.length)).toStrictEqual([
+      "Fields on the sampled pages, by what the page answers for each (own: an element shows it; near: its part does; unsure: the element may be another field's; page: no place; none: nothing of its document)",
+      '  /a (1 page): own 1, near 2, unsure 3, page 4, none 5',
+      '  /[id] (2 pages): own 6, near 0, unsure 0, page 0, none 0',
+      '  Not counted: /tags/x.',
     ]);
   });
 });

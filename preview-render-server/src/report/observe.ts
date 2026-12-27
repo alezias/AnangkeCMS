@@ -57,7 +57,8 @@ function failureOf(reply: WorkerReply): string {
   return `${reply.status}${text === '' ? '' : ` ${text.slice(0, 200)}`}`;
 }
 
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
+/** The answer of a job, or an error when it takes longer than the limit. */
+export async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(

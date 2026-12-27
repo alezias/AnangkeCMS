@@ -1,6 +1,7 @@
 // The report on a bundle: the level of each collection and what is missing for the next one, what the pages read, and
 // what is not known. The levels are those of docs/own-site.md.
 import type { BundleFacts } from './bundle.ts';
+import type { Counted, Coverage } from './coverage.ts';
 import { entriesOf, isComplete, onDemandRoutes, siteAddress } from './facts.ts';
 import type { Pair } from './fixed-pages.ts';
 import { unnamedMarks } from './marks.ts';
@@ -49,6 +50,11 @@ export interface SiteReport {
   sets: string[];
   /** The marks of the rendered pages that name nothing, each with one of its pages. */
   marks: { path: string; mark: string }[];
+  /** By route, the fields of its sampled pages, each counted once on every page that reads its document. A route whose
+   *  pages read no document is left out. Undefined when nothing could be counted: a development package is missing. */
+  coverage: { route: string; pages: number; fields: Coverage }[] | undefined;
+  /** Sampled pages whose fields could not be counted. */
+  uncounted: string[];
 }
 
 /** A settings warning that says a name matches nothing. `--strict` fails on these. */
@@ -140,10 +146,37 @@ function setNotes(facts: BundleFacts): string[] {
   });
 }
 
+function coverageByRoute(
+  { book }: Observed,
+  { coverage }: Counted,
+): NonNullable<SiteReport['coverage']> {
+  return book.routes.flatMap(({ route, samples }) => {
+    const pages = samples.flatMap(({ path }) => coverage.get(path) ?? []);
+    const sum = (name: keyof Coverage): number =>
+      pages.reduce((total, page) => total + page[name], 0);
+    return pages.every((page) => !Object.values(page).some(Boolean))
+      ? []
+      : [
+          {
+            route,
+            pages: pages.length,
+            fields: {
+              own: sum('own'),
+              near: sum('near'),
+              unsure: sum('unsure'),
+              page: sum('page'),
+              none: sum('none'),
+            },
+          },
+        ];
+  });
+}
+
 export function siteReport(
   facts: BundleFacts,
   observed: Observed,
   pairs: ReadonlyMap<string, Pair>,
+  counted: Counted | undefined,
 ): SiteReport {
   const { book, renders, problems } = observed;
   const warnings = facts.settings?.warnings ?? [];
@@ -212,5 +245,7 @@ export function siteReport(
       path: address(path),
       mark,
     })),
+    coverage: counted && coverageByRoute(observed, counted),
+    uncounted: counted?.uncounted.map(address) ?? [],
   };
 }

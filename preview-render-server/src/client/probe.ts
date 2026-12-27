@@ -5,7 +5,6 @@
 // click stands for is click.ts's part, loaded when edit-clicks turns on. Loaded
 // lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
 // entry's size budget.
-import { parseMark } from 'cms-contract/mark';
 import {
   type AddedItem,
   type EditorMessage,
@@ -61,6 +60,7 @@ import {
   type MapInput,
   type PageMap,
 } from './page-map.ts';
+import { fieldOfMark } from './page-marks.ts';
 import type { Field } from './page-nodes.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
@@ -98,14 +98,6 @@ interface ProbeAnswer {
   own: string | undefined;
   capped: boolean;
 }
-
-/** The documents with a frontmatter, whose fields are under `data`. */
-const markdownOf = (tokens: Record<string, ProbeToken> = {}): Set<string> =>
-  new Set(
-    Object.values(tokens).flatMap(({ document, frontmatter }) =>
-      frontmatter ? [document] : [],
-    ),
-  );
 
 /** What `preview:shown` says of each document. */
 type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
@@ -912,32 +904,9 @@ export function startProbe(deps: {
   /** What the page's fields show now is lost, and a probe is on its way to say it. */
   const isLost = (): boolean => invalidated && probeDue();
 
-  /** The field that a `data-cms` mark names. The probe says which list item has an id. */
-  const markedField = (mark: string): Field | undefined => {
-    const named = parseMark(mark);
-    if (!named) return undefined;
-    const { document, steps } = named;
-    const path: FieldPath =
-      markdownOf(tokens).has(document) && steps.length && steps[0] !== 'body'
-        ? ['data']
-        : [];
-    for (const step of steps) {
-      const key =
-        typeof step === 'object'
-          ? items
-              .find(
-                (item) =>
-                  item.document === document &&
-                  item.id === step.id &&
-                  samePath(item.path.slice(0, -1), path),
-              )
-              ?.path.at(-1)
-          : step;
-      if (key === undefined) return undefined;
-      path.push(key);
-    }
-    return { document, path };
-  };
+  /** The field that a `data-cms` mark names. */
+  const markedField = (mark: string): Field | undefined =>
+    fieldOfMark(mark, tokens, items);
 
   /** The records of what the page changed, without those of the elements the outline draws, which it writes in at each
    *  mark and each frame. */
@@ -954,13 +923,21 @@ export function startProbe(deps: {
     );
   };
 
-  /** Told of what a script changes: the map holds elements, so it is built again when it is asked after that. An element
-   *  can also show or hide with no change of the page's content, as an accordion does. */
-  const watcher = new win.MutationObserver((records) => {
-    if (!pageChanges(records).length) return;
-    map = undefined;
-    recheckSoon();
-  });
+  /** The map holds elements, so it is built again when it is asked after a change of the page. A style or a class changes
+   *  nothing that the map was built from, and a page can animate them without end: such a change can only show, hide or
+   *  move an element, which is read each time the map is asked. */
+  const onChanges = (records: MutationRecord[]): void => {
+    const changes = pageChanges(records);
+    if (
+      changes.some(
+        ({ attributeName }) =>
+          attributeName !== 'style' && attributeName !== 'class',
+      )
+    )
+      map = undefined;
+    if (changes.length) recheckSoon();
+  };
+  const watcher = new win.MutationObserver(onChanges);
   watcher.observe(doc.documentElement, {
     attributes: true,
     characterData: true,
@@ -1002,10 +979,9 @@ export function startProbe(deps: {
   let mapLost = false;
   const pageMap = (): PageMap => {
     const lost = isLost();
-    const changed = pageChanges(watcher.takeRecords()).length > 0;
     // The observer is not told of the records taken here.
-    if (changed) recheckSoon();
-    if (changed || lost !== mapLost) map = undefined;
+    onChanges(watcher.takeRecords());
+    if (lost !== mapLost) map = undefined;
     mapLost = lost;
     if (map) return map;
     // After a change of structure no position holds. The text a field had can stand at another item then, so it is not

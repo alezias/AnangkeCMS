@@ -1,6 +1,7 @@
 // One run of the site report over a built bundle: read it, observe it, print, and draft the settings file when asked.
 import type { WorkerHandle } from '../pool/pool.ts';
 import { readBundle } from './bundle.ts';
+import type * as Counter from './coverage.ts';
 import { draftSettings, writeDraft } from './draft.ts';
 import { type OwnDocumentRule, pairFixedPages } from './fixed-pages.ts';
 import { formatReport } from './format.ts';
@@ -16,6 +17,8 @@ export interface RunOptions {
   createWorker(): WorkerHandle;
   /** The editor's rule for a fixed page's document. */
   ownDocument: OwnDocumentRule;
+  /** Loads what counts the fields. It reads the pages with a development package. */
+  loadCounter?: () => Promise<Pick<typeof Counter, 'countFields'>>;
 }
 
 export interface RunResult {
@@ -23,12 +26,19 @@ export interface RunResult {
   exitCode: 0 | 1;
 }
 
+const isWithoutDom = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  error.code === 'ERR_MODULE_NOT_FOUND' &&
+  error.message.startsWith("Cannot find package 'happy-dom' ");
+
 export async function runReport({
   bundleDir,
   draftFolder,
   strict = false,
   createWorker,
   ownDocument,
+  loadCounter = () => import('./coverage.ts'),
 }: RunOptions): Promise<RunResult> {
   const facts = readBundle(bundleDir);
   const observed = await observe({
@@ -37,7 +47,20 @@ export async function runReport({
     createWorker,
   });
   const pairs = pairFixedPages(facts, observed, ownDocument);
-  const report = siteReport(facts, observed, pairs);
+  const counter = await loadCounter().catch((error: unknown) => {
+    if (isWithoutDom(error)) return undefined;
+    throw error;
+  });
+  const counted = await counter?.countFields({
+    // After a run that stopped, no page is asked for again.
+    paths: observed.stopped
+      ? []
+      : observed.book.routes
+          .flatMap(({ samples }) => samples.map(({ path }) => path))
+          .filter((path) => observed.renders.has(path)),
+    createWorker,
+  });
+  const report = siteReport(facts, observed, pairs, counted);
   const lines = formatReport(report);
   const draft = draftSettings(facts, observed, pairs);
   if (draft.guesses.length > 0)
