@@ -1,4 +1,4 @@
-import { type FieldTree, fieldTree } from 'cms-contract';
+import { type FieldNode, type FieldTree, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
@@ -111,5 +111,150 @@ describe('a line of a refused Save', () => {
     expect(textOf(described({}), {}, [], 'Too many pages', en)).toBe(
       'Too many pages',
     );
+  });
+});
+
+describe('the words of a value at or inside its limits', () => {
+  it.each([
+    ['tags', ['aa']],
+    ['tags', ['aa', 'bb']],
+    ['name', 'abcde'],
+    ['stock', 1],
+    ['stock', 3],
+    ['stock', 5],
+    ['price', 5],
+  ])('names no limit for %s holding %j', (key, value) => {
+    expect(refusalWords(LIBRARY, node(key), value, en)).toBe(en.notAccepted);
+  });
+
+  it.each([
+    // An optional field left empty is not asked to be filled.
+    ['stock', ''],
+    // A limit is of a value of the field's own kind.
+    ['stock', '0'],
+    ['tags', 'abc'],
+  ])(
+    'names no limit for %s holding %j, another kind of value',
+    (key, value) => {
+      expect(refusalWords(LIBRARY, node(key), value, en)).toBe(en.notAccepted);
+    },
+  );
+
+  it.each(['text', 'markdown'] as const)(
+    'words the length and the address of a %s field as of a one-line one',
+    (kind) => {
+      const of = (key: string) => ({ ...node(key), kind }) as FieldNode;
+      expect(refusalWords(LIBRARY, of('name'), 'ab', en)).toBe(
+        en.characters(en.atLeast(3)),
+      );
+      expect(refusalWords(LIBRARY, of('link'), 'here', en)).toBe(
+        en.wrongAddress,
+      );
+    },
+  );
+});
+
+/** A Markdown document whose sections are rows of types, one with rows of its own. */
+const SECTIONS = {
+  type: 'object',
+  properties: {
+    sections: {
+      type: 'array',
+      items: {
+        cmsDiscriminator: 'type',
+        oneOf: [
+          {
+            type: 'object',
+            required: ['type'],
+            properties: {
+              type: { const: 'steps' },
+              note: { type: 'string', minLength: 3 },
+              steps: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: { label: { type: 'string', minLength: 3 } },
+                },
+              },
+            },
+          },
+          {
+            type: 'object',
+            required: ['type'],
+            properties: { type: { const: 'other' } },
+          },
+        ],
+      },
+    },
+  },
+};
+
+describe('a line of a refused Save, by where its path leads', () => {
+  const described = (value: unknown) => ({
+    tree: treeOf(value),
+    format: 'json',
+  });
+  const lineOf = (value: unknown, path: (string | number)[]) =>
+    refusalLine(described(value), value, path, LIBRARY, en).text;
+
+  it('reads a field of a row of a Markdown front matter, and names every row above it', () => {
+    const value = {
+      data: {
+        sections: [
+          { type: 'steps', note: '', steps: [{ label: 'ab' }] },
+          { type: 'other' },
+        ],
+      },
+      body: '',
+    };
+    const tree = fieldTree({
+      document: { format: 'md' },
+      entry: { schema: SECTIONS },
+      value,
+    });
+    const text = (path: (string | number)[]) =>
+      refusalLine({ tree, format: 'md' }, value, path, LIBRARY, en).text;
+    expect(text(['data', 'sections', 0, 'steps', 0, 'label'])).toBe(
+      `${en.fieldPathLabel(['Sections', 'Steps', 'Steps', 'ab', 'Label'])}: ${en.characters(en.atLeast(3))}`,
+    );
+    // An optional field of a row is not an item: empty, it keeps its limit.
+    expect(text(['data', 'sections', 0, 'note'])).toBe(
+      `${en.fieldPathLabel(['Sections', 'Steps', 'Note'])}: ${en.characters(en.atLeast(3))}`,
+    );
+  });
+
+  it('says an emptied item of a list is empty, and not an optional field', () => {
+    expect(lineOf({ tags: [''] }, ['tags', 0])).toContain(`: ${en.emptyValue}`);
+    expect(lineOf({ name: '' }, ['name'])).toBe(
+      `Name: ${en.characters(en.atLeast(3))}`,
+    );
+  });
+
+  it('says a field with no message is empty', () => {
+    expect(refusalLine(described({}), {}, ['name'], undefined, en).text).toBe(
+      `Name: ${en.emptyValue}`,
+    );
+  });
+
+  it('names a row of no known list by its position', () => {
+    expect(lineOf({ extra: ['x'] }, ['extra', 0])).toBe(
+      `${en.fieldPathLabel(['extra', en.itemTitle(1)])}: ${en.notAccepted}`,
+    );
+  });
+
+  it("words the body of a Markdown document from the body's own field", () => {
+    const tree = {
+      ...treeOf({}),
+      body: { ...node('name'), kind: 'markdown' } as FieldNode,
+    };
+    expect(
+      refusalLine(
+        { tree, format: 'md' },
+        { data: {}, body: 'ab' },
+        ['body'],
+        LIBRARY,
+        en,
+      ).text,
+    ).toContain(en.characters(en.atLeast(3)));
   });
 });

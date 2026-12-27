@@ -73,10 +73,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   non-null assertions. Style: 2-space indent, single quotes, LF line endings.
 - **Unit tests and coverage floors.** One Vitest run (`npm run coverage`, from
   the root `vitest.config.ts`) runs the unit tests of all four packages. Their
-  projects come from `vitest.projects.ts`, which Stryker shares. The coverage
-  report covers each package's `src/`. Each package has its own floor (one glob
-  each), so a weak package cannot hide
-  behind strong ones. Every package's floors are
+  projects come from `vitest.projects.ts`, which Stryker shares. The run uses
+  at most five workers (`maxWorkers`): Vitest's default of cores minus one lets
+  one run use too much memory when several test runs share a machine; the
+  cms-server e2e run, whose files start real preview nodes, uses at most three. The
+  coverage report covers each package's `src/`. Each package has its own floor
+  (one glob each), so a weak package cannot hide behind strong ones. Every package's floors are
   Lines 80, Functions 90, Branches 80, Statements 80. The
   aim is test quality, not chasing a number. If a metric cannot reasonably be
   met for a file, the file may be excluded from coverage, temporarily or
@@ -130,7 +132,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 130723 B, budget 131023 B), because the browser downloads the
+    budget (measured 131003 B, budget 131303 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -288,30 +290,35 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     document the page names, the lookup of the field's label in it
     (`hover-name.ts`), and the two messages: 484 B on top of the 125637 B of
     origin/main then.
-    It was raised to 127124 B, the measured size plus 300 B, for the top of the
+    It was raised to 127656 B, the measured size plus 300 B, for the top of the
     form: the slim bar that stays with the way back, the document's name and the
     section in view, the switch between the page the person was on and the
-    document's own page, the heading in two lines, and their styles: 1250 B on
-    top of the 125574 B of origin/main then, agreed up to 1260 B.
-    It was raised to 130245 B, the measured size plus 300 B, for what an added
-    element still misses and what a refused Save says: 2611 B on top of the
-    127334 B of origin/main with origin/t3/sticky-heading then. Roughly: the rules of what is
-    missing, the words of a refusal, its lines in Save, the new document and the
-    optional reference 1080 B; the chips, limits and resting Add of the form
-    550 B; the new words in both languages 500 B; the list in the bar, with its
-    links and Discard buttons, 300 B; the styles 60 B.
-    It was raised to 131023 B, the measured size plus 300 B, for the wait while
+    document's own page, the heading in two lines, and their styles: 1235 B on
+    top of the 126121 B of origin/main then, agreed up to 1260 B.
+    It was raised to 127668 B, the measured size plus 300 B, for a field with a
+    long help text: a click in the preview lands on the field and not on the
+    button that opens its help text, and Undo gives the focus back to the field:
+    12 B on top of the 127356 B before it.
+    It was raised to 130522 B, the measured size plus 300 B, for what an added
+    element still misses and what a refused Save says: 2854 B on top of the
+    127368 B of origin/main then, agreed up to 2900 B. Roughly: the rules of
+    what is missing, the words of a refusal, its lines in Save, the new document
+    and the optional reference 1060 B; the chips, limits and resting Add of the
+    form 550 B; the new words in both languages 500 B; the list in the bar, with
+    its links and Discard buttons, 300 B; the question before a Discard from that
+    list 260 B, of which 50 B make the drawer's question a component of its own;
+    the styles 60 B; the fixes of the review 120 B.
+    It was raised to 131303 B, the measured size plus 300 B, for the wait while
     the site opens: the shape of a page, its pill with the texts of the three
     waits in both languages, the first build's line, the fade that takes the
     wait out of the frame, the gate that keeps "reads no documents" back until
     a page has rendered, and the slow text's count, which starts after a first
-    build: 778 B on top of the 129945 B of origin/t3/add-flow-2 then, within the
-    800 B agreed for it.
+    build: 781 B on top of the 130222 B of origin/main then, within the 800 B
+    agreed for it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
     it, and is recorded here with its reason.
-
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and
     for a Markdown document. The `landing/long` render budget (100 consecutive

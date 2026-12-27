@@ -5,6 +5,7 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { documentPathOf } from '../model/document-path.ts';
+import { AskBox, type Question } from './ask-box.tsx';
 
 interface DrawerRow {
   readonly key: string;
@@ -20,18 +21,6 @@ interface RowAction {
   /** The link's name for a screen reader: it carries the document's name. */
   readonly nameFor: (name: string) => string;
   readonly press: (key: string) => void;
-}
-
-export interface DrawerQuestion {
-  readonly text: string;
-  readonly confirmLabel: string;
-  readonly cancelLabel: string;
-  /** The widest link of the drawer: Cancel is at least as wide, so no press on a link leaves the red button under the pointer. */
-  readonly widestLink: string;
-  /** The height the rows had: the question keeps it, so the line above does not move down. */
-  readonly height: number;
-  readonly confirm: () => void;
-  readonly cancel: () => void;
 }
 
 /** The two drawers: the documents with unsaved changes, and the saved changes that wait for a publish. */
@@ -57,7 +46,7 @@ export interface DrawerProps {
   readonly all?: { readonly label: string; readonly press: () => void };
   /** True while a save or a publish runs, or the drafts are restored: the links and the red button are off. */
   readonly blocked?: boolean;
-  readonly question?: DrawerQuestion | undefined;
+  readonly question?: Question | undefined;
 }
 
 export function Drawer({
@@ -77,7 +66,6 @@ export function Drawer({
   question,
 }: DrawerProps) {
   const body = useRef<HTMLDivElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   // Asked before this draw, which can take away the control that has the focus.
   const held = section.current?.contains(document.activeElement) === true;
@@ -98,10 +86,6 @@ export function Drawer({
       ?.closest('li')
       ?.scrollIntoView?.({ block: 'nearest' });
   }, [shown]);
-  // The question takes the focus on its safe answer.
-  useLayoutEffect(() => {
-    if (asking) cancel.current?.focus();
-  }, [asking]);
   return (
     <section class={`drawer drawer-${id}`} ref={section}>
       <div class="drawer-line">
@@ -144,34 +128,11 @@ export function Drawer({
       </div>
       <div class="drawer-body" id={`drawer-${id}`} ref={body} hidden={!shown}>
         {shown && question !== undefined && (
-          // biome-ignore lint/a11y/useSemanticElements: a fieldset brings its own border and sizing.
-          <div
-            class="drawer-ask"
-            role="group"
-            aria-labelledby={`drawer-ask-${id}`}
-            style={{ minHeight: `${question.height}px` }}
-          >
-            <p id={`drawer-ask-${id}`}>{question.text}</p>
-            <div class="drawer-ask-actions">
-              <button
-                type="button"
-                class="btn-cta btn-danger-filled"
-                aria-disabled={blocked || undefined}
-                onClick={question.confirm}
-              >
-                {question.confirmLabel}
-              </button>
-              <button
-                type="button"
-                class="btn-cta btn-outlined drawer-cancel"
-                ref={cancel}
-                data-widest={question.widestLink}
-                onClick={question.cancel}
-              >
-                {question.cancelLabel}
-              </button>
-            </div>
-          </div>
+          <AskBox
+            id={`drawer-ask-${id}`}
+            question={question}
+            blocked={blocked}
+          />
         )}
         {shown && question === undefined && (
           <ul>

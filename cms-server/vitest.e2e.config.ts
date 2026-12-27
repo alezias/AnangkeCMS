@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
 // End-to-end: the supervisor starts the real preview node (start.ts)
@@ -10,5 +11,7 @@ export default defineConfig({
     globalSetup: ['test/e2e/global-setup.ts'],
     testTimeout: 60_000,
     hookTimeout: 240_000,
+    // Each file starts real preview nodes, so a worker here costs more memory than one of a unit run.
+    maxWorkers: Math.max(1, Math.min(3, availableParallelism() - 1)),
   },
 });

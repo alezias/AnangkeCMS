@@ -1955,6 +1955,10 @@ footer select:hover {
   color: var(--danger);
 }
 
+.refused .drawer-ask {
+  padding-inline: 0;
+}
+
 .refused-document {
   display: flex;
   gap: 0.5rem;

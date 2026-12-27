@@ -1322,7 +1322,12 @@ export function App({
                   onOpen={(key, path = []) =>
                     openPlace({ document: key, path: [...path] })
                   }
-                  onDiscard={(key) => void discardDraft(key, true)}
+                  onDiscard={async (key) => {
+                    const gone = await discardAsked([key]);
+                    // The list's buttons go with the document: the focus goes to one that stays.
+                    if (gone) saveButton.current?.focus();
+                    return gone;
+                  }}
                   busy={workflow.busy.value}
                 />
               </div>

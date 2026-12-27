@@ -434,20 +434,23 @@ export function createSaveWorkflow(deps: {
   async function refusedLines(
     key: string,
     value: unknown,
-    refused: readonly { readonly path: FieldPath; readonly message?: string }[],
+    refused: readonly {
+      readonly path: FieldPath;
+      readonly message?: string;
+      /** The path is one of the schema's, which for a Markdown document names a field of its front matter. */
+      readonly ofSchema?: boolean;
+    }[],
     otherwise: (message: string | undefined) => Message,
   ): Promise<Message[]> {
     if (refused.length === 0) return [];
     const described = await deps.treeOf?.(key, value);
     // With no field to name, the lines of several fields would read the same: one says it.
     if (described === undefined) return [otherwise(refused[0]?.message)];
-    return refused.map(({ path: given, message }) => {
-      // The site names a field of a Markdown document inside its front matter; the value holds it under `data`.
+    return refused.map(({ path: given, message, ofSchema }) => {
+      // The value holds the front matter under `data`. A property can have that name too, so the path's own first name
+      // does not say which of the two it starts from.
       const path =
-        message !== undefined &&
-        given.length > 0 &&
-        given[0] !== 'data' &&
-        isMarkdown(described.format)
+        ofSchema === true && given.length > 0 && isMarkdown(described.format)
           ? ['data', ...given]
           : given;
       return {
@@ -675,7 +678,14 @@ export function createSaveWorkflow(deps: {
             ...(await refusedLines(
               issue.key,
               submitted.get(issue.key)?.value,
-              [{ path: issue.path, message: words }],
+              // Only the image rewrite names its refusal with a code, and its path is already one of the value's.
+              [
+                {
+                  path: issue.path,
+                  message: words,
+                  ofSchema: issue.code === undefined,
+                },
+              ],
               () => ({ level: 'error', field: issue.key, text: words }),
             )),
           );
