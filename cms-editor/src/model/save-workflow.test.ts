@@ -1132,11 +1132,11 @@ describe('save workflow: required fields', () => {
   });
   it('does not save a document with a text that is not written, and says which field and why', async () => {
     const store = createDraftStore();
-    store.open('blog/a', { revision: 'r1', value: { price: 1 } });
-    store.set('blog/a', ['price'], 2);
-    store.holdText('blog/a', ['price'], '1.250');
+    store.open('blog/a', { revision: 'r1', value: { ratio: 1 } });
+    store.set('blog/a', ['ratio'], 2);
+    store.holdText('blog/a', ['ratio'], '1.250');
     const fetchImpl = vi.fn<FetchLike>();
-    const requiredEmpty = vi.fn(async () => [['price']]);
+    const requiredEmpty = vi.fn(async () => [['ratio']]);
     const workflow = createSaveWorkflow({
       store,
       ready: signal(true),
@@ -1159,9 +1159,9 @@ describe('save workflow: required fields', () => {
   });
   it('names the field of a text that is not written', async () => {
     const store = createDraftStore();
-    store.open('blog/a', { revision: 'r1', value: { price: 1 } });
-    store.set('blog/a', ['price'], 2);
-    store.holdText('blog/a', ['price'], 'abc');
+    store.open('blog/a', { revision: 'r1', value: { ratio: 1 } });
+    store.set('blog/a', ['ratio'], 2);
+    store.holdText('blog/a', ['ratio'], 'abc');
     const workflow = createSaveWorkflow({
       store,
       ready: signal(true),
@@ -1173,9 +1173,9 @@ describe('save workflow: required fields', () => {
           fields: [
             {
               kind: 'number' as const,
-              path: 'price',
-              key: 'price',
-              label: 'Price',
+              path: 'ratio',
+              key: 'ratio',
+              label: 'Ratio',
               hidden: false,
               maximum: 0,
             },
@@ -1190,9 +1190,9 @@ describe('save workflow: required fields', () => {
       {
         level: 'error',
         field: 'blog/a',
-        path: ['price'],
-        name: 'Price',
-        text: 'Price: not a number',
+        path: ['ratio'],
+        name: 'Ratio',
+        text: 'Ratio: not a number',
       },
     ]);
   });
