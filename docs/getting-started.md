@@ -77,6 +77,7 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 - **Widgets that keep state** may reset when the preview updates after an edit. **Reload preview** loads the page again.
 - **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.
 - **Date-times** are shown in your local time zone.
+- **Pages whose address comes from a content value**, such as tag and category pages: the preview finds none of their fields, so a click on such a page finds no field.
 
 The full list is in the [release notes](releases/v0.1.0.md#known-limitations).
 
