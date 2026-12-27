@@ -55,14 +55,22 @@ function pageLines({ pages }: SiteReport): string[] {
   ];
 }
 
+const COVERAGE_TITLE =
+  "Fields on the sampled pages, by what the page answers for each (own: an element shows it; near: its part does; unsure: the element may be another field's; page: no place; none: nothing of its document)";
+
 function coverageLines({ coverage, uncounted }: SiteReport): string[] {
-  return [
+  if (!coverage)
+    return [
+      '',
+      'The fields on the sampled pages were not counted: the development packages are not installed.',
+    ];
+  return section(COVERAGE_TITLE, [
     ...coverage.map(
       ({ route, pages, fields: { own, near, unsure, page, none } }) =>
         `${route} (${pages} ${pages === 1 ? 'page' : 'pages'}): own ${own}, near ${near}, unsure ${unsure}, page ${page}, none ${none}`,
     ),
     ...uncounted.map((path) => `Not counted: ${path}.`),
-  ];
+  ]);
 }
 
 export function formatReport(report: SiteReport): string[] {
@@ -94,10 +102,7 @@ export function formatReport(report: SiteReport): string[] {
         ({ path, mark }) => `${path}: data-cms=${JSON.stringify(mark)}`,
       ),
     ),
-    ...section(
-      "Fields on the sampled pages, by what the page answers for each (own: an element shows it; near: its part does; unsure: the element may be another field's; page: no place; none: nothing of its document)",
-      coverageLines(report),
-    ),
+    ...coverageLines(report),
     '',
     'Not checked: whether every text on a page can be found or is marked. Click through your pages to see it.',
   ];

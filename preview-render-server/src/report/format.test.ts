@@ -137,6 +137,16 @@ describe('formatReport', () => {
     ]);
   });
 
+  it('says in one line that nothing was counted', () => {
+    expect(
+      formatReport(reportOf({ coverage: undefined })).slice(5),
+    ).toStrictEqual([
+      '',
+      'The fields on the sampled pages were not counted: the development packages are not installed.',
+      ...LAST,
+    ]);
+  });
+
   it('prints what the pages answer for their fields, and the pages not counted', () => {
     const lines = formatReport(
       reportOf({

@@ -111,7 +111,7 @@ export async function coverageOf(
 export interface Counted {
   /** By path, the pages whose fields were counted. */
   coverage: Map<string, Coverage>;
-  /** The pages that gave no answer to count from. */
+  /** The pages that gave no answer to count from, or one that cannot be read. */
   uncounted: string[];
 }
 
@@ -186,9 +186,13 @@ export async function countFields({
     const marked = keepsContent
       ? (await rendered([jobOf(path, true)]))[0]
       : together[index];
-    if (html !== undefined && marked?.probe)
-      coverage.set(path, await coverageOf(html, marked));
-    else uncounted.push(path);
+    try {
+      if (html === undefined || !marked?.probe) uncounted.push(path);
+      else coverage.set(path, await coverageOf(html, marked));
+    } catch {
+      // The rest of the report does not depend on a page that cannot be read.
+      uncounted.push(path);
+    }
   }
   return { coverage, uncounted };
 }

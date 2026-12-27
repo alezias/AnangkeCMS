@@ -51,8 +51,8 @@ export interface SiteReport {
   /** The marks of the rendered pages that name nothing, each with one of its pages. */
   marks: { path: string; mark: string }[];
   /** By route, the fields of its sampled pages, each counted once on every page that reads its document. A route whose
-   *  pages read no document is left out. */
-  coverage: { route: string; pages: number; fields: Coverage }[];
+   *  pages read no document is left out. Undefined when nothing could be counted: a development package is missing. */
+  coverage: { route: string; pages: number; fields: Coverage }[] | undefined;
   /** Sampled pages whose fields could not be counted. */
   uncounted: string[];
 }
@@ -149,7 +149,7 @@ function setNotes(facts: BundleFacts): string[] {
 function coverageByRoute(
   { book }: Observed,
   { coverage }: Counted,
-): SiteReport['coverage'] {
+): NonNullable<SiteReport['coverage']> {
   return book.routes.flatMap(({ route, samples }) => {
     const pages = samples.flatMap(({ path }) => coverage.get(path) ?? []);
     const sum = (name: keyof Coverage): number =>
@@ -176,7 +176,7 @@ export function siteReport(
   facts: BundleFacts,
   observed: Observed,
   pairs: ReadonlyMap<string, Pair>,
-  counted: Counted,
+  counted: Counted | undefined,
 ): SiteReport {
   const { book, renders, problems } = observed;
   const warnings = facts.settings?.warnings ?? [];
@@ -245,7 +245,7 @@ export function siteReport(
       path: address(path),
       mark,
     })),
-    coverage: coverageByRoute(observed, counted),
-    uncounted: counted.uncounted.map(address),
+    coverage: counted && coverageByRoute(observed, counted),
+    uncounted: counted?.uncounted.map(address) ?? [],
   };
 }

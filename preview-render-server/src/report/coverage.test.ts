@@ -191,6 +191,24 @@ describe('countFields', () => {
     expect([...coverage]).toStrictEqual([['/b', ONE]]);
   });
 
+  it('names a page that the count throws on, and counts the others', async () => {
+    const { createWorker } = site(async ({ page: path, probe }) =>
+      path === '/a' && probe
+        ? reply({
+            html: '<p>xcms1x</p>',
+            documents: [],
+            probe: { capped: false, tokens: { xcms1x: null } },
+          })
+        : undefined,
+    );
+    const { coverage, uncounted } = await countFields({
+      paths: ['/a', '/b'],
+      createWorker,
+    });
+    expect(uncounted).toStrictEqual(['/a']);
+    expect([...coverage]).toStrictEqual([['/b', ONE]]);
+  });
+
   it('kills the worker of a page that does not answer, and names the pages left', async () => {
     vi.useFakeTimers();
     const { workers, createWorker } = site(({ page: path, probe }) =>
