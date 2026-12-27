@@ -276,6 +276,12 @@ export type EditorMessage =
   | ProbeOptionsMessage
   | HoverNameMessage;
 
+/** What stands around a clicked element in another document than the clicked one: the start its located fields have in
+ *  common there, or a `data-cms` mark that names a field or section of it, as the page wrote it. */
+export type NearPlace =
+  | { document: string; path: FieldPath }
+  | { mark: string };
+
 /** page -> editor: a click on a located (or unlocated) element, with edit-clicks on. */
 export interface ClickMessage {
   type: 'preview:click';
@@ -294,6 +300,12 @@ export interface ClickMessage {
   target: 'text' | 'image' | 'other';
   /** The click's character position inside `text`. */
   offset?: number;
+  /** One entry per other document around a click that resolved a field, the closest first. Says which of several places
+   *  that hold the clicked document was clicked. Absent from a bundle built before it existed. */
+  near?: readonly NearPlace[];
+  /** The same clues for the other elements that show a field of the clicked document, each differing list once. With
+   *  them the editor knows whether every place of that document is accounted for. */
+  others?: readonly (readonly NearPlace[])[];
   /** The address of the link the click is on, as the page wrote it. */
   href?: string;
   /** The `data-cms` mark of the clicked element or of the nearest one around it, as the page wrote it. Absent for an
@@ -448,6 +460,15 @@ export function isFieldPath(value: unknown): value is FieldPath {
     value.every((part) => typeof part === 'string' || typeof part === 'number')
   );
 }
+
+const isNearPlaces = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (near) =>
+      isObject(near) &&
+      (typeof near.mark === 'string' ||
+        (typeof near.document === 'string' && isFieldPath(near.path))),
+  );
 
 /** Whether a value is one of the listed ones. */
 const isOneOf = (value: unknown, allowed: readonly unknown[]): boolean =>
@@ -609,6 +630,9 @@ export function isPageMessage(data: unknown): data is PageMessage {
         isOneOf(data.target, ['text', 'image', 'other']) &&
         (data.href === undefined || typeof data.href === 'string') &&
         (data.mark === undefined || typeof data.mark === 'string') &&
+        (data.near === undefined || isNearPlaces(data.near)) &&
+        (data.others === undefined ||
+          (Array.isArray(data.others) && data.others.every(isNearPlaces))) &&
         (data.offset === undefined ||
           (Number.isInteger(data.offset) && Number(data.offset) >= 0))
       );

@@ -3,6 +3,11 @@
 // shows. In every other case the item opens at once. A field the form cannot change holds nothing here: a hidden or
 // refused one, or one of a read-only document. Pure. Keys come from the site's content, so values are read by own
 // property only.
+//
+// A document can hold the item in several places. The page says what stands around the clicked copy, and around every
+// other copy of the item. A copy leads to the place that shares a section (a row of a list, or a named group) with what
+// stands around it. The clicked place is the one the clicked copy leads to, when every other place is led to by some
+// copy, or a mark of the site names it. Else the person is asked which place to change: one is never chosen for them.
 import {
   branchOf,
   type FieldNode,
@@ -10,10 +15,12 @@ import {
   isRefusedKey,
 } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
+import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
 import type { ClickTarget } from './click-to-edit.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { type FieldPath, getPath } from './paths.ts';
 import { referenceIdOf } from './reference-choices.ts';
+import { rowNameOf } from './row-title.ts';
 
 /** A document of the page's list, with its draft value and its field tree. */
 export interface ListedDocument {
@@ -21,6 +28,11 @@ export interface ListedDocument {
   readonly format: string;
   readonly value: unknown;
   readonly tree: FieldTree;
+}
+
+/** A field or section of a document that stands around the clicked place. `marked`: the site's own mark names it. */
+export interface NearTarget extends ClickTarget {
+  readonly marked?: boolean;
 }
 
 /** How the item is held: as the one item of a field, in a list, or in a list whose length is fixed. */
@@ -32,23 +44,35 @@ interface Choice {
   readonly hint: string;
 }
 
+/** One place that holds the item, and its second choice. */
+interface PlaceChoice {
+  /** Where the choice leads: the reference field, the item's entry in its list, or the list that holds it twice. */
+  readonly holder: ClickTarget;
+  /** Change which item is shown, or the list. `where` names the place when several are listed. */
+  readonly change: Choice & { readonly where?: string };
+}
+
 export type ItemChoices =
   /** Nobody chose the item for this place: it opens at once. */
   | { readonly kind: 'open' }
   | {
       readonly kind: 'ask';
-      readonly place: Place;
-      /** Where the second choice leads: the reference field, or the item's entry in its list. */
-      readonly holder: ClickTarget;
       /** Edit the item's content. */
       readonly edit: Choice;
-      /** Change which item is shown, or the list. */
-      readonly change: Choice;
+      /** The clicked place alone, or every place when the click does not say which. */
+      readonly places: readonly PlaceChoice[];
     };
 
+/** A place of one document: a reference field, or a list of references with the entries that are the item. */
 interface Held {
   readonly path: FieldPath;
   readonly place: Place;
+  readonly rows: readonly FieldPath[];
+}
+
+interface Found {
+  readonly document: ListedDocument;
+  readonly held: Held;
 }
 
 type Reference = Extract<FieldNode, { readonly kind: 'reference' }>;
@@ -59,79 +83,158 @@ function names(node: Reference, value: unknown, item: string): boolean {
   return id !== undefined && `${node.collection}/${id}` === item;
 }
 
-/** The first place under a node that holds the item. */
-function placeIn(
+/** The places under a node that hold the item. */
+function placesIn(
   node: FieldNode,
   value: unknown,
   path: FieldPath,
   item: string,
-): Held | undefined {
-  if (node.hidden) return undefined;
+): Held[] {
+  if (node.hidden) return [];
   switch (node.kind) {
     case 'reference':
-      return names(node, value, item) ? { path, place: 'one' } : undefined;
+      return names(node, value, item)
+        ? [{ path, place: 'one', rows: [path] }]
+        : [];
     case 'list':
-      return Array.isArray(value)
-        ? placeInList(node, value, path, item)
-        : undefined;
+      return Array.isArray(value) ? placesInList(node, value, path, item) : [];
     case 'group':
-      return placeInFields(node.fields, value, path, item);
+      return placesInFields(node.fields, value, path, item);
     case 'union':
-      return placeInFields(
+      return placesInFields(
         branchOf(node, value)?.fields ?? [],
         value,
         path,
         item,
       );
     default:
-      return undefined;
+      return [];
   }
 }
 
-/** A list of references holds the item as one of its entries. Any other list is searched entry by entry. */
-function placeInList(
+/** A list of references is one place, however many of its entries are the item. Any other list is searched entry by
+ *  entry. */
+function placesInList(
   node: Extract<FieldNode, { readonly kind: 'list' }>,
-  rows: readonly unknown[],
+  value: readonly unknown[],
   path: FieldPath,
   item: string,
-): Held | undefined {
+): Held[] {
   const entry = node.item;
-  for (const [index, row] of rows.entries()) {
-    const at = [...path, index];
-    if (entry.kind !== 'reference') {
-      const held = placeIn(entry, row, at, item);
-      if (held !== undefined) return held;
-    } else if (!entry.hidden && names(entry, row, item))
-      return { path: at, place: node.fixedLength ? 'fixed-list' : 'list' };
-  }
-  return undefined;
+  if (entry.kind !== 'reference')
+    return value.flatMap((row, index) =>
+      placesIn(entry, row, [...path, index], item),
+    );
+  const rows = value.flatMap((row, index) =>
+    !entry.hidden && names(entry, row, item) ? [[...path, index]] : [],
+  );
+  const place = node.fixedLength ? 'fixed-list' : 'list';
+  return rows.length > 0 ? [{ path, place, rows }] : [];
 }
 
-function placeInFields(
+function placesInFields(
   fields: readonly FieldNode[],
   value: unknown,
   path: FieldPath,
   item: string,
-): Held | undefined {
-  for (const field of fields) {
+): Held[] {
+  return fields.flatMap((field) => {
     const { key } = field;
-    if (key === undefined || isRefusedKey(key)) continue;
-    const held = placeIn(field, getPath(value, [key]), [...path, key], item);
-    if (held !== undefined) return held;
-  }
-  return undefined;
+    return key === undefined || isRefusedKey(key)
+      ? []
+      : placesIn(field, getPath(value, [key]), [...path, key], item);
+  });
 }
 
-function placeInDocument(
-  document: ListedDocument,
-  item: string,
-): Held | undefined {
+function placesInDocument(document: ListedDocument, item: string): Held[] {
   const markdown = isMarkdown(document.format);
-  return placeInFields(
+  return placesInFields(
     document.tree.fields,
     dataOf(markdown, document.value),
     fieldPathOf(markdown, undefined),
     item,
+  );
+}
+
+/** How many leading steps two paths have in common. */
+function sharedSteps(path: FieldPath, other: FieldPath): number {
+  let length = 0;
+  while (length < path.length && path[length] === other[length]) length++;
+  return length;
+}
+
+/** Whether a path names a section: a row of a list, or a named group. The whole document and a list as a whole are
+ *  around too many things to say which place was clicked. */
+function isSection(document: ListedDocument, path: FieldPath): boolean {
+  if (typeof path.at(-1) === 'number') return true;
+  const hidden = hiddenDepthOf(document.format, path);
+  const data = dataOf(isMarkdown(document.format), document.value);
+  const node = stepNodesOf(document.tree.fields, path.slice(hidden), data).at(
+    -1,
+  );
+  return node?.kind === 'group' || node?.kind === 'union';
+}
+
+/** Where the choice of these entries of a place leads: the one entry, or else the list, since neither of two is the one. */
+const holderOf = ({ path }: Held, rows: readonly FieldPath[]): FieldPath =>
+  rows.length === 1 ? (rows[0] as FieldPath) : path;
+
+/** The place a copy leads to, by the closest of its clues whose document holds the item: undefined when places of that
+ *  document tie, or what the best one shares with the clue is no section. `marked` says a mark of the site names it. */
+function placeOf(
+  found: readonly Found[],
+  clues: readonly NearTarget[],
+): { held: Held; holder: FieldPath; marked: boolean } | undefined {
+  for (const near of clues) {
+    const scored = found
+      .filter((one) => one.document.key === near.document)
+      .map(({ document, held }) => {
+        const shared = held.rows.map((row) => sharedSteps(row, near.path));
+        const most = Math.max(...shared);
+        const closest = held.rows.filter((_, index) => shared[index] === most);
+        return { document, held, most, holder: holderOf(held, closest) };
+      });
+    if (scored.length === 0) continue;
+    const most = Math.max(...scored.map((one) => one.most));
+    const [best, tied] = scored.filter((one) => one.most === most);
+    if (best === undefined || tied !== undefined) return undefined;
+    // A mark that shares all of its path names the place itself, or what holds it and no other.
+    const marked = !!near.marked && most === near.path.length;
+    return marked || isSection(best.document, near.path.slice(0, most))
+      ? { held: best.held, holder: best.holder, marked }
+      : undefined;
+  }
+  return undefined;
+}
+
+/** The place's name, after its document's name when that is not the page's own: its fields by their labels, and its rows
+ *  as the form names them. `numbered` adds each row's position, for two places whose names are otherwise the same. */
+function whereOf(
+  { document, held }: Found,
+  own: string | undefined,
+  nameOf: (document: ListedDocument) => string,
+  strings: Strings,
+  numbered = false,
+): string {
+  const path = held.path.slice(hiddenDepthOf(document.format, held.path));
+  const data = dataOf(isMarkdown(document.format), document.value);
+  const labels = stepNodesOf(document.tree.fields, path, data).map(
+    (node, step) => {
+      const segment = path[step] as string | number;
+      if (typeof segment !== 'number')
+        return node?.label || segment || strings.breadcrumbEmptyName;
+      const name = rowNameOf(
+        // A held path follows the tree, so every step of it has a node.
+        node as FieldNode,
+        getPath(data, path.slice(0, step + 1)),
+        segment + 1,
+        strings.itemTitle,
+      );
+      return numbered ? `${name} (${segment + 1})` : name;
+    },
+  );
+  return strings.fieldPathLabel(
+    document.key === own ? labels : [nameOf(document), ...labels],
   );
 }
 
@@ -149,33 +252,64 @@ function changeChoice(place: Place, own: boolean, strings: Strings): Choice {
 }
 
 /** What a click on `item` offers. `own` is the page's own document, if it has one: it opens at once when clicked, and it
- *  is asked first when several documents hold the item. The others are asked in the order of the list. */
+ *  is listed first when several documents hold the item. The others follow the order of the list. `near` is what stands
+ *  around the clicked copy, the closest first, and `others` the same for the other copies. */
 export function itemChoicesOf(input: {
   readonly item: string;
   readonly own: string | undefined;
   readonly documents: readonly ListedDocument[];
   readonly strings: Strings;
+  readonly near?: readonly NearTarget[];
+  readonly others?: readonly (readonly NearTarget[])[];
+  readonly nameOf?: (document: ListedDocument) => string;
 }): ItemChoices {
   const { item, own, documents, strings } = input;
   if (item === own) return { kind: 'open' };
-  const ordered = [
+  const found = [
     ...documents.filter((document) => document.key === own),
     ...documents.filter((document) => document.key !== own),
-  ];
-  for (const document of ordered) {
-    if (document.key === item || document.tree.readOnly !== undefined) continue;
-    const held = placeInDocument(document, item);
-    if (held === undefined) continue;
-    return {
-      kind: 'ask',
-      place: held.place,
-      holder: { document: document.key, path: held.path },
-      edit: {
-        label: strings.editContent,
-        hint: strings.changesEverywhere,
-      },
-      change: changeChoice(held.place, document.key === own, strings),
-    };
-  }
-  return { kind: 'open' };
+  ].flatMap((document) =>
+    document.key === item || document.tree.readOnly !== undefined
+      ? []
+      : placesInDocument(document, item).map((held) => ({ document, held })),
+  );
+  if (found.length === 0) return { kind: 'open' };
+  const clicked = placeOf(found, input.near ?? []);
+  const reached = new Set(
+    input.others?.map((clues) => placeOf(found, clues)?.held),
+  );
+  const proven =
+    clicked &&
+    (clicked.marked ||
+      found.every(({ held }) => held === clicked.held || reached.has(held)));
+  // The place the clicked copy leads to stands first, proven or not: it is the likely one.
+  const isClicked = ({ held }: Found) => held === clicked?.held;
+  const first = found.filter(isClicked);
+  const listed = proven
+    ? first
+    : [...first, ...found.filter((one) => !isClicked(one))];
+  const nameOf = input.nameOf ?? ((document: ListedDocument) => document.key);
+  const wheres = listed.map((one) => whereOf(one, own, nameOf, strings));
+  return {
+    kind: 'ask',
+    edit: { label: strings.editContent, hint: strings.changesEverywhere },
+    places: listed.map((one, index) => {
+      const { document, held } = one;
+      const holder =
+        held === clicked?.held ? clicked.holder : holderOf(held, held.rows);
+      return {
+        holder: { document: document.key, path: holder },
+        change: {
+          ...changeChoice(held.place, document.key === own, strings),
+          ...(listed.length > 1 && {
+            where:
+              wheres.indexOf(wheres[index] as string) ===
+              wheres.lastIndexOf(wheres[index] as string)
+                ? wheres[index]
+                : whereOf(one, own, nameOf, strings, true),
+          }),
+        },
+      };
+    }),
+  };
 }

@@ -1,5 +1,6 @@
 // Where the note of a click goes over the frame: under the click, its arrow on it, or over the click where there is no room
-// under it, and never past the sides of the frame. Pure, in the pixels of the frame's box.
+// under it, and never past the frame's edges: a note with no room either way starts at its top and covers the click. Pure,
+// in the pixels of the frame's box.
 
 /** The space between the click and the note. */
 const NOTE_GAP = 12;
@@ -27,7 +28,9 @@ export function notePlaceOf(
   const above = point.y + NOTE_GAP + note.height > box.height;
   return {
     left,
-    top: above ? point.y - NOTE_GAP - note.height : point.y + NOTE_GAP,
+    top: above
+      ? Math.max(0, point.y - NOTE_GAP - note.height)
+      : point.y + NOTE_GAP,
     arrow: Math.max(ARROW_MINIMUM, point.x - left),
     side: above ? 'above' : 'below',
   };
