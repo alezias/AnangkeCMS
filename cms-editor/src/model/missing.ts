@@ -8,6 +8,7 @@ import {
   type FieldTree,
   isRefusedKey,
 } from 'cms-contract';
+import { isUnsavedAdd } from './add-numbers.ts';
 import { sameValue } from './draft-store.ts';
 import {
   isEmptyValue,
@@ -100,13 +101,30 @@ export function missingFields(
   ];
 }
 
-/** For each row of a list, the row of the saved list it came from, or undefined for a row added since. Editing or clearing
- *  the fields of a saved row never makes it an added one; where the values cannot tell the two apart, it is the saved one.
+/** For each row of a list, the row of the saved list it came from, or undefined for a row added since. A row that Add made
+ *  and no save has stored is never paired, unless the whole list is the saved one; the other rows are told by their values.
+ *  Editing or clearing the fields of a saved row never makes it an added one; where the values cannot tell the two apart, it is the saved one.
  *  A row equal to a saved one is that one, then one that shares a value with it (for a row of one value: any saved row, once
  *  it holds text); a value that Add would have given says nothing, unless the row holds something wherever the saved one
  *  did. A row still untold is the saved row at its own place, else any that is left, unless it stands where Add puts rows:
  *  after the last row that is told, in a list that has not become shorter. `item` is the list's item node. */
 export function savedRowsOf(
+  rows: readonly unknown[],
+  saved: unknown,
+  item?: FieldNode,
+): unknown[] {
+  const equal = sameValue(rows, saved);
+  const added = (index: number) => !equal && isUnsavedAdd(rows, index);
+  const found = pairedByValue(
+    rows.filter((_, index) => !added(index)),
+    saved,
+    item,
+  );
+  return rows.map((_, index) => (added(index) ? undefined : found.shift()));
+}
+
+/** The pairs of `savedRowsOf` by values alone. */
+function pairedByValue(
   rows: readonly unknown[],
   saved: unknown,
   item?: FieldNode,

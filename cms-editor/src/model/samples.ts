@@ -77,11 +77,13 @@ function filled(
     }
     case 'list': {
       if (!added && !Array.isArray(value)) return value;
-      const rows: unknown[] = Array.isArray(value) ? [...value] : [];
-      while (added && rows.length < (node.minItems ?? 0)) rows.push(undefined);
+      const rows: readonly unknown[] = Array.isArray(value) ? value : [];
       const { item } = node;
+      // The list itself, not a copy: the rows that Add made are kept by it.
       const before = savedRowsOf(rows, saved, item);
-      return rows.map((row, index) =>
+      const all = [...rows];
+      while (added && all.length < (node.minItems ?? 0)) all.push(undefined);
+      return all.map((row, index) =>
         filled(
           item,
           row,

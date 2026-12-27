@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals';
 import { describe, expect, it } from 'vitest';
+import { isUnsavedAdd, noteAdd } from './add-numbers.ts';
 import { createDraftStore } from './draft-store.ts';
 
 describe('createDraftStore: open', () => {
@@ -358,6 +359,21 @@ describe('createDraftStore: changed', () => {
     expect(store.changed('a', ['meta']).value).toBe(true);
     store.set('a', ['meta', 'tags'], ['t1']);
     expect(store.changed('a', ['meta']).value).toBe(false);
+  });
+
+  it('marks the added rows of a saved value as saved before the base moves', () => {
+    const store = open();
+    const tags = ['t1'];
+    noteAdd([], tags);
+    store.set('a', ['meta', 'tags'], tags);
+    const seen: boolean[] = [];
+    const dispose = effect(() => {
+      store.savedValue('a').value;
+      seen.push(isUnsavedAdd(tags, 0));
+    });
+    store.saved('a', 'r2', store.entry('a')?.value.value);
+    expect(seen).toStrictEqual([true, false]);
+    dispose();
   });
 
   it('follows a save, which moves the base to the saved value', () => {

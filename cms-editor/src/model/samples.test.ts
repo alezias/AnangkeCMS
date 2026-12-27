@@ -1,5 +1,6 @@
 import { type FieldNode, fieldTree } from 'cms-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteAdd } from './add-numbers.ts';
 import { withSamples } from './samples.ts';
 
 /** An object schema: every field is required but those named in `optional`. */
@@ -232,5 +233,28 @@ describe('withSamples: what is filled', () => {
     const data = { a: '' };
     const copy = withSamples({ fields: [whole] }, data, undefined, firstOf);
     expect(copy).toBe(data);
+  });
+});
+
+describe('withSamples: a row added where a removed one stood', () => {
+  it('has samples, also in a list that is under its minimum', () => {
+    const tree = treeOf({
+      cards: {
+        type: 'array',
+        minItems: 3,
+        items: objectOf({ name: { type: 'string' } }),
+      },
+    });
+    const saved = { cards: [{ name: 'A' }, { name: '' }] };
+    const cards = [saved.cards[0], { name: '' }];
+    noteAdd([saved.cards[0]], cards);
+    expect(withSamples(tree, { cards }, saved, firstOf)).toStrictEqual({
+      cards: [{ name: 'A' }, { name: '' }],
+    });
+    const changed = [{ name: 'Z' }, { name: '' }];
+    noteAdd([changed[0]], changed);
+    expect(withSamples(tree, { cards: changed }, saved, firstOf)).toStrictEqual(
+      { cards: [{ name: 'Z' }, { name: 'Name' }] },
+    );
   });
 });
