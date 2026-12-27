@@ -2,10 +2,11 @@
 // collapsed at first. The schema is read when the tab is first shown; a collection's documents are read when it opens
 // (or when a search runs over all of them). A document row shows its state as badges. A document opened from here is pinned:
 // the page's moves do not close it (the session's `OpenOptions`).
-import type {
-  ChangedDocument,
-  DocumentListBody,
-  SchemaBody,
+import {
+  type ChangedDocument,
+  collectionName,
+  type DocumentListBody,
+  type SchemaBody,
 } from 'cms-contract';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -375,7 +376,11 @@ export function ContentTree({
               {strings.newDocument}
             </button>
             <p class="content-create-fixed" id="new-document-fixed">
-              {strings.newDocumentFixed(schema.fixed.join(', '))}
+              {strings.newDocumentFixed(
+                schema.fixed
+                  .map((name) => collectionName(name, schema.labels.get(name)))
+                  .join(', '),
+              )}
             </p>
           </>
         ) : null}
@@ -386,6 +391,7 @@ export function ContentTree({
             <ContentCreate
               strings={strings}
               collections={schema.creatable}
+              labels={schema.labels}
               fixed={schema.fixed}
               rootTypes={schema.rootTypes}
               listCollection={listCollection}

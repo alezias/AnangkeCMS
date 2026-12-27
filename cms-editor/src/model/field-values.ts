@@ -61,6 +61,20 @@ export function isRemovable(node: FieldNode): boolean {
   return node.default === undefined || !isPlainText(node);
 }
 
+/** The schema's default of a checkbox or a choice, as the widget shows it while the key is missing: a boolean for a
+ *  checkbox, one of the options for a choice. Undefined for the other kinds and for a default that is not one of the
+ *  field's values. */
+export function schemaDefaultOf(node: FieldNode): boolean | string | undefined {
+  if (node.kind === 'boolean')
+    return typeof node.default === 'boolean' ? node.default : undefined;
+  if (node.kind === 'enum')
+    return typeof node.default === 'string' &&
+      node.options.includes(node.default)
+      ? node.default
+      : undefined;
+  return undefined;
+}
+
 /** A text the schema accepts empty as far as the form knows: no format, pattern or shortest length. */
 function isPlainText(node: FieldNode): boolean {
   if (node.kind !== 'text' && (node.kind !== 'string' || node.publicImage))

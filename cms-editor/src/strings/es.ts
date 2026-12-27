@@ -252,8 +252,15 @@ export const es: Strings = {
   publishBuildCheckSkipped:
     'El código de upstream no compila, así que se omitió la comprobación de compilación.',
   publishInvalid: 'No se publicó: hay un documento no válido.',
-  publishBuildFailed: (message, firstError) =>
-    `${message} Primer error: ${firstError}`,
+  publishBuildFailed: 'No se publicó. El sitio dice:',
+  publishPushFailed:
+    'No se publicó: los cambios no llegaron al repositorio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
+  publishPushRejected:
+    'No se publicó: el sitio está cambiando en el repositorio. Inténtalo de nuevo en un momento.',
+  publishSyncFailed:
+    'No se publicó: no se pudieron unir los cambios guardados con la última versión del sitio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
+  publishFailedUnexpectedly:
+    'La publicación falló por un error inesperado. Inténtalo de nuevo.',
   publishBusy:
     'El repositorio está ocupado, así que no se publicó nada. Inténtalo de nuevo.',
   publishPreviewUpdating:

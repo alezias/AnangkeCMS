@@ -75,7 +75,6 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   },
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
-  publishBuildFailed: { args: ['build-message-probe', 'first-error-probe'] },
   buildFailed: { args: ['build-line-probe'] },
   shownOnSite: { args: [true], shows: [] },
   hiddenOnSite: { args: [true], shows: [] },
