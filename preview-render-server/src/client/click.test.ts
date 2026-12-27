@@ -672,3 +672,226 @@ describe('the mark at a click', () => {
     });
   });
 });
+
+describe('what stands around a click', () => {
+  const at = (id: string) => document.getElementById(id)!;
+  const HOME = 'pages/home';
+  const TEA = 'products/tea';
+  const of = (
+    doc: string,
+    ...path: FieldPath extends readonly (infer S)[] ? S[] : never
+  ): ProbeToken => ({ document: doc, path, kind: 'string' });
+
+  /** A page where each token is located on one element, given by id. */
+  const pageOf = (
+    html: string,
+    fields: [ProbeToken, string, string?][],
+    over: Partial<ClickPage> = {},
+  ): ClickPage => {
+    document.body.innerHTML = html;
+    const tokens: Record<string, ProbeToken> = {};
+    const located = new Map<string, LocatedField>();
+    const places = new Map<Locator, Element>();
+    fields.forEach(([entry, id, attribute], index) => {
+      const locator: Locator = {
+        indexes: [],
+        tagName: at(id).tagName,
+        ...(attribute === undefined ? {} : { attribute }),
+      };
+      tokens[index] = entry;
+      located.set(String(index), { locators: [locator], head: false });
+      places.set(locator, at(id));
+    });
+    return {
+      body: document.body,
+      tokens,
+      located,
+      invalidated: new Set<string>(),
+      at: (element) =>
+        [...places]
+          .filter(([, found]) => found === element)
+          .map(([locator]) => ({
+            token: String([...places.keys()].indexOf(locator)),
+            locator,
+          })),
+      trustedElement: (locator) => places.get(locator),
+      trusted: () => true,
+      ...over,
+    };
+  };
+  const clues = (page: ClickPage, id: string) => {
+    const found = resolveClick(page, at(id), null);
+    return { near: found?.near, others: found?.others };
+  };
+  const near = (path: FieldPath, doc = HOME) => ({ document: doc, path });
+
+  const HERO_AND_LIST =
+    '<main><section><h2 id="h">a</h2><h3 id="one">t</h3></section><section><h2 id="l">b</h2><h3 id="two">t</h3></section></main>';
+  const heroAndList = (): [ProbeToken, string][] => [
+    [of(HOME, 'hero', 'heading'), 'h'],
+    [of(TEA, 'name'), 'one'],
+    [of(HOME, 'list', 'title'), 'l'],
+    [of(TEA, 'name'), 'two'],
+  ];
+
+  it('gives the clues of the clicked copy and of the other copies of its document', () => {
+    const page = pageOf(HERO_AND_LIST, heroAndList());
+    expect(clues(page, 'two')).toEqual({
+      near: [near(['list', 'title'])],
+      others: [[near(['hero', 'heading'])], [near(['list', 'title'])]],
+    });
+  });
+
+  it('takes the start that the fields of one element have in common, for each document', () => {
+    const page = pageOf(
+      '<div><p id="a">a</p><p id="b">b</p><p id="c">c</p><p id="t">t</p></div>',
+      [
+        [of(HOME, 'sections', 1, 'title'), 'a'],
+        [of(HOME, 'sections', 1, 'lead'), 'b'],
+        [of('data:menu', 'title'), 'c'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([
+      near(['sections', 1]),
+      near(['title'], 'data:menu'),
+    ]);
+  });
+
+  it('orders the documents from the closest, and keeps the first it finds of each', () => {
+    const page = pageOf(
+      '<div><p id="far">a</p><section><p id="menu">m</p><div><p id="close">b</p><p id="t">t</p></div></section></div>',
+      [
+        [of(HOME, 'title'), 'far'],
+        [of('data:menu', 'title'), 'menu'],
+        [of(HOME, 'hero', 'title'), 'close'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([
+      near(['hero', 'title']),
+      near(['title'], 'data:menu'),
+    ]);
+  });
+
+  it('takes a mark of a field or section before the located fields of its element', () => {
+    const page = pageOf(
+      '<div data-cms="pages/home#featured"><p id="h">a</p><p id="t">t</p></div>',
+      [
+        [of(HOME, 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([{ mark: 'pages/home#featured' }]);
+  });
+
+  it.each(['pages/home', 'none', '#a', 'products/tea#name'])(
+    'takes nothing from the mark %s',
+    (mark) => {
+      const page = pageOf(
+        `<div data-cms="${mark}"><p id="h">a</p><p id="t">t</p></div>`,
+        [
+          [of(HOME, 'title'), 'h'],
+          [of(TEA, 'name'), 't'],
+        ],
+      );
+      expect(clues(page, 't').near).toEqual([near(['title'])]);
+    },
+  );
+
+  it('reads nothing of the clicked copy from an element that holds its field twice on', () => {
+    const page = pageOf(
+      '<main><h2 id="h">a</h2><div data-cms="pages/home#list"><p id="t">t</p><p id="u">t</p></div></main>',
+      [
+        [of(HOME, 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+        [of(TEA, 'name'), 'u'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({ near: undefined, others: undefined });
+  });
+
+  it('walks on for the other copies, past an element that holds one twice', () => {
+    const page = pageOf(
+      '<main><section><h2 id="h">a</h2><p id="t">t</p></section><section><h2 id="l">b</h2><div><p id="u">t</p><p id="v">t</p></div></section></main>',
+      [
+        [of(HOME, 'hero', 'title'), 'h'],
+        [of(TEA, 'name'), 't'],
+        [of(HOME, 'list', 'title'), 'l'],
+        [of(TEA, 'name'), 'u'],
+        [of(TEA, 'name'), 'v'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({
+      near: [near(['hero', 'title'])],
+      others: [[near(['hero', 'title'])], [near(['list', 'title'])]],
+    });
+  });
+
+  it('counts a field shown as a text and as an image’s text once', () => {
+    const page = pageOf(
+      '<div><h2 id="h">a</h2><a><img id="i" alt="t"><b id="t">t</b></a></div>',
+      [
+        [of(HOME, 'hero', 'title'), 'h'],
+        [of(TEA, 'name'), 'i', 'alt'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([near(['hero', 'title'])]);
+  });
+
+  it('takes no clue from a data attribute, a stale document or an element that does not show its field', () => {
+    const html =
+      '<div><p id="d">a</p><p id="s">b</p><p id="u">c</p><p id="t">t</p></div>';
+    const fields: [ProbeToken, string, string?][] = [
+      [of(HOME, 'title'), 'd', 'data-json'],
+      [of('data:stale', 'title'), 's'],
+      [of('data:moved', 'title'), 'u'],
+      [of(TEA, 'name'), 't'],
+    ];
+    const page = pageOf(html, fields, {
+      invalidated: new Set(['data:stale']),
+    });
+    const trustedElement = page.trustedElement;
+    page.trustedElement = (locator, token) =>
+      token.document === 'data:moved'
+        ? undefined
+        : trustedElement(locator, token);
+    expect(clues(page, 't')).toEqual({ near: undefined, others: undefined });
+  });
+
+  it('says nothing of what stands around to a resting pointer', () => {
+    const page = pageOf(HERO_AND_LIST, heroAndList());
+    expect(resolveClick(page, at('two'), null, () => {})).toEqual({
+      document: TEA,
+      path: ['name'],
+    });
+  });
+
+  it('names fifty documents and fifty differing clues at most', () => {
+    const many = Array.from({ length: 51 }, (_, index) => index);
+    const page = pageOf(
+      `${many.map((i) => `<p id="d${i}">d</p>`).join('')}<p id="t">t</p>`,
+      [
+        ...many.map((i): [ProbeToken, string] => [
+          of(`data:${i}`, 'title'),
+          `d${i}`,
+        ]),
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toHaveLength(50);
+    const copies = pageOf(
+      many
+        .map((i) => `<div><p id="h${i}">h</p><p id="c${i}">t</p></div>`)
+        .join(''),
+      many.flatMap((i): [ProbeToken, string][] => [
+        [of(HOME, 'rows', i, 'title'), `h${i}`],
+        [of(TEA, 'name'), `c${i}`],
+      ]),
+    );
+    const { others } = clues(copies, 'c0');
+    expect(others).toHaveLength(50);
+    expect(others?.[49]).toEqual([near(['rows', 49, 'title'])]);
+  });
+});

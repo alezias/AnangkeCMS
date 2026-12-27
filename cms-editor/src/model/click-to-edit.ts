@@ -4,6 +4,7 @@
 // named, or else the fields that hold the clicked text, the best one first, in as few documents as can answer. When two
 // documents are equally good, it is none: the user chooses.
 import { type FieldSegment, markPathOf, parseMark } from 'cms-contract';
+import type { NearPlace } from 'preview-protocol';
 import { splitDocuments } from './document-split.ts';
 import { locatorsOf, type ShownFields } from './field-map.ts';
 import {
@@ -228,14 +229,48 @@ async function searchedTargetsOf(
 export async function targetOfMark(
   mark: string,
   read: ClickContext['read'],
+  draftRow?: DraftRow,
 ): Promise<ClickTarget | undefined> {
   const named = parseMark(mark);
   if (named === undefined) return undefined;
   const document = await read(named.document);
   if (document === undefined) return undefined;
   const { format, value, tree } = document;
-  const path = markPathOf(named.steps, tree, dataOf(isMarkdown(format), value));
+  const data = dataOf(isMarkdown(format), value);
+  const steps = [...named.steps];
+  // A list position in a mark is the page's, which can lack rows that the draft has.
+  if (draftRow)
+    for (const [index, step] of steps.entries()) {
+      if (typeof step !== 'number') continue;
+      const list = markPathOf(steps.slice(0, index), tree, data);
+      if (list) steps[index] = draftRow(document.key, list, step);
+    }
+  const path = markPathOf(steps, tree, data);
   return path && { document: document.key, path };
+}
+
+/** The position in the draft's list of a position in the page's. */
+export type DraftRow = (
+  document: string,
+  list: readonly FieldSegment[],
+  row: number,
+) => number;
+
+/** What a click says stands around it, as fields of the drafts: a mark is read here, and one that names nothing is left
+ *  out. */
+export async function nearTargetsOf(
+  near: readonly NearPlace[],
+  read: ClickContext['read'],
+  draftRow?: DraftRow,
+): Promise<readonly (ClickTarget & { readonly marked?: boolean })[]> {
+  const targets = await Promise.all(
+    near.map(async (one) => {
+      if (!('mark' in one)) return one;
+      const named = await targetOfMark(one.mark, read, draftRow);
+      return named && { ...named, marked: true };
+    }),
+  );
+  return targets.filter((one) => one !== undefined);
 }
 
 /**

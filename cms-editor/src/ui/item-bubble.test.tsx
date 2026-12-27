@@ -31,7 +31,7 @@ async function mount() {
     title: 'Mint tea',
     kind: 'Product',
     edit: { label: 'Edit', hint: 'Everywhere', run: vi.fn() },
-    change: { label: 'Change', hint: 'Here', run: vi.fn() },
+    changes: [{ label: 'Change', hint: 'Here', run: vi.fn() }],
     close: vi.fn(),
   };
   await act(async () => {
@@ -132,10 +132,39 @@ describe('ItemBubble', () => {
   it('runs the choice pressed', async () => {
     const { buttons, question } = await mount();
     buttons[1]?.click();
-    expect(question.change.run).toHaveBeenCalledTimes(1);
+    expect(question.changes[0]?.run).toHaveBeenCalledTimes(1);
     expect(question.edit.run).not.toHaveBeenCalled();
     buttons[0]?.click();
     expect(question.edit.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws a choice for each place, named after the place', async () => {
+    const { dialog, question, redraw } = await mount();
+    const choices = () => dialog.querySelector('.item-choices');
+    expect(choices()?.classList.contains('places')).toBe(false);
+    const here = { label: 'Change', hint: 'Here', run: vi.fn() };
+    await redraw({
+      ...question,
+      changes: [
+        { ...here, where: 'Hero › Product' },
+        { ...here, where: 'Featured', run: vi.fn() },
+      ],
+    });
+    expect(choices()?.classList.contains('places')).toBe(true);
+    const buttons = [...dialog.querySelectorAll('button')];
+    expect(
+      buttons.map((button) =>
+        String(button.getAttribute('aria-labelledby'))
+          .split(' ')
+          .map((id) => dialog.querySelector(`#${id}`)?.textContent),
+      ),
+    ).toStrictEqual([
+      ['Edit'],
+      ['Change', 'Hero › Product'],
+      ['Change', 'Featured'],
+    ]);
+    buttons[2]?.click();
+    expect(here.run).not.toHaveBeenCalled();
   });
 
   it('closes on Escape and gives the focus back, and leaves other keys alone', async () => {
