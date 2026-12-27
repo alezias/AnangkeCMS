@@ -104,16 +104,20 @@ jobs:
             preview-render-server/test/fixtures/module-state-site/package-lock.json
       - name: Install dependencies
         run: npm ci
-      # Astro downloads the sample site's Google fonts during its build, into the fonts folder of the cacheDir in
-      # sample-site/astro.config.mjs. Keeping that folder means a build with the same font setup downloads nothing.
-      # The key is the font setup (theme.json, astro.config.mjs) and the lockfile. A miss builds exactly as before.
-      - name: Cache the sample site's downloaded fonts
+      # Astro downloads the sample site's Google fonts during its build, into the fonts folder of its cacheDir
+      # (sample-site/astro.config.mjs). The demo build and the fixtures build have their own folder and key. A key is
+      # saved once, by the first job that filled its folder. The key covers the font setup (theme.json, astro.config.mjs)
+      # and the lockfile. A miss builds exactly as before.
+      - name: Cache the demo build's downloaded fonts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            sample-site/node_modules/.astro-demo/fonts
-            sample-site/node_modules/.astro-fixtures/fonts
-          key: astro-fonts-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
+          path: sample-site/node_modules/.astro-demo/fonts
+          key: astro-fonts-demo-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
+      - name: Cache the fixtures build's downloaded fonts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sample-site/node_modules/.astro-fixtures/fonts
+          key: astro-fonts-fixtures-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
       # Playwright's browsers are cached per runner OS and Playwright version. A hit needs only the OS libraries; a miss
       # downloads the browsers too, and the cache is saved when the job passes.
       - name: Read the Playwright version
