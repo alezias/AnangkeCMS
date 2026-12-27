@@ -153,11 +153,11 @@ Notes under a field:
 
 | Note | Shown when |
 | --- | --- |
-| **Not shown on this page** | the page does not show the field (see **Marks of a field row** in [filling in a form](#filling-in-a-form)) |
+| **Not shown on this page** | a text field or a body that a complete probe looked for and did not find (see **Marks of a field row** in [filling in a form](#filling-in-a-form)) |
 | **In the page's information, not visible** | the page uses the field only in its head |
-| **Not visible at this screen size.** with **Try another size** | the page shows the field at another width. The link tries the other widths one after the other and stays at the first one that shows it; then it reads **See it in Mobile**, or the name of that width |
+| **Not visible at this screen size.** with **Try another size** | the page shows the field at another width. The link tries the other widths one after the other and stays at the first one that shows it, where the note goes. When the field is hidden again at another width, the link reads **See it in Mobile**, or the name of the width found |
 | **hidden on this page** | the page has the field, but no width shows it |
-| **not found on this page** | the preview looked for the field, and the page has no place for it |
+| **not found on this page** | the page said it has a place for the field, but the scroll to it found none |
 | **Go to this page** | a text field whose whole value is an address of a page of this site (see [filling in a form](#filling-in-a-form)) |
 
 The **Show in preview** icon, at the end of a field's label line, scrolls the preview to the field. It is shown only when the page has an element for the field, or a part of the page stands for it. It is faint until the field is hovered or has focus.
@@ -173,7 +173,7 @@ A field that the page hides at the size the preview has says **Not visible at th
 At a glance:
 
 - **Edit | Browse** is the switch in the preview toolbar. **Edit** is the default. Its screen-reader name is **Clicks on the page**. The choice is kept per browser.
-- **Edit:** a click on a text or an image opens its field. A click on empty space in a section, block, card, group, list or row opens that part at its heading row. No field is chosen, and the preview outlines the part without moving.
+- **Edit:** a click on a text or an image opens its field. A click on empty space in a section, block, card, group, list or row opens that part at its heading row. No field is chosen, and the preview outlines the part without moving. When the preview knows the part only by a search for its texts, the click says **Not editable** instead.
 - **Hover** (mouse only, in **Edit**): a pointer that rests on the page draws a teal box round what a click there would open, with its name, such as **Section: Our boats**. The field being edited has no teal box. Touch and pen get no box, and nothing shows in **Browse**.
 - **Not editable:** a click that matches no field shows this note beside the click. It goes after 4 seconds, or at the next click.
 - **Browse:** the preview works as the live site does. Links open, and a click does nothing in the editor.
