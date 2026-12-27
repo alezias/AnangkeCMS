@@ -481,6 +481,51 @@ describe('what is held back when the rows of a list change', () => {
     expect(await send(page(b, x))).toStrictEqual(page(b, a));
   });
 
+  it('does not take two changed rows for one when another row is equal to the row before of one of them', async () => {
+    const { copies, send } = copiesOf(page());
+    const [first, second, copy] = [
+      block('A1', 'a'),
+      block('A2', 'b'),
+      block('A2', 'b'),
+    ];
+    await send(page(first, second, copy));
+    copies.accepted([KEY]);
+    const draft = page({ ...first, sku: 'x' }, { ...second, sku: 'y' }, copy);
+    await send(draft);
+    copies.refused([at(0), at(1)]);
+    // Which row each one was is not known, so neither is shown with a value of the other.
+    expect(await send(draft)).toStrictEqual(page(copy));
+  });
+
+  it('finds the row before of a changed row beside equal ones, but not among equal texts', async () => {
+    const { copies, send } = copiesOf(page());
+    const [a, b, same] = [block('A1'), block('A2'), block('A2')];
+    await send(page(a, b, same));
+    copies.accepted([KEY]);
+    const moved = page(b, same, { ...a, sku: 'x' });
+    await send(moved);
+    copies.refused([at(2)]);
+    expect(await send(moved)).toStrictEqual(page(b, same, a));
+
+    const tags = (...texts: string[]) => ({
+      title: 'T',
+      cards: [{ name: 'N', link: 'https://a.example', tags: texts }],
+    });
+    const list = copiesOf(tags('a', 'a', 'c'));
+    for (const texts of [
+      ['x', 'a', 'y'],
+      ['c', 'a', 'x'],
+    ]) {
+      const draft = tags(...texts);
+      await list.send(draft);
+      const row = texts.indexOf('x');
+      list.copies.refused([refusal(['cards', 0, 'tags', row])]);
+      expect(await list.send(draft)).toStrictEqual(
+        tags(...texts.filter((text) => text !== 'x')),
+      );
+    }
+  });
+
   it('leaves out the rows whose last good value cannot be told', async () => {
     const tags = (...texts: string[]) => ({
       title: 'T',

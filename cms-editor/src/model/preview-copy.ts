@@ -141,10 +141,20 @@ function rowBefore(
   if (at !== -1) return at;
   const equal = before.findIndex((row) => sameValue(row, rows[index]));
   if (equal !== -1) return equal;
-  // A changed row is the only one that is gone, when no other is.
-  const gone = before.filter((old) => !rows.some((row) => sameValue(old, row)));
-  return rows.length === before.length && gone.length === 1
-    ? before.indexOf(gone[0])
+  // Each row takes one of the rows before, itself first: a changed row is the one that is left, when no other is.
+  const left: unknown[] = [...before];
+  const unmatched = (from: readonly unknown[], same: typeof sameValue) =>
+    from.filter((row) => {
+      const found = left.findIndex((old) => same(old, row));
+      if (found !== -1) left.splice(found, 1);
+      return found === -1;
+    });
+  unmatched(unmatched(rows, Object.is), sameValue);
+  const [gone] = left;
+  return rows.length === before.length &&
+    left.length === 1 &&
+    before.indexOf(gone) === before.lastIndexOf(gone)
+    ? before.indexOf(gone)
     : undefined;
 }
 
