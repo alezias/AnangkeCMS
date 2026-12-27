@@ -231,9 +231,10 @@ interface ScrollState {
   readonly results: ReadonlyMap<string, ScrollOutcome>;
 }
 
-/** The sizes found on one page, by preview path key: the size that shows a field, or null when none does. */
+/** The sizes found for one document on one page, by preview path key: the size that shows a field, or null when none does. */
 interface FoundSizes {
   readonly page: string | undefined;
+  readonly document?: string;
   readonly sizes: ReadonlyMap<string, PreviewSize | null>;
 }
 
@@ -347,26 +348,20 @@ export function DocumentForm({
     page: undefined,
     sizes: new Map(),
   });
-  const search = useMemo(
-    () =>
-      preview &&
-      createSizeSearch({
-        now: () => preview.settings.peek().size,
-        set: (size) => preview.change({ ...preview.settings.peek(), size }),
-      }),
-    [preview],
-  );
+  const search = useMemo(() => preview && createSizeSearch(preview), [preview]);
   // A new answer of the page, and another document, end a search.
   useLayoutEffect(() => () => search?.end(), [search, shown, openKey]);
   const size = preview?.settings.value.size;
-  // What the page answered holds for the size it had.
+  // What the page answered holds for the size it had. A search that ends brings that size back.
+  const answeredSize = useRef(size);
   useLayoutEffect(() => {
-    if (!search?.running())
-      setScrollState((previous) =>
-        previous.results.size
-          ? { generation: undefined, results: new Map() }
-          : previous,
-      );
+    if (search?.running() || size === answeredSize.current) return;
+    answeredSize.current = size;
+    setScrollState((previous) =>
+      previous.results.size
+        ? { generation: undefined, results: new Map() }
+        : previous,
+    );
   }, [size, search]);
   const tags = useMemo(() => new Map<string, string>(), [openKey]);
   const redo = useMemo(() => createRedoSlot(redoHeld), []);
@@ -441,7 +436,9 @@ export function DocumentForm({
   const stepAt = (path: PreviewPath) =>
     answerOf(shown, documentKey, path, root);
   const sizes: FoundSizes['sizes'] =
-    foundSizes.page === shown?.path ? foundSizes.sizes : new Map();
+    foundSizes.page === shown?.path && foundSizes.document === documentKey
+      ? foundSizes.sizes
+      : new Map();
   const answered = (previewPathKey: string, result: ScrollOutcome): void =>
     setScrollState((previous) => {
       const same = previous.generation === generation;
@@ -461,8 +458,13 @@ export function DocumentForm({
     if (found === undefined) return;
     setFoundSizes({
       page: shown?.path,
+      document: documentKey,
       sizes: new Map(sizes).set(previewPathKey, found),
     });
+    if (found) {
+      answeredSize.current = found;
+      setScrollState({ generation, results: new Map() });
+    }
     // The link goes with the answer: the focus stays in its field.
     const link = document.activeElement;
     if (link?.getAttribute('data-preview-action') === 'size')

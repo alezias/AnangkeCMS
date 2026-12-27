@@ -1,7 +1,7 @@
 // The search for a size of the preview at which the page shows a field that it hides at the size it has. It tries the real
 // sizes on the page itself, one after the other, and stops at the first that shows the field. The site's CSS or a script of it
 // decides what a size shows, so nothing but the page can say it.
-import type { PreviewSize } from '../model/preview-width.ts';
+import type { PreviewControl, PreviewSize } from '../model/preview-width.ts';
 import type { ScrollOutcome } from './controller.ts';
 
 /** The order the sizes are tried in, without the one the preview has. */
@@ -19,50 +19,57 @@ export interface SizeSearch {
     ask: () => Promise<ScrollOutcome>,
     first?: PreviewSize | null,
   ): Promise<PreviewSize | null | undefined>;
-  /** Ends the search that runs, and leaves the preview at the size it has. */
+  /** Ends the search that runs: the preview goes back to the size the person chose. */
   end(): void;
   /** Whether a search runs: the sizes that change are its own. */
   running(): boolean;
 }
 
-export function createSizeSearch(size: {
-  readonly now: () => PreviewSize;
-  readonly set: (size: PreviewSize) => void;
-}): SizeSearch {
+export function createSizeSearch(preview: PreviewControl): SizeSearch {
   /** The search that runs. */
   let current: object | undefined;
+  const now = (): PreviewSize => preview.settings.peek().size;
+  const end = (): void => {
+    if (!current) return;
+    preview.back();
+    current = undefined;
+  };
   const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
   return {
     async run(ask, first) {
+      end();
       const run = {};
       current = run;
-      const ended = () => current !== run;
-      const start = size.now();
+      const start = now();
       const order = new Set([...(first ? [first] : []), ...ORDER]);
       order.delete(start);
       for (const next of order) {
-        size.set(next);
+        preview.tryOn(next);
+        const ended = (): boolean => {
+          // A size chosen by hand meanwhile is the one to stay at.
+          if (current === run && now() !== next) end();
+          return current !== run;
+        };
         for (const ms of [LAYOUT_MS, AGAIN_MS]) {
           await pause(ms);
           if (ended()) return undefined;
           const found = await ask();
           if (ended()) return undefined;
           if (found === 'yes') {
+            preview.take();
             current = undefined;
             return next;
           }
         }
       }
-      size.set(start);
+      preview.back();
       await pause(LAYOUT_MS);
-      if (ended()) return undefined;
+      if (current !== run) return undefined;
       current = undefined;
       return null;
     },
-    end() {
-      current = undefined;
-    },
+    end,
     running: () => current !== undefined,
   };
 }

@@ -141,6 +141,31 @@ describe('the control of the preview settings', () => {
     expect(keep).toHaveBeenCalledExactlyOnceWith({ size: 'mobile', fit: true });
   });
 
+  it('shows a size on trial without keeping it, and goes back to the one that was chosen', () => {
+    const keep = vi.fn();
+    const control = createPreviewControl({ size: 'tablet', fit: true }, keep);
+    control.tryOn('mobile');
+    expect(control.settings.value).toEqual({ size: 'mobile', fit: true });
+    expect(keep).not.toHaveBeenCalled();
+    // Another Fit meanwhile is kept, with the size that was chosen.
+    control.change({ size: 'mobile', fit: false });
+    expect(control.settings.value).toEqual({ size: 'mobile', fit: false });
+    expect(keep).toHaveBeenLastCalledWith({ size: 'tablet', fit: false });
+    control.back();
+    expect(control.settings.value).toEqual({ size: 'tablet', fit: false });
+    expect(keep).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the size on trial once it is taken', () => {
+    const keep = vi.fn();
+    const control = createPreviewControl({ size: 'tablet', fit: true }, keep);
+    control.tryOn('mobile');
+    control.take();
+    expect(keep).toHaveBeenCalledExactlyOnceWith({ size: 'mobile', fit: true });
+    control.back();
+    expect(control.settings.value.size).toBe('mobile');
+  });
+
   it('starts at the defaults, and changes with nothing to keep a choice', () => {
     const control = createPreviewControl();
     expect(control.settings.value).toBe(DEFAULT_PREVIEW_SETTINGS);

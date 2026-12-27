@@ -36,6 +36,12 @@ export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
 export interface PreviewControl {
   readonly settings: ReadonlySignal<PreviewSettings>;
   readonly change: (settings: PreviewSettings) => void;
+  /** Shows the page at a size that nobody chose, and keeps nothing. */
+  readonly tryOn: (size: PreviewSize) => void;
+  /** Goes back to the size that was chosen last. */
+  readonly back: () => void;
+  /** Takes the size that shows now as the chosen one. */
+  readonly take: () => void;
 }
 
 /** The control that starts at `initial` and gives each new choice to `keep`. */
@@ -44,11 +50,26 @@ export function createPreviewControl(
   keep?: (settings: PreviewSettings) => void,
 ): PreviewControl {
   const settings = signal(initial);
+  let chosen = initial.size;
+  const tryOn = (size: PreviewSize): void => {
+    settings.value = { ...settings.peek(), size };
+  };
+  const choose = (next: PreviewSettings): void => {
+    settings.value = next;
+    keep?.({ ...next, size: chosen });
+  };
   return {
     settings,
     change(next) {
-      settings.value = next;
-      keep?.(next);
+      // Another Fit while a size is tried does not choose that size.
+      if (next.size !== settings.peek().size) chosen = next.size;
+      choose(next);
+    },
+    tryOn,
+    back: () => tryOn(chosen),
+    take() {
+      chosen = settings.peek().size;
+      choose(settings.peek());
     },
   };
 }

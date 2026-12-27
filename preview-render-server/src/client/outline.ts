@@ -195,15 +195,25 @@ function tagOf(doc: Document, style: string): HTMLElement {
   return tag;
 }
 
+/** The width of the view, without its scrollbar. */
+const viewWidth = (doc: Document): number =>
+  doc.documentElement.clientWidth || (doc.defaultView as Window).innerWidth;
+
 /** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above,
  *  where it stays in view while the top of the box is above the view, no lower than the box.
+ *  A tag that would run out of the right side of the view moves left, no further than the left side.
  *  Hides it for no box. The offsets are from the padding edge, `out` px inside the outer edge: by default 3 px of border
  *  and 3 px of line. */
 function placeTag(tag: HTMLElement, at: Box | undefined, out = 6): void {
-  const inside = at !== undefined && at.top < TAG_ROOM;
   const { style } = tag;
   style.display = at === undefined ? 'none' : 'block';
-  style.left = inside ? '0px' : `-${out}px`;
+  if (at === undefined) return;
+  const inside = at.top < TAG_ROOM;
+  /** Where the offsets count from, in the view. */
+  const origin = at.left + (tag.parentElement?.clientLeft ?? 0);
+  const left = inside ? 0 : -out;
+  const room = viewWidth(tag.ownerDocument) - tag.offsetWidth - origin;
+  style.left = `${Math.max(Math.min(left, room), Math.min(left, -origin))}px`;
   style.top = inside
     ? `${Math.max(0, Math.min(-at.top, at.bottom - at.top - TAG_ROOM))}px`
     : 'auto';
@@ -317,7 +327,7 @@ export function createOutline(
                 };
               })
               .concat(view),
-            doc.documentElement.clientWidth || win.innerWidth,
+            viewWidth(doc),
             gap,
           )
         : undefined;

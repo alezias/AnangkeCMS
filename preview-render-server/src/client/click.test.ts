@@ -836,18 +836,14 @@ describe('what stands around a click', () => {
     expect(clues(page, 't').near).toEqual([near(['hero', 'title'])]);
   });
 
-  it('takes no clue from a data attribute, a stale document or an element that does not show its field', () => {
-    const html =
-      '<div><p id="d">a</p><p id="s">b</p><p id="u">c</p><p id="t">t</p></div>';
+  it('takes no clue from a data attribute or an element that does not show its field', () => {
+    const html = '<div><p id="d">a</p><p id="u">c</p><p id="t">t</p></div>';
     const fields: [ProbeToken, string, string?][] = [
       [of(HOME, 'title'), 'd', 'data-json'],
-      [of('data:stale', 'title'), 's'],
       [of('data:moved', 'title'), 'u'],
       [of(TEA, 'name'), 't'],
     ];
-    const page = pageOf(html, fields, {
-      invalidated: true,
-    });
+    const page = pageOf(html, fields);
     const trustedElement = page.trustedElement;
     page.trustedElement = (locator, token) =>
       token.document === 'data:moved'

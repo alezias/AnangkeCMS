@@ -6,7 +6,7 @@
 /** Bumped when a message changes shape. Carried by `preview:ready` and
  *  `preview:draft`; the render route's answers don't carry it (the route and
  *  the bridge ship in the same bundle). */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** A draft-value path into a document, from the root: object keys and list
  *  indexes in turn. For Markdown and MDX documents the body is `['body']` and

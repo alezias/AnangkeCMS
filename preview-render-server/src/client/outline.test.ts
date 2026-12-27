@@ -188,6 +188,34 @@ describe('createOutline', () => {
     expect(tag?.style.bottom).toBe('auto');
   });
 
+  it.each([
+    ['above the box', 60, 800, 740, 200, '-136px'],
+    ['inside its corner', 30, 800, 740, 200, '-136px'],
+    ['on a phone', 60, 390, 300, 120, '-26px'],
+    [
+      'no further than the left side, for a tag wider than the view',
+      60,
+      390,
+      300,
+      500,
+      '-296px',
+    ],
+    ['not at all when there is room', 60, 800, 200, 120, '-6px'],
+  ])(
+    'moves a tag that would leave the right side of the view to the left: %s',
+    (_name, top, view, left, width, expected) => {
+      const { title, rect, show, drawn } = made();
+      Object.assign(rect, { left, right: left + 40, top, bottom: top + 30 });
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(view);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(
+        width,
+      );
+      vi.spyOn(HTMLElement.prototype, 'clientLeft', 'get').mockReturnValue(3);
+      show(title, 'field', 'Ancla');
+      expect(tagOf(drawn)?.style.left).toBe(expected);
+    },
+  );
+
   it('keeps the tag in view while the top of the box is above the view, no lower than the box', () => {
     const { title, rect, show, drawn } = made();
     rect.top = -500;

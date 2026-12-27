@@ -47,7 +47,12 @@ import {
   showsValue,
 } from './locate.ts';
 import type { createOutline, HoverAsk, Outline } from './outline.ts';
-import { evidenceOf, isUnseen, visibleAncestor } from './page-evidence.ts';
+import {
+  evidenceOf,
+  isInClosedPanel,
+  isUnseen,
+  visibleAncestor,
+} from './page-evidence.ts';
 import { type Answer, buildPageMap, type PageMap } from './page-map.ts';
 import type { Field } from './page-nodes.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
@@ -55,6 +60,10 @@ import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
  *  a page change, so the wait is this limit, and clicks have no positions until the probe answers. */
 const IDLE_TIMEOUT_MS = 100;
+/** How long after a change on the page the marked field is looked at again. */
+const RECHECK_MS = 200;
+/** The elements that outline.ts draws. */
+const DRAWN = 'avc-outline,avc-tag,avc-hover,avc-new,avc-moved';
 /** How long the bridge waits on a probe's answer. */
 const PROBE_TIMEOUT_MS = 5000;
 /** The answers of a page that threw, or was not found, with the probe's values in it. The other failures (a busy or
@@ -916,12 +925,27 @@ export function startProbe(deps: {
     return { document, path };
   };
 
+  /** The records of what the page changed, without those of the elements the outline draws, which it writes in at each
+   *  mark and each frame. */
+  const pageChanges = (records: MutationRecord[]): MutationRecord[] => {
+    const isDrawn = (node: Node): boolean =>
+      !!(node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(
+        DRAWN,
+      );
+    return records.filter(
+      ({ type, target, addedNodes, removedNodes }) =>
+        !isDrawn(target) &&
+        (type !== 'childList' ||
+          ![...addedNodes, ...removedNodes].every(isDrawn)),
+    );
+  };
+
   /** Told of what a script changes: the map holds elements, so it is built again when it is asked after that. An element
    *  can also show or hide with no change of the page's content, as an accordion does. */
   const watcher = new win.MutationObserver((records) => {
-    if (records.some(({ type }) => type !== 'attributes')) map = undefined;
-    // What a render changes is looked at once it has landed.
-    if (map) recheck();
+    const changes = pageChanges(records);
+    if (changes.some(({ type }) => type !== 'attributes')) map = undefined;
+    if (changes.length) recheckSoon();
   });
   watcher.observe(doc.documentElement, {
     attributes: true,
@@ -932,13 +956,19 @@ export function startProbe(deps: {
   win.addEventListener('resize', () => {
     // Which source a picture takes follows the width.
     map = undefined;
-    recheck();
+    recheckSoon();
   });
+  // A panel that opens or closes slowly has its size only at the end, and nothing on the page changes then.
+  for (const type of ['transitionend', 'animationend'])
+    doc.addEventListener(type, () => recheckSoon(), true);
 
   let mapLost = false;
   const pageMap = (): PageMap => {
     const lost = isLost();
-    if (watcher.takeRecords().length || lost !== mapLost) map = undefined;
+    const changed = pageChanges(watcher.takeRecords()).length > 0;
+    // The observer is not told of the records taken here.
+    if (changed) recheckSoon();
+    if (changed || lost !== mapLost) map = undefined;
     mapLost = lost;
     if (map) return map;
     // After a change of structure no position holds. The text a field had can stand at another item then, so it is not
@@ -1057,7 +1087,7 @@ export function startProbe(deps: {
       requestId,
       hidden ? 'hidden' : box ? 'yes' : 'no',
       // Another width of the page opens no panel.
-      hidden && !element?.closest('details:not([open]), [hidden]'),
+      hidden && !!element && !isInClosedPanel(element),
     );
   };
 
@@ -1110,6 +1140,17 @@ export function startProbe(deps: {
     if (!marked || marked.wait) return;
     const { box, hidden } = placeOfMarked() ?? {};
     if (box !== drawn?.box || hidden !== drawn?.hidden) mark('positions');
+  };
+
+  let recheckTimer: number | undefined;
+  /** Looks at the marked field once, a moment after the first of a run of changes. A page can change all the time, so the
+   *  wait does not start over at each. */
+  const recheckSoon = (): void => {
+    if (!marked || recheckTimer !== undefined) return;
+    recheckTimer = win.setTimeout(() => {
+      recheckTimer = undefined;
+      recheck();
+    }, RECHECK_MS);
   };
 
   /** Puts the box right after new positions. After a change of the choice it goes to the new place now, and the page

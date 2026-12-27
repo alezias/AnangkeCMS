@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocators } from './locate.ts';
 import {
   evidenceOf,
+  isInClosedPanel,
   isUnseen,
   type Positions,
   visibleAncestor,
@@ -357,5 +358,42 @@ describe('isUnseen', () => {
       '<div id="panel"><div style="display:none"><span id="leaf">x</span></div></div>';
     expect(visibleAncestor(byId('leaf') as Element).id).toBe('panel');
     expect(visibleAncestor(byId('panel') as Element).id).toBe('panel');
+  });
+});
+
+describe('isInClosedPanel', () => {
+  /** An element in a panel with these measures and styles. */
+  const inside = (width: number, height: number, style = '', boxes = 1) => {
+    document.body.innerHTML = `<div id="panel" style="${style}"><p id="leaf">x</p></div>`;
+    const panel = byId('panel') as Element;
+    for (const element of [panel, byId('leaf') as Element]) {
+      const box =
+        element === panel ? { width, height } : { width: 9, height: 9 };
+      element.getBoundingClientRect = () => box as DOMRect;
+      element.getClientRects = () =>
+        Array.from({ length: boxes }, () => box) as unknown as DOMRectList;
+    }
+    return isInClosedPanel(byId('leaf') as Element);
+  };
+
+  it.each([
+    ['folded to no height', 9, 0, 'overflow:hidden', 1, true],
+    ['folded to no width', 0, 9, 'overflow:clip', 1, true],
+    ['folded to nothing', 0, 0, 'overflow:hidden', 1, true],
+    ['open', 9, 9, 'overflow:hidden', 1, false],
+    ['of no height that shows what overflows it', 9, 0, '', 1, false],
+    ['with no box, as at another width', 0, 0, 'overflow:hidden', 0, false],
+  ])('a panel %s', (_name, width, height, style, boxes, answer) => {
+    expect(inside(width, height, style, boxes)).toBe(answer);
+  });
+
+  it.each([
+    ['<details><p id="leaf">x</p></details>', true],
+    ['<details open><p id="leaf">x</p></details>', false],
+    ['<div hidden><p id="leaf">x</p></div>', true],
+    ['<div style="display:none"><p id="leaf">x</p></div>', false],
+  ])('%s', (html, answer) => {
+    document.body.innerHTML = html;
+    expect(isInClosedPanel(byId('leaf') as Element)).toBe(answer);
   });
 });

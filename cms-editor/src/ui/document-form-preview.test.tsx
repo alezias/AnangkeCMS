@@ -1169,7 +1169,8 @@ describe('a field that shows only at another screen size', () => {
     at: PreviewSize | undefined,
     start: PreviewSize = 'desktop',
   ) {
-    const preview = createPreviewControl({ size: start, fit: true });
+    const keep = vi.fn();
+    const preview = createPreviewControl({ size: start, fit: true }, keep);
     const onScrollTo = vi.fn(
       async (): Promise<ScrollOutcome> =>
         preview.settings.value.size === at ? 'yes' : 'size',
@@ -1177,7 +1178,10 @@ describe('a field that shows only at another screen size', () => {
     const shownAt = (path: string) =>
       answeredOf(
         path,
-        { 'pages/one': { body: [['title'], ['meta']], head: [] } },
+        {
+          'pages/one': { body: [['title'], ['meta']], head: [] },
+          'pages/two': { body: [['title'], ['meta']], head: [] },
+        },
         true,
       );
     const form = await formOf('pages/one', {
@@ -1215,6 +1219,7 @@ describe('a field that shows only at another screen size', () => {
       show: () => row().querySelector<HTMLElement>('.preview-icon'),
       note: () => row().querySelector('[role="status"]')?.textContent,
       size: () => preview.settings.value.size,
+      keep,
       onScrollTo,
     };
   }
@@ -1292,7 +1297,7 @@ describe('a field that shows only at another screen size', () => {
     ['a new answer of the page', ({ draw, shownAt }) => draw(shownAt('/x'))],
     ['the end of the document', ({ session }) => session.close()],
   ])(
-    'ends the search at %s, and leaves the size it has',
+    'ends the search at %s, and goes back to the size it had, with none saved',
     async (_name, end) => {
       const form = await sizedForm(undefined);
       await form.press(form.show());
@@ -1301,11 +1306,12 @@ describe('a field that shows only at another screen size', () => {
         await end(form);
       });
       await form.pass(5000);
-      expect(form.size()).toBe('mobile');
+      expect(form.size()).toBe('desktop');
+      expect(form.keep).not.toHaveBeenCalled();
     },
   );
 
-  it('ends the search at an edit, and leaves the size it has', async () => {
+  it('ends the search at an edit, and goes back to the size it had', async () => {
     const form = await sizedForm(undefined);
     form.input.focus();
     await form.pass();
@@ -1316,7 +1322,25 @@ describe('a field that shows only at another screen size', () => {
     form.input.value = 'Changed';
     form.input.dispatchEvent(new Event('input', { bubbles: true }));
     await form.pass(5000);
-    expect(form.size()).toBe('mobile');
+    expect(form.size()).toBe('desktop');
+    expect(form.keep).not.toHaveBeenCalled();
+    // What the page said at that size still holds.
+    expect(form.note()).toBe(en.notAtThisSize);
+  });
+
+  it('knows nothing of the sizes for another document on the same page', async () => {
+    const form = await sizedForm(undefined);
+    form.input.focus();
+    await form.pass();
+    await form.press(form.link());
+    await form.pass(5000);
+    expect(form.link()).toBeNull();
+    await act(() => form.session.open('pages/two'));
+    await form.pass();
+    fieldRow(form.root, 'Title').querySelector('input')?.focus();
+    await form.pass();
+    expect(form.note()).toBe(en.notAtThisSize);
+    expect(form.link()?.textContent).toBe(en.tryAnotherSize);
   });
 
   it('drops the answer of a size the preview left', async () => {

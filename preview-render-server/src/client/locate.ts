@@ -438,10 +438,16 @@ function isElementHidden(element: Element): boolean {
   if (style?.display === 'contents') return false;
   if (html.getClientRects().length === 0) return true;
   const box = html.getBoundingClientRect();
-  const flat = [box.width, box.height].filter((side) => side === 0).length;
-  return (
-    flat === 2 || (flat === 1 && /hidden|clip/.test(style?.overflow ?? ''))
-  );
+  return (!box.width && !box.height) || isFolded(element);
+}
+
+/** Whether an element has a box with no height or no width that cuts off what it holds. */
+export function isFolded(element: Element): boolean {
+  if (element.getClientRects().length === 0) return false;
+  const { width, height } = element.getBoundingClientRect();
+  const { overflow = '' } =
+    element.ownerDocument.defaultView?.getComputedStyle(element) ?? {};
+  return (!width || !height) && /hidden|clip/.test(overflow);
 }
 
 /** Whether an element is hidden: any of the hidden rules on it or an ancestor, or inside a closed `<details>` (its

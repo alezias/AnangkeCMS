@@ -4,6 +4,7 @@ import type { ProbeToken } from 'preview-protocol';
 
 import {
   fold,
+  isFolded,
   isHidden,
   type LocatedField,
   type Locator,
@@ -140,6 +141,14 @@ export function isUnseen(element: Element): boolean {
   if (element.getClientRects().length === 0) return false;
   const { width, height } = element.getBoundingClientRect();
   return width <= 1 && height <= 1 && !element.querySelector('img, svg');
+}
+
+/** Whether an element is in a panel that something on the page opens: a closed `<details>`, one with `hidden`, or one that a
+ *  script has folded to no height or width. */
+export function isInClosedPanel(element: Element): boolean {
+  let node: Element | null = element;
+  while (node && !isFolded(node)) node = node.parentElement;
+  return !!(node ?? element.closest('details:not([open]), [hidden]'));
 }
 
 /** The nearest element around one, or itself, that a person sees. */

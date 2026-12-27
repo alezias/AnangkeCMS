@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PreviewSize } from '../model/preview-width.ts';
+import {
+  createPreviewControl,
+  type PreviewSettings,
+  type PreviewSize,
+} from '../model/preview-width.ts';
 import type { ScrollOutcome } from './controller.ts';
 import { AGAIN_MS, createSizeSearch, LAYOUT_MS } from './size-search.ts';
 
@@ -10,22 +14,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A search over a preview at `start`, and the sizes it was given. */
+/** A search over a preview at `start`, the sizes the preview had after that, and the settings that were saved. */
 function searchFrom(start: PreviewSize) {
-  let size = start;
+  const saved: PreviewSettings[] = [];
+  const preview = createPreviewControl({ size: start, fit: true }, (settings) =>
+    saved.push(settings),
+  );
   const sizes: PreviewSize[] = [];
-  const search = createSizeSearch({
-    now: () => size,
-    set: (next) => {
-      size = next;
-      sizes.push(next);
-    },
+  let last = start;
+  preview.settings.subscribe(({ size }) => {
+    if (size !== last) sizes.push(size);
+    last = size;
   });
+  const search = createSizeSearch(preview);
   const showsAt = (wanted?: PreviewSize) =>
     vi.fn(
-      async (): Promise<ScrollOutcome> => (size === wanted ? 'yes' : 'size'),
+      async (): Promise<ScrollOutcome> => (last === wanted ? 'yes' : 'size'),
     );
-  return { search, sizes, showsAt };
+  return { search, sizes, showsAt, saved, preview };
 }
 
 const PER_SIZE = LAYOUT_MS + AGAIN_MS;
@@ -38,7 +44,7 @@ describe('the search for a size that shows a field', () => {
   ])(
     'from %s tries the others in order, and goes back when none shows it',
     async (start, expected) => {
-      const { search, sizes, showsAt } = searchFrom(start);
+      const { search, sizes, showsAt, saved } = searchFrom(start);
       const ask = showsAt();
       const found = search.run(ask);
       expect(search.running()).toBe(true);
@@ -48,12 +54,13 @@ describe('the search for a size that shows a field', () => {
       expect(await found).toBeNull();
       expect(sizes).toEqual(expected);
       expect(ask).toHaveBeenCalledTimes(4);
+      expect(saved).toEqual([]);
       expect(search.running()).toBe(false);
     },
   );
 
-  it('stops at the first size that shows the field, and stays there', async () => {
-    const { search, sizes, showsAt } = searchFrom('desktop');
+  it('stops at the first size that shows the field, stays there and saves it', async () => {
+    const { search, sizes, showsAt, saved } = searchFrom('desktop');
     const ask = showsAt('mobile');
     const found = search.run(ask);
     await vi.advanceTimersByTimeAsync(LAYOUT_MS - 1);
@@ -61,8 +68,11 @@ describe('the search for a size that shows a field', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await found).toBe('mobile');
     expect(sizes).toEqual(['mobile']);
+    expect(saved).toEqual([{ size: 'mobile', fit: true }]);
     expect(ask).toHaveBeenCalledOnce();
     expect(search.running()).toBe(false);
+    search.end();
+    expect(sizes).toEqual(['mobile']);
   });
 
   it('asks a second time at a size, for a page whose script follows the width late', async () => {
@@ -86,23 +96,37 @@ describe('the search for a size that shows a field', () => {
   });
 
   it.each([
-    ['before the page is asked', 0],
-    ['between the two questions', LAYOUT_MS],
-    ['as it goes back', 2 * PER_SIZE],
+    ['before the page is asked', 0, ['mobile', 'desktop']],
+    ['between the two questions', LAYOUT_MS, ['mobile', 'desktop']],
+    ['at the second size', PER_SIZE, ['mobile', 'tablet', 'desktop']],
+    ['as it goes back', 2 * PER_SIZE, ['mobile', 'tablet', 'desktop']],
   ])(
-    'gives no answer when it is ended %s, and changes the size no more',
-    async (_name, at) => {
-      const { search, sizes, showsAt } = searchFrom('desktop');
+    'gives no answer when it is ended %s, goes back to the size it had and saves none',
+    async (_name, at, expected) => {
+      const { search, sizes, showsAt, saved } = searchFrom('desktop');
       const found = search.run(showsAt());
       await vi.advanceTimersByTimeAsync(at);
-      const before = [...sizes];
       search.end();
+      expect(sizes).toEqual(expected);
       expect(search.running()).toBe(false);
       await vi.advanceTimersByTimeAsync(5000);
       expect(await found).toBeUndefined();
-      expect(sizes).toEqual(before);
+      expect(sizes).toEqual(expected);
+      expect(saved).toEqual([]);
     },
   );
+
+  it('ends at a size that is chosen by hand meanwhile, and leaves the preview there', async () => {
+    const { search, sizes, showsAt, saved, preview } = searchFrom('desktop');
+    const found = search.run(showsAt());
+    await vi.advanceTimersByTimeAsync(LAYOUT_MS);
+    preview.change({ size: 'tablet', fit: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await found).toBeUndefined();
+    expect(search.running()).toBe(false);
+    expect(sizes).toEqual(['mobile', 'tablet']);
+    expect(saved).toEqual([{ size: 'tablet', fit: true }]);
+  });
 
   it('drops an answer that comes after the end', async () => {
     const { search } = searchFrom('desktop');
@@ -120,11 +144,12 @@ describe('the search for a size that shows a field', () => {
   });
 
   it('ends the search that runs when another starts', async () => {
-    const { search, showsAt } = searchFrom('desktop');
+    const { search, sizes, showsAt } = searchFrom('desktop');
     const first = search.run(showsAt());
-    const second = search.run(showsAt('desktop'));
+    const second = search.run(showsAt('mobile'));
     await vi.advanceTimersByTimeAsync(LAYOUT_MS);
     expect(await first).toBeUndefined();
-    expect(await second).toBe('desktop');
+    expect(await second).toBe('mobile');
+    expect(sizes).toEqual(['mobile', 'desktop', 'mobile']);
   });
 });

@@ -7511,7 +7511,7 @@ describe('startProbe: the highlight', () => {
     expect(outlined.calls.at(-1)).toStrictEqual([select('b'), 'positions']);
     // A change that moves nothing of the field draws nothing.
     select('h1').setAttribute('class', 'x');
-    await new Promise((resolve) => setTimeout(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(outlined.calls.length).toBe(calls + 2);
   });
 
@@ -7523,9 +7523,11 @@ describe('startProbe: the highlight', () => {
     name.getClientRects = () => [] as unknown as DOMRectList;
     name.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
     window.dispatchEvent(new Event('resize'));
-    expect(outlined.calls.slice(calls)).toStrictEqual([
-      [select('li'), 'positions'],
-    ]);
+    await vi.waitFor(() =>
+      expect(outlined.calls.slice(calls)).toStrictEqual([
+        [select('li'), 'positions'],
+      ]),
+    );
     expect(outlined.broken.at(-1)).toBe(true);
   });
 
@@ -7538,6 +7540,17 @@ describe('startProbe: the highlight', () => {
       'a closed panel',
       (element: Element) => {
         element.outerHTML = `<details>${element.outerHTML}</details>`;
+      },
+    ],
+    [
+      'a panel that a script has folded',
+      (element: Element) => {
+        const panel = document.createElement('div');
+        panel.style.overflow = 'hidden';
+        panel.getBoundingClientRect = () =>
+          ({ width: 10, height: 0 }) as DOMRect;
+        element.replaceWith(panel);
+        panel.append(element);
       },
     ],
   ])('offers no other width for what %s hides', async (_name, close) => {
@@ -7721,6 +7734,37 @@ describe('startProbe: the highlight', () => {
       requestId: 7,
       found: 'yes',
     });
+  });
+
+  it('keeps the box where it is while a typed text has left its position, until the next positions', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    document.body.innerHTML = BODY;
+    const render = (name: string): void =>
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { links: [{ name, note: 'First' }] } },
+        media: {},
+      });
+    render('One');
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('b'),
+      'field',
+    ]);
+    // The site shows the typed text in its own form: the position no longer shows it, and the item stands for it.
+    select('b').textContent = 'No. 2';
+    render('Two');
+    expect(outlined.calls.at(-1)).toStrictEqual([select('b'), undefined]);
+    // Asked for anew, the field has no box to keep: what is left of its item stands for it.
+    await highlight(h, editing(['links', 0, 'note']));
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('i'),
+      'field',
+    ]);
   });
 
   it('loads nothing to clear a mark that was never drawn', async () => {
