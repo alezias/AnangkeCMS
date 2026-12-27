@@ -88,11 +88,15 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await page.getByRole('tab', { name: 'All site content' }).click();
         await page.getByRole('button', { name: 'New document' }).click();
         const form = page.locator('form.content-create');
-        const options = await form.locator('option').allTextContents();
+        const options = await form
+          .locator('option')
+          .evaluateAll((nodes) =>
+            nodes.map((node) => (node as HTMLOptionElement).value),
+          );
         expect(options).toContain('blog');
         expect(options).not.toContain('homepage');
         await browserExpect(form.locator('.content-create-fixed')).toHaveText(
-          'Not offered, because their documents are a fixed set: homepage, contact, pricing, faq.',
+          'Not offered, because their documents are a fixed set: Homepage, Contact, Pricing, FAQ.',
         );
       } finally {
         await context.close();
