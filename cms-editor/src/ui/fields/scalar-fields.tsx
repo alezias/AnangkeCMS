@@ -79,13 +79,12 @@ function shownOf(props: FieldProps): unknown {
 }
 
 export function SelectField(props: FieldProps) {
-  // With the key missing, the schema's default is the choice. Clearing would take the key away, which brings the default
-  // back, so no clear choice is offered then.
-  const onDefault =
-    props.value === undefined && props.schemaDefault !== undefined;
   const chosen = textOf(shownOf(props));
-  // An optional choice can be cleared as a nullable one can.
-  const clearable = !onDefault && (props.nullable || props.removable === true);
+  // A nullable choice can be cleared. An optional one can too, unless the schema gives it a default: clearing takes the key
+  // away, which brings the default back.
+  const clearable =
+    props.nullable ||
+    (props.removable === true && props.schemaDefault === undefined);
   // With no choice made and no empty choice to stand for it, the select would show its first option as if it were chosen.
   // The placeholder is not a value: it cannot be picked, and showing it writes nothing.
   const unchosen = !clearable && chosen === '';

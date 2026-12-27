@@ -156,7 +156,7 @@ describe('SelectField: the schema default while the key is missing', () => {
     expect(select.value).toBe('');
   });
 
-  it('keeps None over a saved value that the default would not show', async () => {
+  it('offers no None for an optional choice with a default, even over a saved value', async () => {
     const select = await mountSelect(
       propsOf({
         value: 'wide',
@@ -165,7 +165,15 @@ describe('SelectField: the schema default while the key is missing', () => {
         schemaDefault: 'narrow',
       }),
     );
-    expect(valuesOf(select)).toStrictEqual(['', 'wide', 'narrow']);
+    expect(valuesOf(select)).toStrictEqual(options);
     expect(select.value).toBe('wide');
+  });
+
+  it('offers None for a nullable choice with a default, with the default chosen while the key is missing', async () => {
+    const select = await mountSelect(
+      propsOf({ options, nullable: true, schemaDefault: 'narrow' }),
+    );
+    expect(valuesOf(select)).toStrictEqual(['', 'wide', 'narrow']);
+    expect(select.value).toBe('narrow');
   });
 });
