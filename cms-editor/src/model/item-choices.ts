@@ -4,9 +4,10 @@
 // refused one, or one of a read-only document. Pure. Keys come from the site's content, so values are read by own
 // property only.
 //
-// A document can hold the item in several places. The one that was clicked is the one that shares a section (a row of a
-// list, or a named group) with what the page said stands around the click. Without that proof the person is asked which
-// place to change: one is never chosen for them.
+// A document can hold the item in several places. The page says what stands around the clicked copy, and around every
+// other copy of the item. A copy leads to the place that shares a section (a row of a list, or a named group) with what
+// stands around it. The clicked place is the one the clicked copy leads to, when every other place is led to by some
+// copy, or a mark of the site names it. Else the person is asked which place to change: one is never chosen for them.
 import {
   branchOf,
   type FieldNode,
@@ -48,28 +49,22 @@ interface Choice {
 }
 
 /** One place that holds the item, and its second choice. */
-interface Change {
-  readonly place: Place;
+interface PlaceChoice {
   /** Where the choice leads: the reference field, the item's entry in its list, or the list that holds it twice. */
   readonly holder: ClickTarget;
-  /** Change which item is shown, or the list. */
-  readonly change: Choice;
+  /** Change which item is shown, or the list. `where` names the place when several are listed. */
+  readonly change: Choice & { readonly where?: string };
 }
 
 export type ItemChoices =
   /** Nobody chose the item for this place: it opens at once. */
   | { readonly kind: 'open' }
-  | (Change & {
+  | {
       readonly kind: 'ask';
       /** Edit the item's content. */
       readonly edit: Choice;
-    })
-  /** Several places hold the item and the click does not say which: one second choice for each, named as the form
-   *  shows it. */
-  | {
-      readonly kind: 'ask-places';
-      readonly edit: Choice;
-      readonly places: readonly (Change & { readonly where: string })[];
+      /** The clicked place alone, or every place when the click does not say which. */
+      readonly places: readonly PlaceChoice[];
     };
 
 /** A place of one document: a reference field, or a list of references with the entries that are the item. */
@@ -184,29 +179,36 @@ function isSection(document: ListedDocument, path: FieldPath): boolean {
   return node?.kind === 'group' || node?.kind === 'union';
 }
 
-/** The one place of a document that what stands around the click proves, and where its choice leads: undefined when
- *  places tie, or what they share with it is no section. */
-function clickedPlace(
+/** Where the choice of these entries of a place leads: the one entry, or else the list, since neither of two is the one. */
+const holderOf = ({ path }: Held, rows: readonly FieldPath[]): FieldPath =>
+  rows.length === 1 ? (rows[0] as FieldPath) : path;
+
+/** The place a copy leads to, by the closest of its clues whose document holds the item: undefined when places of that
+ *  document tie, or what the best one shares with the clue is no section. `marked` says a mark of the site names it. */
+function placeOf(
   found: readonly Found[],
-  near: NearTarget,
-): (Found & { readonly holder: FieldPath }) | undefined {
-  const scored = found.map((one) => {
-    const { rows, path } = one.held;
-    const shared = rows.map((row) => sharedSteps(row, near.path));
-    const most = Math.max(...shared);
-    const closest = rows.filter((_, index) => shared[index] === most);
-    // Of two rows that are equally near, neither is the one: the list is.
-    const holder = closest.length === 1 ? (closest[0] as FieldPath) : path;
-    return { ...one, most, holder };
-  });
-  const most = Math.max(...scored.map((one) => one.most));
-  const [best, tied] = scored.filter((one) => one.most === most);
-  if (best === undefined || tied !== undefined) return undefined;
-  // A mark that shares all of its path names the place itself, or what holds it and no other.
-  const proven =
-    (near.marked && most === near.path.length) ||
-    isSection(best.document, near.path.slice(0, most));
-  return proven ? best : undefined;
+  clues: readonly NearTarget[],
+): { held: Held; holder: FieldPath; marked: boolean } | undefined {
+  for (const near of clues) {
+    const scored = found
+      .filter((one) => one.document.key === near.document)
+      .map(({ document, held }) => {
+        const shared = held.rows.map((row) => sharedSteps(row, near.path));
+        const most = Math.max(...shared);
+        const closest = held.rows.filter((_, index) => shared[index] === most);
+        return { document, held, most, holder: holderOf(held, closest) };
+      });
+    if (scored.length === 0) continue;
+    const most = Math.max(...scored.map((one) => one.most));
+    const [best, tied] = scored.filter((one) => one.most === most);
+    if (best === undefined || tied !== undefined) return undefined;
+    // A mark that shares all of its path names the place itself, or what holds it and no other.
+    const marked = !!near.marked && most === near.path.length;
+    return marked || isSection(best.document, near.path.slice(0, most))
+      ? { held: best.held, holder: best.holder, marked }
+      : undefined;
+  }
+  return undefined;
 }
 
 /** The place's name as the form's trail shows it, after its document's name when that is not the page's own. */
@@ -246,14 +248,15 @@ function changeChoice(place: Place, own: boolean, strings: Strings): Choice {
 }
 
 /** What a click on `item` offers. `own` is the page's own document, if it has one: it opens at once when clicked, and it
- *  is asked first when several documents hold the item. The others are asked in the order of the list. `near` is what
- *  stands around the click, the closest first. */
+ *  is listed first when several documents hold the item. The others follow the order of the list. `near` is what stands
+ *  around the clicked copy, the closest first, and `others` the same for the other copies. */
 export function itemChoicesOf(input: {
   readonly item: string;
   readonly own: string | undefined;
   readonly documents: readonly ListedDocument[];
   readonly strings: Strings;
-  readonly near?: readonly NearTarget[] | undefined;
+  readonly near?: readonly NearTarget[];
+  readonly others?: readonly (readonly NearTarget[])[];
   readonly nameOf?: (document: ListedDocument) => string;
 }): ItemChoices {
   const { item, own, documents, strings } = input;
@@ -267,32 +270,34 @@ export function itemChoicesOf(input: {
       : placesInDocument(document, item).map((held) => ({ document, held })),
   );
   if (found.length === 0) return { kind: 'open' };
-  const inDocument = (key: string) =>
-    found.filter((one) => one.document.key === key);
-  // The closest document that holds the item is the one the click is in.
-  const near = input.near?.find((one) => inDocument(one.document).length > 0);
-  const clicked = near && clickedPlace(inDocument(near.document), near);
-  const changeOf = (
-    { document, held }: Found,
-    holder = held.rows.length === 1 ? (held.rows[0] as FieldPath) : held.path,
-  ): Change => ({
-    place: held.place,
-    holder: { document: document.key, path: holder },
-    change: changeChoice(held.place, document.key === own, strings),
-  });
-  const edit = { label: strings.editContent, hint: strings.changesEverywhere };
-  if (clicked !== undefined)
-    return { kind: 'ask', edit, ...changeOf(clicked, clicked.holder) };
-  const [first, second] = found;
-  if (second === undefined)
-    return { kind: 'ask', edit, ...changeOf(first as Found) };
+  const clicked = placeOf(found, input.near ?? []);
+  const reached = new Set(
+    input.others?.map((clues) => placeOf(found, clues)?.held),
+  );
+  const proven =
+    clicked &&
+    (clicked.marked ||
+      found.every(({ held }) => held === clicked.held || reached.has(held)));
+  const listed = proven
+    ? found.filter(({ held }) => held === clicked.held)
+    : found;
   const nameOf = input.nameOf ?? ((document: ListedDocument) => document.key);
   return {
-    kind: 'ask-places',
-    edit,
-    places: found.map((one) => ({
-      ...changeOf(one),
-      where: whereOf(one, own, nameOf, strings),
-    })),
+    kind: 'ask',
+    edit: { label: strings.editContent, hint: strings.changesEverywhere },
+    places: listed.map((one) => {
+      const { document, held } = one;
+      const holder =
+        held === clicked?.held ? clicked.holder : holderOf(held, held.rows);
+      return {
+        holder: { document: document.key, path: holder },
+        change: {
+          ...changeChoice(held.place, document.key === own, strings),
+          ...(listed.length > 1 && {
+            where: whereOf(one, own, nameOf, strings),
+          }),
+        },
+      };
+    }),
   };
 }

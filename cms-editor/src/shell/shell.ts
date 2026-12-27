@@ -313,16 +313,18 @@ function ofDraft(event: PreviewEvent, copies: PreviewCopies): PreviewEvent {
     document !== undefined && path !== undefined
       ? { ...event, path: [...copies.toDraft(document, path)] }
       : event;
-  return moved.kind === 'click' && moved.near
-    ? {
-        ...moved,
-        near: moved.near.map((one) =>
-          'mark' in one
-            ? one
-            : { ...one, path: [...copies.toDraft(one.document, one.path)] },
-        ),
-      }
-    : moved;
+  if (moved.kind !== 'click' || !moved.near) return moved;
+  const inDraft = (clues: NonNullable<ClickMessage['near']>) =>
+    clues.map((one) =>
+      'mark' in one
+        ? one
+        : { ...one, path: [...copies.toDraft(one.document, one.path)] },
+    );
+  return {
+    ...moved,
+    near: inDraft(moved.near),
+    ...(moved.others && { others: moved.others.map(inDraft) }),
+  };
 }
 
 export function createShell(deps: ShellDeps): Shell {

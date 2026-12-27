@@ -105,6 +105,8 @@ export type PreviewEvent =
       readonly mark?: string;
       /** What stands around the click in other documents, the closest first. */
       readonly near?: NonNullable<ClickMessage['near']>;
+      /** The same for the other places of the page that show the clicked document. */
+      readonly others?: NonNullable<ClickMessage['others']>;
       readonly href?: string;
     }
   /** A mouse pointer rests on a field of the page: the page asks for its name. */
@@ -322,6 +324,7 @@ export function createPreviewController(
       ...(data.offset === undefined ? {} : { offset: data.offset }),
       ...(data.mark === undefined ? {} : { mark: data.mark }),
       ...(data.near === undefined ? {} : { near: [...data.near] }),
+      ...(data.others === undefined ? {} : { others: [...data.others] }),
       ...(data.href === undefined ? {} : { href: data.href }),
     };
   }

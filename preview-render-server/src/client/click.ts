@@ -28,6 +28,7 @@ export interface ClickedField {
   text?: string;
   offset?: number;
   near?: NearPlace[];
+  others?: NearPlace[][];
 }
 
 type Caret = Pick<CaretPosition, 'offsetNode' | 'offset'> | null | undefined;
@@ -225,14 +226,19 @@ function textsInside(page: ClickPage, element: Element): ProbeToken[] {
   return [...texts.values()];
 }
 
-/** The most documents a click says something of: a guard only. */
-const MOST_NEAR = 50;
+/** The most documents a copy's clues name, and the most differing clues of other copies: guards only. */
+const MOST_CLUES = 50;
 
-/** What stands around a clicked element, closest first: for each document but the clicked one, what the first element
- *  around it says of that document. A `data-cms` mark that names a field or section stands before the located fields.
- *  An element that holds a field of the clicked document twice ends the walk: nothing from there out says which of the
- *  two was clicked. */
-function nearOf(page: ClickPage, element: Element, item: string): NearPlace[] {
+/** The clues to where the clicked field stands, and those of the other places that show a field of its document. The
+ *  clues of one element, closest first: for each other document, what the first element around it says of that document.
+ *  A `data-cms` mark that names a field or section stands before the located fields. For the clicked element, one that
+ *  holds a field of the clicked document twice ends the walk: nothing from there out says which of the two was clicked.
+ *  The other copies only say which places the page draws, so their walk goes on. */
+function cluesOf(
+  page: ClickPage,
+  element: Element,
+  item: string,
+): Pick<ClickedField, 'near' | 'others'> {
   const fields: [Element, ProbeToken, string][] = [];
   for (const [token, entry] of Object.entries(page.tokens)) {
     if (page.invalidated.has(entry.document)) continue;
@@ -245,32 +251,44 @@ function nearOf(page: ClickPage, element: Element, item: string): NearPlace[] {
       if (at) fields.push([at, entry, JSON.stringify([entry.path, attribute])]);
     }
   }
-  const near = new Map<string, NearPlace>();
-  const add = (document: string, place: NearPlace): void => {
-    if (document !== item && !near.has(document)) near.set(document, place);
-  };
-  for (
-    let node: Element | null = element;
-    node && node !== page.body.parentElement;
-    node = node.parentElement
-  ) {
-    const starts = new Map<string, FieldPath>();
-    const copies: string[] = [];
-    for (const [at, { document, path }, key] of fields) {
-      if (!node.contains(at)) continue;
-      if (document === item) copies.push(key);
-      const start = starts.get(document) ?? path;
-      let length = 0;
-      while (length < start.length && start[length] === path[length]) length++;
-      starts.set(document, start.slice(0, length));
+  const around = (from: Element, stop?: boolean): NearPlace[] => {
+    const near = new Map<string, NearPlace>();
+    const add = (document: string, place: NearPlace): void => {
+      if (document !== item && !near.has(document)) near.set(document, place);
+    };
+    for (
+      let node: Element | null = from;
+      node && node !== page.body.parentElement;
+      node = node.parentElement
+    ) {
+      const starts = new Map<string, FieldPath>();
+      const copies: string[] = [];
+      for (const [at, { document, path }, key] of fields) {
+        if (!node.contains(at)) continue;
+        if (document === item) copies.push(key);
+        const start = starts.get(document) ?? path;
+        let length = 0;
+        while (length < start.length && start[length] === path[length])
+          length++;
+        starts.set(document, start.slice(0, length));
+      }
+      if (stop && new Set(copies).size < copies.length) break;
+      const mark = node.getAttribute('data-cms') ?? '';
+      const cut = mark.indexOf('#');
+      if (cut > 0) add(mark.slice(0, cut), { mark });
+      for (const [document, path] of starts) add(document, { document, path });
     }
-    if (new Set(copies).size < copies.length) break;
-    const mark = node.getAttribute('data-cms') ?? '';
-    const cut = mark.indexOf('#');
-    if (cut > 0) add(mark.slice(0, cut), { mark });
-    for (const [document, path] of starts) add(document, { document, path });
+    return [...near.values()].slice(0, MOST_CLUES);
+  };
+  const near = around(element, true);
+  if (!near.length) return {};
+  const others = new Map<string, NearPlace[]>();
+  for (const [at, { document }] of fields) {
+    if (document !== item) continue;
+    const clues = around(at);
+    others.set(JSON.stringify(clues), clues);
   }
-  return [...near.values()].slice(0, MOST_NEAR);
+  return { near, others: [...others.values()].slice(0, MOST_CLUES) };
 }
 
 /** The field a click's element maps to, if any, and, for a click, what stands around the element. */
@@ -283,8 +301,9 @@ export function resolveClick(
   hit?: (at: Element) => void,
 ): ClickedField | undefined {
   const field = fieldOf(page, element, caret, hit);
-  const near = field && !hit ? nearOf(page, element, field.document) : [];
-  return field && near.length ? { ...field, near } : field;
+  return field && !hit
+    ? { ...field, ...cluesOf(page, element, field.document) }
+    : field;
 }
 
 /** The field a click's element maps to, if any. A locator whose element does not show the field's current value is

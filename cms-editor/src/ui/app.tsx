@@ -402,6 +402,7 @@ export function App({
       readonly x: number;
       readonly y: number;
       readonly near?: ClickMessage['near'];
+      readonly others?: ClickMessage['others'];
     },
     item: string,
     listed: readonly string[],
@@ -416,11 +417,14 @@ export function App({
     );
     if (clickSeq.current !== seq) return true;
     const read = documents.filter((document) => document !== undefined);
-    const near = await nearTargetsOf(
-      point.near ?? [],
-      async (key) => read.find((document) => document.key === key),
-      shell.draftRow,
-    );
+    const targetsOf = (clues: NonNullable<ClickMessage['near']>) =>
+      nearTargetsOf(
+        clues,
+        async (key) => read.find((document) => document.key === key),
+        shell.draftRow,
+      );
+    const near = await targetsOf(point.near ?? []);
+    const beside = await Promise.all((point.others ?? []).map(targetsOf));
     if (clickSeq.current !== seq) return true;
     const choices = itemChoicesOf({
       item,
@@ -428,6 +432,7 @@ export function App({
       documents: read,
       strings,
       near,
+      others: beside,
       nameOf: ({ key, format, value }) =>
         nameOf?.(key) ?? documentName(key, dataOf(isMarkdown(format), value)),
     });
@@ -441,23 +446,6 @@ export function App({
     };
     const collection = collectionOfKey(item) ?? '';
     const entry = schemaEntries?.get(collection);
-    const changesOf = (
-      places: readonly {
-        readonly holder: ClickTarget;
-        readonly change: { readonly label: string; readonly hint: string };
-        readonly where?: string;
-      }[],
-    ): Pick<ItemQuestion, 'change' | 'more'> => {
-      const [change, ...more] = places.map(({ holder, change, where }) => ({
-        ...change,
-        ...(where !== undefined && { where }),
-        run: choose((at) => openAndReveal(holder, at, 'page', () => [])),
-      }));
-      return {
-        change: change as ItemQuestion['change'],
-        ...(more.length > 0 && { more }),
-      };
-    };
     noteCount.current += 1;
     setQuestion({
       x: point.x,
@@ -471,7 +459,10 @@ export function App({
         ),
       kind: entry?.singular ?? collectionName(collection, entry?.label),
       edit: { ...choices.edit, run: choose(open) },
-      ...changesOf(choices.kind === 'ask' ? [choices] : choices.places),
+      changes: choices.places.map(({ holder, change }) => ({
+        ...change,
+        run: choose((at) => openAndReveal(holder, at, 'page', () => [])),
+      })),
     });
     return true;
   }

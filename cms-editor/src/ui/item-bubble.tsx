@@ -25,8 +25,7 @@ export interface ItemQuestion {
   readonly title: string;
   readonly kind: string;
   readonly edit: BubbleChoice;
-  readonly change: BubbleChoice;
-  readonly more?: readonly BubbleChoice[];
+  readonly changes: readonly BubbleChoice[];
   readonly close: () => void;
 }
 
@@ -98,18 +97,7 @@ export function ItemBubble({
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, []);
-  const choices = [
-    { ...question.edit, id: 'pencil', icon: 'pencil' },
-    { ...question.change, id: 'swap', icon: 'swap' },
-    ...(question.more ?? []).map((choice, index) => ({
-      ...choice,
-      id: `swap-${index + 2}`,
-      icon: 'swap' as const,
-    })),
-  ] satisfies readonly (BubbleChoice & {
-    readonly id: string;
-    readonly icon: IconName;
-  })[];
+  const choices = [question.edit, ...question.changes];
   return (
     <div
       class="item-bubble"
@@ -131,27 +119,33 @@ export function ItemBubble({
       <p id="item-bubble-title">
         <b>{question.title}</b> <span>· {question.kind}</span>
       </p>
-      <div class={question.more ? 'item-choices places' : 'item-choices'}>
-        {choices.map(({ id, label, where, hint, icon, run }) => (
-          <button
-            key={id}
-            type="button"
-            aria-labelledby={
-              where ? `item-${id} item-${id}-where` : `item-${id}`
-            }
-            aria-describedby={`item-${id}-hint`}
-            onClick={run}
-          >
-            <Icon name={icon} />
-            <b id={`item-${id}`}>{label}</b>
-            {where && (
-              <span class="item-where" id={`item-${id}-where`}>
-                {where}
-              </span>
-            )}
-            <small id={`item-${id}-hint`}>{hint}</small>
-          </button>
-        ))}
+      <div
+        class={
+          question.changes.length > 1 ? 'item-choices places' : 'item-choices'
+        }
+      >
+        {choices.map(({ label, where, hint, run }, index) => {
+          const icon: IconName = index ? 'swap' : 'pencil';
+          const id = index ? `item-swap-${index - 1}` : 'item-pencil';
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-labelledby={where ? `${id} ${id}-where` : id}
+              aria-describedby={`${id}-hint`}
+              onClick={run}
+            >
+              <Icon name={icon} />
+              <b id={id}>{label}</b>
+              {where && (
+                <span class="item-where" id={`${id}-where`}>
+                  {where}
+                </span>
+              )}
+              <small id={`${id}-hint`}>{hint}</small>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

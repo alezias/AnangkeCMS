@@ -303,6 +303,9 @@ export interface ClickMessage {
   /** One entry per other document around a click that resolved a field, the closest first. Says which of several places
    *  that hold the clicked document was clicked. Absent from a bundle built before it existed. */
   near?: readonly NearPlace[];
+  /** The same clues for the other elements that show a field of the clicked document, each differing list once. With
+   *  them the editor knows whether every place of that document is accounted for. */
+  others?: readonly (readonly NearPlace[])[];
   /** The address of the link the click is on, as the page wrote it. */
   href?: string;
   /** The `data-cms` mark of the clicked element or of the nearest one around it, as the page wrote it. Absent for an
@@ -628,6 +631,8 @@ export function isPageMessage(data: unknown): data is PageMessage {
         (data.href === undefined || typeof data.href === 'string') &&
         (data.mark === undefined || typeof data.mark === 'string') &&
         (data.near === undefined || isNearPlaces(data.near)) &&
+        (data.others === undefined ||
+          (Array.isArray(data.others) && data.others.every(isNearPlaces))) &&
         (data.offset === undefined ||
           (Number.isInteger(data.offset) && Number(data.offset) >= 0))
       );
