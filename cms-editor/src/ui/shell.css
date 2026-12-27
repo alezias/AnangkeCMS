@@ -1178,10 +1178,13 @@ button[aria-disabled="true"] {
 }
 
 /* A tooltip from `data-tip` (and Save's `data-shortcut`), on hover and on keyboard focus. It is fixed, so no scroll area or clipped
-   pane cuts it, and has no offsets, so it starts at its place in the button: centred, as a button is a centring flex box.
-   `--tip-x` and `--tip-y` move it from there: under the button by default, above it in the save bar. */
+   pane cuts it, and centred on its own button by anchor positioning, which follows a scrolled page: a fixed box with no
+   offsets is drawn off by the scroll distance. `unsafe` keeps it centred at a window's edge. `--tip-x` and `--tip-y` move
+   it from there: under the button by default, above it in the save bar. */
 :is([data-tip], [data-shortcut]):is(:hover, :focus-visible)::after {
   position: fixed;
+  position-area: center;
+  place-self: unsafe center;
   z-index: 20;
   translate: var(--tip-x, 0) var(--tip-y, calc(50% + 1.375rem));
   padding: 0.25rem 0.5rem;
@@ -1217,6 +1220,8 @@ fieldset > button[data-tip] {
 
 fieldset > button[data-tip]:is(:hover, :focus-visible)::after {
   position: absolute;
+  position-area: none;
+  place-self: auto;
   top: calc(100% + 0.25rem);
   left: 0;
   translate: none;
