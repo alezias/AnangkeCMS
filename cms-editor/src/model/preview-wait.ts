@@ -1,6 +1,6 @@
 // The wait of a save the preview could not check. The server says so before it writes anything, so the same save can be
 // sent again: once the status says the preview node is ready, or after a short pause when it already was. The wait ends
-// when the build or the node has failed, or after a limit in which the time of a running build does not count.
+// when the node has failed, or is stopped after a failed build, or after a limit in which the time of a running build does not count.
 import type { StatusAnswerBody } from 'cms-contract';
 
 /** The pause between two looks at the status, so also the shortest time before a save is sent again. */
@@ -38,11 +38,16 @@ export function createPreviewWait(deps: {
         status?.build?.state === 'building' && now - seenAt < STALE_STATUS_MS;
       if (!building) spent += now - counted;
       counted = now;
-      // A restarting node still names the error that stopped it, so only the states say that nothing more will come.
-      if (status?.build?.state === 'failed' || status?.node?.state === 'failed')
+      // A restarting node still names the error that stopped it, so the states are read, not the errors. A failed build
+      // stays failed while an older node goes on serving: it ends the wait only when no node is there to answer.
+      const node = status?.node?.state;
+      if (
+        node === 'failed' ||
+        (node === 'stopped' && status?.build?.state === 'failed')
+      )
         return false;
       if (spent >= PREVIEW_WAIT_MS) return false;
-      if (looked && status?.node?.state === 'ready') return true;
+      if (looked && node === 'ready') return true;
       await new Promise<void>((resolve) => {
         deps.schedule(resolve, PREVIEW_LOOK_MS);
       });

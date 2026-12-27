@@ -63,13 +63,29 @@ describe('createPreviewWait', () => {
   });
 
   it.each<[string, Node, Build]>([
-    ['a failed build', 'ready', 'failed'],
+    ['a node stopped after a failed build', 'stopped', 'failed'],
     ['a failed node', 'failed', 'idle'],
   ])('ends at once on %s', async (_name, node, build) => {
     const { wait, pauses } = rig(() => body(node, build));
     await expect(wait()).resolves.toBe(false);
     expect(pauses).toStrictEqual([]);
   });
+
+  it('says to send again to a ready node, though a build has failed', async () => {
+    const { wait } = rig(() => body('ready', 'failed'));
+    await expect(wait()).resolves.toBe(true);
+  });
+
+  it.each<Node>(['starting', 'restarting'])(
+    'waits while the node is %s, though a build has failed',
+    async (node) => {
+      const { wait, time } = rig((now) =>
+        body(now < 5000 ? node : 'ready', 'failed'),
+      );
+      await expect(wait()).resolves.toBe(true);
+      expect(time()).toBe(5000);
+    },
+  );
 
   it('ends at the limit, and not before it', async () => {
     const { wait, time } = rig(() => body('starting'));

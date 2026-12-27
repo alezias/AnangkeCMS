@@ -3172,12 +3172,12 @@ describe('save workflow: a save the preview could not check', () => {
     expect(sent).toHaveLength(count);
   });
 
-  it('does not send again once the build has failed', async () => {
+  it('does not send again to a node stopped after a failed build', async () => {
     const { workflow, sent, advance } = waiting(
       [unavailable, saved],
       () =>
         ({
-          node: { state: 'ready' },
+          node: { state: 'stopped' },
           build: { state: 'failed' },
         }) as unknown as StatusAnswerBody,
     );
