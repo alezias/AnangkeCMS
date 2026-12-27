@@ -80,11 +80,7 @@ function filled(
       const rows: unknown[] = Array.isArray(value) ? [...value] : [];
       while (added && rows.length < (node.minItems ?? 0)) rows.push(undefined);
       const { item } = node;
-      const before = savedRowsOf(
-        rows,
-        saved,
-        item.kind === 'union' ? item.discriminator : undefined,
-      );
+      const before = savedRowsOf(rows, saved, item);
       return rows.map((row, index) =>
         filled(
           item,

@@ -9,8 +9,12 @@ import {
   isRefusedKey,
 } from 'cms-contract';
 import { sameValue } from './draft-store.ts';
-import { isEmptyValue, isMissingRequired } from './field-values.ts';
-import { keyOf } from './new-block.ts';
+import {
+  isEmptyValue,
+  isMissingRequired,
+  isRemovable,
+} from './field-values.ts';
+import { keyOf, startOf, startOfFields } from './new-block.ts';
 
 type Path = readonly FieldSegment[];
 
@@ -96,13 +100,16 @@ export function missingFields(
   ];
 }
 
-/** For each row of a list, the row of the saved list it came from, or undefined for a row added since. A row that is equal
- *  to a saved one is that one. An edited row is the saved row it still shares a value with (for a row of one value: any saved
- *  row, once it holds text). A row just added shares nothing but its empty values. */
+/** For each row of a list, the row of the saved list it came from, or undefined for a row added since. Editing or clearing
+ *  the fields of a saved row never makes it an added one; where the values cannot tell the two apart, it is the saved one.
+ *  A row equal to a saved one is that one, then one that shares a value with it (for a row of one value: any saved row, once
+ *  it holds text); a value that Add would have given says nothing, unless the row holds something wherever the saved one
+ *  did. A row still untold is the saved row at its own place, else any that is left, unless it stands where Add puts rows:
+ *  after the last row that is told, in a list that has not become shorter. `item` is the list's item node. */
 export function savedRowsOf(
   rows: readonly unknown[],
   saved: unknown,
-  discriminator?: string,
+  item?: FieldNode,
 ): unknown[] {
   const left: unknown[] = Array.isArray(saved) ? [...saved] : [];
   const take = (matches: (row: unknown) => boolean): unknown => {
@@ -110,24 +117,77 @@ export function savedRowsOf(
     return at === -1 ? undefined : left.splice(at, 1)[0];
   };
   const same = rows.map((row) => take((old) => sameValue(old, row)));
-  return rows.map(
-    (row, index) => same[index] ?? take((old) => kept(row, old, discriminator)),
+  const paired = rows.map(
+    (row, index) => same[index] ?? take((old) => kept(row, old, item)),
+  );
+  if (!Array.isArray(saved)) return paired;
+  const end =
+    rows.length < saved.length
+      ? rows.length
+      : paired.findLastIndex((found) => found !== undefined);
+  const placed = paired.map(
+    (found, index) =>
+      found ??
+      take((old) => old === saved[index] && kept(rows[index], old, item, true)),
+  );
+  return placed.map(
+    (found, index) =>
+      found ??
+      (index < end
+        ? take((old) => kept(rows[index], old, item, true))
+        : undefined),
   );
 }
 
-function kept(row: unknown, old: unknown, discriminator?: string): boolean {
+/** Whether `row` can be `old` edited: by a value the two share, or with `byPlace` whatever it holds. */
+function kept(
+  row: unknown,
+  old: unknown,
+  item?: FieldNode,
+  byPlace?: boolean,
+): boolean {
   if (typeof row !== 'object' || row === null)
     return row !== '' && typeof row === typeof old;
+  const type = item?.kind === 'union' ? item.discriminator : undefined;
+  if (type !== undefined && read(row, type) !== read(old, type)) return false;
+  // No edit takes out a switch, a hidden field or a key the schema does not name, among others: a row that lacks one
+  // that the saved row has is not that row.
+  const fields =
+    item?.kind === 'union'
+      ? branchOf(item, row)?.fields
+      : item?.kind === 'group'
+        ? item.fields
+        : undefined;
   if (
-    discriminator !== undefined &&
-    read(row, discriminator) !== read(old, discriminator)
+    fields &&
+    Object.keys((old ?? {}) as object).some(
+      (key) =>
+        !Object.hasOwn(row, key) &&
+        !fields.some(
+          (field) =>
+            field.key === key &&
+            !field.hidden &&
+            field.kind !== 'boolean' &&
+            isRemovable(field),
+        ),
+    )
   )
     return false;
-  return Object.entries(row).some(
+  if (byPlace) return true;
+  const held = Object.entries((old ?? {}) as object).filter(
+    ([key, value]) => key !== type && !isEmptyValue(value),
+  );
+  const full = held.every(([key]) => !isEmptyValue(read(row, key)));
+  // What Add gives a row. A block's type is not among the values compared.
+  const start = full
+    ? undefined
+    : item?.kind === 'union'
+      ? startOfFields(fields ?? [])
+      : item && startOf(item);
+  return held.some(
     ([key, value]) =>
-      key !== discriminator &&
-      !isEmptyValue(value) &&
-      sameValue(value, read(old, key)),
+      sameValue(value, read(row, key)) &&
+      (full || !sameValue(value, read(start, key))),
   );
 }
 

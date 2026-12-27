@@ -4,6 +4,7 @@
 // site's elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws, or
 // on the first movement of a mouse in Edit.
 
+import type { AddedItem } from 'preview-protocol';
 /** The edges of a box in the viewport. */
 export interface Box {
   readonly left: number;
@@ -61,8 +62,17 @@ const FLASH: Keyframe[] = [
   { backgroundColor: FLASH_COLOR, offset: 0.35 },
   { backgroundColor: 'transparent' },
 ];
+/** A list item added since the last save: the tag alone; with something to fill in, the outline too; left out, a line
+ *  where it would go. */
+const NEW_BORDER = 'border:3px solid transparent';
+const LINE_HEIGHT = 5;
 /** A tag: a line of text on the top left corner of a box. Its offsets are set by `placeTag`, from the padding edge. */
 const TAG_STYLE = `all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:${TAG_GROUND};color:${TAG_TEXT};font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid ${TAG_EDGE};border-bottom:0;border-radius:5px 5px 0 0`;
+const ADDED_STYLES = {
+  none: `${LAYER}${NEW_BORDER}`,
+  open: STYLE,
+  line: `${LAYER}background:${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 1px ${LINE_EDGE}`,
+};
 const HOVER_STYLE = `${LAYER}border:2px solid ${HOVER_LINE};border-radius:3px;box-shadow:0 0 0 1px ${HOVER_EDGE}`;
 const HOVER_TAG_STYLE = `${TAG_STYLE};background:${HOVER_TAG_GROUND};color:${HOVER_TAG_TEXT};border-color:${HOVER_TAG_EDGE};opacity:.85`;
 /** The room a tag needs above its box: its height and the box's dark edge. Without it, the tag goes inside the corner. */
@@ -116,7 +126,19 @@ export type HoverAsk = (
   y: number,
 ) => HoverPlace | undefined;
 
+/** What the page shows for a list item added since the last save. `own` and `other` are the places of its fields and of
+ *  those of an item beside it, as `itemOf` takes them. For a line they are of the item beside the one that is left out:
+ *  the one above it when `under`. */
+export interface Spot extends AddedItem {
+  readonly own: number[][];
+  readonly other: number[][];
+  readonly under: boolean;
+}
+
 export interface Outline {
+  /** Draws the marks of the added items in place of the ones before, and brings into view, once, the one whose `go` is
+   *  higher than any before. One with no tag draws nothing. */
+  added(spots: readonly Spot[]): void;
   /** Takes a movement of the mouse pointer. Once it rests, `ask` is called for what it is on. The box under the pointer
    *  goes as the pointer leaves its element. */
   point(event: MouseEvent, ask: HoverAsk): void;
@@ -145,7 +167,7 @@ export interface Outline {
    *  still runs. Without `up`, a tint that still runs moves to `place`. The tint stays with the place, not with the
    *  element: a site that draws a list again can move the elements between places. Returns the element there now, when a
    *  tint is on it: for one with no box, the one inside it that has. With no such single one, nothing is tinted. */
-  tint(place: readonly number[], up?: boolean): Element | undefined;
+  tint(place: readonly number[], up?: boolean | null): Element | undefined;
   /** Removes a tint that still runs: its place is one of the page that goes. */
   end(): void;
   /** Shows `text` alone on the top left corner of the view, where it stays while the page scrolls: for a field with no
@@ -190,6 +212,10 @@ export function createOutline(
   win: Window & typeof globalThis,
   /** The element with a box that stands for one; `climb` also looks above it. */
   boxOf: (element: Element, climb?: boolean) => Element | undefined,
+  /** Scrolls an element into view. */
+  reveal: (element: Element, win: Window & typeof globalThis) => void,
+  /** Whether the page is in Edit now; `hear` says when that changes. The marks of added items show only then. */
+  editing = true,
 ): Outline {
   const doc = win.document;
   const box = doc.createElement('avc-outline');
@@ -223,6 +249,19 @@ export function createOutline(
   /** The element under the pointer that shows its box. */
   let hovered: Element | undefined;
   let hoverCutters: Cutters = [];
+  /** The marks of the added items: each a layer over its element, or a tag alone on the corner for a line with no
+   *  place. */
+  let marks: {
+    layer: HTMLElement;
+    tagEl: HTMLElement;
+    target: Element | undefined;
+    cutters: Cutters;
+    spot: Spot;
+  }[] = [];
+  /** The highest number of an add the page went to. */
+  let went = 0;
+  /** The items that had a line: each is tinted when it takes the line's place. */
+  const waiting = new Set<string>();
   /** The place that waits for its name, and the element of the place whose box shows. */
   let asked: HoverPlace | undefined;
   let named: Element | undefined;
@@ -295,6 +334,49 @@ export function createOutline(
     for (const index of place) node = node?.children[index];
     return node;
   };
+  /** The place on the page that a list item takes: see `itemOf` of `Outline`. */
+  const itemOf = (
+    own: readonly number[][],
+    other: readonly number[][],
+  ): number[] | undefined => {
+    /** The place of the element that holds all of them. */
+    const holder = (places: readonly number[][]): number[] | undefined =>
+      places.length > 0
+        ? places.reduce((a, b) => a.slice(0, shared(a, b)))
+        : undefined;
+    const place = holder(own);
+    const sibling = holder(other);
+    if (place === undefined) return undefined;
+    let length = place.length;
+    if (sibling !== undefined) {
+      const common = shared(place, sibling);
+      // One holds the other.
+      if (common === place.length || common === sibling.length)
+        return undefined;
+      length = common + 1;
+    }
+    return length > 0 ? place.slice(0, length) : undefined;
+  };
+
+  const putMarks = (): void => {
+    for (const { layer, tagEl, target, cutters, spot } of marks) {
+      if (!target) {
+        // A tag alone on the corner of the view.
+        layer.style.display = editing ? 'block' : 'none';
+        continue;
+      }
+      let at = put(layer, editing ? target : undefined, cutters);
+      const line = spot.mark === 'line';
+      if (at && line) {
+        const top = (spot.under ? at.bottom : at.top) - LINE_HEIGHT / 2;
+        at = { ...at, top, bottom: top + LINE_HEIGHT };
+        layer.style.top = `${top}px`;
+        layer.style.height = `${LINE_HEIGHT}px`;
+      }
+      if (spot.tag) placeTag(tagEl, at, line ? 0 : 6);
+    }
+  };
+
   const putTint = (): void => {
     if (tint === undefined) return;
     const at = elementAt(tint.place);
@@ -312,7 +394,11 @@ export function createOutline(
     placeTag(tagEl, tagText === undefined ? undefined : at);
     if (hovered) placeTag(hoverTag, put(hoverBox, hovered, hoverCutters), 3);
     putTint();
-    frame = element || tint || hovered ? win.requestAnimationFrame(follow) : 0;
+    putMarks();
+    frame =
+      element || tint || hovered || marks.length > 0
+        ? win.requestAnimationFrame(follow)
+        : 0;
   };
   const restart = (): void => {
     win.cancelAnimationFrame(frame);
@@ -343,7 +429,60 @@ export function createOutline(
     if (!(event as PointerEvent).relatedTarget) forget();
   };
 
+  const unmark = (): void => {
+    for (const { layer } of marks) layer.remove();
+    marks = [];
+  };
+
   return {
+    added(spots) {
+      unmark();
+      for (const spot of spots) {
+        const { own, other, mark, tag, go } = spot;
+        const place = itemOf(own, other) ?? itemOf(own, []);
+        const at = place && elementAt(place);
+        const target = at && boxOf(at, true);
+        const line = mark === 'line';
+        // With no place, the words of a left-out item still show, alone on the corner of the view.
+        if (!target && !line) continue;
+        let layer: HTMLElement;
+        let tagEl: HTMLElement;
+        if (target) {
+          layer = doc.createElement('avc-new');
+          layer.style.cssText = ADDED_STYLES[mark ?? 'none'];
+          tagEl = tagOf(doc, TAG_STYLE);
+          if (tag) layer.append(tagEl);
+        } else {
+          tagEl = layer = tagOf(doc, CORNER_STYLE);
+        }
+        tagEl.textContent = tag ?? '';
+        doc.documentElement.append(layer);
+        marks.push({
+          layer,
+          tagEl,
+          target,
+          cutters: target ? cuttersOf(target) : [],
+          spot,
+        });
+        // An item is tinted as the page goes to it, and as it takes its line's place; not in Browse.
+        const key = `${spot.document} ${spot.path}`;
+        if (line) waiting.add(key);
+        else if ((waiting.delete(key) || (go as number) > went) && editing)
+          this.tint(place as number[], null);
+        if (!target || !go || go <= went) continue;
+        went = go;
+        if (!line) {
+          reveal(target, win);
+          continue;
+        }
+        // The line is at one edge of its neighbour, which can be taller than the view: the edge is what is shown.
+        const { top, bottom } = target.getBoundingClientRect();
+        const edge = spot.under ? bottom : top;
+        if (edge < TAG_ROOM || edge > win.innerHeight - LINE_HEIGHT)
+          win.scrollBy(0, edge - win.innerHeight / 2);
+      }
+      restart();
+    },
     point({ target, clientX, clientY }, ask) {
       // The same listener is added once, however often it is asked for.
       for (const type of ['pointerdown', 'keydown', 'scroll', 'pointerout'])
@@ -368,13 +507,17 @@ export function createOutline(
       }, REST_MS);
     },
     hear(data) {
-      const { type, document, path, name } = (data ?? {}) as {
+      const { type, document, path, name, on } = (data ?? {}) as {
+        on?: unknown;
         type?: unknown;
         document?: unknown;
         path?: unknown;
         name?: unknown;
       };
-      if (type === 'preview:edit-clicks') return forget();
+      if (type === 'preview:edit-clicks') {
+        editing = !!on;
+        return forget();
+      }
       // An answer for another place than the one that waits draws nothing.
       if (
         type !== 'preview:hover-name' ||
@@ -440,35 +583,20 @@ export function createOutline(
       }
       restart();
     },
-    itemOf(own, other) {
-      /** The place of the element that holds all of them. */
-      const holder = (places: readonly number[][]): number[] | undefined =>
-        places.length > 0
-          ? places.reduce((a, b) => a.slice(0, shared(a, b)))
-          : undefined;
-      const place = holder(own);
-      const sibling = holder(other);
-      if (place === undefined) return undefined;
-      let length = place.length;
-      if (sibling !== undefined) {
-        const common = shared(place, sibling);
-        // One holds the other.
-        if (common === place.length || common === sibling.length)
-          return undefined;
-        length = common + 1;
-      }
-      return length > 0 ? place.slice(0, length) : undefined;
-    },
+    itemOf,
     tint(place, up) {
       if (up !== undefined) {
         forget();
         endTint();
         const layer = doc.createElement('avc-moved');
         layer.style.cssText = TINT_STYLE;
-        layer.innerHTML = ARROW_SVG;
-        if (!up)
-          (layer.firstElementChild as SVGElement).style.transform =
-            'rotate(180deg)';
+        // With null, for an item that arrives, there is no arrow.
+        if (up !== null) {
+          layer.innerHTML = ARROW_SVG;
+          if (!up)
+            (layer.firstElementChild as SVGElement).style.transform =
+              'rotate(180deg)';
+        }
         doc.documentElement.append(layer);
         // For a visitor who prefers reduced motion it stays as it is, and goes at once.
         layer.animate?.(
@@ -494,7 +622,9 @@ export function createOutline(
       return tint.block;
     },
     end() {
+      waiting.clear();
       endTint();
+      unmark();
       forget();
     },
     corner(text, known, why) {
