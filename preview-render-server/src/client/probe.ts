@@ -923,13 +923,21 @@ export function startProbe(deps: {
     );
   };
 
-  /** Told of what a script changes: the map holds elements, so it is built again when it is asked after that. An element
-   *  can also show or hide with no change of the page's content, as an accordion does. */
-  const watcher = new win.MutationObserver((records) => {
-    if (!pageChanges(records).length) return;
-    map = undefined;
-    recheckSoon();
-  });
+  /** The map holds elements, so it is built again when it is asked after a change of the page. A style or a class changes
+   *  nothing that the map was built from, and a page can animate them without end: such a change can only show, hide or
+   *  move an element, which is read each time the map is asked. */
+  const onChanges = (records: MutationRecord[]): void => {
+    const changes = pageChanges(records);
+    if (
+      changes.some(
+        ({ attributeName }) =>
+          attributeName !== 'style' && attributeName !== 'class',
+      )
+    )
+      map = undefined;
+    if (changes.length) recheckSoon();
+  };
+  const watcher = new win.MutationObserver(onChanges);
   watcher.observe(doc.documentElement, {
     attributes: true,
     characterData: true,
@@ -971,10 +979,9 @@ export function startProbe(deps: {
   let mapLost = false;
   const pageMap = (): PageMap => {
     const lost = isLost();
-    const changed = pageChanges(watcher.takeRecords()).length > 0;
     // The observer is not told of the records taken here.
-    if (changed) recheckSoon();
-    if (changed || lost !== mapLost) map = undefined;
+    onChanges(watcher.takeRecords());
+    if (lost !== mapLost) map = undefined;
     mapLost = lost;
     if (map) return map;
     // After a change of structure no position holds. The text a field had can stand at another item then, so it is not

@@ -183,6 +183,57 @@ describe('the outline of a field in a panel that a script opens', () => {
     await shows(true);
   });
 
+  it.each([
+    [
+      'style',
+      (element: HTMLElement, value: string) => {
+        element.style.transform = `translateX(${value}px)`;
+      },
+      (panel: HTMLElement, open: boolean) => {
+        panel.style.display = open ? 'block' : 'none';
+      },
+    ],
+    [
+      'class',
+      (element: HTMLElement, value: string) => {
+        element.className = `step-${value}`;
+      },
+      (panel: HTMLElement, open: boolean) => {
+        panel.className = open ? 'open' : 'closed';
+      },
+    ],
+  ])(
+    'keeps the map while a script animates a %s, and still follows a panel that one opens and closes',
+    async (_, animate, set) => {
+      document.head.innerHTML = '<style>.closed { display: none }</style>';
+      const bridge = await editing();
+      setOpen(true);
+      await shows(true);
+      await tick(300);
+      const builds = vi.mocked(buildPageMap);
+      builds.mockClear();
+      for (const open of [false, true, false]) {
+        set(select('#panel'), open);
+        for (let count = 1; count <= 25; count += 1) {
+          animate(select('i'), String(count));
+          await tick(10);
+        }
+        await shows(open);
+      }
+      // Asked before the observer hears of the last change.
+      animate(select('i'), '99');
+      mark(bridge, 'Other');
+      expect(builds).not.toHaveBeenCalled();
+
+      // A text that changes with it is another matter.
+      animate(select('i'), '100');
+      select('i').textContent = '1';
+      animate(select('i'), '101');
+      await vi.waitFor(() => expect(builds).toHaveBeenCalledTimes(1));
+      document.head.innerHTML = '';
+    },
+  );
+
   it('does not build the map again for what the outline writes', async () => {
     const bridge = await editing();
     await tick(300);
