@@ -346,6 +346,11 @@ export const es: Strings = {
   itemTitle: (position) => `Elemento ${position}`,
   toFillIn: (count) => (count === 1 ? 'Falta 1' : `Faltan ${count}`),
   saveToKeep: 'Falta guardar',
+  newTag: (label) => `Nuevo · ${label}`,
+  newLine: (name, count) =>
+    count === 0
+      ? `Nuevo: ${name}`
+      : `Nuevo: ${name}, ${count === 1 ? 'falta 1 campo' : `faltan ${count} campos`}`,
   listRange: (min, max) => `de ${min} a ${max}`,
   exactly: (count) => `exactamente ${count}`,
   atLeast: (count) => `mínimo ${count}`,

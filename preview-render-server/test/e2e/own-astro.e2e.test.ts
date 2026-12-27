@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MIDDLEWARE_WARNING } from '../../src/middleware-probe.ts';
 import {
   BUILD_LOG,
   type PreviewServer,
@@ -113,6 +114,14 @@ describe('a site with its own Astro 7.3.1', () => {
       return [...forms].some((form) => text.includes(form));
     });
     expect(offenders).toEqual([]);
+  });
+
+  it('logs no middleware notice, as the site has no middleware', () => {
+    const log = fs.readFileSync(
+      path.join(preview?.buildDir ?? '', BUILD_LOG),
+      'utf8',
+    );
+    expect(log).not.toContain(MIDDLEWARE_WARNING);
   });
 
   it("runs the render worker on the site's Astro", async () => {

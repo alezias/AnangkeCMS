@@ -140,6 +140,7 @@ async function formOf(
     readonly readOnly?: boolean;
     readonly schema?: unknown;
     readonly value?: unknown;
+    readonly onAdded?: (document: string, path: unknown) => void;
   } = {},
 ) {
   const session = createDocumentSession({
@@ -159,6 +160,7 @@ async function formOf(
         previewOrigin={undefined}
         services={SERVICES}
         strings={options.strings ?? en}
+        {...(options.onAdded && { onAdded: options.onAdded })}
       />,
       root,
     );
@@ -926,5 +928,107 @@ describe('a row of one value', () => {
         (child) => child.className,
       ),
     ).toStrictEqual(['row-mark', 'undo-slot', 'row-actions']);
+  });
+});
+
+describe('a list of one length', () => {
+  const pair = { type: 'array', minItems: 2, maxItems: 2 };
+  const card = { type: 'object', properties: { label: { type: 'string' } } };
+  const schema = {
+    type: 'object',
+    properties: {
+      sides: { ...pair, items: card },
+      words: { ...pair, items: { type: 'string' } },
+      types: {
+        ...pair,
+        items: {
+          oneOf: [
+            {
+              type: 'object',
+              required: ['type'],
+              properties: { type: { const: 'spacer' } },
+            },
+          ],
+          cmsDiscriminator: 'type',
+        },
+      },
+    },
+  };
+  const sidesOf = (count: number) => ({
+    sides: Array.from({ length: count }, (_, i) => ({ label: `${i}` })),
+    words: Array.from({ length: count }, (_, i) => `${i}`),
+    types: Array.from({ length: count }, () => ({ type: 'spacer' })),
+  });
+
+  /** What each list offers: its Add button, and the Remove buttons of its rows. */
+  const offers = (root: HTMLElement) =>
+    ['Sides', 'Words', 'Types'].map((label) => {
+      const list = listOf(root, label);
+      return [
+        list.querySelectorAll(':scope > button').length,
+        list.querySelectorAll('.row-remove').length,
+      ];
+    });
+
+  it.each([
+    ['shorter than its length is added to, not removed from', 1, [1, 0]],
+    ['at its length is neither', 2, [0, 0]],
+    ['longer is removed from, not added to', 3, [0, 3]],
+  ])('%s', async (_, count, [add, remove]) => {
+    const { root } = await formOf({ schema, value: sidesOf(count) });
+    expect(offers(root)).toStrictEqual([
+      [add, remove],
+      [add, remove],
+      [add, remove],
+    ]);
+  });
+});
+
+describe('an add', () => {
+  it('tells the path of the new item', async () => {
+    const onAdded = vi.fn();
+    const { root } = await formOf({ onAdded });
+    for (const label of ['Cards', 'Tags']) {
+      const add = listOf(root, label).querySelector<HTMLButtonElement>(
+        ':scope > button',
+      );
+      await act(() => add?.click());
+    }
+    expect(onAdded.mock.calls).toStrictEqual([
+      ['pages/one', ['cards', 3]],
+      ['pages/one', ['tags', 2]],
+    ]);
+  });
+});
+
+describe('a row added after one was removed', () => {
+  it('says what it misses, though it starts with the value the removed one had', async () => {
+    const text = { type: 'string' };
+    const card = {
+      type: 'object',
+      properties: { name: text, tone: { ...text, enum: ['dark', 'light'] } },
+      required: ['name', 'tone'],
+    };
+    const { root } = await formOf({
+      schema: {
+        type: 'object',
+        properties: { cards: { type: 'array', items: card } },
+      },
+      value: {
+        cards: [
+          { name: 'A', tone: 'dark' },
+          { name: 'B', tone: 'dark' },
+        ],
+      },
+    });
+    const cards = listOf(root, 'Cards');
+    const remove = [
+      ...cards.querySelectorAll<HTMLButtonElement>('.row-remove'),
+    ];
+    await act(() => remove[0]?.click());
+    await act(() =>
+      cards.querySelector<HTMLButtonElement>(':scope > button')?.click(),
+    );
+    expect(cards.textContent).toContain(en.toFillIn(1));
   });
 });

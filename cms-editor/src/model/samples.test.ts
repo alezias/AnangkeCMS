@@ -146,6 +146,23 @@ describe('withSamples: what is filled', () => {
     });
   });
 
+  it('fills a row added after one was removed, though it starts with the value the removed one had', () => {
+    const tone = { ...text, enum: ['dark', 'light'] };
+    const tree = treeOf({
+      cards: { type: 'array', items: objectOf({ name: text, tone }) },
+    });
+    const saved = {
+      cards: [
+        { name: 'A', tone: 'dark' },
+        { name: 'B', tone: 'dark' },
+      ],
+    };
+    const data = { cards: [saved.cards[1], { name: '', tone: 'dark' }] };
+    expect(withSamples(tree, data, saved, firstOf)).toStrictEqual({
+      cards: [saved.cards[1], { name: 'Name', tone: 'dark' }],
+    });
+  });
+
   it('takes a block of another type than the saved one for a new one', () => {
     const tree = treeOf({
       blocks: {

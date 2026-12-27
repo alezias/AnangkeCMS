@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 
 import {
+  type AddedItem,
   type PageMessage,
   PROBE_KINDS,
   type ProbeToken,
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as clickModule from './click.ts';
-import type { HoverAsk } from './outline.ts';
+import type { HoverAsk, Spot } from './outline.ts';
 import type { ProbeBridge } from './probe.ts';
 import { startProbe } from './probe.ts';
 
@@ -64,6 +65,8 @@ const outlined = vi.hoisted(() => ({
   /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
   cornerShown: undefined as string | undefined,
   tints: [] as [string, boolean | undefined][],
+  /** What each call of `added` was given. */
+  added: [] as (readonly Spot[])[],
   ended: 0,
   /** The movements of a mouse given to the module, and the last question it was given. */
   points: [] as MouseEvent[],
@@ -94,7 +97,14 @@ vi.mock('./outline.ts', async (importOriginal) => {
             text !== undefined && (known || keeps) ? text : undefined;
           outlined.corners.push(outlined.cornerShown);
         },
-        itemOf: actual.createOutline(win, (element) => element).itemOf,
+        added: (spots: readonly Spot[]) => {
+          outlined.added.push(spots);
+        },
+        itemOf: actual.createOutline(
+          win,
+          (element) => element,
+          () => undefined,
+        ).itemOf,
         end: () => {
           outlined.ended += 1;
         },
@@ -7706,6 +7716,112 @@ describe('startProbe: the highlight', () => {
       h.probe.rendered('/blog/a', ['blog/a'], draft(3));
       await settle();
       expect(outlined.tints).toStrictEqual([]);
+    });
+  });
+
+  describe('the items added since the last save', () => {
+    const items: Record<string, ProbeToken> = {
+      xcms1x: titleToken(['links', 0, 'name']),
+      xcms2x: titleToken(['links', 1, 'name']),
+    };
+    const list = (first: string, second: string): string =>
+      `<ul><li><b>${first}</b></li><li><b>${second}</b></li></ul>`;
+    const item = (index: number, more: Partial<AddedItem> = {}): AddedItem => ({
+      document: 'blog/a',
+      path: ['links', index],
+      tag: 'New · Save to keep',
+      ...more,
+    });
+    const draft = (draftId: number, added?: readonly AddedItem[]) => ({
+      documents: {},
+      media: {},
+      draftId,
+      ...(added && { added }),
+    });
+    const FIRST = [[0, 0, 0]];
+    const SECOND = [[0, 1, 0]];
+
+    async function probedWith(added?: readonly AddedItem[]): Promise<Harness> {
+      outlined.added.length = 0;
+      const h = setup();
+      h.fetch.mockImplementation(async () =>
+        answerWith(list('xcms1x One', 'xcms2x Two'), items),
+      );
+      document.body.innerHTML = list('One', 'Two');
+      h.probe.rendered('/blog/a', ['blog/a'], draft(1, added));
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      return h;
+    }
+
+    it('gives the outline the places of the item and of the one beside it, once the positions are known', async () => {
+      await probedWith([item(1, { mark: 'open', go: 4 }), item(0)]);
+      await vi.waitFor(() =>
+        expect(outlined.added.at(-1)).toStrictEqual([
+          {
+            ...item(1),
+            own: SECOND,
+            other: FIRST,
+            under: false,
+            mark: 'open',
+            go: 4,
+          },
+          { ...item(0), own: FIRST, other: SECOND, under: false },
+        ]),
+      );
+    });
+
+    it.each([
+      ['under the item above', 1, FIRST, SECOND, true],
+      ['under the last item', 2, SECOND, FIRST, true],
+      [
+        'over the item that has its place, at the top of the list',
+        0,
+        FIRST,
+        SECOND,
+        false,
+      ],
+    ])(
+      'puts the line of a left-out item %s',
+      async (_, index, own, other, under) => {
+        await probedWith([item(index, { mark: 'line' })]);
+        await vi.waitFor(() =>
+          expect(outlined.added.at(-1)).toStrictEqual([
+            { ...item(index, { mark: 'line' }), own, other, under },
+          ]),
+        );
+      },
+    );
+
+    it('leaves out an item of a document the page does not read', async () => {
+      await probedWith([item(1, { document: 'blog/other' })]);
+      expect(outlined.added.at(-1)).toStrictEqual([]);
+    });
+
+    it('takes the marks off with a draft that names none', async () => {
+      const h = await probedWith([item(1)]);
+      await vi.waitFor(() => expect(outlined.added.at(-1)).toHaveLength(1));
+      h.probe.rendered('/blog/a', ['blog/a'], draft(2));
+      expect(outlined.added.at(-1)).toStrictEqual([]);
+    });
+
+    it('takes the marks off while the positions are not known', async () => {
+      const h = await probedWith([item(1)]);
+      await vi.waitFor(() => expect(outlined.added.at(-1)).toHaveLength(1));
+      // A list that changes length can put another item at each old place.
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        ...draft(2, [item(1)]),
+        documents: { 'blog/a': { data: { links: [] } } },
+      });
+      expect(outlined.added.at(-1)).toStrictEqual([]);
+    });
+
+    it('loads no outline for a page with nothing added', async () => {
+      const made = outlined.made;
+      await probedWith();
+      expect(outlined.made).toBe(made);
     });
   });
 

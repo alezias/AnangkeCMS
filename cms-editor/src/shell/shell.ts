@@ -6,6 +6,7 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
 import {
+  type AddedItem,
   type ClickMessage,
   type EditorMessage,
   type FieldError,
@@ -27,6 +28,7 @@ import type { DraftStore } from '../model/draft-store.ts';
 import type { FailedPages } from '../model/failed-pages.ts';
 import {
   type ShownFields,
+  sameFieldPath,
   shownFieldsOf,
   withoutNegativeClaims,
 } from '../model/field-map.ts';
@@ -36,6 +38,7 @@ import { mergeOverlay } from '../model/overlay.ts';
 import { samePage } from '../model/page-owner.ts';
 import type { FieldPath } from '../model/paths.ts';
 import type { PreviewCopies } from '../model/preview-copy.ts';
+import { rowNameOf } from '../model/row-title.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
@@ -220,6 +223,8 @@ export interface Shell {
   onShortcut(run: (shortcut: Shortcut) => void): () => void;
   /** The position in the draft's list of a position in the page's, which lacks the rows that are held back. */
   draftRow?(document: string, list: FieldPath, row: number): number;
+  /** A list item was added at this path of the draft: the preview goes to it with the next drafts. */
+  added?(document: string, path: FieldPath): void;
   /** Sets what names the field under the page's resting pointer, in Edit. Returns a function that removes it. */
   onHover(name: (hover: PageHover) => Promise<string | undefined>): () => void;
   /** Whether the preview is in Edit: its clicks report fields. In Browse the clicks are not reported and links navigate. */
@@ -528,10 +533,52 @@ export function createShell(deps: ShellDeps): Shell {
   let liftDue = false;
   let cancelLift: (() => void) | undefined;
 
+  /** The add the preview is still to go to, and the first draft that carried it to the page. Adds are numbered so that
+   *  the page goes to each one once. */
+  let goal:
+    | { document: string; at: FieldPath; draftId?: number | undefined }
+    | undefined;
+  let adds = 0;
+  /** What the page is to show for the rows added since the last save. */
+  function addedItems(made: PreviewCopies): AddedItem[] {
+    const texts = strings();
+    const items = made.added().map((row): AddedItem => {
+      const { document, path, missing, out, plain } = row;
+      const goes =
+        goal?.document === document && sameFieldPath(goal.at, row.at);
+      let tag: string | undefined;
+      let mark: AddedItem['mark'];
+      if (out) {
+        const { item, value, position } = row;
+        const name = rowNameOf(item, value, position, texts.itemTitle);
+        tag = texts.newLine(name, missing);
+        mark = 'line';
+      } else if (!plain) {
+        tag = texts.newTag(
+          missing ? texts.toFillIn(missing) : texts.saveToKeep,
+        );
+        if (missing) mark = 'open';
+      }
+      return {
+        document,
+        path: path as AddedItem['path'],
+        tag,
+        mark,
+        go: goes ? adds : undefined,
+      };
+    });
+    return items.filter((item) => item.tag || item.go);
+  }
+
   const controller = createPreviewController({
     post(message) {
       const target = frameWindow();
-      if (message.type === 'preview:draft') copies?.posted();
+      if (message.type === 'preview:draft') {
+        copies?.posted();
+        // Only the pending add has the newest number: one built into a draft before it does not count.
+        if (goal && message.added?.some((item) => item.go === adds))
+          goal.draftId ??= message.draftId;
+      }
       if (target !== undefined && previewOrigin !== undefined)
         target.postMessage(
           copies === undefined ? message : forPage(message, copies),
@@ -647,6 +694,9 @@ export function createShell(deps: ShellDeps): Shell {
         heldAnswer = event;
       return;
     }
+    // These are the positions of the draft that carried the add, or of a later one: the page has gone there.
+    if ((event.draftId ?? 0) >= (goal?.draftId ?? Number.POSITIVE_INFINITY))
+      goal = undefined;
     const next = shownFieldsOf(event.path, event.documents, event.complete);
     shown.value = next;
     evidence.value = event.complete ? next : undefined;
@@ -1041,11 +1091,16 @@ export function createShell(deps: ShellDeps): Shell {
     if (overlay === undefined) return;
     // The form is drawn again before the copies are made: the pause counts from here.
     const began = performance.now();
-    const send = (entries: Parameters<typeof mergeOverlay>[1]): void =>
+    const send = (entries: Parameters<typeof mergeOverlay>[1]): void => {
+      const added = copies ? addedItems(copies) : [];
       controller.setEnvelope(
-        mergeOverlay(overlay, entries, Object.fromEntries(stagedMedia)),
+        {
+          ...mergeOverlay(overlay, entries, Object.fromEntries(stagedMedia)),
+          added,
+        },
         performance.now() - began,
       );
+    };
     if (copies === undefined) send(drafts.entries());
     else
       void copies.make(drafts.entries()).then((entries) => {
@@ -1256,6 +1311,8 @@ export function createShell(deps: ShellDeps): Shell {
                 : nodeTextOf(texts, lastStatus.node),
             }),
       });
+      // The tags in the page have words of their own.
+      if (copies) sendDrafts();
     },
     report(level, text) {
       update({ message: messageOf(level, text) });
@@ -1311,6 +1368,10 @@ export function createShell(deps: ShellDeps): Shell {
       if (!copies) return row;
       const shown = copies.toPage(document, list) ?? list;
       return Number(copies.toDraft(document, [...shown, row]).at(-1));
+    },
+    added(document, at) {
+      goal = { document, at };
+      adds++;
     },
     onHover(name) {
       hoverNamer = name;

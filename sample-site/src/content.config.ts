@@ -496,7 +496,8 @@ const fixturesStrictCollection = defineCollection({
 });
 
 // Test-only (browser suite): sections of a dark and a light tone, each with an anchor and a switch. Neither field is shown
-// as text, so the outline of either one surrounds its section. The labels are Spanish, as the owner reads them.
+// as text, so the outline of either one surrounds its section. An anchor is lower case letters and hyphens, so a new
+// section is refused until its anchor is written. The labels are Spanish, as the owner reads them.
 const fixturesSectionsCollection = defineCollection({
   loader: glob({ pattern: "**/*.json", base: "src/content/fixtures-sections" }),
   schema: z.object({
@@ -506,7 +507,10 @@ const fixturesSectionsCollection = defineCollection({
         z.object({
           title: z.string().meta({ title: "Título" }),
           note: z.string().meta({ title: "Nota" }),
-          anchor: z.string().meta({ title: "Ancla" }),
+          anchor: z
+            .string()
+            .regex(/^[a-z-]+$/)
+            .meta({ title: "Ancla" }),
           hidden: z.boolean().default(false).meta({ title: "Oculta" }),
           tone: z.enum(["dark", "light"]).meta({ title: "Tono" }),
         }),

@@ -353,7 +353,60 @@ describe('what a list still misses', () => {
   });
 });
 
+const union = (): FieldNode => ({
+  kind: 'union',
+  path: 'r[]',
+  label: 'R',
+  hidden: false,
+  discriminator: 'type',
+  branches: [],
+});
+
+/** A list's item: a required group of these required fields. */
+function groupOf(properties: Record<string, unknown>): FieldNode {
+  const item = {
+    type: 'object',
+    properties,
+    required: Object.keys(properties),
+  };
+  const [list] = fieldTree({
+    document: { format: 'json' },
+    entry: {
+      schema: {
+        type: 'object',
+        properties: { rows: { type: 'array', items: item } },
+      },
+    },
+  }).fields;
+  if (list?.kind !== 'list') throw new Error('no list');
+  return list.item;
+}
+
 describe('the saved row of each row', () => {
+  const text = { type: 'string' };
+
+  it('keeps a link whose two values both changed as the saved one', () => {
+    const item = groupOf({ label: text, href: text });
+    const saved = [{ label: 'A', href: '/a' }];
+    expect(
+      savedRowsOf([{ label: 'B', href: '/b' }], saved, item),
+    ).toStrictEqual([saved[0]]);
+  });
+
+  it('keeps an edited row that only shares what Add gives, where another was removed', () => {
+    const item = groupOf({
+      title: text,
+      tone: { ...text, enum: ['dark', 'light'] },
+    });
+    const saved = [
+      { title: 'One', tone: 'dark' },
+      { title: 'Two', tone: 'dark' },
+    ];
+    expect(
+      savedRowsOf([{ title: 'Dos', tone: 'dark' }], saved, item),
+    ).toStrictEqual([saved[0]]);
+  });
+
   it('pairs a row by equality, then by a value it kept, and leaves a new row unpaired', () => {
     const saved = [{ title: 'One', note: '' }, { title: 'Two' }];
     expect(
@@ -367,8 +420,23 @@ describe('the saved row of each row', () => {
   it('does not pair blocks of two types', () => {
     const saved = [{ type: 'a', title: 'One' }];
     expect(
-      savedRowsOf([{ type: 'b', title: 'One' }], saved, 'type'),
+      savedRowsOf([{ type: 'b', title: 'One' }], saved, union()),
     ).toStrictEqual([undefined]);
+  });
+
+  it('pairs no row at its place with one of another type, or with one already paired', () => {
+    expect(
+      savedRowsOf(
+        [{ type: 'b', title: 'N' }],
+        [{ type: 'a', title: 'One' }],
+        union(),
+      ),
+    ).toStrictEqual([undefined]);
+    const saved = [{ title: 'One' }];
+    expect(savedRowsOf([{ title: 'New' }, saved[0]], saved)).toStrictEqual([
+      undefined,
+      saved[0],
+    ]);
   });
 
   it('pairs an edited value of a list of values, and not an empty one', () => {
@@ -377,5 +445,120 @@ describe('the saved row of each row', () => {
       'old',
     ]);
     expect(savedRowsOf(['a'], undefined)).toStrictEqual([undefined]);
+  });
+});
+
+describe('a saved row that was edited, and a row made by Add', () => {
+  const text = { type: 'string' };
+  const item = groupOf({
+    name: text,
+    tone: { ...text, enum: ['dark', 'light'] },
+  });
+  const a = { name: 'A', tone: 'dark' };
+  const b = { name: 'B', tone: 'dark' };
+  const c = { name: 'C', tone: 'dark' };
+  const saved = [a, b, c];
+  /** What Add gives, and what is left of a row once its name is cleared. */
+  const blank = () => ({ name: '', tone: 'dark' });
+
+  it.each<[string, readonly unknown[], readonly unknown[]]>([
+    ['the first row, one field cleared', [blank(), b, c], [a, b, c]],
+    ['a middle row, one field cleared', [a, blank(), c], [a, b, c]],
+    ['the last row, one field cleared', [a, b, blank()], [a, b, c]],
+    ['every row cleared', [blank(), blank(), blank()], [a, b, c]],
+    ['every value changed', [{ name: 'X', tone: 'light' }, b, c], [a, b, c]],
+    ['a reordered list, a moved row cleared', [b, blank(), c], [b, a, c]],
+    ['a row removed, the one after it cleared', [blank(), c], [a, c]],
+    [
+      'a row removed, the last one edited',
+      [a, { name: 'Z', tone: 'dark' }],
+      [a, b],
+    ],
+    // The same values as removing the last row and adding one.
+    ['the last row cleared, or removed and added', [a, b, blank()], [a, b, c]],
+  ])('reads as saved: %s', (_name, rows, expected) => {
+    expect(savedRowsOf(rows, saved, item)).toStrictEqual(expected);
+  });
+
+  it.each<[string, readonly unknown[], readonly unknown[]]>([
+    ['added at the end', [a, b, c, blank()], [a, b, c, undefined]],
+    ['added and moved up', [blank(), a, b, c], [undefined, a, b, c]],
+    ['the first row removed, one added', [b, c, blank()], [b, c, undefined]],
+    ['a middle row removed, one added', [a, c, blank()], [a, c, undefined]],
+    [
+      'a middle row removed, one added and filled in part',
+      [a, c, { name: '', tone: 'light' }],
+      [a, c, undefined],
+    ],
+  ])('reads as added: %s', (_name, rows, expected) => {
+    expect(savedRowsOf(rows, saved, item)).toStrictEqual(expected);
+  });
+
+  it('reads a row as added that lacks a switch the saved one has, which no edit takes out', () => {
+    const switched = groupOf({ name: text });
+    const withSwitch: FieldNode = {
+      ...switched,
+      ...(switched.kind === 'group' && {
+        fields: [
+          ...switched.fields,
+          {
+            kind: 'boolean',
+            key: 'off',
+            path: 'off',
+            label: 'Off',
+            hidden: false,
+          },
+        ],
+      }),
+    };
+    const rows = [
+      { name: 'A', off: false },
+      { name: 'B', off: false },
+    ];
+    expect(
+      savedRowsOf([rows[0], { name: '' }], rows, withSwitch),
+    ).toStrictEqual([rows[0], undefined]);
+    expect(
+      savedRowsOf([rows[0], { name: '', off: false }], rows, withSwitch),
+    ).toStrictEqual(rows);
+  });
+
+  it('pairs a block by its type: cleared it is the saved one, of another type it is added', () => {
+    const block = (type: string, fields: Record<string, unknown>) => ({
+      type: 'object',
+      properties: { type: { ...text, const: type }, ...fields },
+      required: ['type', ...Object.keys(fields)],
+    });
+    const [list] = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            blocks: {
+              type: 'array',
+              items: {
+                cmsDiscriminator: 'type',
+                oneOf: [
+                  block('quote', { words: text }),
+                  block('image', { alt: text }),
+                ],
+              },
+            },
+          },
+        },
+      },
+    }).fields;
+    if (list?.kind !== 'list') throw new Error('no list');
+    const blocks = [
+      { type: 'quote', words: 'One' },
+      { type: 'image', alt: 'Two' },
+    ];
+    expect(
+      savedRowsOf([{ type: 'quote', words: '' }, blocks[1]], blocks, list.item),
+    ).toStrictEqual(blocks);
+    expect(
+      savedRowsOf([blocks[0], { type: 'quote', words: '' }], blocks, list.item),
+    ).toStrictEqual([blocks[0], undefined]);
   });
 });

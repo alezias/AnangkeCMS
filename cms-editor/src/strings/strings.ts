@@ -391,6 +391,10 @@ export interface Strings {
   /** The chip of a list item: how many of its fields are to fill in, and the sign that an added item needs a Save. */
   readonly toFillIn: (count: number) => string;
   readonly saveToKeep: string;
+  /** The tag in the preview of an item added since the last save: `label` is its chip's words. */
+  readonly newTag: (label: string) => string;
+  /** The line that stands where an added item would go while the preview leaves it out. */
+  readonly newLine: (name: string, count: number) => string;
   /** The limits of a list, beside its name: a range, or one of the three below. */
   readonly listRange: (min: number, max: number) => string;
   readonly exactly: (count: number) => string;

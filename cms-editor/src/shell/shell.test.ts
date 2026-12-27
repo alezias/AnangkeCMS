@@ -5351,13 +5351,26 @@ describe('what the site refuses of a draft is held back from the preview', () =>
   const text = { type: 'string' };
 
   /** A ready shell on page `/`, with a draft of a page whose rows have a name and a code, and its copies. */
-  async function heldShell(rows: readonly unknown[]) {
+  /** `whole`: a second document, whose file is a list and is edited as one json field. */
+  async function heldShell(
+    rows: readonly unknown[],
+    strings?: () => Strings,
+    whole?: string,
+  ) {
     const drafts = createDraftStore();
+    if (whole !== undefined) {
+      drafts.open(whole, { revision: 'r1', value: ['a'] });
+      drafts.set(whole, [1], 'b');
+    }
     drafts.open(KEY, { revision: 'r1', value: { title: 'T', rows: [old] } });
     drafts.set(KEY, ['rows'], rows);
     const row = {
       type: 'object',
-      properties: { name: text, code: text },
+      properties: {
+        name: text,
+        code: text,
+        words: { type: 'array', items: text },
+      },
       required: ['name', 'code'],
     };
     const tree = fieldTree({
@@ -5370,19 +5383,33 @@ describe('what the site refuses of a draft is held back from the preview', () =>
         },
       },
     });
+    const listTree = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: { type: 'array', items: text } },
+      value: ['a'],
+    });
     const copies = createPreviewCopies({
-      treeOf: async () => ({ tree, format: 'json', unreadable: false }),
+      treeOf: async (key) => ({
+        tree: key === whole ? listTree : tree,
+        format: 'json',
+        unreadable: false,
+      }),
       savedOf: (key) => drafts.savedAt(key, []),
       firstOf: async () => undefined,
     });
-    const h = harness({ status: statusBody('ready'), drafts, copies });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts,
+      copies,
+      ...(strings && { strings }),
+    });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     const page = (data: unknown): void =>
       h.deliver({ source: h.frame, origin: ORIGIN, data });
     page(readyOf('/'));
-    /** Sends the copies made so far. */
-    const sent = async (): Promise<void> => {
+    /** Waits until the copies of the newest change wait for the pause before their send. */
+    const queued = async (): Promise<void> => {
       await vi.waitFor(() =>
         expect(
           h.timers.some(
@@ -5392,6 +5419,10 @@ describe('what the site refuses of a draft is held back from the preview', () =>
         ).toBe(true),
       );
       await new Promise((resolve) => setTimeout(resolve));
+    };
+    /** Sends the copies made so far. */
+    const sent = async (): Promise<void> => {
+      await queued();
       for (const timer of h.timers)
         if (!timer.cancelled && !timer.done && timer.ms === DRAFT_PAUSE_MS) {
           timer.done = true;
@@ -5416,7 +5447,7 @@ describe('what the site refuses of a draft is held back from the preview', () =>
     /** The rows of the newest draft the page got. */
     const rowsSent = () => posted('preview:draft').at(-1)?.documents[KEY]?.rows;
     await sent();
-    return { h, page, sent, posted, refuse, render, rowsSent, drafts };
+    return { h, page, queued, sent, posted, refuse, render, rowsSent, drafts };
   }
 
   it('sends the samples, then the draft without the refused row, with nothing said', async () => {
@@ -5449,6 +5480,182 @@ describe('what the site refuses of a draft is held back from the preview', () =>
     expect(held.h.shell.view.value.draftErrors).toStrictEqual([
       { key: KEY, path: ['rows', 0, 'code'], message: 'no' },
     ]);
+  });
+
+  /** The added items the newest draft names. */
+  const addedOf = (held: Awaited<ReturnType<typeof heldShell>>) =>
+    held.posted('preview:draft').at(-1)?.added;
+
+  it('names the added rows with their tags, a tint for one with something to fill in', async () => {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newTag(en.toFillIn(2)),
+        mark: 'open',
+        go: undefined,
+      },
+    ]);
+    held.drafts.set(KEY, ['rows', 1], { name: 'N', code: 'B2' });
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newTag(en.saveToKeep),
+        mark: undefined,
+        go: undefined,
+      },
+    ]);
+  });
+
+  it('sends the drafts with a document whose whole file is one field, which has no added rows', async () => {
+    const list = 'pages/list';
+    const held = await heldShell(
+      [old, { name: '', code: '' }],
+      undefined,
+      list,
+    );
+    const posted = held.posted('preview:draft').at(-1);
+    expect(Object.keys(posted?.documents ?? {}).sort()).toStrictEqual(
+      [KEY, list].sort(),
+    );
+    expect(
+      addedOf(held)?.map((item: { document: string }) => item.document),
+    ).toStrictEqual([KEY]);
+  });
+
+  it('names none once the document is as it was saved', async () => {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    held.drafts.set(KEY, ['rows'], [old]);
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(held.posted('preview:draft').at(-1)).not.toHaveProperty('added');
+  });
+
+  it('names a line where a row that is left out would be', async () => {
+    const held = await heldShell([old, { name: 'N', code: 'x' }]);
+    held.refuse(['rows', 1, 'code']);
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([old]);
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newLine('N', 0),
+        mark: 'line',
+        go: undefined,
+      },
+    ]);
+  });
+
+  /** The shell with a row to fill in, rendered, and what moves the add on. */
+  async function adding() {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    const idNow = (): number => held.posted('preview:draft').at(-1)?.draftId;
+    const goes = () => addedOf(held)?.map((item: { go?: number }) => item.go);
+    const add = (): void => held.h.shell.added?.(KEY, ['rows', 1]);
+    const edit = (name: string): void => {
+      held.drafts.set(KEY, ['rows', 1, 'name'], name);
+      held.h.shell.draftsChanged();
+    };
+    const change = async (name: string): Promise<void> => {
+      edit(name);
+      await held.sent();
+    };
+    /** The page's probe answers for the render of this draft. */
+    const probed = (draftId: number): void =>
+      held.page(shownOf('/', {}, true, draftId));
+    held.render();
+    probed(idNow());
+    return { ...held, idNow, goes, add, edit, change, probed };
+  }
+
+  it('has the page go to the row just added, until the page has its positions', async () => {
+    const t = await adding();
+    t.add();
+    await t.change('A');
+    expect(t.goes()).toStrictEqual([1]);
+    await t.change('B');
+    expect(t.goes()).toStrictEqual([1]);
+    // The answer carries the draft of the render its probe started with.
+    t.render();
+    t.probed(t.idNow());
+    await t.change('C');
+    expect(t.goes()).toStrictEqual([undefined]);
+  });
+
+  it('keeps the add to go to when a probe answers after it is queued and before it is posted', async () => {
+    const t = await adding();
+    const before = t.idNow();
+    t.add();
+    t.edit('A');
+    await t.queued();
+    t.probed(before);
+    await t.change('B');
+    expect(t.goes()).toStrictEqual([1]);
+  });
+
+  it('keeps the add to go to through the answer of an earlier draft', async () => {
+    const t = await adding();
+    const before = t.idNow();
+    t.add();
+    await t.change('A');
+    // The render of the add has landed, and the probe that started before it answers.
+    t.render();
+    t.probed(before);
+    await t.change('B');
+    expect(t.goes()).toStrictEqual([1]);
+  });
+
+  it('keeps a second add to go to when the first one is answered', async () => {
+    const t = await adding();
+    t.add();
+    await t.change('A');
+    const first = t.idNow();
+    t.render();
+    t.add();
+    // The first add's answer arrives before the second one has gone out.
+    t.edit('B');
+    await t.queued();
+    t.probed(first);
+    await t.change('C');
+    expect(t.goes()).toStrictEqual([2]);
+    t.probed(first);
+    await t.change('D');
+    expect(t.goes()).toStrictEqual([2]);
+    t.render();
+    t.probed(t.idNow());
+    await t.change('E');
+    expect(t.goes()).toStrictEqual([undefined]);
+  });
+
+  it('has the page go to an added value, which has no tag', async () => {
+    const held = await heldShell([old]);
+    held.h.shell.added?.(KEY, ['rows', 0, 'words', 0]);
+    held.drafts.set(KEY, ['rows', 0, 'words'], ['one']);
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 0, 'words', 0],
+        tag: undefined,
+        mark: undefined,
+        go: 1,
+      },
+    ]);
+  });
+
+  it('writes the tags again in another language', async () => {
+    let strings: Strings = en;
+    const held = await heldShell([old, { name: '', code: '' }], () => strings);
+    strings = es;
+    held.h.shell.relabel();
+    await held.sent();
+    expect(addedOf(held)?.[0]?.tag).toBe(es.newTag(es.toFillIn(2)));
   });
 
   it('corrects the copies of one change twice at most, and again after the next change', async () => {
