@@ -128,7 +128,6 @@ export async function openPreview(
         requestId: before,
         document,
         path,
-        relative: true,
       };
       iframe.contentWindow?.postMessage(message, origin);
       return vi.waitFor(() => {

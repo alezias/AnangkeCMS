@@ -32,7 +32,7 @@ import {
 } from './model/persist.ts';
 import { createPreviewCopies } from './model/preview-copy.ts';
 import {
-  type PreviewSettings,
+  createPreviewControl,
   readPreviewSettings,
   writePreviewSettings,
 } from './model/preview-width.ts';
@@ -230,11 +230,10 @@ if (root) {
   const siteName = signal(site);
   const panelHidden = readPanelHidden(storage);
   const panelWidth = readPanelWidth(storage);
-  const preview = {
-    initial: readPreviewSettings(storage),
-    onChange: (settings: PreviewSettings) =>
-      writePreviewSettings(storage, settings),
-  };
+  const preview = createPreviewControl(
+    readPreviewSettings(storage),
+    (settings) => writePreviewSettings(storage, settings),
+  );
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {

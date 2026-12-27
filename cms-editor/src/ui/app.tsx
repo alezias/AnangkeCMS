@@ -77,6 +77,10 @@ import {
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
+import {
+  createPreviewControl,
+  type PreviewControl,
+} from '../model/preview-width.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import { saveNoticeOf } from '../model/save-notice.ts';
 import type {
@@ -99,7 +103,7 @@ import type { ContentReveal, ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { type ClickPoint, Frame, type PreviewControl } from './frame.tsx';
+import { type ClickPoint, Frame } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PageSwitch } from './page-switch.tsx';
@@ -148,7 +152,7 @@ export interface AppProps {
   /** The panel's width as the browser kept it, in CSS pixels, and the action that keeps a new width. */
   readonly panelWidth?: number;
   readonly onPanelWidth?: (width: number) => void;
-  /** The preview's width and Fit as the browser kept them, and the action that keeps a new choice. */
+  /** The preview's width and Fit. Without it they start at the defaults and no choice is kept. */
   readonly preview?: PreviewControl;
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
@@ -195,7 +199,7 @@ export function App({
   onPanelHidden,
   panelWidth = DEFAULT_PANEL_WIDTH,
   onPanelWidth,
-  preview,
+  preview: kept,
   workflow,
   restoration,
   persistence,
@@ -213,6 +217,8 @@ export function App({
   undo,
 }: AppProps) {
   const view = shell.view.value;
+  const ownPreview = useMemo(() => createPreviewControl(), []);
+  const preview = kept ?? ownPreview;
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
   useEffect(() => () => workflow?.dispose(), [workflow]);
   useEffect(() => () => undo?.dispose(), [undo]);
@@ -256,6 +262,10 @@ export function App({
   };
   const listTab = contentTree === undefined ? 'page' : tab;
   const formOpen = session.current.value !== undefined;
+  const formKey = session.current.value?.key;
+  useEffect(() => {
+    if (formKey !== undefined) shell.showFields(formKey);
+  }, [formKey, shell]);
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
   // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
   const openedFrom = useRef<string | undefined>(undefined);
@@ -1304,6 +1314,7 @@ export function App({
                 shown={shell.shown.value}
                 onScrollTo={shell.scrollTo}
                 onHighlight={shell.highlight}
+                preview={preview}
                 onMoved={shell.moved}
                 onAdded={shell.added}
                 previewOrigin={originOf(view.frameSrc)}
@@ -1475,7 +1486,7 @@ export function App({
           toggle: togglePanel,
           toggleRef: panelToggle,
         }}
-        {...(preview === undefined ? {} : { preview })}
+        preview={preview}
         firstBuild={view.firstBuild}
         note={note}
         question={

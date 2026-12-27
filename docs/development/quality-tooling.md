@@ -121,24 +121,28 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 8990 B gzipped (measured 8984 B;
+    first page that takes them, stays under 13111 B gzipped (measured 12811 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
     input, and from 8730 for what each position says for the page map: how the
-    value is present there, and the text of an element that shows it).
+    value is present there, and the text of an element that shows it, and from
+    8990 for the page map itself, which decides where every field stands in
+    place of the older rules).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    3150 B gzipped (measured 3133 B, with the field's tag and the tag that
+    3528 B gzipped (measured 3228 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
-    the pointer, and from 2600 for the outline, fading tint, tag and line of added items).
+    the pointer, from 2600 for the outline, fading tint, tag and line of added items, and
+    from 3150 for the broken line of a field that nobody sees now, and for a tag
+    that stays inside the right side of the view).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 138659 B, budget 138959 B), because the browser downloads the
+    budget (measured 139712 B, budget 140012 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -375,6 +379,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was set to 138959 B, the measured size plus 300 B, for numbering the
     rows that Add makes, so that one added where a removed one stood is still
     told as new until a save stores it: 201 B on top of the 138458 B before it.
+    It was set to 140012 B, the measured size plus 300 B, for the size of the
+    preview that shows a field hidden at this one (the search through the sizes,
+    the note and its link in both languages), and for a form whose icons and
+    marks follow the page's own answers: 1053 B on top of the 138659 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

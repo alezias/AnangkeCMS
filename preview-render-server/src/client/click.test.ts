@@ -144,7 +144,7 @@ describe('the field a click stands for', () => {
       body: document.body,
       tokens,
       located,
-      invalidated: new Set<string>(),
+      invalidated: false,
       at: (element: Element) => candidates.get(element),
       trustedElement: (locator: Locator) => elementAt(locator),
       trusted: () => true,
@@ -293,7 +293,7 @@ describe('the field a click stands for', () => {
   });
 
   it.each([
-    ['its document is invalidated', { invalidated: new Set(['blog/a']) }],
+    ['its document is invalidated', { invalidated: true }],
     ['its position is not trusted', { trustedElement: () => undefined }],
     ['nothing was located', { located: undefined }],
   ])('takes no blocks of a body when %s', (_, over) => {
@@ -340,7 +340,7 @@ describe('the fields around a clicked element', () => {
       body: document.body,
       tokens,
       located,
-      invalidated: new Set<string>(),
+      invalidated: false,
       at: (element) => {
         const found = [...located].flatMap(([key, field]) =>
           field.locators
@@ -464,11 +464,7 @@ describe('the fields around a clicked element', () => {
       [token('title'), 'one'],
     ]);
     expect(
-      resolveClick(
-        { ...page, invalidated: new Set(['blog/a']) },
-        at('card'),
-        null,
-      ),
+      resolveClick({ ...page, invalidated: true }, at('card'), null),
     ).toBeUndefined();
   });
 
@@ -706,7 +702,7 @@ describe('what stands around a click', () => {
       body: document.body,
       tokens,
       located,
-      invalidated: new Set<string>(),
+      invalidated: false,
       at: (element) =>
         [...places]
           .filter(([, found]) => found === element)
@@ -840,18 +836,14 @@ describe('what stands around a click', () => {
     expect(clues(page, 't').near).toEqual([near(['hero', 'title'])]);
   });
 
-  it('takes no clue from a data attribute, a stale document or an element that does not show its field', () => {
-    const html =
-      '<div><p id="d">a</p><p id="s">b</p><p id="u">c</p><p id="t">t</p></div>';
+  it('takes no clue from a data attribute or an element that does not show its field', () => {
+    const html = '<div><p id="d">a</p><p id="u">c</p><p id="t">t</p></div>';
     const fields: [ProbeToken, string, string?][] = [
       [of(HOME, 'title'), 'd', 'data-json'],
-      [of('data:stale', 'title'), 's'],
       [of('data:moved', 'title'), 'u'],
       [of(TEA, 'name'), 't'],
     ];
-    const page = pageOf(html, fields, {
-      invalidated: new Set(['data:stale']),
-    });
+    const page = pageOf(html, fields);
     const trustedElement = page.trustedElement;
     page.trustedElement = (locator, token) =>
       token.document === 'data:moved'

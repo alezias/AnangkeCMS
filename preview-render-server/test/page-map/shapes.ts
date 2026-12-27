@@ -34,10 +34,10 @@ export const SHAPES: Shape[] = [
     expect: {
       'p/a#title': 'own t',
       'p/a#lead': 'own x',
-      'p/a#noindex': 'near b',
+      'p/a#noindex': 'page',
       'p/other#title': 'none',
     },
-    // The page's own document at the whole main part says nothing of what was clicked.
+    // The page's own document at the whole main part says nothing of a field, nor of what was clicked.
     clicks: { t: 'p/a#title', b: '' },
   },
   {
@@ -46,6 +46,25 @@ export const SHAPES: Shape[] = [
     html: `<main id="m"><h1 id="t">{p/a#title}</h1><p>{p/a#lead}</p></main>`,
     expect: { 'p/a#title': 'own t', 'p/a#noindex': 'page' },
     clicks: { m: '' },
+  },
+  {
+    name: 'an own document in a wrapper beside an empty column',
+    own: 'p/a',
+    html: `<main><article id="x"><h1>{p/a#title}</h1><p>{p/a#lead}</p></article><aside></aside></main>`,
+    expect: { 'p/a#': 'own x', 'p/a#noindex': 'page' },
+    clicks: { x: '' },
+  },
+  {
+    // Only the whole document gives no box: its one section still shows where the section is.
+    name: 'a page with one section',
+    own: 'p/a',
+    html: `<main><section id="s"><h2>{p/a#sections.0.title}</h2><p>{p/a#sections.0.text}</p></section></main>`,
+    expect: {
+      'p/a#sections.0.anchor': 'near s',
+      'p/a#sections.0': 'own s',
+      'p/a#noindex': 'page',
+    },
+    clicks: { s: 'p/a#sections.0' },
   },
   {
     name: 'the own document beside another block',
@@ -59,9 +78,9 @@ export const SHAPES: Shape[] = [
     own: 'p/a',
     html: `<main><div id="b"><h1>{p/a#title}</h1><p>{p/a#lead}</p><p id="n">1,250.00</p><time datetime="2026-03-04">4 March</time></div></main>`,
     expect: {
-      'p/a#seats': 'near b',
-      'p/a#date': 'near b',
-      'p/a#level': 'near b',
+      'p/a#seats': 'page',
+      'p/a#date': 'page',
+      'p/a#level': 'page',
     },
     clicks: { n: '' },
   },
@@ -161,6 +180,13 @@ export const SHAPES: Shape[] = [
     expect: { 'r/ana#name': 'own by', 'b/x#author': 'own by' },
   },
   {
+    name: 'cards that name the same author',
+    html: `<main><ul><li id="c1"><h3>{b/x#title}</h3><div id="by1"><b>{r/ana#name}</b><i>{r/ana#role}</i></div></li><li id="c2"><h3>{b/y#title}</h3><div id="by2"><b>{r/ana#name}</b><i>{r/ana#role}</i></div></li></ul></main><footer><p>{r/bea#name}</p></footer>`,
+    refs: { 'b/x#author': 'r/ana', 'b/y#author': 'r/ana' },
+    // Each card's author is the one in that card.
+    expect: { 'b/x#author': 'own by1', 'b/y#author': 'own by2' },
+  },
+  {
     name: 'a list with one item',
     html: `<main><section id="s"><h2>{p/a#title}</h2><ul id="u"><li id="c"><b id="n">{p/a#items.0.name}</b> <i>{p/a#items.0.text}</i></li></ul></section></main>`,
     expect: {
@@ -212,7 +238,7 @@ export const SHAPES: Shape[] = [
     own: 'q/x',
     html: `<main><div id="w" data-event="{q/x#name} {q/x#code} {q/x#sessions.0.code} {q/x#sessions.1.code}"><h1 id="t">{q/x#name}</h1><p>{q/x#text}</p><div><button id="v1">{q/x#sessions.0.title}</button><button id="v2">{q/x#sessions.1.title}</button></div></div></main>`,
     expect: {
-      'q/x#code': 'near w',
+      'q/x#code': 'page',
       'q/x#sessions.0.code': 'near v1',
       'q/x#name': 'own t',
     },
@@ -267,7 +293,7 @@ export const SHAPES: Shape[] = [
     name: 'a text that a script draws',
     own: 'p/a',
     html: `<main><div id="b"><h1>{p/a#title}</h1><p>{p/a#lead}</p><script type="application/json">{p/a#toast}</script><div></div></div></main>`,
-    expect: { 'p/a#toast': 'near b' },
+    expect: { 'p/a#toast': 'page' },
   },
   {
     name: 'the same document in two sections',
@@ -314,7 +340,7 @@ export const SHAPES: Shape[] = [
     name: 'a label of a shared document on the page of a document in the menu',
     own: 'd/x',
     html: `<nav><a id="n">{d/x#title}</a><a>{d/y#title}</a></nav><main><article><h1>{d/x#title}</h1><p>{d/x#lead}</p><div id="w"><b>{s/tools#copy}</b></div></article></main>`,
-    expect: { 's/tools#copy': 'own b', 'd/x#order': 'near article' },
+    expect: { 's/tools#copy': 'own b', 'd/x#order': 'page' },
     clicks: { w: 's/tools#copy' },
   },
   {
@@ -434,7 +460,7 @@ export const SHAPES: Shape[] = [
     html: `<header><ul><li><a>{c/x#title}</a></li><li id="my"><a>{c/y#title}</a></li></ul></header><main><div id="b"><h1 id="t">{c/x#title}</h1><p>{c/x#text}</p></div></main>`,
     expect: {
       'c/x#title': 'own t',
-      'c/x#order': 'near b',
+      'c/x#order': 'page',
       'c/y#order': 'near my',
     },
   },
@@ -514,7 +540,7 @@ export const SHAPES: Shape[] = [
     expect: {
       'b/a#data.title': 'own t',
       'b/a#body': 'own p1',
-      'b/a#data.draft': 'near x',
+      'b/a#data.draft': 'page',
       'b/a#': 'own x',
     },
     clicks: { p1: 'b/a#body' },
@@ -653,7 +679,7 @@ export const SHAPES: Shape[] = [
     name: 'an own document that is all of a page with no main part',
     own: 'p/a',
     html: `<nav>Menu</nav><div id="d"><h1>{p/a#title}</h1><p>{p/a#lead}</p></div>`,
-    expect: { 'p/a#noindex': 'near d' },
+    expect: { 'p/a#noindex': 'page' },
     clicks: { d: '' },
   },
   {
@@ -682,7 +708,7 @@ export const SHAPES: Shape[] = [
     own: 'p/a',
     refs: { 'p/a#author': 'u/ana' },
     html: `<main><div id="d"><h1>{p/a#title}</h1><p>{p/a#lead}</p></div></main>`,
-    expect: { 'p/a#author': 'near d', 'u/ana#name': 'none' },
+    expect: { 'p/a#author': 'page', 'u/ana#name': 'none' },
   },
   {
     name: 'a form whose words are the values of its controls',
@@ -892,7 +918,7 @@ export const SHAPES: Shape[] = [
     name: 'a mark for the own document around the main part',
     own: 'p/a',
     html: `<div id="w" data-cms="p/a"><h1>{p/a#title}</h1><main><p id="l">{p/a#lead}</p></main></div>`,
-    expect: { 'p/a#noindex': 'near w' },
+    expect: { 'p/a#noindex': 'page' },
     clicks: { w: '', l: 'p/a#lead' },
   },
   {

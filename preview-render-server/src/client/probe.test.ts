@@ -60,6 +60,8 @@ const outlined = vi.hoisted(() => ({
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
   /** The tag each show was given, in the order of `calls`. */
   texts: [] as (string | undefined)[],
+  /** Whether each show was for a field that nobody sees, in the order of `calls`. */
+  broken: [] as (boolean | undefined)[],
   /** The text each corner tag shows after a call: undefined for a hide. */
   corners: [] as (string | undefined)[],
   /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
@@ -83,9 +85,11 @@ vi.mock('./outline.ts', async (importOriginal) => {
           next: Element | undefined,
           why?: 'field' | 'positions',
           text?: string,
+          broken?: boolean,
         ) => {
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
+          outlined.broken.push(broken);
         },
         corner: (
           text: string | undefined,
@@ -406,7 +410,6 @@ describe('startProbe: scroll-to', () => {
     harness = setup();
     harness.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 5,
       document: 'blog/a',
       path: ['title'],
@@ -1361,7 +1364,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     } as DOMRect);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['cards', 1, 'title'],
@@ -1769,7 +1771,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     } as DOMRect);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['title'],
@@ -1783,7 +1784,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 1,
       found: 'yes',
-      via: 'self',
     });
 
     // There is no image where the probe saw it, and an image has no text
@@ -1791,7 +1791,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<p>Something</p><span>Other</span>';
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 2,
       document: 'blog/a',
       path: ['cover'],
@@ -2013,7 +2012,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 1,
       document: 'blog/a',
       path: ['title'],
@@ -2027,19 +2025,16 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 1,
       found: 'yes',
-      via: 'self',
     });
 
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 2,
       document: 'blog/b',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 3,
       document: 'blog/a',
       path: ['other'],
@@ -2082,7 +2077,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const hiddenScrolled = scrollSpy();
     hidden.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 4,
       document: 'blog/a',
       path: ['title'],
@@ -2096,7 +2090,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 4,
       found: 'hidden',
-      via: 'self',
+      size: true,
     });
   });
 
@@ -2105,7 +2099,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<main><p>Hello</p><p>Hello</p></main>';
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 5,
       document: 'blog/a',
       path: ['title'],
@@ -2120,7 +2113,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<main><p>Other</p></main>';
     h2.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 6,
       document: 'blog/a',
       path: ['title'],
@@ -2159,7 +2151,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 8,
       document: 'blog/a',
       path: ['title'],
@@ -2173,7 +2164,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 8,
       found: 'yes',
-      via: 'self',
     });
   });
 
@@ -2205,7 +2195,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 7,
       document: 'blog/a',
       path: ['link'],
@@ -2219,7 +2208,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 7,
       found: 'yes',
-      via: 'self',
     });
   });
 
@@ -2604,7 +2592,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 10,
       document: 'blog/a',
       path: ['title'],
@@ -2909,21 +2896,21 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       expect(path).toBeDefined();
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: index + 1,
         document: 'blog/a',
         path: path as (string | number)[],
       });
     });
-    expect(scrolled.map((element) => element.id)).toEqual(ids);
+    // An attribute that shows its value to nobody answers a click, and is no place to go to.
+    const shown = ids.slice(0, 4);
+    expect(scrolled.map((element) => element.id)).toEqual(shown);
     expect(
       h.sent.filter((message) => message.type === 'preview:scroll-result'),
     ).toEqual(
-      ids.map((_id, index) => ({
+      ids.map((id, index) => ({
         type: 'preview:scroll-result',
         requestId: index + 1,
-        found: 'yes',
-        via: 'self',
+        found: shown.includes(id) ? 'yes' : 'no',
       })),
     );
   });
@@ -3111,14 +3098,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await failDueProbe(h);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 20,
       document: 'blog/a',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 21,
       document: 'blog/a',
       path: ['cover'],
@@ -3131,7 +3116,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 20,
       found: 'yes',
-      via: 'self',
     });
     expect(
       h.sent.find(
@@ -3365,14 +3349,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     ]);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 30,
       document: 'b/two',
       path: ['title'],
     });
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 31,
       document: 'b/two',
       path: ['image'],
@@ -3385,7 +3367,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 30,
       found: 'yes',
-      via: 'self',
     });
     expect(
       h.sent.find(
@@ -3601,7 +3582,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         type: 'preview:scroll-result',
         requestId: 4,
         found: 'yes',
-        via: 'self',
       });
     });
 
@@ -3616,12 +3596,12 @@ describe('startProbe: stale map validation and structural re-probe', () => {
           ...request,
         });
       };
-      ask(1, { path: ['title'], relative: true, ifAway: true });
+      ask(1, { path: ['title'], ifAway: true });
       expect(h.idleCallbacks).toHaveLength(1);
       await answerProbe(h);
 
-      ask(2, { path: ['seo'], relative: false });
-      ask(3, { path: ['title'], relative: true, ifAway: true });
+      ask(2, { path: ['seo'] });
+      ask(3, { path: ['title'], ifAway: true });
 
       expect(h.idleCallbacks).toHaveLength(0);
       expect(h.fetch).toHaveBeenCalledTimes(2);
@@ -3708,7 +3688,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
   const scrollToTitle = (h: Harness, requestId: number): void => {
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId,
       document: 'blog/a',
       path: ['title'],
@@ -3736,7 +3715,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         type: 'preview:scroll-result',
         requestId: 2,
         found: 'yes',
-        via: 'self',
       },
     ]);
     expect(h.fetch).toHaveBeenCalledTimes(1);
@@ -4190,7 +4168,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     });
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 40,
       document: 'b/two',
       path: ['body'],
@@ -4210,7 +4187,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await flush();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 41,
       document: 'b/two',
       path: ['body'],
@@ -4223,7 +4199,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 41,
       found: 'yes',
-      via: 'self',
     });
   });
 
@@ -4240,7 +4215,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 50,
       document: 'blog/a',
       path: ['cover'],
@@ -4248,7 +4222,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     document.body.innerHTML = '<img src="/a.png">';
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 51,
       document: 'blog/a',
       path: ['cover'],
@@ -4266,7 +4239,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 51,
       found: 'yes',
-      via: 'self',
     });
   });
 
@@ -4740,7 +4712,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     await failDueProbe(h);
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 60,
       document: 'b/two',
       path: ['link'],
@@ -4753,7 +4724,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 60,
       found: 'yes',
-      via: 'self',
     });
     expect(scrolled[0]?.id).toBe('link');
 
@@ -4761,7 +4731,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       '<section><a href="/a">Contact</a><a href="/b">Contact</a></section>';
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 61,
       document: 'b/two',
       path: ['link'],
@@ -4786,7 +4755,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 62,
       document: 'blog/a',
       path: ['body'],
@@ -4811,7 +4779,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 63,
       document: 'blog/a',
       path: ['title'],
@@ -4824,7 +4791,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 63,
       found: 'yes',
-      via: 'self',
     });
     expect(scrolled[0]?.id).toBe('target');
   });
@@ -5420,7 +5386,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 72,
         document: 'blog/a',
         path: ['title'],
@@ -5435,7 +5400,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 73,
         document: 'blog/a',
         path: ['title'],
@@ -5473,7 +5437,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 74,
         document: 'blog/a',
         path: ['title'],
@@ -5514,7 +5477,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 75,
         document: 'blog/a',
         path: ['title'],
@@ -5567,7 +5529,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(() =>
       h.probe.handle({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 76,
         document: 'blog/a',
         path: ['title'],
@@ -5582,7 +5543,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 76,
       found: 'hidden',
-      via: 'self',
+      size: true,
     });
   });
 
@@ -5669,7 +5630,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 77,
       document: 'blog/a',
       path: ['title'],
@@ -5683,7 +5643,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 77,
       found: 'yes',
-      via: 'self',
     });
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(5000);
@@ -5774,7 +5733,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     const scrolled = scrollSpy();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 78,
       document: 'blog/a',
       path: ['title'],
@@ -5788,7 +5746,6 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       type: 'preview:scroll-result',
       requestId: 78,
       found: 'yes',
-      via: 'self',
     });
     await clickUnanswered(document.querySelector('h1')!);
     expect(clicksOf(h)).toEqual([
@@ -6375,11 +6332,27 @@ describe('startProbe: a click while the probe runs', () => {
 });
 
 /** An answer of a probe whose page is `body`. */
-const answerWith = (body: string, tokens: Record<string, ProbeToken>) =>
+/** `named` has the path of each field of `document` that names a document, by the one it names. */
+const answerWith = (
+  body: string,
+  tokens: Record<string, ProbeToken>,
+  document?: string,
+  named: Record<string, (string | number)[]> = {},
+  own?: string,
+) =>
   Response.json({
     ...probePayload(),
     html: `<html><head></head><body>${body}</body></html>`,
-    probe: { tokens, capped: false },
+    ...(own && { own: { document: own } }),
+    probe: {
+      tokens,
+      capped: false,
+      references: Object.entries(named).map(([target, path]) => ({
+        document,
+        path,
+        target,
+      })),
+    },
   });
 
 const tick = () => vi.advanceTimersByTimeAsync(0);
@@ -6455,8 +6428,17 @@ describe('startProbe: a value that does not show as it is written', () => {
 describe('startProbe: a group named data', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    // An element of happy-dom has no layout box, which the probe reads as hidden.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+      { width: 10, height: 10 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 10,
+      height: 10,
+    } as DOMRect);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -6479,13 +6461,13 @@ describe('startProbe: a group named data', () => {
         },
       }),
     );
-    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.probe.handle({ type: 'preview:fields', document });
+    h.probe.rendered('/blog/a', [document], { documents: {}, media: {} });
     h.page('<p>Hi</p>');
     h.idle();
     await tick();
     h.probe.handle({
       type: 'preview:scroll-to',
-      relative: true,
       requestId: 1,
       document,
       path: ['data', 'icon'],
@@ -6499,18 +6481,25 @@ describe('startProbe: a group named data', () => {
     async (document) => {
       const { shown, scrolled } = await shownOf(document);
       expect(shown).toMatchObject({
-        documents: { [document]: { relative: [['data', 'icon']] } },
+        documents: {
+          [document]: {
+            skipped: [['data', 'icon']],
+            own: [[], ['data'], ['data', 'title']],
+            parts: expect.arrayContaining([['data']]),
+          },
+        },
       });
-      expect(scrolled).toMatchObject({ via: 'relative' });
+      expect(scrolled).toMatchObject({ found: 'yes' });
     },
   );
 
   it('does not relate the fields of a Markdown frontmatter', async () => {
     const { shown, scrolled } = await shownOf('blog/a', true);
     expect(shown).toMatchObject({
-      documents: { 'blog/a': { skipped: [['data', 'icon']] } },
+      documents: {
+        'blog/a': { skipped: [['data', 'icon']], parts: [['data', 'title']] },
+      },
     });
-    expect(shown).not.toHaveProperty(['documents', 'blog/a', 'relative']);
     expect(scrolled).toEqual({
       type: 'preview:scroll-result',
       requestId: 1,
@@ -6564,14 +6553,12 @@ describe('startProbe: what waits for a probe', () => {
     h: Harness,
     requestId: number,
     path: (string | number)[] = ['title'],
-    relative = true,
   ) =>
     h.probe.handle({
       type: 'preview:scroll-to',
       requestId,
       document: 'blog/a',
       path,
-      relative,
     });
   const press = (selector: string) =>
     document.querySelector<HTMLElement>(selector)!.click();
@@ -6641,20 +6628,18 @@ describe('startProbe: what waits for a probe', () => {
     expect(results(h)).toEqual([]);
     await probeAtOnce(h);
     expect(results(h)).toEqual([
-      expect.objectContaining({ requestId: 1, found: 'yes', via: 'self' }),
+      expect.objectContaining({ requestId: 1, found: 'yes' }),
     ]);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(results(h)).toHaveLength(1);
   });
 
-  it('holds a scroll request whose relative is withheld', async () => {
+  it('holds a scroll request that only the part around the field can answer', async () => {
     const h = await changed();
     scroll(h, 1, ['cards', 0, 'icon']);
     expect(results(h)).toEqual([]);
     await probeAtOnce(h);
-    expect(results(h)).toEqual([
-      expect.objectContaining({ found: 'yes', via: 'relative' }),
-    ]);
+    expect(results(h)).toEqual([expect.objectContaining({ found: 'yes' })]);
   });
 
   it('answers a scroll request at once when the page shows the field, or none is due', async () => {
@@ -7033,7 +7018,6 @@ describe('startProbe: a scroll request after items changed places', () => {
       requestId: 1,
       document: 'blog/a',
       path: ['items', 1],
-      relative: true,
     });
     expect(h.sent).toEqual([]);
     h.idle();
@@ -7043,7 +7027,6 @@ describe('startProbe: a scroll request after items changed places', () => {
       type: 'preview:scroll-result',
       requestId: 1,
       found: 'yes',
-      via: 'self',
     });
   });
 });
@@ -7153,7 +7136,7 @@ describe('startProbe: the highlight', () => {
     expect(select('li')).not.toBe(select('b'));
   });
 
-  it('gives the outline of a field found through a relative its tag, and of a field with its own element none', async () => {
+  it('gives the outline of the part around a field its tag, and of a field with its own element none', async () => {
     const h = await probed();
     const tag = 'Ancla: por-que';
     await highlight(h, { ...editing(['links', 0, 'anchor']), tag });
@@ -7344,9 +7327,9 @@ describe('startProbe: the highlight', () => {
     ],
     [
       'what holds a group that is shown in two far parts of the page',
-      '<main><header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer></main>',
+      '<main><article><header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer></article></main>',
       { xcms1x: ['seo', 'title'], xcms2x: ['seo', 'note'] },
-      'main',
+      'article',
     ],
     [
       'what is visible around a hidden section',
@@ -7359,21 +7342,27 @@ describe('startProbe: the highlight', () => {
     expect(await shownFor(h, ['seo', 'anchor'])).toBe(select(selector));
   });
 
-  it('draws no box when only the page holds a group shown in two far parts', async () => {
-    const h = await pageWith(
-      '<header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer>',
-      { xcms1x: ['seo', 'title'], xcms2x: ['seo', 'note'] },
-    );
-    expect(await shownFor(h, ['seo', 'anchor'])).toBeUndefined();
-    // A field with a position of its own keeps its box.
-    expect(await shownFor(h, ['seo', 'note'])).toBe(select('p'));
-  });
+  it.each([
+    '<header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer>',
+    '<main><header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer></main>',
+  ])(
+    'draws no box when only the page holds a group shown in two far parts: %s',
+    async (markup) => {
+      const h = await pageWith(markup, {
+        xcms1x: ['seo', 'title'],
+        xcms2x: ['seo', 'note'],
+      });
+      expect(await shownFor(h, ['seo', 'anchor'])).toBeUndefined();
+      // A field with a position of its own keeps its box.
+      expect(await shownFor(h, ['seo', 'note'])).toBe(select('p'));
+    },
+  );
 
   it.each([
     [
       'only the page holds a group shown in two far parts',
       '<header><h1>{xcms1x}</h1></header><footer><p>{xcms2x}</p></footer>',
-      'yes',
+      'no',
     ],
     [
       'only the page is visible around a hidden group',
@@ -7392,7 +7381,6 @@ describe('startProbe: the highlight', () => {
       requestId: 1,
       document: 'blog/a',
       path: ['seo'],
-      relative: false,
     });
     expect(found).toStrictEqual([]);
     expect(h.sent.at(-1)).toMatchObject({ found: answer });
@@ -7415,7 +7403,6 @@ describe('startProbe: the highlight', () => {
         type: 'preview:scroll-to',
         requestId: 1,
         document: 'blog/a',
-        relative: true,
         ...request,
       });
       return { found, answer: h.sent.at(-1) };
@@ -7424,7 +7411,6 @@ describe('startProbe: the highlight', () => {
     it('moves to what holds a list item or group asked for as itself, landing it whole', async () => {
       const { found, answer } = await asked({
         path: ['links', 0, 'cta'],
-        relative: false,
       });
       expect(found).toStrictEqual([select('div')]);
       expect(revealed.whole).toStrictEqual([true]);
@@ -7432,14 +7418,12 @@ describe('startProbe: the highlight', () => {
         type: 'preview:scroll-result',
         requestId: 1,
         found: 'yes',
-        via: 'self',
       });
     });
 
     it('moves nothing for a list item the page does not show', async () => {
       const { found, answer } = await asked({
         path: ['links', 4],
-        relative: false,
       });
       expect(found).toStrictEqual([]);
       expect(answer).toStrictEqual({
@@ -7464,7 +7448,7 @@ describe('startProbe: the highlight', () => {
       });
       expect(found).toStrictEqual([]);
       expect(revealed.checked).toStrictEqual([select('section')]);
-      expect(answer).toMatchObject({ found: 'yes', via: 'relative' });
+      expect(answer).toMatchObject({ found: 'yes' });
     });
 
     it('with `ifAway`, moves as a scroll does once nothing of it is in view', async () => {
@@ -7488,6 +7472,169 @@ describe('startProbe: the highlight', () => {
     select('b').setAttribute('hidden', '');
     const [element] = (await highlight(h, editing(['links', 0, 'name']))) ?? [];
     expect(element).toBe(select('li'));
+  });
+
+  it('breaks the line of a field that nobody sees, and ends its tag with the word for it', async () => {
+    const h = await probed();
+    const field = {
+      ...editing(['links', 0, 'name']),
+      tag: 'Name: One',
+      hidden: 'oculto',
+    };
+    await highlight(h, field);
+    expect(outlined.broken.at(-1)).toBeFalsy();
+    expect(outlined.texts.at(-1)).toBeUndefined();
+    select('b').setAttribute('hidden', '');
+    await highlight(h, field);
+    expect(outlined.broken.at(-1)).toBe(true);
+    expect(outlined.texts.at(-1)).toBe('Name: One · oculto');
+    // An editor that sends no word gets the tag alone.
+    const { hidden: _, ...plain } = field;
+    await highlight(h, plain);
+    expect(outlined.texts.at(-1)).toBe('Name: One');
+  });
+
+  it('follows a field that a script of the page hides and shows again, with no render', async () => {
+    const h = await probed();
+    await highlight(h, {
+      ...editing(['links', 0, 'name']),
+      tag: 'Name: One',
+      hidden: 'hidden',
+    });
+    const calls = outlined.calls.length;
+    select('b').setAttribute('hidden', '');
+    await vi.waitFor(() => expect(outlined.calls.length).toBe(calls + 1));
+    expect(outlined.calls.at(-1)).toStrictEqual([select('li'), 'positions']);
+    expect(outlined.broken.at(-1)).toBe(true);
+    select('b').removeAttribute('hidden');
+    await vi.waitFor(() => expect(outlined.calls.length).toBe(calls + 2));
+    expect(outlined.calls.at(-1)).toStrictEqual([select('b'), 'positions']);
+    // A change that moves nothing of the field draws nothing.
+    select('h1').setAttribute('class', 'x');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(outlined.calls.length).toBe(calls + 2);
+  });
+
+  it('follows a field that another width of the page hides', async () => {
+    const h = await probed();
+    await highlight(h, editing(['links', 0, 'name']));
+    const calls = outlined.calls.length;
+    const name = select('b');
+    name.getClientRects = () => [] as unknown as DOMRectList;
+    name.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() =>
+      expect(outlined.calls.slice(calls)).toStrictEqual([
+        [select('li'), 'positions'],
+      ]),
+    );
+    expect(outlined.broken.at(-1)).toBe(true);
+  });
+
+  it.each([
+    [
+      'the hidden attribute',
+      (element: Element) => element.setAttribute('hidden', ''),
+    ],
+    [
+      'a closed panel',
+      (element: Element) => {
+        element.outerHTML = `<details>${element.outerHTML}</details>`;
+      },
+    ],
+    [
+      'a panel that a script has folded',
+      (element: Element) => {
+        const panel = document.createElement('div');
+        panel.style.overflow = 'hidden';
+        panel.getBoundingClientRect = () =>
+          ({ width: 10, height: 0 }) as DOMRect;
+        element.replaceWith(panel);
+        panel.append(element);
+      },
+    ],
+  ])('offers no other width for what %s hides', async (_name, close) => {
+    const h = await probed();
+    close(select('b'));
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['links', 0, 'name'],
+    });
+    expect(h.sent.at(-1)).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'hidden',
+    });
+  });
+
+  it('answers for the fields of the document the editor asks about, now and after each probe', async () => {
+    const h = await probed();
+    const answers = () =>
+      h.sent.flatMap((message) =>
+        message.type === 'preview:shown' ? [message.documents] : [],
+      );
+    expect(answers()).toHaveLength(1);
+    expect(answers()[0]?.['blog/a']).not.toHaveProperty('own');
+    h.probe.handle({ type: 'preview:fields', document: 'blog/a' });
+    expect(answers()).toHaveLength(2);
+    expect(answers()[1]?.['blog/a']).toMatchObject({
+      own: expect.arrayContaining([['title'], ['links', 0, 'name']]),
+      parts: expect.arrayContaining([['links', 0]]),
+      unsure: [],
+    });
+    // A document the page does not read has no answers.
+    h.probe.handle({ type: 'preview:fields', document: 'blog/b' });
+    expect(answers()[2]).not.toHaveProperty('blog/b');
+    expect(answers()[2]?.['blog/a']).not.toHaveProperty('own');
+  });
+
+  it('asks nothing of the page before its first probe, whose answer says it', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    h.probe.handle({ type: 'preview:fields', document: 'blog/a' });
+    expect(h.sent).toEqual([]);
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(h.sent).toMatchObject([
+      {
+        type: 'preview:shown',
+        documents: { 'blog/a': { own: expect.any(Array) } },
+      },
+    ]);
+  });
+
+  it('finds the list item that a mark names by its id, wherever it stands in the list', async () => {
+    const h = await probed(() =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${PROBED}</body></html>`,
+        probe: {
+          tokens,
+          capped: false,
+          items: [
+            { document: 'blog/a', path: ['links', 0], id: 'one' },
+            { document: 'blog/a', path: ['links', 1], id: 'two' },
+            { document: 'blog/b', path: ['links', 2], id: 'three' },
+          ],
+        },
+      }),
+    );
+    const mark = (id: string) =>
+      select('p').setAttribute('data-cms', `blog/a#links[id=${id}].price`);
+    mark('two');
+    const [element] =
+      (await highlight(h, editing(['links', 1, 'price']))) ?? [];
+    expect(element).toBe(select('p'));
+    // An id that no item of the document has names nothing.
+    mark('three');
+    const [other] = (await highlight(h, editing(['links', 2, 'price']))) ?? [];
+    expect(other).toBeUndefined();
   });
 
   it.each([
@@ -7581,14 +7728,43 @@ describe('startProbe: the highlight', () => {
       requestId: 7,
       document: 'blog/a',
       path: ['title'],
-      relative: false,
     });
     expect(h.sent.at(-1)).toStrictEqual({
       type: 'preview:scroll-result',
       requestId: 7,
       found: 'yes',
-      via: 'self',
     });
+  });
+
+  it('keeps the box where it is while a typed text has left its position, until the next positions', async () => {
+    outlined.calls.length = 0;
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    document.body.innerHTML = BODY;
+    const render = (name: string): void =>
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { links: [{ name, note: 'First' }] } },
+        media: {},
+      });
+    render('One');
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('b'),
+      'field',
+    ]);
+    // The site shows the typed text in its own form: the position no longer shows it, and the item stands for it.
+    select('b').textContent = 'No. 2';
+    render('Two');
+    expect(outlined.calls.at(-1)).toStrictEqual([select('b'), undefined]);
+    // Asked for anew, the field has no box to keep: what is left of its item stands for it.
+    await highlight(h, editing(['links', 0, 'note']));
+    expect(await highlight(h, editing(['links', 0, 'name']))).toStrictEqual([
+      select('i'),
+      'field',
+    ]);
   });
 
   it('loads nothing to clear a mark that was never drawn', async () => {
@@ -8156,12 +8332,17 @@ describe('startProbe: a field that names a document', () => {
     return element;
   };
 
-  async function probed(): Promise<Harness> {
+  /** `named` is the document that the field at a path names, as the last probe says it. */
+  async function probed(
+    named: Record<string, (string | number)[]>,
+  ): Promise<Harness> {
     outlined.calls.length = 0;
     outlined.texts.length = 0;
     revealed.sink = [];
     const h = setup();
-    h.fetch.mockImplementation(async () => answerWith(PROBED, TOKENS));
+    h.fetch.mockImplementation(async () =>
+      answerWith(PROBED, TOKENS, 'page/home', named, 'page/home'),
+    );
     document.body.innerHTML = LIVE;
     h.probe.rendered('/', ['page/home'], { documents: {}, media: {} });
     h.idle();
@@ -8184,7 +8365,7 @@ describe('startProbe: a field that names a document', () => {
     path: (string | number)[],
     chosen: string,
   ): Promise<[Element | undefined, string | undefined]> {
-    const h = await probed();
+    const h = await probed({ [chosen]: path });
     h.probe.handle(editing(path, chosen));
     await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
     return [outlined.calls.at(-1)?.[0], outlined.texts.at(-1)];
@@ -8201,7 +8382,8 @@ describe('startProbe: a field that names a document', () => {
       'the showing in its own section, not the first of the page',
       ['sections', 1, 'products', 0],
       'products/a',
-      '#two li',
+      // The list holds nothing but this item.
+      '#two ul',
     ],
     [
       'the category in its section, not the one in the header menu',
@@ -8220,7 +8402,7 @@ describe('startProbe: a field that names a document', () => {
       ['sections', 0, 'category'],
       'categories/c',
     );
-    expect(element).toBe(select('#one h2'));
+    expect(element).toBe(select('#one'));
     expect(tag).toBe('Product: x');
   });
 
@@ -8229,7 +8411,7 @@ describe('startProbe: a field that names a document', () => {
       ['sections', 1, 'category'],
       'categories/menu',
     );
-    expect(element).toBe(select('#two h2'));
+    expect(element).toBe(select('#two'));
     expect(tag).toBe('Product: x');
   });
 
@@ -8238,14 +8420,13 @@ describe('startProbe: a field that names a document', () => {
       ['sections', 1, 'products', 3],
       'products/z',
     );
-    // What the section's located fields take up.
-    expect(element).toBe(select('#two h2'));
+    expect(element).toBe(select('#two'));
     expect(tag).toBe('Product: x');
   });
 
   it('takes the only place of the document for a section with no text', async () => {
     const [element] = await markOf(['sections', 2, 'product'], 'products/b');
-    expect(element).toBe(select('#one li:nth-child(2) h3'));
+    expect(element).toBe(select('#one li:nth-child(2)'));
   });
 
   it('guesses nothing for a section with no text when the page shows the document twice', async () => {
@@ -8253,34 +8434,24 @@ describe('startProbe: a field that names a document', () => {
     expect(element).toBeUndefined();
   });
 
-  it('scrolls to the showing and says how it was found', async () => {
-    const h = await probed();
-    const ask = (chosen: string, requestId: number) =>
-      h.probe.handle({
-        type: 'preview:scroll-to',
-        requestId,
-        document: 'page/home',
-        path: ['sections', 1, 'products', 0],
-        relative: true,
-        chosen,
-      });
-    ask('products/a', 1);
-    ask('products/z', 2);
-    expect(h.sent.slice(-2)).toStrictEqual([
-      {
-        type: 'preview:scroll-result',
-        requestId: 1,
-        found: 'yes',
-        via: 'self',
-      },
-      {
-        type: 'preview:scroll-result',
-        requestId: 2,
-        found: 'yes',
-        via: 'relative',
-      },
-    ]);
-    expect(revealed.sink).toStrictEqual([select('#two li'), select('#two h2')]);
+  it.each([
+    ['the showing', 'products/a', '#two ul'],
+    ['the section, for an item it does not show', 'products/z', '#two'],
+  ])('scrolls to %s', async (_name, chosen, selector) => {
+    const path = ['sections', 1, 'products', 0];
+    const h = await probed({ [chosen]: path });
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'page/home',
+      path,
+    });
+    expect(h.sent.at(-1)).toStrictEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'yes',
+    });
+    expect(revealed.sink).toStrictEqual([select(selector)]);
   });
 
   it.each([
@@ -8289,7 +8460,17 @@ describe('startProbe: a field that names a document', () => {
   ])(
     'on a change, keeps the box until the new positions, then %s',
     async (_name, inView, moves) => {
-      const h = await probed();
+      const path = ['sections', 0, 'product'];
+      const h = await probed({ 'products/a': path });
+      h.fetch.mockImplementation(async () =>
+        answerWith(
+          PROBED,
+          TOKENS,
+          'page/home',
+          { 'products/b': path },
+          'page/home',
+        ),
+      );
       h.probe.handle(editing(['sections', 0, 'product'], 'products/a'));
       await vi.waitFor(() => expect(outlined.calls.length).toBe(1));
       revealed.inView = inView;
@@ -8302,9 +8483,7 @@ describe('startProbe: a field that names a document', () => {
         requestId: 5,
         document: 'page/home',
         path: ['sections', 0, 'product'],
-        relative: true,
         ifAway: true,
-        chosen: 'products/b',
       });
       expect(h.sent.at(-1)).toStrictEqual({
         type: 'preview:scroll-result',
@@ -8322,7 +8501,7 @@ describe('startProbe: a field that names a document', () => {
       h.idle();
       await tick();
       await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
-      const item = select('#one li:nth-child(2) h3');
+      const item = select('#one li:nth-child(2)');
       expect(outlined.calls.at(-1)).toStrictEqual([item, 'positions']);
       expect(revealed.sink).toStrictEqual(Array(moves).fill(item));
     },
@@ -8364,7 +8543,7 @@ describe('startProbe: a field in no list that names a document', () => {
     return `<ul>${card('xcms1x ', 'A')}${card('xcms2x ', 'B')}</ul><footer><b>${mark('xcms5x ')}Bob</b></footer>`;
   };
 
-  async function probed(): Promise<Harness> {
+  async function probed(post: string, author: string): Promise<Harness> {
     outlined.calls.length = 0;
     outlined.texts.length = 0;
     revealed.sink = [];
@@ -8373,6 +8552,8 @@ describe('startProbe: a field in no list that names a document', () => {
       answerWith(
         page((token) => token),
         TOKENS,
+        post,
+        { [author]: ['author'] },
       ),
     );
     document.body.innerHTML = page(() => '');
@@ -8399,7 +8580,7 @@ describe('startProbe: a field in no list that names a document', () => {
     ['blog/a', 1],
     ['blog/b', 2],
   ])('marks the author of %s in its own card', async (post, card) => {
-    const h = await probed();
+    const h = await probed(post, 'authors/ann');
     h.probe.handle(editing(post, 'authors/ann'));
     await vi.waitFor(() => expect(outlined.calls.length).toBeGreaterThan(0));
     expect(outlined.calls.at(-1)?.[0]).toBe(
@@ -8408,7 +8589,15 @@ describe('startProbe: a field in no list that names a document', () => {
   });
 
   it('follows a change to what stands for a holder with no box', async () => {
-    const h = await probed();
+    const h = await probed('blog/b', 'authors/bob');
+    h.fetch.mockImplementation(async () =>
+      answerWith(
+        page((token) => token),
+        TOKENS,
+        'blog/b',
+        { 'authors/ann': ['author'] },
+      ),
+    );
     h.probe.handle(editing('blog/b', 'authors/bob'));
     await vi.waitFor(() => expect(outlined.calls.length).toBe(1));
     vi.useFakeTimers();

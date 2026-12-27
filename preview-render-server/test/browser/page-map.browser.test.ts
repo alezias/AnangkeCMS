@@ -16,7 +16,6 @@ import {
   showsValue,
 } from '../../src/client/locate.ts';
 import { evidenceOf, isUnseen } from '../../src/client/page-evidence.ts';
-import { buildPageMap, type PageMap } from '../../src/client/page-map.ts';
 import type { Evidence, Field } from '../../src/client/page-nodes.ts';
 import {
   carriedOnly,
@@ -26,7 +25,14 @@ import {
   roundTrip,
   unlikeLists,
 } from '../page-map/checks.ts';
-import { addressOf, fieldOf, pageOf, textsOf } from '../page-map/page-of.ts';
+import {
+  addressOf,
+  type BothWays,
+  bothWays,
+  fieldOf,
+  pageOf,
+  textsOf,
+} from '../page-map/page-of.ts';
 import { SHAPES } from '../page-map/shapes.ts';
 
 declare module 'vitest/browser' {
@@ -43,7 +49,7 @@ declare module 'vitest/browser' {
 const EMPTY = { roundTrip: [], oneAnswer: [], nesting: [], carriedOnly: [] };
 
 const brokenIn = (
-  map: PageMap,
+  map: BothWays,
   evidence: readonly Evidence[],
   fields: Iterable<Field>,
   own: string | undefined,
@@ -188,7 +194,7 @@ describe('the pages of the sample site', () => {
         );
       },
     });
-    const map = buildPageMap({
+    const map = bothWays({
       ...found,
       body: win.document.body,
       references: marked.probe?.references ?? [],

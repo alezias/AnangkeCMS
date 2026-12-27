@@ -56,6 +56,7 @@ async function setup(
     parent,
     document,
     DOMParser: window.DOMParser,
+    MutationObserver: window.MutationObserver,
     location: loc,
     history: {
       get state() {

@@ -1,18 +1,8 @@
-// The text of the tag that the preview draws on the outline of a field with no position of its own (`preview:highlight`):
+// The text of the tag that the preview draws on the outline of a field that no element seen there shows (`preview:highlight`):
 // the field's label and its value as the form shows them, the value cut at 40 characters.
 import type { FieldNode } from 'cms-contract';
 import { schemaDefaultOf } from './field-values.ts';
 import { formTextOf } from './form-text.ts';
-
-/** Whether a field's tag may stand alone on the corner of the preview, for a field with no place on the page: not an
- *  image, which the page can show without the preview knowing where, nor a body (a Markdown field). */
-export function standsAloneOf(node: FieldNode): boolean {
-  return (
-    node.kind !== 'image' &&
-    node.kind !== 'markdown' &&
-    !(node.kind === 'string' && node.publicImage === true)
-  );
-}
 
 /** The text of a field's tag for a value: the label, then the value after a colon, an empty value leaving the label alone.
  *  A switch reads as its yes or no in lower case; a reference as the name of its document, or its id while the name is not

@@ -1,6 +1,8 @@
 // The preview's width and Fit settings, kept in localStorage on the editor origin so they survive a reload. A missing,
 // unreadable or malformed value reads as the default (Desktop, Fit on), and a storage failure on write leaves the choice in
 // memory for this page.
+import { type ReadonlySignal, signal } from '@preact/signals';
+import type { Strings } from '../strings/strings.ts';
 import type { SettingStorage } from './click-to-edit.ts';
 
 /** The localStorage keys of the preview's width and Fit settings. */
@@ -29,6 +31,63 @@ export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
   size: 'desktop',
   fit: true,
 };
+
+/** The preview's width and Fit settings that the toolbar shows, and their one way to change. */
+export interface PreviewControl {
+  readonly settings: ReadonlySignal<PreviewSettings>;
+  readonly change: (settings: PreviewSettings) => void;
+  /** Shows the page at a size that nobody chose, and keeps nothing. */
+  readonly tryOn: (size: PreviewSize) => void;
+  /** Goes back to the size that was chosen last. */
+  readonly back: () => void;
+  /** Takes the size that shows now as the chosen one. */
+  readonly take: () => void;
+}
+
+/** The control that starts at `initial` and gives each new choice to `keep`. */
+export function createPreviewControl(
+  initial: PreviewSettings = DEFAULT_PREVIEW_SETTINGS,
+  keep?: (settings: PreviewSettings) => void,
+): PreviewControl {
+  const settings = signal(initial);
+  let chosen = initial.size;
+  const tryOn = (size: PreviewSize): void => {
+    settings.value = { ...settings.peek(), size };
+  };
+  const choose = (next: PreviewSettings): void => {
+    settings.value = next;
+    keep?.({ ...next, size: chosen });
+  };
+  return {
+    settings,
+    change(next) {
+      // Another Fit while a size is tried does not choose that size.
+      if (next.size !== settings.peek().size) chosen = next.size;
+      choose(next);
+    },
+    tryOn,
+    back: () => tryOn(chosen),
+    take() {
+      chosen = settings.peek().size;
+      choose(settings.peek());
+    },
+  };
+}
+
+/** The name of a size, as the toolbar's menu has it. */
+export function sizeNameOf(
+  size: PreviewSize,
+  strings: Pick<
+    Strings,
+    'previewWidthDesktop' | 'previewWidthTablet' | 'previewWidthMobile'
+  >,
+): string {
+  return {
+    desktop: strings.previewWidthDesktop,
+    tablet: strings.previewWidthTablet,
+    mobile: strings.previewWidthMobile,
+  }[size];
+}
 
 /** The size a stored or chosen text names, or undefined for any other text. A list search, so a key such as `constructor` is no size. */
 export function previewSizeOf(text: string | null): PreviewSize | undefined {

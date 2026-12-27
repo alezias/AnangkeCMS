@@ -30,14 +30,11 @@ import { sameFieldPath } from '../model/field-map.ts';
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
 
-/** What a scroll request asks besides the field: no relative, a move only for an element out of view, or the document
- *  that the field names. */
-export type ScrollAsk = Partial<
-  Pick<ScrollToMessage, 'relative' | 'ifAway' | 'chosen'>
->;
+/** What a scroll request asks besides the field: a move only for an element out of view. */
+export type ScrollAsk = Pick<ScrollToMessage, 'ifAway'>;
 
-/** What the page answered to a `preview:scroll-to`. */
-export type ScrollOutcome = ScrollResultMessage['found'];
+/** What the page answered to a `preview:scroll-to`: `size` for a field that is hidden and may show at another size. */
+export type ScrollOutcome = ScrollResultMessage['found'] | 'size';
 
 /** The envelope the bridge renders with: the documents (a null value is a deletion) and the media, as the editor sends them. */
 interface Envelope {
@@ -150,6 +147,8 @@ export interface PreviewControllerOptions {
   readonly editClicks?: boolean;
   /** The bundle the frame runs: the probe options a page reported are kept for it and the page's path. */
   readonly bundleId?: () => string | undefined;
+  /** The word that ends the tag of a field that nobody sees now, in the language shown. */
+  readonly hiddenWord?: () => string;
 }
 
 export interface PreviewController {
@@ -166,14 +165,17 @@ export interface PreviewController {
     path: readonly (string | number)[],
     ask?: ScrollAsk,
   ): number | undefined;
-  /** Marks the field in the page, or with no path clears the mark. `tag` is the text of the mark's tag, for a field with no
-   *  position in the body; `chosen` the document that the field names. A page that loads again is told once it is ready. */
+  /** Marks the field in the page, or with no path clears the mark. `tag` is the text of the mark's tag, which the page draws when
+   *  no element that is seen shows the field; `chosen` the document that the field names. A page that loads again is told once it is ready. */
   highlight(
     document: string,
     path?: readonly (string | number)[],
     tag?: string,
     chosen?: string,
   ): void;
+  /** Asks the page what it answers for the fields of a document, now and after each probe. A page that loads again is asked
+   *  once it is ready. */
+  showFields(document: string): void;
   /** Answers a page's `preview:hover` with the name of that field. Nothing is sent for the field being edited. */
   nameHover(
     document: string,
@@ -220,6 +222,8 @@ export function createPreviewController(
   let latest: number | undefined;
   /** The mark the page was last asked for. */
   let marked: HighlightMessage | undefined;
+  /** The document whose fields the page was last asked about. */
+  let asked: string | undefined;
   /** A move that the next draft carries. */
   let move: { document: string; path: FieldPath; from: FieldPath } | undefined;
   /** The documents of the newest draft sent. */
@@ -357,7 +361,6 @@ export function createPreviewController(
         requestId,
         document,
         path: [...path],
-        relative: true,
         ...ask,
       });
       return requestId;
@@ -368,11 +371,20 @@ export function createPreviewController(
         kind: 'editing',
         document,
         path: [...path],
-        ...(tag === undefined ? {} : { tag }),
+        ...(tag === undefined
+          ? {}
+          : {
+              tag,
+              ...(options.hiddenWord && { hidden: options.hiddenWord() }),
+            }),
         ...(chosen && { chosen }),
       };
       if (announced && !mismatched)
         post(marked ?? { type: 'preview:highlight', kind: 'none' });
+    },
+    showFields(document) {
+      asked = document;
+      if (announced && !mismatched) post({ type: 'preview:fields', document });
     },
     nameHover(document, path, name) {
       if (!announced || mismatched) return;
@@ -425,6 +437,8 @@ export function createPreviewController(
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });
         if (marked !== undefined) post(marked);
+        if (asked !== undefined)
+          post({ type: 'preview:fields', document: asked });
         sendLater();
         return { kind: 'ready', path: data.path };
       }
@@ -444,7 +458,7 @@ export function createPreviewController(
         return {
           kind: 'scroll-result',
           requestId: data.requestId,
-          found: data.found,
+          found: data.found === 'hidden' && data.size ? 'size' : data.found,
         };
       }
       if (data.type === 'preview:key') {

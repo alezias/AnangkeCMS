@@ -29,14 +29,15 @@ function fakeTimer() {
   };
 }
 
-function setup(pauseMs?: number) {
+function setup(pauseMs?: number, hiddenWord?: () => string) {
   const timer = fakeTimer();
   const post = vi.fn<(message: EditorMessage) => void>();
-  const controller = createPreviewController(
-    pauseMs === undefined
-      ? { post, schedule: timer.schedule }
-      : { post, schedule: timer.schedule, pauseMs },
-  );
+  const controller = createPreviewController({
+    post,
+    schedule: timer.schedule,
+    ...(pauseMs !== undefined && { pauseMs }),
+    ...(hiddenWord && { hiddenWord }),
+  });
   return { timer, post, controller };
 }
 
@@ -660,14 +661,12 @@ describe('createPreviewController', () => {
         requestId: 1,
         document: 'blog/a',
         path: ['items', 0],
-        relative: true,
       },
       {
         type: 'preview:scroll-to',
         requestId: 2,
         document: 'blog/b',
         path: [],
-        relative: true,
       },
     ]);
   });
@@ -675,22 +674,13 @@ describe('createPreviewController', () => {
   it('sends what a scroll request asks besides the field', () => {
     const { post, controller } = setup();
     controller.scrollTo('blog/a', ['title'], { ifAway: true });
-    controller.scrollTo('blog/a', ['seo'], { relative: false });
     expect(post.mock.calls.map(([message]) => message)).toStrictEqual([
       {
         type: 'preview:scroll-to',
         requestId: 1,
         document: 'blog/a',
         path: ['title'],
-        relative: true,
         ifAway: true,
-      },
-      {
-        type: 'preview:scroll-to',
-        requestId: 2,
-        document: 'blog/a',
-        path: ['seo'],
-        relative: false,
       },
     ]);
   });
@@ -1015,22 +1005,72 @@ describe('createPreviewController: highlight', () => {
     });
   });
 
-  it('sends the chosen document with the mark and with a scroll request', () => {
+  it('sends the word for a hidden field with each tag, in the language shown', () => {
+    let word = 'oculto';
+    const { post, controller } = setup(undefined, () => word);
+    controller.handle(ready);
+    controller.highlight('blog/x', ['title'], 'Ancla');
+    word = 'hidden';
+    controller.highlight('blog/x', ['title'], 'Ancla');
+    controller.highlight('blog/x', ['title']);
+    expect(posted(post)).toStrictEqual([
+      { ...editing, tag: 'Ancla', hidden: 'oculto' },
+      { ...editing, tag: 'Ancla', hidden: 'hidden' },
+      editing,
+    ]);
+  });
+
+  it('asks a ready page for the answers of a document, and again each time a page loads', () => {
+    const { post, controller } = setup();
+    const asks = () =>
+      post.mock.calls.flatMap(([message]) =>
+        message.type === 'preview:fields' ? [message.document] : [],
+      );
+    controller.showFields('blog/x');
+    expect(asks()).toEqual([]);
+    controller.handle(ready);
+    expect(asks()).toEqual(['blog/x']);
+    controller.showFields('blog/y');
+    expect(asks()).toEqual(['blog/x', 'blog/y']);
+    controller.handle(ready);
+    expect(asks()).toEqual(['blog/x', 'blog/y', 'blog/y']);
+    controller.handle({ ...ready, protocol: PROTOCOL_VERSION + 1 });
+    controller.showFields('blog/z');
+    expect(asks()).toEqual(['blog/x', 'blog/y', 'blog/y']);
+  });
+
+  it('asks a page for no answers until a document is open', () => {
+    const { post, controller } = setup();
+    controller.handle(ready);
+    expect(post.mock.calls.map(([message]) => message.type)).not.toContain(
+      'preview:fields',
+    );
+  });
+
+  it.each([
+    ['yes', undefined, 'yes'],
+    ['no', undefined, 'no'],
+    ['hidden', undefined, 'hidden'],
+    ['hidden', true, 'size'],
+  ])('reads the answer %s with size %s as %s', (found, size, expected) => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:scroll-result',
+        requestId: 1,
+        found,
+        ...(size && { size }),
+      }),
+    ).toStrictEqual({ kind: 'scroll-result', requestId: 1, found: expected });
+  });
+
+  it('sends the chosen document with the mark', () => {
     const { post, controller } = setup();
     controller.handle(ready);
     post.mockClear();
     controller.highlight('blog/x', ['title'], 'Author: Ann', 'authors/ann');
-    controller.scrollTo('blog/x', ['title'], { chosen: 'authors/ann' });
     expect(post.mock.calls.map(([message]) => message)).toStrictEqual([
       { ...editing, tag: 'Author: Ann', chosen: 'authors/ann' },
-      {
-        type: 'preview:scroll-to',
-        requestId: 1,
-        document: 'blog/x',
-        path: ['title'],
-        relative: true,
-        chosen: 'authors/ann',
-      },
     ]);
   });
 

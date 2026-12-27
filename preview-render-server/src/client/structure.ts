@@ -62,80 +62,47 @@ export function structuralChange(before: unknown, after: unknown): boolean {
 }
 
 const FENCE_OPENER = /^\s*(`{3,}|~{3,})/;
-const HEADING = /^(#{1,6})[ \t]+/;
-const LIST_MARKER = /^[-*+][ \t]+/;
-const ORDERED_LIST_MARKER = /^\d+[.)][ \t]+/;
 const IMPORT_EXPORT = /^(?:import|export)\b/;
+/** What the first line of a block starts with, by the block's kind. */
+const STARTS: readonly (readonly [string, RegExp])[] = [
+  ['table', /^\|/],
+  ['quote', /^>/],
+  ['ordered-list', /^\d+[.)][ \t]/],
+  ['unordered-list', /^[-*+][ \t]/],
+];
+
+/** The kind of block a line outside a fence is or starts. Empty for one that is no block and ends a paragraph, undefined
+ *  for a line of a paragraph. */
+function kindOf(line: string): string | undefined {
+  const text = line.trim();
+  if (text.startsWith('<')) return 'html';
+  if (!text || /^(?: {4}|\t)/.test(line)) return '';
+  const heading = /^#{1,6}(?=[ \t])/.exec(text);
+  if (heading) return `heading:${heading[0].length}`;
+  return STARTS.find(([, start]) => start.test(text))?.[0];
+}
 
 /** The block kinds of a Markdown source in order, for invalidation. A fence
  *  is one block and its content is skipped; a run of plain lines is one
  *  paragraph, so typing inside it keeps the signature. */
 export function blockSignature(source: string): string {
-  const lines = source.split(/\r?\n/);
   const blocks: string[] = [];
-  let fence: { char: string; length: number } | undefined;
+  let fence: string | undefined;
   let paragraph = false;
-  // Ends the paragraph before a block of another kind, or before a line that is no block.
-  const flush = (kind?: string): void => {
-    if (paragraph) blocks.push('paragraph');
-    paragraph = false;
-    if (kind !== undefined) blocks.push(kind);
-  };
-  for (const line of lines) {
-    if (fence !== undefined) {
-      const current = fence;
-      const trimmed = line.trim();
-      if (
-        trimmed.length >= current.length &&
-        [...trimmed].every((char) => char === current.char)
-      )
+  // The end of the source ends a paragraph, as a blank line does.
+  for (const line of [...source.split(/\r?\n/), '']) {
+    const text = line.trim();
+    if (fence) {
+      if (text.length >= fence.length && !text.replaceAll(fence.charAt(0), ''))
         fence = undefined;
       continue;
     }
-    const trimmed = line.trim();
-    if (trimmed === '') {
-      flush();
-      continue;
-    }
-    const opener = FENCE_OPENER.exec(line);
-    if (opener !== null) {
-      flush('fence');
-      const run = opener[1] as string;
-      fence = { char: run[0] as string, length: run.length };
-      continue;
-    }
-    if (IMPORT_EXPORT.test(trimmed)) continue;
-    if (trimmed.startsWith('<')) {
-      flush('html');
-      continue;
-    }
-    if (/^(?: {4}|\t)/.test(line)) {
-      flush();
-      continue;
-    }
-    if (trimmed.startsWith('|')) {
-      flush('table');
-      continue;
-    }
-    const heading = HEADING.exec(trimmed);
-    if (heading !== null) {
-      flush(`heading:${(heading[1] as string).length}`);
-      continue;
-    }
-    if (trimmed.startsWith('>')) {
-      flush('quote');
-      continue;
-    }
-    if (ORDERED_LIST_MARKER.test(trimmed)) {
-      flush('ordered-list');
-      continue;
-    }
-    if (LIST_MARKER.test(trimmed)) {
-      flush('unordered-list');
-      continue;
-    }
-    paragraph = true;
+    fence = FENCE_OPENER.exec(line)?.[1];
+    if (!fence && IMPORT_EXPORT.test(text)) continue;
+    const kind = fence ? 'fence' : kindOf(line);
+    if (paragraph && kind !== undefined) blocks.push('paragraph');
+    paragraph = kind === undefined;
+    if (kind) blocks.push(kind);
   }
-  flush();
   return blocks.join('|');
 }

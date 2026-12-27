@@ -73,6 +73,8 @@ async function started() {
     document,
     DOMParser: window.DOMParser,
     fetch: fetchMock,
+    MutationObserver: window.MutationObserver,
+    addEventListener: window.addEventListener.bind(window),
     setTimeout: window.setTimeout.bind(window),
     clearTimeout: window.clearTimeout.bind(window),
     getComputedStyle: window.getComputedStyle.bind(window),
@@ -109,7 +111,6 @@ function scrollTo(probe: ProbeBridge, sent: PageMessage[], path: string[]) {
     requestId,
     document: 'x/y',
     path,
-    relative: true,
   });
   return sent.find(
     (m) => m.type === 'preview:scroll-result' && m.requestId === requestId,
@@ -125,19 +126,36 @@ function offBandCentre(selector: string): number {
 
 describe('scroll-to of hidden elements in a real browser', () => {
   it.each([
-    ['a stylesheet class display:none', ['byClass'], 'hidden', '#p-class'],
-    ['a media query hiding the element', ['byMedia'], 'hidden', '#p-media'],
-    ['the hidden attribute', ['byAttr'], 'hidden', '#p-attr'],
-    ['a closed details element content', ['inDetails'], 'hidden', 'details'],
-    ['a visible control', ['visible'], 'yes', '#visible'],
+    // Another width of the page may show what a style hides, and never what is closed.
+    [
+      'a stylesheet class display:none',
+      ['byClass'],
+      { found: 'hidden', size: true },
+      '#p-class',
+    ],
+    [
+      'a media query hiding the element',
+      ['byMedia'],
+      { found: 'hidden', size: true },
+      '#p-media',
+    ],
+    ['the hidden attribute', ['byAttr'], { found: 'hidden' }, '#p-attr'],
+    [
+      'a closed details element content',
+      ['inDetails'],
+      { found: 'hidden' },
+      'details',
+    ],
+    ['a visible control', ['visible'], { found: 'yes' }, '#visible'],
   ] as const)(
     '%s answers found and scrolls the right element',
-    async (_label, path, found, target) => {
+    async (_label, path, answer, target) => {
       const { probe, sent } = await started();
       expect(offBandCentre(target)).toBeGreaterThan(window.innerHeight);
-      expect(scrollTo(probe, sent, [...path])).toMatchObject({
+      expect(scrollTo(probe, sent, [...path])).toEqual({
         type: 'preview:scroll-result',
-        found,
+        requestId: 1,
+        ...answer,
       });
       expect(offBandCentre(target)).toBeLessThanOrEqual(1);
     },

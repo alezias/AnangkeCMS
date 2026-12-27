@@ -22,19 +22,18 @@ const DOCUMENTS = [
 const ACTIONS = /^(Show in preview|Go to this page)$/;
 /**
  * The labels of the fields with neither a mark nor an action, per document, in form order. Each has a reason:
- * - Trailing slash and Enable are booleans: the probe gives them no token, so the page has no position for them.
  * - Pagination and Summary length are skipped by the probe: code outside the probe reads them.
  * - Meta image is an image field, which has no mark.
  * - Meta description is skipped by the probe too, so it has no mark even though the head of the page reads it.
+ * Trailing slash and Enable are booleans that the page shows nowhere. They have the button, as the part of the page that
+ * shows the other fields of their group stands for them.
  */
 const UNMARKED: Record<string, string[]> = {
   'data:src/config/social.json': [],
   'data:src/config/menu.json': [],
   'data:src/config/config.json': [
-    'Trailing slash',
     'Pagination',
     'Summary length',
-    'Enable',
     'Meta image',
     'Meta description',
   ],

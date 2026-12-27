@@ -18,14 +18,14 @@ import {
 export interface Locator {
   indexes: number[];
   tagName: string;
-  attribute?: string;
+  attribute?: string | undefined;
   /** The hash (`wordsHash`, or `linkHash` for a link) of what the element or the attribute showed in the probe,
    *  without tokens. Missing when nothing is left. */
-  words?: number;
+  words?: number | undefined;
   /** The landmark element that holds the position. Missing when none does. */
-  landmark?: Landmark;
+  landmark?: Landmark | undefined;
   /** How the value is present there. Missing for a visible text. */
-  presence?: Exclude<Presence, 'text'>;
+  presence?: Exclude<Presence, 'text'> | undefined;
 }
 
 /** How a value is present in an element. A label is a text that shows only in place of a picture or on demand. A carrier
@@ -268,19 +268,19 @@ export function buildLocators(
     located.set(token, field);
     const content = contentOf(owner, attribute);
     const text = stripTokens(content);
-    const landmark = landmarkOf(owner);
     const presence = presenceOf(owner, attribute, content, tokens[token]?.kind);
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
-      ...(attribute === undefined ? {} : { attribute }),
-      ...(text === ''
-        ? {}
-        : tokens[token]?.kind === 'link'
-          ? { words: linkHash(content) }
-          : { words: wordsHash(text) }),
-      ...(landmark === undefined ? {} : { landmark }),
-      ...(presence === 'text' ? {} : { presence }),
+      attribute,
+      words:
+        text === ''
+          ? undefined
+          : tokens[token]?.kind === 'link'
+            ? linkHash(content)
+            : wordsHash(text),
+      landmark: landmarkOf(owner),
+      presence: presence === 'text' ? undefined : presence,
     });
     const visible = stripTokens(owner.textContent ?? '');
     if (!visible) return;
@@ -399,34 +399,26 @@ export function excludeUnlocated(
   options: ProbeOptions | undefined,
 ): ProbeOptions | undefined {
   if (tagsOf(win, html.probe) === tagsOf(win, html.render)) return undefined;
+  const entries = Object.entries(tokens);
+  const fieldOf = ({ document, path }: ProbeToken): string =>
+    JSON.stringify([document, path]);
   // By field: a field with several tokens is located when any of them is.
-  const fields = new Map<string, { token: ProbeToken; found: boolean }>();
-  for (const [key, token] of Object.entries(tokens)) {
-    const id = JSON.stringify([token.document, token.path]);
-    const place = located.get(key);
-    fields.set(id, {
-      token,
-      found:
-        fields.get(id)?.found === true ||
-        place?.head === true ||
-        (place?.locators.length ?? 0) > 0,
-    });
+  const found = new Set<string>();
+  // A document with no field in the body is one the page reads and does not show, also when the head names one of its
+  // fields: its fields stay, so that this is still said of them.
+  const shownDocuments = new Set<string>();
+  for (const [key, token] of entries) {
+    const { locators = [], head } = located.get(key) ?? {};
+    if (locators.length) shownDocuments.add(token.document);
+    if (locators.length || head) found.add(fieldOf(token));
   }
   const exclude = new Map(Object.entries(options?.exclude ?? {}));
   let added = false;
-  // A document with no field in the body is one the page reads and does not show, also when the head names one of its
-  // fields: its fields stay, so that this is still said of them.
-  const shownDocuments = new Set(
-    Object.entries(tokens)
-      .filter(([key]) => (located.get(key)?.locators.length ?? 0) > 0)
-      .map(([, token]) => token.document),
-  );
-  for (const { token, found } of fields.values()) {
-    if (found || !shownDocuments.has(token.document)) continue;
-    exclude.set(token.document, [
-      ...(exclude.get(token.document) ?? []),
-      token.path,
-    ]);
+  for (const [, token] of entries) {
+    const { document, path } = token;
+    if (found.has(fieldOf(token)) || !shownDocuments.has(document)) continue;
+    found.add(fieldOf(token));
+    exclude.set(document, [...(exclude.get(document) ?? []), path]);
     added = true;
   }
   return added && [...exclude.values()].flat().length <= PROBE_EXCLUDE_CAP
@@ -434,20 +426,9 @@ export function excludeUnlocated(
     : undefined;
 }
 
-/** The deepest elements whose visible text exactly equals `text`, for the
- *  string fallback. One match focuses, several are listed, none says so. */
-export function matchText(doc: Document, text: string): Element[] {
-  return Array.from(doc.body.getElementsByTagName('*')).filter(
-    (element) =>
-      fold(element.textContent) === text &&
-      !Array.from(element.children).some(
-        (child) => fold(child.textContent) === text,
-      ),
-  );
-}
-
-/** Whether one element is itself hidden: the `hidden` attribute, computed `display: none` or `visibility: hidden`, or
- *  no layout box (no client rects, or a zero-size box). */
+/** Whether one element is itself hidden: the `hidden` attribute, computed `display: none` or `visibility: hidden`, no
+ *  layout box (no client rects, or a zero-size box), or one with no height or width that cuts off what it holds, as a
+ *  closed accordion does. */
 function isElementHidden(element: Element): boolean {
   const html = element as HTMLElement;
   if (html.hidden === true) return true;
@@ -457,7 +438,16 @@ function isElementHidden(element: Element): boolean {
   if (style?.display === 'contents') return false;
   if (html.getClientRects().length === 0) return true;
   const box = html.getBoundingClientRect();
-  return box.width === 0 && box.height === 0;
+  return (!box.width && !box.height) || isFolded(element);
+}
+
+/** Whether an element has a box with no height or no width that cuts off what it holds. */
+export function isFolded(element: Element): boolean {
+  if (element.getClientRects().length === 0) return false;
+  const { width, height } = element.getBoundingClientRect();
+  const { overflow = '' } =
+    element.ownerDocument.defaultView?.getComputedStyle(element) ?? {};
+  return (!width || !height) && /hidden|clip/.test(overflow);
 }
 
 /** Whether an element is hidden: any of the hidden rules on it or an ancestor, or inside a closed `<details>` (its
@@ -479,29 +469,7 @@ export function isHidden(element: Element): boolean {
   return false;
 }
 
-/** The nearest ancestor (or the element itself) that is not hidden. */
-export function visibleAncestor(element: Element): Element {
-  let node: Element = element;
-  while (node.parentElement && isHidden(node)) node = node.parentElement;
-  return node;
-}
-
 /** Whether two field paths name the same field. */
 export function samePath(a: FieldPath, b: FieldPath): boolean {
   return a.length === b.length && a.every((part, index) => part === b[index]);
-}
-
-/** How near a relative `other` is to the field at `path`: the length of the path to the list item or group that holds
- *  both, or 0 when it is not a relative. Another item of a list is none, and neither is a field that shares only the
- *  document: in a `frontmatter`, the `data` that every path starts with. */
-export function nearness(
-  path: FieldPath,
-  other: FieldPath,
-  frontmatter?: boolean,
-): number {
-  let depth = 0;
-  while (depth < path.length && path[depth] === other[depth]) depth++;
-  return typeof path[depth] === 'string' && depth > (frontmatter ? 1 : 0)
-    ? depth
-    : 0;
 }

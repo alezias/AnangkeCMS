@@ -4,12 +4,18 @@ import type { ProbeToken } from 'preview-protocol';
 
 import {
   fold,
+  isFolded,
   isHidden,
   type LocatedField,
   type Locator,
   resolveLocator,
 } from './locate.ts';
-import type { Evidence, Field, PageContent } from './page-nodes.ts';
+import {
+  type Evidence,
+  type Field,
+  type PageContent,
+  push,
+} from './page-nodes.ts';
 
 /** What the bridge knows of the page's positions. */
 export interface Positions {
@@ -32,9 +38,14 @@ function textFinder(doc: Document): (text: string) => readonly Element[] {
       for (const element of elements)
         texts.set(element, fold(element.textContent));
       for (const element of elements) {
-        const own = texts.get(element) as string;
-        if (!Array.from(element.children).some((one) => texts.get(one) === own))
-          index.set(own, [...(index.get(own) ?? []), element]);
+        const own = texts.get(element);
+        // Most elements of a page can have no text, and none is looked for by that.
+        if (
+          !own ||
+          Array.from(element.children).some((one) => texts.get(one) === own)
+        )
+          continue;
+        push(index, own, element);
       }
     }
     return index.get(text) ?? [];
@@ -48,6 +59,19 @@ function seenOf(element: Element): Element {
   return (
     (player.localName === 'picture' && player.querySelector('img')) || player
   );
+}
+
+/** Whether a picture shows another of its files at this width. Its first source that fits the width is the one in use, or
+ *  its image when none does. */
+function isUnused(holder: Element, win: Window): boolean {
+  const picture = holder.closest('picture');
+  const used = Array.from(picture?.children ?? []).find(
+    (one) =>
+      one.localName === 'img' ||
+      (one.localName === 'source' &&
+        win.matchMedia((one as HTMLSourceElement).media || 'all').matches),
+  );
+  return !!used && used !== holder;
 }
 
 /** The evidence that a page holds, by the positions of its last marker render. */
@@ -76,13 +100,16 @@ export function evidenceOf(
         continue;
       }
       found = true;
+      const { presence = 'text', attribute } = locator;
       evidence.push({
         document,
         path,
         element,
-        presence: locator.presence ?? 'text',
-        attribute: locator.attribute,
+        presence,
+        attribute,
         source: 'marker',
+        ...(presence === 'picture' &&
+          isUnused(holder, doc.defaultView as Window) && { unused: true }),
       });
     }
     // A text that is on the page once is found wherever it stands.
@@ -114,4 +141,20 @@ export function isUnseen(element: Element): boolean {
   if (element.getClientRects().length === 0) return false;
   const { width, height } = element.getBoundingClientRect();
   return width <= 1 && height <= 1 && !element.querySelector('img, svg');
+}
+
+/** Whether an element is in a panel that something on the page opens: a closed `<details>`, one with `hidden`, or one that a
+ *  script has folded to no height or width. What has no box of its own can leave the element around it flat, so a flat one
+ *  then says nothing. */
+export function isInClosedPanel(element: Element): boolean {
+  let node = element.getClientRects().length ? element : null;
+  while (node && !isFolded(node)) node = node.parentElement;
+  return !!(node ?? element.closest('details:not([open]), [hidden]'));
+}
+
+/** The nearest element around one, or itself, that a person sees. */
+export function visibleAncestor(element: Element): Element {
+  let node = element;
+  while (node.parentElement && isUnseen(node)) node = node.parentElement;
+  return node;
 }

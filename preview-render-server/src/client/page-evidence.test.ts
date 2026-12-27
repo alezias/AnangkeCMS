@@ -2,7 +2,13 @@
 import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocators } from './locate.ts';
-import { evidenceOf, isUnseen, type Positions } from './page-evidence.ts';
+import {
+  evidenceOf,
+  isInClosedPanel,
+  isUnseen,
+  type Positions,
+  visibleAncestor,
+} from './page-evidence.ts';
 
 const DOCUMENT = 'blog/a';
 const token = (
@@ -255,6 +261,33 @@ describe('evidenceOf', () => {
     expect(found.doubted.map(({ element }) => element)).toEqual([byId('p')]);
   });
 
+  it('says which file of a picture is not in use at this width', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: query !== '(min-width: 9in)' }) as MediaQueryList,
+    );
+    const page = (wide: string, narrow: string, last: string) =>
+      `<picture><source media="(min-width: 9in)" srcset="/a${wide}"><source srcset="/b${narrow}"><img src="/c${last}"></picture>`;
+    const found = evidence(
+      `${page('', '', '')}<img src="/d">`,
+      `<body>${page('#xcms1x', '#xcms2x', '#xcms3x')}<img src="/d#xcms4x"></body>`,
+      {
+        xcms1x: token(['wide'], 'image'),
+        xcms2x: token(['narrow'], 'image'),
+        xcms3x: token(['last'], 'image'),
+        xcms4x: token(['alone'], 'image'),
+      },
+    );
+    vi.restoreAllMocks();
+    expect(found.evidence.map(({ path, unused }) => [path[0], unused])).toEqual(
+      [
+        ['wide', true],
+        ['narrow', undefined],
+        ['last', true],
+        ['alone', undefined],
+      ],
+    );
+  });
+
   it("takes the site's own marks, and leaves out one that names no field", () => {
     const found = evidence(
       '<p id="p" data-cms="known">4</p><p data-cms="other">5</p>',
@@ -318,5 +351,57 @@ describe('isUnseen', () => {
   it('sees an element that only holds a picture, whatever its own box', () => {
     box = { width: 1, height: 1 };
     expect(unseen('s')).toBe(false);
+  });
+
+  it('has the nearest element around it that is seen, or itself', () => {
+    document.body.innerHTML =
+      '<div id="panel"><div style="display:none"><span id="leaf">x</span></div></div>';
+    expect(visibleAncestor(byId('leaf') as Element).id).toBe('panel');
+    expect(visibleAncestor(byId('panel') as Element).id).toBe('panel');
+  });
+});
+
+describe('isInClosedPanel', () => {
+  /** An element in a panel with these measures and styles. */
+  const inside = (width: number, height: number, style = '', boxes = 1) => {
+    document.body.innerHTML = `<div id="panel" style="${style}"><p id="leaf">x</p></div>`;
+    const panel = byId('panel') as Element;
+    for (const element of [panel, byId('leaf') as Element]) {
+      const box =
+        element === panel ? { width, height } : { width: 9, height: 9 };
+      element.getBoundingClientRect = () => box as DOMRect;
+      element.getClientRects = () =>
+        Array.from({ length: boxes }, () => box) as unknown as DOMRectList;
+    }
+    return isInClosedPanel(byId('leaf') as Element);
+  };
+
+  it.each([
+    ['folded to no height', 9, 0, 'overflow:hidden', 1, true],
+    ['folded to no width', 0, 9, 'overflow:clip', 1, true],
+    ['folded to nothing', 0, 0, 'overflow:hidden', 1, true],
+    ['open', 9, 9, 'overflow:hidden', 1, false],
+    ['of no height that shows what overflows it', 9, 0, '', 1, false],
+    ['with no box, as at another width', 0, 0, 'overflow:hidden', 0, false],
+  ])('a panel %s', (_name, width, height, style, boxes, answer) => {
+    expect(inside(width, height, style, boxes)).toBe(answer);
+  });
+
+  it('says nothing of a flat box around an element that has none, as one hidden at this width', () => {
+    inside(9, 0, 'overflow:hidden');
+    const leaf = byId('leaf') as Element;
+    expect(isInClosedPanel(leaf)).toBe(true);
+    leaf.getClientRects = () => [] as unknown as DOMRectList;
+    expect(isInClosedPanel(leaf)).toBe(false);
+  });
+
+  it.each([
+    ['<details><p id="leaf">x</p></details>', true],
+    ['<details open><p id="leaf">x</p></details>', false],
+    ['<div hidden><p id="leaf">x</p></div>', true],
+    ['<div style="display:none"><p id="leaf">x</p></div>', false],
+  ])('%s', (html, answer) => {
+    document.body.innerHTML = html;
+    expect(isInClosedPanel(byId('leaf') as Element)).toBe(answer);
   });
 });

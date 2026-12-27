@@ -3,6 +3,7 @@
 // through a patch, and no element of the page is changed.
 import type { PageMessage, ProbeToken } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { type ProbeBridge, startProbe } from '../../src/client/probe.ts';
 
 const STYLE = `
@@ -33,7 +34,7 @@ const body = (
 `;
 
 const LIVE = body('A title', 'A lead', 'https://social.example/a');
-const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'xcms3x', 'xcms4x A banner')}</body></html>`;
+const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'https://social.example/a#xcms3x', 'xcms4x A banner')}</body></html>`;
 const html = (live: string) =>
   `<!DOCTYPE html><html><head><title>p</title></head><body>${live}</body></html>`;
 
@@ -158,6 +159,33 @@ describe('the outline of the field being edited', () => {
       expect(getComputedStyle(select('avc-outline')).display).toBe('none'),
     );
   });
+
+  it.each([
+    ['a wide view', 1000],
+    ['a view of 390 px', 390],
+  ])(
+    'keeps its tag inside the right side of %s, with every word in sight',
+    async (_name, width) => {
+      await page.viewport(width, 800);
+      const bridge = await started();
+      const view = document.documentElement.clientWidth;
+      const link = select('#social');
+      link.style.cssText += `;position:absolute;margin:0;top:200px;left:${view - 60}px`;
+      bridge.handle({
+        type: 'preview:highlight',
+        kind: 'editing',
+        document: 'x/y',
+        path: ['links', 0, 'icon'],
+        tag: 'Icon: a name of some length',
+      });
+      await vi.waitFor(() => {
+        const tag = select('avc-outline avc-tag').getBoundingClientRect();
+        expect(tag.width).toBeGreaterThan(100);
+        expect(Math.round(tag.right)).toBe(view);
+        expect(tag.left).toBeGreaterThan(0);
+      });
+    },
+  );
 
   it('surrounds a field in the fixed header, where it stays as the page scrolls', async () => {
     const bridge = await started();

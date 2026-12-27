@@ -33,6 +33,8 @@ interface PageSpec {
   documents: Record<string, unknown>;
   head?: string;
   skipped?: Record<string, FieldPath[]>;
+  /** The document whose answers the editor asks for. */
+  asked?: string;
 }
 
 let probe: ProbeBridge | undefined;
@@ -93,6 +95,8 @@ async function open(spec: PageSpec): Promise<ProbeBridge> {
   });
   probe = bridge;
   bridge.handle({ type: 'preview:edit-clicks', on: true });
+  if (spec.asked)
+    bridge.handle({ type: 'preview:fields', document: spec.asked });
   document.body.innerHTML = spec.page;
   bridge.rendered(
     '/',
@@ -112,22 +116,21 @@ const shownOf = (document: string) =>
     message.type === 'preview:shown' ? [message.documents[document]] : [],
   )[0];
 
-const scrollTo = (document: string, path: FieldPath, relative = true) => {
+const scrollTo = (document: string, path: FieldPath) => {
   revealed.length = 0;
   probe?.handle({
     type: 'preview:scroll-to',
     requestId: 1,
     document,
     path,
-    relative,
   });
   return sent.at(-1);
 };
-const answered = (found: string, via?: string) => ({
+const answered = (found: string, size?: true) => ({
   type: 'preview:scroll-result',
   requestId: 1,
   found,
-  ...(via && { via }),
+  ...(size && { size }),
 });
 
 const click = (element: Element) => {
@@ -169,8 +172,8 @@ describe('a list whose items show only their link', () => {
     },
   };
 
-  it('lists the other fields of an item as relative, and the located ones by landmark', async () => {
-    await open(social);
+  it('lists the items as what stands for their other fields, and the located ones by landmark', async () => {
+    await open({ ...social, asked: SOCIAL });
     expect(shownOf(SOCIAL)).toEqual({
       body: [
         ['main', 0, 'link'],
@@ -185,10 +188,16 @@ describe('a list whose items show only their link', () => {
         ['main', 2, 'icon'],
         ['title'],
       ],
-      relative: [
-        ['main', 0, 'icon'],
-        ['main', 1, 'icon'],
+      own: [
+        [],
+        ['main'],
+        ['main', 0],
+        ['main', 0, 'link'],
+        ['main', 1],
+        ['main', 1, 'link'],
       ],
+      parts: expect.arrayContaining([['main'], ['main', 0], ['main', 1]]),
+      unsure: [],
       landmarks: {
         footer: [
           ['main', 0, 'link'],
@@ -200,39 +209,27 @@ describe('a list whose items show only their link', () => {
 
   it('scrolls to the item that holds the field, by its link', async () => {
     await open(social);
-    expect(scrollTo(SOCIAL, ['main', 1, 'icon'])).toEqual(
-      answered('yes', 'relative'),
-    );
+    expect(scrollTo(SOCIAL, ['main', 1, 'icon'])).toEqual(answered('yes'));
     expect(revealed).toEqual([at('second')]);
-    expect(scrollTo(SOCIAL, ['main', 0, 'icon'])).toEqual(
-      answered('yes', 'relative'),
-    );
+    expect(scrollTo(SOCIAL, ['main', 0, 'icon'])).toEqual(answered('yes'));
     expect(revealed).toEqual([at('first')]);
-    expect(scrollTo(SOCIAL, ['main', 0, 'link'])).toEqual(
-      answered('yes', 'self'),
-    );
+    expect(scrollTo(SOCIAL, ['main', 0, 'link'])).toEqual(answered('yes'));
     expect(revealed).toEqual([at('first')]);
   });
 
-  it('never goes to another item, or to a field that shares only the document', async () => {
+  it('goes to the list for an item that is not shown, never to another item', async () => {
     await open(social);
-    for (const path of [['main', 2, 'icon'], ['title']]) {
-      expect(scrollTo(SOCIAL, path)).toEqual(answered('no'));
-      expect(revealed).toEqual([]);
-    }
+    expect(scrollTo(SOCIAL, ['main', 2, 'icon'])).toEqual(answered('yes'));
+    expect(revealed).toEqual([document.querySelector('footer')]);
   });
 
-  it('uses no relative when the editor asks for the field alone', async () => {
+  it('goes nowhere for a field that shares only the document', async () => {
     await open(social);
-    expect(scrollTo(SOCIAL, ['main', 0, 'icon'], false)).toEqual(
-      answered('no'),
-    );
-    expect(scrollTo(SOCIAL, ['main', 0, 'link'], false)).toEqual(
-      answered('yes', 'self'),
-    );
+    expect(scrollTo(SOCIAL, ['title'])).toEqual(answered('no'));
+    expect(revealed).toEqual([]);
   });
 
-  it('uses no relative after a list change: the request waits for the next probe', async () => {
+  it('answers with no part around the field after a list change: the request waits for the next probe', async () => {
     const bridge = await open(social);
     bridge.rendered(
       '/',
@@ -264,7 +261,7 @@ describe('a list whose items show only their link', () => {
   });
 });
 
-describe('the relative that is used', () => {
+describe('the part that stands for a field', () => {
   it('is the nearest one, whatever the order of the tokens', async () => {
     await open({
       tokens: [
@@ -284,9 +281,7 @@ describe('the relative that is used', () => {
     expect(revealed).toEqual([at('label')]);
     // The label is no longer what the page shows, so the group around it stands in.
     at('label').textContent = 'Other';
-    expect(scrollTo(SOCIAL, ['hero', 'cta', 'icon'])).toEqual(
-      answered('yes', 'relative'),
-    );
+    expect(scrollTo(SOCIAL, ['hero', 'cta', 'icon'])).toEqual(answered('yes'));
     expect(revealed).toEqual([at('title')]);
   });
 
@@ -311,7 +306,7 @@ describe('the relative that is used', () => {
     });
   });
 
-  it('answers hidden, and moves to what is visible, when the relative is hidden', async () => {
+  it('answers hidden, and moves to what is visible, when it is hidden', async () => {
     await open({
       tokens: [
         [SOCIAL, ['hero', 'title']],
@@ -322,7 +317,7 @@ describe('the relative that is used', () => {
       documents: { [SOCIAL]: { hero: { title: 'Title', icon: 'x' } } },
     });
     expect(scrollTo(SOCIAL, ['hero', 'icon'])).toEqual(
-      answered('hidden', 'relative'),
+      answered('hidden', true),
     );
     expect(revealed).toEqual([at('around')]);
   });
@@ -343,20 +338,18 @@ describe('a field that is only in the head', () => {
     },
   };
 
-  it('is answered as such, and moves nothing', async () => {
+  it('has no place on the page, and moves nothing', async () => {
     await open(seo);
-    expect(scrollTo(SOCIAL, ['seo', 'title'])).toEqual(
-      answered('hidden', 'head'),
-    );
+    expect(scrollTo(SOCIAL, ['seo', 'title'])).toEqual(answered('no'));
     expect(revealed).toEqual([]);
   });
 
-  it('makes no claim that a field beside it is not on the page', async () => {
+  it('is listed as such, and what the page shows of neither is allocated', async () => {
     await open(seo);
     expect(shownOf(SOCIAL)).toEqual({
       body: [['intro']],
       head: [['seo', 'title']],
-      allocated: [['seo', 'title'], ['intro']],
+      allocated: [['seo', 'title'], ['seo', 'image'], ['intro']],
     });
     expect(scrollTo(SOCIAL, ['seo', 'image'])).toEqual(answered('no'));
   });
@@ -371,7 +364,7 @@ describe('a field that is only in the head', () => {
       probe: '<p>xcms2x</p>',
       page: '<p id="intro">Intro</p>',
     });
-    expect(scrollTo(SOCIAL, ['intro'])).toEqual(answered('yes', 'self'));
+    expect(scrollTo(SOCIAL, ['intro'])).toEqual(answered('yes'));
     expect(shownOf(SOCIAL)).toEqual({
       body: [['intro']],
       head: [],
@@ -381,8 +374,9 @@ describe('a field that is only in the head', () => {
 });
 
 describe('a field the probe left alone', () => {
-  it('is relative when its item is located, else skipped, and never allocated', async () => {
+  it('is listed as skipped, never as allocated, with the item that stands for it', async () => {
     await open({
+      asked: SOCIAL,
       tokens: [
         [SOCIAL, ['main', 0, 'link'], 'link'],
         [SOCIAL, ['logo', 'alt']],
@@ -408,11 +402,14 @@ describe('a field the probe left alone', () => {
       body: [['main', 0, 'link']],
       head: [],
       allocated: [['main', 0, 'link']],
-      relative: [['main', 0, 'icon']],
       skipped: [
         ['logo', 'alt'],
+        ['main', 0, 'icon'],
         ['logo', 'src'],
       ],
+      own: [[], ['main'], ['main', 0], ['main', 0, 'link']],
+      parts: expect.arrayContaining([['main', 0]]),
+      unsure: [],
       landmarks: { main: [['main', 0, 'link']] },
     });
     expect(shownOf('data:code.json')).toEqual({

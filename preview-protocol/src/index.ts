@@ -6,7 +6,7 @@
 /** Bumped when a message changes shape. Carried by `preview:ready` and
  *  `preview:draft`; the render route's answers don't carry it (the route and
  *  the bridge ship in the same bundle). */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** A draft-value path into a document, from the root: object keys and list
  *  indexes in turn. For Markdown and MDX documents the body is `['body']` and
@@ -81,6 +81,16 @@ export interface ProbeResult {
   skipped?: Record<string, FieldPath[]>;
   /** The fields that name another document. Absent when there is none, and from a bundle built before it existed. */
   references?: FieldReference[];
+  /** The list items that have an `id`, which a `data-cms` mark can name them by. Absent when there is none. */
+  items?: ListItemId[];
+}
+
+/** A list item with an id of its own. */
+export interface ListItemId {
+  document: string;
+  /** The path of the item: it ends with its index. */
+  path: FieldPath;
+  id: string;
 }
 
 /** A field that names another document, and the key of that document. */
@@ -244,31 +254,30 @@ export interface ScrollToMessage {
   requestId: number;
   document: string;
   path: FieldPath;
-  /** Whether the page may show a relative of a field that has no position of
-   *  its own. */
-  relative: boolean;
   /** Move only when no part of what the page outlines for the path is in view. */
   ifAway?: boolean;
-  /** For a field that names another document, that document's key: the page goes to where it shows that document for the
-   *  field. Optional and additive. */
-  chosen?: string;
 }
 
-/** editor -> page: marks a field in the page, or clears the mark (`none`). A
- *  field with no position of its own, found through a relative, means the
- *  smallest element that holds all the located fields of the list item or
- *  object both are in. A path that names a list item or an object means the
- *  smallest element that holds all its located fields. */
+/** editor -> page: asks for the answers for the fields of a document, the one open in the form. The page gives them with
+ *  `preview:shown`, now and after each later probe, until it is asked for another document. */
+export interface FieldsMessage {
+  type: 'preview:fields';
+  document: string;
+}
+
+/** editor -> page: marks a field in the page, or clears the mark (`none`). The mark goes round the element that stands for
+ *  the field, or for the list item or object that the path names. */
 export type HighlightMessage = { type: 'preview:highlight' } & (
   | { kind: 'none' }
   | {
       kind: 'editing';
       document: string;
       path: FieldPath;
-      /** The text of the tag drawn on the outline. The editor sends it only for a field with no position of its own, and
-       *  the page draws it only when it found the field through a relative. A value longer than 40 characters is cut to 40
-       *  and ends with an ellipsis; the label stays whole. Optional and additive. */
+      /** The text of the tag drawn on the outline. The page draws it only when no element that is seen shows the field. A
+       *  value longer than 40 characters is cut to 40 and ends with an ellipsis; the label stays whole. */
       tag?: string;
+      /** The word that ends the tag when the field stands where nobody sees it now. */
+      hidden?: string;
       /** For a field that names another document, that document's key: the page marks where it shows that document for the
        *  field. Optional and additive. */
       chosen?: string;
@@ -298,6 +307,7 @@ export type EditorMessage =
   | EditClicksMessage
   | ScrollToMessage
   | HighlightMessage
+  | FieldsMessage
   | ProbeOptionsMessage
   | HoverNameMessage;
 
@@ -344,9 +354,8 @@ export interface ScrollResultMessage {
   type: 'preview:scroll-result';
   requestId: number;
   found: 'yes' | 'hidden' | 'no';
-  /** How it was found: the field itself, a relative of it, or only in the head.
-   *  Absent when `found` is `no`. */
-  via?: 'self' | 'relative' | 'head';
+  /** With `hidden`: the field may show at another width of the page. Absent when it is in a closed panel. */
+  size?: boolean;
 }
 
 /** page -> editor: a shortcut typed inside the frame. */
@@ -399,19 +408,23 @@ export interface ShownMessage {
   path: string;
   /** Document key to the field paths the probe located in the body and in the head (metadata), and the paths it
    *  allocated a token for (optional: absent from a bundle built before it existed). A field is in the first of `body`,
-   *  `head`, `relative` and `skipped` that applies. */
+   *  `head` and `skipped` that applies. */
   documents: Record<
     string,
     {
       body: FieldPath[];
       head: FieldPath[];
       allocated?: FieldPath[];
-      /** Fields with no position of their own that a relative's position stands for. */
-      relative?: FieldPath[];
       /** Fields the probe left alone, the ones a client script reads included. */
       skipped?: FieldPath[];
       /** The located fields in each landmark. A field in none is in no list. */
       landmarks?: Partial<Record<Landmark, FieldPath[]>>;
+      /** Only for the document that `preview:fields` asked for: the fields, items and groups that an element stands for,
+       *  the ones whose element also stands for a field in them that has none, and the ones whose element may be
+       *  another's. `stepOf` reads a field's answer from these. */
+      own?: FieldPath[];
+      parts?: FieldPath[];
+      unsure?: FieldPath[];
     }
   >;
   /** The probe options the last probe ended with, when it had any. */
@@ -552,10 +565,49 @@ export function isScrollToMessage(data: unknown): data is ScrollToMessage {
     typeof data.requestId === 'number' &&
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
-    typeof data.relative === 'boolean' &&
-    (data.ifAway === undefined || typeof data.ifAway === 'boolean') &&
-    (data.chosen === undefined || typeof data.chosen === 'string')
+    (data.ifAway === undefined || typeof data.ifAway === 'boolean')
   );
+}
+
+/** Runtime check for the request for a document's answers. */
+export function isFieldsMessage(data: unknown): data is FieldsMessage {
+  return (
+    isObject(data) &&
+    data.type === 'preview:fields' &&
+    typeof data.document === 'string'
+  );
+}
+
+/** What the page answers for a field, from the lists of `preview:shown`: an element shows it (`own`, also one that nobody
+ *  sees now), the part around it stands for it (`near`), the page has it in its head only (`head`), it has a token that the
+ *  page shows nowhere (`absent`), or nothing is known. It gives what the page's own resolver gives. `root` is the length of the
+ *  path that every field of the document starts with. Nothing is said of a field beside one that is in the head. */
+export function stepOf(
+  shown: Pick<
+    ShownMessage['documents'][string],
+    'body' | 'head' | 'allocated' | 'own' | 'parts' | 'unsure'
+  >,
+  path: readonly (string | number)[],
+  root = 0,
+): 'own' | 'near' | 'head' | 'absent' | undefined {
+  const { own, parts = [], unsure = [], body, head, allocated = [] } = shown;
+  const starts = (other: FieldPath): boolean =>
+    other.every((key, index) => key === path[index]);
+  const has = (paths: FieldPath[]): boolean =>
+    paths.some((other) => other.length === path.length && starts(other));
+  if (!own) return undefined;
+  if (has(own)) return 'own';
+  if (has(head)) return 'head';
+  const nearest = (paths: FieldPath[]): number =>
+    Math.max(-1, ...paths.filter(starts).map(({ length }) => length));
+  const part = nearest(parts);
+  const doubt = nearest(unsure);
+  if (part !== doubt) return part > doubt ? 'near' : undefined;
+  const group = path.slice(0, -1);
+  const isBesideHead =
+    group.length > root &&
+    head.some((other) => group.every((key, index) => key === other[index]));
+  return has(allocated) && !has(body) && !isBesideHead ? 'absent' : undefined;
 }
 
 /** Runtime check for the mark the editor asks for. */
@@ -566,6 +618,7 @@ export function isHighlightMessage(data: unknown): data is HighlightMessage {
     typeof data.document === 'string' &&
     isFieldPath(data.path) &&
     (data.tag === undefined || typeof data.tag === 'string') &&
+    (data.hidden === undefined || typeof data.hidden === 'string') &&
     (data.chosen === undefined || typeof data.chosen === 'string') &&
     (data.kind === 'editing' ||
       (data.kind === 'moved' &&
@@ -592,6 +645,7 @@ export function isEditorMessage(data: unknown): data is EditorMessage {
     isEditClicksMessage(data) ||
     isScrollToMessage(data) ||
     isHighlightMessage(data) ||
+    isFieldsMessage(data) ||
     isProbeOptionsMessage(data) ||
     isHoverNameMessage(data)
   );
@@ -672,7 +726,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
       return (
         typeof data.requestId === 'number' &&
         isOneOf(data.found, ['yes', 'hidden', 'no']) &&
-        isOneOf(data.via, [undefined, 'self', 'relative', 'head'])
+        isOneOf(data.size, [undefined, true, false])
       );
     case 'preview:key':
       return (
@@ -688,9 +742,13 @@ export function isPageMessage(data: unknown): data is PageMessage {
             isObject(entry) &&
             isFieldPaths(entry.body) &&
             isFieldPaths(entry.head) &&
-            [entry.allocated, entry.relative, entry.skipped].every(
-              (paths) => paths === undefined || isFieldPaths(paths),
-            ) &&
+            [
+              entry.allocated,
+              entry.skipped,
+              entry.own,
+              entry.parts,
+              entry.unsure,
+            ].every((paths) => paths === undefined || isFieldPaths(paths)) &&
             (entry.landmarks === undefined || isPathLists(entry.landmarks)),
         ) &&
         (data.options === undefined || isProbeOptions(data.options)) &&

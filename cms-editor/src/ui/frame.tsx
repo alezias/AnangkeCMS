@@ -7,11 +7,11 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
-  DEFAULT_PREVIEW_SETTINGS,
   PREVIEW_PIXELS,
   PREVIEW_SIZES,
-  type PreviewSettings,
+  type PreviewControl,
   previewSizeOf,
+  sizeNameOf,
 } from '../model/preview-width.ts';
 import {
   isApplePlatform,
@@ -23,12 +23,6 @@ import type { Strings } from '../strings/strings.ts';
 import { Icon } from './icons.tsx';
 import { ItemBubble, type ItemQuestion, usePlacedAt } from './item-bubble.tsx';
 
-/** The preview's width and Fit settings as the browser kept them, and the action that keeps a new choice. */
-export interface PreviewControl {
-  readonly initial: PreviewSettings;
-  readonly onChange: (settings: PreviewSettings) => void;
-}
-
 export interface FrameProps {
   readonly view: ShellView;
   readonly shell: Shell;
@@ -39,8 +33,8 @@ export interface FrameProps {
     readonly toggle: () => void;
     readonly toggleRef: RefObject<HTMLButtonElement | null>;
   };
-  /** Without it the frame starts at the defaults and keeps no choice. */
-  readonly preview?: PreviewControl;
+  /** The width and Fit of the preview. */
+  readonly preview: PreviewControl;
   /** Where the last click that led to no field was: the note is drawn there. */
   readonly note?: ClickPoint | undefined;
   /** The bubble of a click on a chosen item, while it asks. */
@@ -105,25 +99,11 @@ export interface OpenDocumentControl {
   readonly showAgain?: (() => void) | undefined;
 }
 
-const NO_PREVIEW_CONTROL: PreviewControl = {
-  initial: DEFAULT_PREVIEW_SETTINGS,
-  onChange: () => undefined,
-};
-
 const NO_OPEN_DOCUMENT: OpenDocumentControl = {
   offersDiscard: false,
   busy: false,
   discard: () => undefined,
 };
-
-/** The names of the three widths, in the order of PREVIEW_SIZES. */
-function widthNames(strings: Strings) {
-  return {
-    desktop: strings.previewWidthDesktop,
-    tablet: strings.previewWidthTablet,
-    mobile: strings.previewWidthMobile,
-  };
-}
 
 /** The editor's own layer over the preview, for a page that is not there with the changes. It takes its texts and buttons as
  *  children; only its first line is a status, so only that line is announced. */
@@ -136,13 +116,14 @@ export function Frame({
   shell,
   strings,
   panel,
-  preview = NO_PREVIEW_CONTROL,
+  preview,
   openDocument = NO_OPEN_DOCUMENT,
   firstBuild = false,
   note,
   question,
 }: FrameProps) {
-  const [settings, setSettings] = useState(preview.initial);
+  const { change } = preview;
+  const settings = preview.settings.value;
   // The wait shows the page's shape from the first paint until the page is drawn (the frame's load or its first ready), then fades
   // it out and leaves the frame after FADE_MS, so a reduced-motion setting needs no transition end. Once drawn it never comes
   // back, so a page change or a reload shows none.
@@ -178,10 +159,6 @@ export function Frame({
     if (active === null || active === document.body || !active.isConnected)
       (view.pageMissing ? homeButton : reloadButton).current?.focus();
   });
-  const change = (next: PreviewSettings) => {
-    setSettings(next);
-    preview.onChange(next);
-  };
   // Preact writes `src` only when the URL changes. An answer that carries the URL the frame already has (two asked within one
   // second get the same token) is written here, since the frame may have moved to another page since.
   const frame = useRef<HTMLIFrameElement>(null);
@@ -216,7 +193,6 @@ export function Frame({
     return () => observer.disconnect();
   }, []);
   const box = previewBoxOf(PREVIEW_PIXELS[settings.size], settings.fit, pane);
-  const names = widthNames(strings);
   /** A place of the page, in the pixels of the frame's box. */
   const inBox = (point: { readonly x: number; readonly y: number }) => ({
     x: (FRAME_BORDER + point.x) * box.scale,
@@ -257,7 +233,7 @@ export function Frame({
           >
             {PREVIEW_SIZES.map((size) => (
               <option key={size} value={size}>
-                {names[size]}
+                {sizeNameOf(size, strings)}
               </option>
             ))}
           </select>

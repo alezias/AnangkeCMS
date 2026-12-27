@@ -2,17 +2,52 @@ import { type FieldNode, fieldTree } from 'cms-contract';
 import type { ShownMessage } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import {
-  canShow,
+  answerOf,
   fieldMarkOf,
-  hasBodyLocator,
   isMappableNode,
   locatorsOf,
   placesOf,
+  type ShownFields,
   sameFieldPath,
   shownFieldsOf,
   withoutNegativeClaims,
 } from './field-map.ts';
 import type { FieldPath } from './paths.ts';
+
+/** The shown map of a page that answers for each document, by default that an element shows each field its body has. */
+const answeredOf = (
+  path: string,
+  documents: ShownMessage['documents'],
+  complete: boolean,
+) =>
+  shownFieldsOf(
+    path,
+    Object.fromEntries(
+      Object.entries(documents).map(([key, found]) => [
+        key,
+        { own: found.body, ...found },
+      ]),
+    ),
+    complete,
+  );
+
+const markOf = (
+  shown: ShownFields | undefined,
+  document: string,
+  path: FieldPath,
+  node: FieldNode,
+) =>
+  fieldMarkOf(
+    answerOf(shown, document, path, 0),
+    shown?.complete === true,
+    node,
+  );
+
+const hasPlace = (
+  shown: ShownFields | undefined,
+  document: string,
+  path: FieldPath,
+) => ['own', 'near'].includes(answerOf(shown, document, path, 0) ?? '');
 
 function nodeOf(kind: FieldNode['kind']): FieldNode {
   switch (kind) {
@@ -146,7 +181,6 @@ describe('the shown field map', () => {
       body: [['title'], ['items', 0]],
       head: [['title']],
       allocated: [],
-      relative: [],
       skipped: [],
       places: [],
     });
@@ -154,7 +188,6 @@ describe('the shown field map', () => {
       body: [['name']],
       head: [],
       allocated: [],
-      relative: [],
       skipped: [],
       places: [],
     });
@@ -180,7 +213,7 @@ describe('the shown field map', () => {
 
 describe('the locators of a field', () => {
   const shown = () =>
-    shownFieldsOf(
+    answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -220,10 +253,10 @@ describe('the locators of a field', () => {
   });
 
   it('has a body locator only when the body lists the exact path', () => {
-    expect(hasBodyLocator(shown(), 'blog/a', ['title'])).toBe(true);
-    expect(hasBodyLocator(shown(), 'blog/a', ['meta'])).toBe(false);
-    expect(hasBodyLocator(shown(), 'blog/b', ['meta'])).toBe(false);
-    expect(hasBodyLocator(shown(), 'constructor', ['title'])).toBe(false);
+    expect(hasPlace(shown(), 'blog/a', ['title'])).toBe(true);
+    expect(hasPlace(shown(), 'blog/a', ['meta'])).toBe(false);
+    expect(hasPlace(shown(), 'blog/b', ['meta'])).toBe(false);
+    expect(hasPlace(shown(), 'constructor', ['title'])).toBe(false);
   });
 });
 
@@ -249,7 +282,7 @@ describe('the kinds the probe maps', () => {
 
 describe('the field mark', () => {
   it('keeps the body locators of a shown map, and drops the marks that say a field is not shown or in metadata', () => {
-    const full = shownFieldsOf(
+    const full = answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -260,26 +293,22 @@ describe('the field mark', () => {
       },
       true,
     );
-    expect(fieldMarkOf(full, 'blog/a', ['meta'], nodeOf('string'))).toBe(
-      'metadata',
-    );
-    expect(fieldMarkOf(full, 'blog/a', ['missing'], nodeOf('string'))).toBe(
+    expect(markOf(full, 'blog/a', ['meta'], nodeOf('string'))).toBe('metadata');
+    expect(markOf(full, 'blog/a', ['missing'], nodeOf('string'))).toBe(
       'not-shown',
     );
     const kept = withoutNegativeClaims(full);
+    expect(markOf(kept, 'blog/a', ['meta'], nodeOf('string'))).toBeUndefined();
     expect(
-      fieldMarkOf(kept, 'blog/a', ['meta'], nodeOf('string')),
+      markOf(kept, 'blog/a', ['missing'], nodeOf('string')),
     ).toBeUndefined();
-    expect(
-      fieldMarkOf(kept, 'blog/a', ['missing'], nodeOf('string')),
-    ).toBeUndefined();
-    expect(hasBodyLocator(kept, 'blog/a', ['title'])).toBe(true);
+    expect(hasPlace(kept, 'blog/a', ['title'])).toBe(true);
     expect(kept.complete).toBe(false);
     expect(kept.path).toBe('/blog');
   });
 
   it('offers a field that a nearby one stands for, and never marks it as not shown', () => {
-    const answer = shownFieldsOf(
+    const answer = answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -290,27 +319,25 @@ describe('the field mark', () => {
             ['links', 0, 'icon'],
             ['links', 1, 'icon'],
           ],
-          relative: [['links', 0, 'icon']],
+          parts: [['links', 0]],
         },
       },
       true,
     );
     const icon = (item: number) => ['links', item, 'icon'];
-    expect(hasBodyLocator(answer, 'blog/a', icon(0))).toBe(true);
-    expect(hasBodyLocator(answer, 'blog/a', icon(1))).toBe(false);
-    expect(hasBodyLocator(answer, 'blog/b', icon(0))).toBe(false);
-    expect(
-      fieldMarkOf(answer, 'blog/a', icon(0), nodeOf('string')),
-    ).toBeUndefined();
-    expect(fieldMarkOf(answer, 'blog/a', icon(1), nodeOf('string'))).toBe(
+    expect(hasPlace(answer, 'blog/a', icon(0))).toBe(true);
+    expect(hasPlace(answer, 'blog/a', icon(1))).toBe(false);
+    expect(hasPlace(answer, 'blog/b', icon(0))).toBe(false);
+    expect(markOf(answer, 'blog/a', icon(0), nodeOf('string'))).toBeUndefined();
+    expect(markOf(answer, 'blog/a', icon(1), nodeOf('string'))).toBe(
       'not-shown',
     );
     const kept = withoutNegativeClaims(answer);
-    expect(hasBodyLocator(kept, 'blog/a', icon(0))).toBe(true);
+    expect(hasPlace(kept, 'blog/a', icon(0))).toBe(true);
   });
 
   const shown = (complete = true) =>
-    shownFieldsOf(
+    answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -324,38 +351,36 @@ describe('the field mark', () => {
 
   it('gives no mark to a field the body shows, or before any probe answer', () => {
     expect(
-      fieldMarkOf(undefined, 'blog/a', ['title'], nodeOf('string')),
+      markOf(undefined, 'blog/a', ['title'], nodeOf('string')),
     ).toBeUndefined();
     expect(
-      fieldMarkOf(shown(), 'blog/a', ['title'], nodeOf('string')),
+      markOf(shown(), 'blog/a', ['title'], nodeOf('string')),
     ).toBeUndefined();
-    expect(
-      fieldMarkOf(shown(), 'blog/a', ['both'], nodeOf('text')),
-    ).toBeUndefined();
+    expect(markOf(shown(), 'blog/a', ['both'], nodeOf('text'))).toBeUndefined();
   });
 
   it('marks a field with only head locators as used in page metadata', () => {
-    expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('string'))).toBe(
+    expect(markOf(shown(), 'blog/a', ['meta'], nodeOf('string'))).toBe(
       'metadata',
     );
-    expect(
-      fieldMarkOf(shown(false), 'blog/a', ['meta'], nodeOf('boolean')),
-    ).toBe('metadata');
+    expect(markOf(shown(false), 'blog/a', ['meta'], nodeOf('boolean'))).toBe(
+      'metadata',
+    );
   });
 
   it('marks an allocated mappable field as not shown only when the probe was complete', () => {
     for (const kind of ['string', 'text'] as const) {
-      expect(fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind))).toBe(
+      expect(markOf(shown(), 'blog/a', ['missing'], nodeOf(kind))).toBe(
         'not-shown',
       );
       expect(
-        fieldMarkOf(shown(false), 'blog/a', ['missing'], nodeOf(kind)),
+        markOf(shown(false), 'blog/a', ['missing'], nodeOf(kind)),
       ).toBeUndefined();
     }
   });
 
   it('leaves a mappable field unmarked without an allocated token for it', () => {
-    const unallocated = shownFieldsOf(
+    const unallocated = answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -368,11 +393,11 @@ describe('the field mark', () => {
     );
     for (const kind of ['string', 'text', 'markdown'] as const) {
       expect(
-        fieldMarkOf(unallocated, 'blog/a', ['missing'], nodeOf(kind)),
+        markOf(unallocated, 'blog/a', ['missing'], nodeOf(kind)),
       ).toBeUndefined();
     }
     expect(
-      fieldMarkOf(
+      markOf(
         unallocated,
         'data:src/config/site.json',
         ['title'],
@@ -380,12 +405,12 @@ describe('the field mark', () => {
       ),
     ).toBeUndefined();
     expect(
-      fieldMarkOf(shown(), 'blog/missing', ['title'], nodeOf('string')),
+      markOf(shown(), 'blog/missing', ['title'], nodeOf('string')),
     ).toBeUndefined();
   });
 
   it('marks a Markdown field as not shown only when the probe allocated a token for it', () => {
-    const unallocated = shownFieldsOf(
+    const unallocated = answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -397,10 +422,10 @@ describe('the field mark', () => {
       true,
     );
     expect(
-      fieldMarkOf(unallocated, 'blog/a', ['body'], nodeOf('markdown')),
+      markOf(unallocated, 'blog/a', ['body'], nodeOf('markdown')),
     ).toBeUndefined();
 
-    const allocated = shownFieldsOf(
+    const allocated = answeredOf(
       '/blog',
       {
         'blog/a': {
@@ -411,12 +436,12 @@ describe('the field mark', () => {
       },
       true,
     );
-    expect(fieldMarkOf(allocated, 'blog/a', ['body'], nodeOf('markdown'))).toBe(
+    expect(markOf(allocated, 'blog/a', ['body'], nodeOf('markdown'))).toBe(
       'not-shown',
     );
     expect(
-      fieldMarkOf(
-        shownFieldsOf(
+      markOf(
+        answeredOf(
           '/blog',
           {
             'blog/a': {
@@ -445,19 +470,19 @@ describe('the field mark', () => {
       'image',
     ] as const) {
       expect(
-        fieldMarkOf(shown(), 'blog/a', ['missing'], nodeOf(kind)),
+        markOf(shown(), 'blog/a', ['missing'], nodeOf(kind)),
       ).toBeUndefined();
     }
     expect(
-      fieldMarkOf(shown(), 'constructor', ['title'], nodeOf('string')),
+      markOf(shown(), 'constructor', ['title'], nodeOf('string')),
     ).toBeUndefined();
-    expect(fieldMarkOf(shown(), 'toString', ['title'], nodeOf('string'))).toBe(
+    expect(markOf(shown(), 'toString', ['title'], nodeOf('string'))).toBe(
       undefined,
     );
   });
 
   it('gives metadata to an image field that is used only in the head', () => {
-    expect(fieldMarkOf(shown(), 'blog/a', ['meta'], nodeOf('image'))).toBe(
+    expect(markOf(shown(), 'blog/a', ['meta'], nodeOf('image'))).toBe(
       'metadata',
     );
   });
@@ -478,8 +503,13 @@ describe('the mark of each state of a field', () => {
       undefined,
     ],
     [
-      'a relative of a located field',
-      { body: [['g']], head: [], allocated: [['f'], ['g']], relative: [['f']] },
+      'in a part that stands for its fields',
+      { body: [['g']], head: [], allocated: [['f'], ['g']], parts: [[]] },
+      undefined,
+    ],
+    [
+      'in a part that is not sure',
+      { body: [['g']], head: [], allocated: [['f'], ['g']], unsure: [[]] },
       undefined,
     ],
     [
@@ -503,15 +533,10 @@ describe('the mark of each state of a field', () => {
       { body: [], head: [], allocated: [], skipped: [['f']] },
       undefined,
     ],
-    [
-      'skipped by the probe, and allocated',
-      { body: [], head: [], allocated: [['f']], skipped: [['f']] },
-      undefined,
-    ],
     ['unknown to the probe', { body: [], head: [], allocated: [] }, undefined],
   ])('%s', (_state, found, mark, path = ['f']) => {
-    const shown = shownFieldsOf('/blog', { 'blog/a': found }, true);
-    expect(fieldMarkOf(shown, 'blog/a', path, nodeOf('string'))).toBe(mark);
+    const shown = answeredOf('/blog', { 'blog/a': found }, true);
+    expect(markOf(shown, 'blog/a', path, nodeOf('string'))).toBe(mark);
   });
 });
 
@@ -538,7 +563,7 @@ describe('the field map of a root union', () => {
     });
     const title = tree.fields.find((node) => node.key === 'title');
     if (title === undefined) throw new Error('no title field');
-    const shown = shownFieldsOf(
+    const shown = answeredOf(
       '/',
       {
         'pages/home': { body: [], head: [], allocated: [['title']] },
@@ -546,11 +571,9 @@ describe('the field map of a root union', () => {
       },
       true,
     );
-    expect(fieldMarkOf(shown, 'pages/home', ['title'], title)).toBe(
-      'not-shown',
-    );
-    expect(hasBodyLocator(shown, 'pages/other', ['title'])).toBe(true);
-    expect(fieldMarkOf(shown, 'pages/other', ['title'], title)).toBeUndefined();
+    expect(markOf(shown, 'pages/home', ['title'], title)).toBe('not-shown');
+    expect(hasPlace(shown, 'pages/other', ['title'])).toBe(true);
+    expect(markOf(shown, 'pages/other', ['title'], title)).toBeUndefined();
   });
 });
 
@@ -558,7 +581,7 @@ describe('the places of a document', () => {
   type ShownEntry = ShownMessage['documents'][string];
 
   it('lists the landmarks that hold a located field, each once, in the order header, nav, main, aside, footer', () => {
-    const shown = shownFieldsOf(
+    const shown = answeredOf(
       '/',
       {
         'data:src/layout.json': {
@@ -585,7 +608,7 @@ describe('the places of a document', () => {
   });
 
   it('skips a landmark with no located field, and keeps the others in order', () => {
-    const shown = shownFieldsOf(
+    const shown = answeredOf(
       '/',
       {
         'data:src/menu.json': {
@@ -610,12 +633,12 @@ describe('the places of a document', () => {
       { body: [['a']], head: [], landmarks: { footer: [], header: [] } },
     ],
   ])('gives no place to a document with %s', (_, entry) => {
-    const shown = shownFieldsOf('/', { 'data:src/x.json': entry }, true);
+    const shown = answeredOf('/', { 'data:src/x.json': entry }, true);
     expect(placesOf(shown, 'data:src/x.json')).toStrictEqual([]);
   });
 
   it('gives the places of the document asked for, and none for a key the map does not hold', () => {
-    const shown = shownFieldsOf(
+    const shown = answeredOf(
       '/',
       {
         'data:src/social.json': {
@@ -643,7 +666,7 @@ describe('the places of a document', () => {
   });
 
   it('keeps the places when the negative claims are dropped, since the body still holds them', () => {
-    const shown = shownFieldsOf(
+    const shown = answeredOf(
       '/',
       {
         'data:src/social.json': {
@@ -660,50 +683,68 @@ describe('the places of a document', () => {
   });
 });
 
-describe('canShow', () => {
+describe('what the page answers for a field', () => {
   const shown = () =>
     shownFieldsOf(
-      '/',
+      '/blog',
       {
-        'page/home': {
-          body: [
-            ['sections', 0, 'title'],
-            ['data', 'heading'],
+        'blog/a': {
+          body: [['data', 'title']],
+          head: [['data', 'meta']],
+          allocated: [
+            ['data', 'title'],
+            ['data', 'meta'],
+            ['data', 'lead'],
           ],
-          head: [],
+          own: [['data', 'title']],
+          parts: [['data', 'rooms', 0]],
+          unsure: [['data', 'rooms', 1]],
         },
-        'products/a': { body: [['name']], head: [] },
-        'products/b': { body: [], head: [['name']] },
+        'blog/b': { body: [['data', 'title']], head: [] },
       },
       true,
     );
 
-  it.each([
-    ['the chosen document', ['sections', 1, 'product'], 'products/a', 0, true],
-    [
-      'a text of the item the field is in',
-      ['sections', 0, 'products', 2],
-      'products/z',
-      0,
-      true,
-    ],
-    ['another item only', ['sections', 1, 'product'], 'products/z', 0, false],
-    ['a document in the head only', ['lead'], 'products/b', 0, false],
-    ['a frontmatter with no group', ['data', 'lead'], 'products/z', 1, false],
-    ['a group named data', ['data', 'lead'], 'products/z', 0, true],
-  ])('%s', (_name, path, chosen, root, expected) => {
-    expect(canShow(shown(), 'page/home', path, chosen, root)).toBe(expected);
+  it.each<[string, FieldPath, ReturnType<typeof answerOf>]>([
+    ['an element that shows it', ['data', 'title'], 'own'],
+    ['a part that stands for it', ['data', 'rooms', 0, 'name'], 'near'],
+    ['a part that is not sure', ['data', 'rooms', 1, 'name'], undefined],
+    ['the head', ['data', 'meta'], 'head'],
+    // The root of a Markdown document's fields is no group, so a head field says nothing of the ones beside it.
+    ['nothing', ['data', 'lead'], 'absent'],
+  ])('is %s', (_name, path, expected) => {
+    expect(answerOf(shown(), 'blog/a', path, 1)).toBe(expected);
   });
 
-  it('is the locator of the field itself for a field that names no document', () => {
+  it('is unknown for a document the page gives no answers for, and before any probe', () => {
+    expect(answerOf(shown(), 'blog/b', ['data', 'title'], 1)).toBeUndefined();
+    expect(answerOf(shown(), 'toString', ['title'], 0)).toBeUndefined();
+    expect(answerOf(undefined, 'blog/a', ['data', 'title'], 1)).toBeUndefined();
+  });
+
+  it('keeps the places when the negative claims are dropped', () => {
+    const kept = withoutNegativeClaims(shown());
+    const at = (...path: FieldPath) => answerOf(kept, 'blog/a', path, 1);
+    expect([
+      at('data', 'title'),
+      at('data', 'rooms', 0, 'name'),
+      at('data', 'rooms', 1, 'name'),
+      at('data', 'meta'),
+      at('data', 'lead'),
+    ]).toEqual(['own', 'near', undefined, undefined, undefined]);
+  });
+
+  it('counts a probe that names only the asked document, with no field, as one that gave no answer', () => {
+    const none = { body: [], head: [], own: [], parts: [], unsure: [] };
+    const read = { ...none, allocated: [['title']] };
+    expect(shownFieldsOf('/', { 'blog/a': none }, false).failed).toBe(true);
+    expect(shownFieldsOf('/', { 'blog/a': none }, true).failed).toBeUndefined();
     expect(
-      canShow(shown(), 'page/home', ['sections', 0, 'title'], undefined, 0),
-    ).toBe(true);
+      shownFieldsOf('/', { 'blog/a': read }, false).failed,
+    ).toBeUndefined();
     expect(
-      canShow(shown(), 'page/home', ['sections', 0, 'lead'], undefined, 0),
-    ).toBe(false);
-    expect(canShow(undefined, 'page/home', ['lead'], 'products/a', 0)).toBe(
-      false,
-    );
+      shownFieldsOf('/', { 'blog/a': { ...none, body: [['title']] } }, false)
+        .failed,
+    ).toBeUndefined();
   });
 });

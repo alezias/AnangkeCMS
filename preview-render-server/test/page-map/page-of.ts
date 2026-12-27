@@ -9,6 +9,7 @@ import {
   showsValue,
 } from '../../src/client/locate.ts';
 import { evidenceOf } from '../../src/client/page-evidence.ts';
+import { type Hit, hitsOf } from '../../src/client/page-hits.ts';
 import {
   buildPageMap,
   type MapInput,
@@ -49,8 +50,18 @@ export const textsOf = (shape: Shape): string[] => [
   ),
 ];
 
+/** The page map in both directions: with `at`, from an element to what it shows. */
+export interface BothWays extends PageMap {
+  at(element: Element): Hit | undefined;
+}
+
+export function bothWays(input: MapInput): BothWays {
+  const map = buildPageMap(input);
+  return { ...map, at: hitsOf(input, map) };
+}
+
 export interface ShownPage {
-  map: PageMap;
+  map: BothWays;
   /** What the map is built from. */
   input: MapInput;
   /** The answer for a field: the step, and the id or the name of the element. */
@@ -124,7 +135,7 @@ export function pageOf(
     })),
     hidden,
   };
-  const map = buildPageMap(input);
+  const map = bothWays(input);
   const answer = (address: string, suffix = (_: Element): string => '') => {
     const { document: key, path } = fieldOf(address);
     const { step, element } = map.resolve(key, path);

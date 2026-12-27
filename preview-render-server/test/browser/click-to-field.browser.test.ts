@@ -375,7 +375,6 @@ describe('click-to-field', () => {
     expect(await inView(1)).toBe(false);
     expect(await preview.scrollTo(SOCIAL, ['main', 1, 'icon'])).toMatchObject({
       found: 'yes',
-      via: 'relative',
     });
     await waitUntil(() => inView(1));
 
@@ -400,12 +399,15 @@ describe('click-to-field', () => {
       expect.arrayContaining([['data', 'title']]),
     );
     expect(bodyPaths(shown, MENU)).toHaveLength(31);
-    // The field left out has no position of its own, so the located ones beside it stand for it.
-    expect(shown.documents[SOCIAL]?.relative).toContainEqual([
+    // The field left out has no position of its own, so the item it is in stands for it.
+    expect(shown.documents[SOCIAL]?.skipped).toContainEqual([
       'main',
       0,
       'icon',
     ]);
+    expect(await preview.scrollTo(SOCIAL, ['main', 0, 'icon'])).toMatchObject({
+      found: 'yes',
+    });
     expect(
       await preview.eval<string>(
         `document.querySelector('#lookup-name').textContent`,

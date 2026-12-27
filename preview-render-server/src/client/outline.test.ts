@@ -42,7 +42,7 @@ describe('outlineBox', () => {
     );
   });
 
-  it('keeps the dark edge inside the sides of the view, and not inside its top and bottom', () => {
+  it('keeps the box inside the sides of the view, and not inside its top and bottom', () => {
     expect(outlineBox(box(0, 0, 800, 40), [], 800)).toStrictEqual(
       box(3, -7, 797, 47),
     );
@@ -121,8 +121,9 @@ describe('createOutline', () => {
       next: Element | undefined,
       why?: 'field' | 'positions',
       text?: string,
+      broken?: boolean,
     ): void => {
-      outline.show(next, why, text);
+      outline.show(next, why, text, broken);
       const element = drawn();
       if (element) element.animate = flash;
     };
@@ -152,11 +153,11 @@ describe('createOutline', () => {
     expect(document.querySelectorAll('avc-outline')).toHaveLength(1);
   });
 
-  it('draws a 3 px orange line with a dark edge of 3 px, and 4 px between the element and the line', () => {
+  it('draws a 3 px orange line with a dark edge of 1 px, and 4 px between the element and the line', () => {
     const { title, show, drawn } = made();
     show(title, 'field');
     expect(drawn()?.style.cssText).toContain('3px solid');
-    expect(drawn()?.style.cssText).toContain('0 0 0 3px');
+    expect(drawn()?.style.cssText).toContain('0 0 0 1px');
     // The element starts at 20: the line is 3 px wide and 4 px from it.
     expect(drawn()?.style.left).toBe('13px');
   });
@@ -187,6 +188,34 @@ describe('createOutline', () => {
     expect(tag?.style.bottom).toBe('auto');
   });
 
+  it.each([
+    ['above the box', 60, 800, 740, 200, '-136px'],
+    ['inside its corner', 30, 800, 740, 200, '-136px'],
+    ['on a phone', 60, 390, 300, 120, '-26px'],
+    [
+      'no further than the left side, for a tag wider than the view',
+      60,
+      390,
+      300,
+      500,
+      '-296px',
+    ],
+    ['not at all when there is room', 60, 800, 200, 120, '-6px'],
+  ])(
+    'moves a tag that would leave the right side of the view to the left: %s',
+    (_name, top, view, left, width, expected) => {
+      const { title, rect, show, drawn } = made();
+      Object.assign(rect, { left, right: left + 40, top, bottom: top + 30 });
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(view);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(
+        width,
+      );
+      vi.spyOn(HTMLElement.prototype, 'clientLeft', 'get').mockReturnValue(3);
+      show(title, 'field', 'Ancla');
+      expect(tagOf(drawn)?.style.left).toBe(expected);
+    },
+  );
+
   it('keeps the tag in view while the top of the box is above the view, no lower than the box', () => {
     const { title, rect, show, drawn } = made();
     rect.top = -500;
@@ -211,14 +240,26 @@ describe('createOutline', () => {
     expect(tagOf(drawn)?.style.display).toBe('none');
   });
 
-  it('takes the text of the element it is given, and keeps it while the box keeps its element', () => {
+  it('takes the text of the element it is given', () => {
     const { title, show, drawn } = made();
     show(title, 'field', 'Ancla: a');
     show(title, undefined, 'Ancla: ab');
     expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
-    show(undefined, 'positions');
-    expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
-    expect(tagOf(drawn)?.style.display).toBe('block');
+    show(title, 'positions');
+    expect(tagOf(drawn)?.textContent).toBe('');
+    expect(tagOf(drawn)?.style.display).toBe('none');
+  });
+
+  it('breaks the line for a field that nobody sees now, and only for it', () => {
+    const { title, show, drawn } = made();
+    show(title, 'field', 'Ancla', true);
+    expect(drawn()?.style.outline).toContain('dashed 3px');
+    expect(drawn()?.style.outlineOffset).toBe('-3px');
+    expect(drawn()?.style.borderColor).toBe('transparent');
+    expect(drawn()?.style.display).toBe('block');
+    show(title);
+    expect(drawn()?.style.outline).toBe('');
+    expect(drawn()?.style.display).toBe('block');
   });
 
   it('moves the tag inside the box on the frame in which the box reaches the top of the view', () => {
@@ -253,12 +294,9 @@ describe('createOutline', () => {
     expect(frames).toHaveLength(asked);
   });
 
-  it('keeps its element while no other is found, and hides once that one has left the page', () => {
+  it('hides when it is given no element', () => {
     const { title, show, geometry } = made();
     show(title, 'field');
-    show(undefined);
-    expect(geometry()[0]).toBe('block');
-    title.remove();
     show(undefined);
     expect(geometry()[0]).toBe('none');
   });
@@ -277,7 +315,7 @@ describe('createOutline', () => {
     });
     wait(1500);
     title.textContent = 'A third';
-    show(undefined);
+    show(title);
     expect(flash).toHaveBeenCalledTimes(2);
   });
 

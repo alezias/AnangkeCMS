@@ -91,6 +91,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     onShortcut: () => () => undefined,
     onHover: () => () => undefined,
     highlight: vi.fn(),
+    showFields: vi.fn(),
     moved: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,

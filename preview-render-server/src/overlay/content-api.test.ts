@@ -1570,6 +1570,50 @@ describe('a probe render', () => {
     ]);
   });
 
+  it('names a list item with an id once, though the entry is marked twice', async () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const listing = createContentApi({
+      real: {
+        ...real,
+        getCollection: async () => [entry],
+        getEntry: async () => entry,
+      },
+      collections,
+      images,
+      hooks,
+      emptyContent: () => 'empty-content',
+      schemaOf: () => ({
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            rooms: {
+              type: 'array',
+              items: { type: 'object', properties: { id: { type: 'string' } } },
+            },
+          },
+        },
+      }),
+    });
+    const entry = {
+      id: 'hello',
+      collection: 'blog',
+      data: { title: 'Hello', rooms: [{ id: 'north' }] },
+      filePath: 'src/content/blog/hello.md',
+    };
+    await runWithOverlay(
+      createOverlayContext({ probeState: probe }),
+      async () => {
+        await listing.getCollection('blog');
+        await listing.getEntry('blog', 'hello');
+      },
+    );
+    expect(probeResult(probe).items).toEqual([
+      { document: 'blog/hello', path: ['data', 'rooms', 0], id: 'north' },
+    ]);
+  });
+
   it.each([
     ['getStaticPaths asks for it', 0],
     ['the limit of its own is used up', PROBE_OWN_TOKEN_CAP],

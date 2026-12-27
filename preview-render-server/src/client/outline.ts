@@ -15,15 +15,18 @@ export interface Box {
 
 /** From the element to the outer side of the line. */
 const GAP = 7;
-/** The width of the dark edge, which stays in the view. */
+/** The room the box keeps from the sides of the view, so that its dark edge stays in sight. */
 const EDGE = 3;
+/** The width of the dark edge round the line: thin, so that the orange is the main colour. */
+const LINE_EDGE_WIDTH = 1;
 /** The palette, named once: the bright orange (#f28c28, as channels so that the tint and the flash can be translucent) and
  *  the dark (#1f2a2c) of the edges and of the tag's text. Each box takes its colours from its own constants below. */
 const ORANGE = '242 140 40';
 const INK = '#1f2a2c';
-/** The line of the field being edited, and its edge. */
+/** The line of the field being edited, its edge, and the gaps of a broken line, which are see-through. */
 const LINE_COLOR = `rgb(${ORANGE})`;
 const LINE_EDGE = INK;
+const LINE_GAP = 'transparent';
 /** The tint of a moved block, and the flash of a change. */
 const TINT_COLOR = `rgb(${ORANGE}/.4)`;
 const FLASH_COLOR = `rgb(${ORANGE}/.45)`;
@@ -45,7 +48,8 @@ const HOVER_TAG_EDGE = '#fff';
 const REST_MS = 100;
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
-const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${EDGE}px ${LINE_EDGE}`;
+const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${LINE_EDGE_WIDTH}px ${LINE_EDGE}`;
+const BROKEN = `;border-color:${LINE_GAP};outline:3px dashed ${LINE_COLOR};outline-offset:-3px`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
 const TINT_STYLE = `${LAYER}border-radius:5px;background:${TINT_COLOR};place-items:center`;
@@ -146,14 +150,15 @@ export interface Outline {
    *  Edit mode, which takes it away. */
   hear(data: unknown): void;
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
-   *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
-   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
-   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. `text`, given
-   *  with an element, is the tag on the box's top left corner: none without it. */
+   *  Without `next` there is no box. A render flashes when what the element shows is not what it showed; `positions`, new
+   *  ones for the same page, never does. An element with no box of its own is drawn on the one inside it that has, or else
+   *  on the nearest ancestor with a box. `text` is the tag on the box's top left corner: none without it. With `broken` the
+   *  line is broken: the field is in there, and nobody sees it now. */
   show(
     next: Element | undefined,
     why?: 'field' | 'positions',
     text?: string,
+    broken?: boolean,
   ): void;
   /** The place on the page that a list item takes, by the places of its fields and of the fields of another item of the
    *  list, each a chain of child indexes from the body: the child that holds the item's in the element the two share.
@@ -193,15 +198,25 @@ function tagOf(doc: Document, style: string): HTMLElement {
   return tag;
 }
 
+/** The width of the view, without its scrollbar. */
+const viewWidth = (doc: Document): number =>
+  doc.documentElement.clientWidth || (doc.defaultView as Window).innerWidth;
+
 /** Puts a tag on the top left corner of the box at `at`: above the box, or inside its corner when no room is left above,
  *  where it stays in view while the top of the box is above the view, no lower than the box.
+ *  A tag that would run out of the right side of the view moves left, no further than the left side.
  *  Hides it for no box. The offsets are from the padding edge, `out` px inside the outer edge: by default 3 px of border
  *  and 3 px of line. */
 function placeTag(tag: HTMLElement, at: Box | undefined, out = 6): void {
-  const inside = at !== undefined && at.top < TAG_ROOM;
   const { style } = tag;
   style.display = at === undefined ? 'none' : 'block';
-  style.left = inside ? '0px' : `-${out}px`;
+  if (at === undefined) return;
+  const inside = at.top < TAG_ROOM;
+  /** Where the offsets count from, in the view. */
+  const origin = at.left + (tag.parentElement?.clientLeft ?? 0);
+  const left = inside ? 0 : -out;
+  const room = viewWidth(tag.ownerDocument) - tag.offsetWidth - origin;
+  style.left = `${Math.max(Math.min(left, room), Math.min(left, -origin))}px`;
   style.top = inside
     ? `${Math.max(0, Math.min(-at.top, at.bottom - at.top - TAG_ROOM))}px`
     : 'auto';
@@ -225,7 +240,7 @@ export function createOutline(
   /** The tag shown with no box, appended to the page on its first use. */
   const cornerEl = tagOf(doc, CORNER_STYLE);
   let element: Element | undefined;
-  /** The text of the tag on the box, from the last show that named an element. Undefined for no tag. */
+  /** The text of the tag on the box, from the last show. Undefined for no tag. */
   let tagText: string | undefined;
   let cutters: Cutters = [];
   /** The tint of a moved block, while it shows. */
@@ -315,7 +330,7 @@ export function createOutline(
                 };
               })
               .concat(view),
-            doc.documentElement.clientWidth || win.innerWidth,
+            viewWidth(doc),
             gap,
           )
         : undefined;
@@ -545,7 +560,7 @@ export function createOutline(
       if (!hoverBox.isConnected) doc.documentElement.append(hoverBox);
       restart();
     },
-    show(next, why, text) {
+    show(next, why, text, broken) {
       // A render, another field or new positions: what is under the pointer may no longer be what it was.
       forget();
       if (why === 'field') {
@@ -553,16 +568,11 @@ export function createOutline(
         shown = '';
         changedAt = -Infinity;
       }
-      element = next
-        ? boxOf(next, true)
-        : element?.isConnected
-          ? element
-          : undefined;
-      // A tag belongs to the element it was given with: a box that keeps its element keeps its tag.
-      if (next) {
-        tagText = text;
-        tagEl.textContent = text ?? '';
-      }
+      element = next && boxOf(next, true);
+      tagText = text;
+      tagEl.textContent = text ?? '';
+      // The line is drawn broken: its gaps are see-through, and only its thin edge is dark.
+      box.style.cssText = STYLE + (broken ? BROKEN : '');
       if (element !== undefined) {
         cutters = cuttersOf(element);
         // A navigation that swaps the document takes the box with it.

@@ -15,6 +15,7 @@ import {
   PROTOCOL_VERSION,
   protocolMismatch,
   shortcutOf,
+  stepOf,
 } from './index.ts';
 
 describe('the image placeholder limit', () => {
@@ -345,7 +346,6 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: ['title'],
@@ -354,7 +354,6 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 3,
         document: 'landing/product',
         path: ['blocks', 2, 'title'],
@@ -363,7 +362,6 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: '3',
         document: 'blog/blog-1',
         path: ['title'],
@@ -372,7 +370,6 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: 'title',
@@ -381,7 +378,6 @@ describe('the editor-side messages', () => {
     expect(
       isScrollToMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 3,
         document: 'blog/blog-1',
         path: [{ key: 'title' }],
@@ -393,15 +389,9 @@ describe('the editor-side messages', () => {
       document: 'blog/blog-1',
       path: ['title'],
     };
-    expect(isScrollToMessage({ ...scrollTo, relative: false })).toBe(true);
-    expect(isScrollToMessage(scrollTo)).toBe(false);
-    expect(isScrollToMessage({ ...scrollTo, relative: 'yes' })).toBe(false);
-    expect(
-      isScrollToMessage({ ...scrollTo, relative: true, ifAway: true }),
-    ).toBe(true);
-    expect(
-      isScrollToMessage({ ...scrollTo, relative: true, ifAway: 'yes' }),
-    ).toBe(false);
+    expect(isScrollToMessage(scrollTo)).toBe(true);
+    expect(isScrollToMessage({ ...scrollTo, ifAway: true })).toBe(true);
+    expect(isScrollToMessage({ ...scrollTo, ifAway: 'yes' })).toBe(false);
   });
 
   it('isEditorMessage accepts the draft, the toggle and the scroll request', () => {
@@ -414,7 +404,6 @@ describe('the editor-side messages', () => {
     expect(
       isEditorMessage({
         type: 'preview:scroll-to',
-        relative: true,
         requestId: 1,
         document: 'a/b',
         path: ['x'],
@@ -431,6 +420,8 @@ describe('the editor-side messages', () => {
     { ...mark, kind: 'editing' },
     { ...mark, kind: 'editing', tag: 'Ancla: por-que' },
     { ...mark, kind: 'editing', tag: '' },
+    { ...mark, kind: 'editing', tag: 'Ancla', hidden: 'hidden' },
+    { type: 'preview:fields', document: 'a/b' },
     moved,
     { type: 'preview:probe-options', options: {} },
     { type: 'preview:probe-options', options: { json: false } },
@@ -458,7 +449,10 @@ describe('the editor-side messages', () => {
     { type: 'preview:probe-options', options: { json: true } },
     { type: 'preview:probe-options', options: { exclude: [] } },
     { type: 'preview:probe-options', options: { exclude: { 'a/b': ['x'] } } },
-    { type: 'preview:scroll-to', requestId: 1, document: 'a/b', path: ['x'] },
+    { ...mark, kind: 'editing', hidden: 1 },
+    { type: 'preview:scroll-to', requestId: 1, document: 'a/b', path: 'x' },
+    { type: 'preview:fields' },
+    { type: 'preview:fields', document: 1 },
   ])('isEditorMessage rejects %j', (message) => {
     expect(isEditorMessage(message)).toBe(false);
   });
@@ -545,18 +539,13 @@ describe('the click-to-field page messages', () => {
       },
       complete: true,
     },
-    { type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'self' },
-    {
-      type: 'preview:scroll-result',
-      requestId: 3,
-      found: 'yes',
-      via: 'relative',
-    },
+    { type: 'preview:scroll-result', requestId: 3, found: 'yes' },
+    { type: 'preview:scroll-result', requestId: 3, found: 'hidden' },
     {
       type: 'preview:scroll-result',
       requestId: 3,
       found: 'hidden',
-      via: 'head',
+      size: true,
     },
     { type: 'preview:key', key: 's', mod: true, shift: false, alt: false },
     {
@@ -566,7 +555,9 @@ describe('the click-to-field page messages', () => {
         'blog/a': {
           body: [],
           head: [],
-          relative: [['image', 'alt']],
+          own: [[], ['title']],
+          parts: [[]],
+          unsure: [],
           skipped: [['tags', 0]],
           landmarks: { header: [['title']], footer: [] },
         },
@@ -625,12 +616,14 @@ describe('the click-to-field page messages', () => {
     [{ ...click, others: 'x' }],
     [{ ...click, others: [{ mark: 'a/b#c' }] }],
     [{ ...click, others: [[], [{ mark: 1 }]] }],
-    [{ type: 'preview:scroll-result', requestId: 3, found: 'yes', via: 'x' }],
+    [{ type: 'preview:scroll-result', requestId: 3, found: 'yes', size: 1 }],
     [{ ...key, key: 1 }],
     [{ ...key, mod: undefined }],
     [{ ...key, shift: 'no' }],
     [{ ...key, alt: 0 }],
-    [shownEntry({ relative: ['title'] })],
+    [shownEntry({ own: ['title'] })],
+    [shownEntry({ parts: 'title' })],
+    [shownEntry({ unsure: [null] })],
     [shownEntry({ skipped: 'title' })],
     [shownEntry({ landmarks: [] })],
     [shownEntry({ landmarks: { main: ['title'] } })],
@@ -835,28 +828,72 @@ describe('shortcutOf', () => {
   );
 });
 
-describe('the chosen document of a request', () => {
-  const scroll = {
-    type: 'preview:scroll-to',
-    requestId: 1,
-    document: 'page/home',
-    path: ['product'],
-    relative: true,
-  };
-  const highlight = {
-    type: 'preview:highlight',
-    kind: 'editing',
-    document: 'page/home',
-    path: ['product'],
+describe('the chosen document of a mark', () => {
+  it('is an optional text', () => {
+    const highlight = {
+      type: 'preview:highlight',
+      kind: 'editing',
+      document: 'page/home',
+      path: ['product'],
+    };
+    expect(isEditorMessage(highlight)).toBe(true);
+    expect(isEditorMessage({ ...highlight, chosen: 'products/a' })).toBe(true);
+    expect(isEditorMessage({ ...highlight, chosen: 1 })).toBe(false);
+  });
+});
+
+describe('the answer for a field', () => {
+  const shown = {
+    body: [['title'], ['lost']],
+    head: [
+      ['seo', 'title'],
+      ['data', 'description'],
+    ],
+    allocated: [
+      ['title'],
+      ['lost'],
+      ['seo', 'title'],
+      ['seo', 'image'],
+      ['data', 'code'],
+      ['data', 'description'],
+      ['blocks', 0, 'icon'],
+      ['blocks', 1, 'icon'],
+      ['code'],
+    ],
+    own: [['title'], ['blocks'], ['blocks', 0]],
+    parts: [['blocks'], ['blocks', 0]],
+    unsure: [['blocks', 1]],
   };
 
   it.each([
-    ['scroll-to', scroll],
-    ['highlight', highlight],
-  ])('is an optional text on %s', (_name, message) => {
-    expect(isEditorMessage(message)).toBe(true);
-    expect(isEditorMessage({ ...message, chosen: 'products/a' })).toBe(true);
-    expect(isEditorMessage({ ...message, chosen: 1 })).toBe(false);
+    ['an element shows it', ['title'], 'own'],
+    ['an element stands for the item', ['blocks', 0], 'own'],
+    ['its item stands for it', ['blocks', 0, 'icon'], 'near'],
+    [
+      'the list stands for an item it does not show',
+      ['blocks', 2, 'a'],
+      'near',
+    ],
+    ['the item around it is not sure', ['blocks', 1, 'icon'], undefined],
+    ['it is in the head only', ['seo', 'title'], 'head'],
+    ['it has a token that the page shows nowhere', ['code'], 'absent'],
+    ['it has no token', ['switch'], undefined],
+    ['its position no longer holds', ['lost'], undefined],
+    ['a field of its group is in the head', ['seo', 'image'], undefined],
+  ])('when %s, is for %j: %s', (_name, path, step) => {
+    expect(stepOf(shown, path)).toBe(step);
+  });
+
+  it('takes the root of a Markdown frontmatter for no group', () => {
+    expect(stepOf(shown, ['data', 'code'], 1)).toBe('absent');
+    expect(stepOf(shown, ['data', 'code'])).toBeUndefined();
+    expect(stepOf(shown, ['seo', 'image'], 1)).toBe('absent');
+  });
+
+  it('is not known without the lists, as from a page that was not asked', () => {
+    const { own: _, ...rest } = shown;
+    expect(stepOf(rest, ['title'])).toBeUndefined();
+    expect(stepOf({ body: [], head: [], own: [] }, ['a'])).toBeUndefined();
   });
 });
 

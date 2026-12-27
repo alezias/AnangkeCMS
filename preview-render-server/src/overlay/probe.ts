@@ -9,6 +9,7 @@ import { branchOf, type FieldNode, fieldTree, rootUnionOf } from 'cms-contract';
 import type {
   FieldPath,
   FieldReference,
+  ListItemId,
   ProbeKind,
   ProbeResult,
   ProbeToken,
@@ -77,6 +78,8 @@ export interface ProbeState {
   readonly skipped: Map<string, FieldPath[]>;
   /** Document key to its fields that name another document. */
   readonly references: Map<string, FieldReference[]>;
+  /** Document key to its list items that have an id. */
+  readonly items: Map<string, ListItemId[]>;
   /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
   readonly unsure: Set<string>;
   readonly json: boolean;
@@ -101,6 +104,7 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     entries: new Map(),
     skipped: new Map(),
     references: new Map(),
+    items: new Map(),
     unsure: new Set(setup.clientRead),
     json: setup.json ?? true,
     exclude: new Map(
@@ -140,24 +144,40 @@ export function probeResult(probe: ProbeState): ProbeResult {
       probe.unsure.has(document) ||
       (document.startsWith('data:') && path.length === 1)
     )
-      addPath(skipped, document, path);
+      addTo(skipped, document, path);
   const references = [...probe.references.values()].flat();
+  const items = [...probe.items.values()].flat();
   return {
     tokens: Object.fromEntries(probe.entries),
     capped: probe.capped,
     ...(skipped.size === 0 ? {} : { skipped: Object.fromEntries(skipped) }),
     ...(references.length === 0 ? {} : { references }),
+    ...(items.length === 0 ? {} : { items }),
   };
 }
 
-function addPath(
-  lists: Map<string, FieldPath[]>,
+function addTo<Value>(
+  lists: Map<string, Value[]>,
   document: string,
-  path: FieldPath,
+  value: Value,
 ): void {
   const list = lists.get(document);
-  if (list === undefined) lists.set(document, [path]);
-  else list.push(path);
+  if (list === undefined) lists.set(document, [value]);
+  else list.push(value);
+}
+
+/** Notes a list item that has an id: a mark on the page can name it by that. Past the cap only one of an entry the page is
+ *  likely about is noted, as for tokens. */
+function addItem(
+  probe: ProbeState,
+  { document, own = false }: WalkTarget,
+  path: FieldPath,
+  value: unknown,
+): void {
+  const id = isObject(value) && Object.hasOwn(value, 'id') ? value.id : null;
+  if (typeof id !== 'string' && typeof id !== 'number') return;
+  if (id !== '' && (!probe.capped || own))
+    addTo(probe.items, document, { document, path, id: String(id) });
 }
 
 /** Notes the document that a field names. Past the cap only an entry the page is likely about is noted, as for tokens. */
@@ -171,10 +191,11 @@ function addReference(
   // The site's schema turns the id it reads into an object.
   const id = isObject(value) ? value.id : value;
   if (typeof id !== 'string' || id === '' || (probe.capped && !own)) return;
-  const reference = { document, path, target: entryKey(collection, id) };
-  const list = probe.references.get(document);
-  if (list === undefined) probe.references.set(document, [reference]);
-  else list.push(reference);
+  addTo(probe.references, document, {
+    document,
+    path,
+    target: entryKey(collection, id),
+  });
 }
 
 /** One document the probe walks: its parsed data and body, the schema.json
@@ -251,7 +272,7 @@ function allocate(
   list = false,
 ): string | undefined {
   if (isExcluded(probe, document, path)) {
-    addPath(probe.skipped, document, path);
+    addTo(probe.skipped, document, path);
     return undefined;
   }
   const allocated = nextToken(probe, own);
@@ -451,7 +472,7 @@ function walk(
     case 'text': {
       if (typeof value !== 'string' || value === '') return value;
       if (target.leaves?.(node, value, path) === true) {
-        addPath(probe.skipped, document, path);
+        addTo(probe.skipped, document, path);
         return value;
       }
       const kind: ProbeKind =
@@ -483,9 +504,10 @@ function walk(
     }
     case 'list': {
       if (!Array.isArray(value)) return value;
-      return value.map((item, index) =>
-        walk(probe, node.item, item, [...path, index], target),
-      );
+      return value.map((item, index) => {
+        addItem(probe, target, [...path, index], item);
+        return walk(probe, node.item, item, [...path, index], target);
+      });
     }
     case 'group': {
       if (!isObject(value)) return value;
@@ -505,7 +527,7 @@ function walk(
     case 'number':
     case 'json':
       // The page may show a number or a list of mixed values of a data file, so the field is named.
-      if (target.leaves !== undefined) addPath(probe.skipped, document, path);
+      if (target.leaves !== undefined) addTo(probe.skipped, document, path);
       return value;
     default:
       return value;
