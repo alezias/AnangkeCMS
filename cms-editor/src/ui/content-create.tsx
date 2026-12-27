@@ -1,7 +1,7 @@
 // The form that starts a new document in the content tree: a collection, a title, and the id the title gives. The id is
 // refused before the document opens when the collection already has a document with it (the collection is read again, so a
 // document saved since is seen). The server refuses an id that is taken too, when the new document is saved.
-import type { DocumentListBody } from 'cms-contract';
+import { collectionName, type DocumentListBody } from 'cms-contract';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
 import { existsText } from '../api/messages.ts';
@@ -12,6 +12,8 @@ export interface ContentCreateProps {
   readonly strings: Strings;
   /** The collections a new document can be created in. A collection that is not here takes none. */
   readonly collections: readonly string[];
+  /** The label the site gives each collection that has one, by its name. A collection is named as the tree names it. */
+  readonly labels?: ReadonlyMap<string, string>;
   /** The collections whose documents are a fixed set. They are named under the form as not offered. */
   readonly fixed?: readonly string[];
   /** The types of the collections whose root is a union, by collection name. The form asks for one of them before the title. */
@@ -30,10 +32,12 @@ export interface ContentCreateProps {
 
 const NO_TYPES: ReadonlyMap<string, readonly string[]> = new Map();
 const NO_CHOICES: readonly string[] = [];
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 export function ContentCreate({
   strings,
   collections,
+  labels = NO_LABELS,
   fixed = NO_CHOICES,
   rootTypes = NO_TYPES,
   listCollection,
@@ -41,6 +45,8 @@ export function ContentCreate({
   onCancel,
   openCount = () => 0,
 }: ContentCreateProps) {
+  const nameOf = (name: string): string =>
+    collectionName(name, labels.get(name));
   const [collection, setCollection] = useState(collections[0] ?? '');
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<string | undefined>(undefined);
@@ -112,14 +118,14 @@ export function ContentCreate({
         >
           {collections.map((name) => (
             <option key={name} value={name}>
-              {name}
+              {nameOf(name)}
             </option>
           ))}
         </select>
       </label>
       {fixed.length > 0 && (
         <p class="content-create-fixed">
-          {strings.newDocumentFixed(fixed.join(', '))}
+          {strings.newDocumentFixed(fixed.map(nameOf).join(', '))}
         </p>
       )}
       {types.length > 0 && (
