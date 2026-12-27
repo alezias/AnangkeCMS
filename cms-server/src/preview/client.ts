@@ -15,6 +15,10 @@ const WARM_TIMEOUT_MS = 10_000;
 export const PREVIEW_UNAVAILABLE_TEXT =
   'The preview node did not answer, so nothing was saved. Try again once it is ready.';
 
+/** The same for a warm-up, which saves nothing; the log gets it. */
+export const WARM_UNAVAILABLE_TEXT =
+  'The preview node did not answer the warm-up.';
+
 /**
  * The node cannot answer: it is not ready, the connection was refused, it timed out, or it answered with a status
  * or a body that is not the expected one. `message` is the text a save answers with. `status` is the HTTP status
@@ -80,21 +84,23 @@ export function createPreviewClient(
   const onRenderMode = options.onRenderMode ?? (() => undefined);
 
   /** The text of a 503 while the node is not ready: the build error first, then the node's error, then the generic text. */
-  async function notReadyText(): Promise<string> {
+  async function notReadyText(fallback: string): Promise<string> {
     const { build, node } = await status.snapshot();
     if (build.error !== null) return `The preview build failed: ${build.error}`;
     if (node.error !== null) return `The preview node failed: ${node.error}`;
-    return PREVIEW_UNAVAILABLE_TEXT;
+    return fallback;
   }
 
-  /** POSTs to the node. A node that is not ready is refused at once. A refused connection or a timeout is no answer. */
+  /** POSTs to the node. A node that is not ready is refused at once. A refused connection or a timeout is no answer;
+   *  `unavailable` is the text of that. */
   async function callNode(
     path: string,
     body: string | null,
     timeoutMs: number,
+    unavailable: string,
   ): Promise<Response> {
     if (nodeState() !== 'ready')
-      throw new PreviewUnavailableError(await notReadyText());
+      throw new PreviewUnavailableError(await notReadyText(unavailable));
     try {
       const response = await send(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
@@ -112,7 +118,7 @@ export function createPreviewClient(
       return response;
     } catch {
       // The node can stop between the state check and the call, so a refused connection is no answer either.
-      throw new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT);
+      throw new PreviewUnavailableError(unavailable);
     }
   }
 
@@ -138,6 +144,7 @@ export function createPreviewClient(
         '/__preview/validate',
         JSON.stringify({ documents, media }),
         VALIDATE_TIMEOUT_MS,
+        PREVIEW_UNAVAILABLE_TEXT,
       );
       if (response.status === 200) {
         await bodyOf(response, validBodySchema);
@@ -156,10 +163,11 @@ export function createPreviewClient(
         '/__preview/warm',
         null,
         Math.min(limitMs, WARM_TIMEOUT_MS),
+        WARM_UNAVAILABLE_TEXT,
       );
       if (response.status !== 204)
         throw new PreviewUnavailableError(
-          PREVIEW_UNAVAILABLE_TEXT,
+          WARM_UNAVAILABLE_TEXT,
           response.status,
         );
     },

@@ -204,6 +204,8 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
+  /** The newest answer of GET /api/status; undefined before the first one. */
+  previewStatus(): StatusAnswerBody | undefined;
   /** The image state of the page the frame is on: its newest render's placeholders, or its render failure. */
   readonly imageState: ReadonlySignal<ImageState>;
   /** The fields the page's last probe located, per document: the form's Show in preview buttons and marks. */
@@ -1207,6 +1209,7 @@ export function createShell(deps: ShellDeps): Shell {
 
   return {
     view,
+    previewStatus: () => lastStatus,
     imageState,
     shown,
     evidence,

@@ -447,6 +447,20 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.updating).toBe(false);
   });
 
+  it('gives the newest status answer, and none before the first', async () => {
+    const h = harness({ status: statusBody('starting') });
+    expect(h.shell.previewStatus()).toBeUndefined();
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.previewStatus()?.node?.state).toBe('starting'),
+    );
+    h.setStatus(statusBody('ready'));
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.previewStatus()?.node?.state).toBe('ready'),
+    );
+  });
+
   it('clears updating at the first read when the build already ended', async () => {
     const h = harness({
       status: statusBody('ready', {

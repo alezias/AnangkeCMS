@@ -390,4 +390,22 @@ describe('StatusBar: the product line and the theme button', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(shown()).toStrictEqual(['Light mode', 'Light mode', 'M12 8a']);
   });
+
+  it('has an empty status line while a save runs, fills it while the save waits, and then drops it', async () => {
+    const root = document.createElement('div');
+    const bar = async (saveWaitLine: string | undefined) => {
+      await act(() =>
+        render(
+          <StatusBar view={EMPTY} {...REPORT} saveWaitLine={saveWaitLine} />,
+          root,
+        ),
+      );
+      return root.querySelector('footer [role="status"]');
+    };
+    const line = await bar('');
+    expect(line?.textContent).toBe('');
+    expect(await bar('It will be saved.')).toBe(line);
+    expect(line?.textContent).toBe('It will be saved.');
+    expect(await bar(undefined)).toBeNull();
+  });
 });

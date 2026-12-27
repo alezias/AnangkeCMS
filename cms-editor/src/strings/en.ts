@@ -113,6 +113,7 @@ export const en: Strings = {
   publishing: 'Publishing',
   published: 'Published',
   savingLine: 'Saving…',
+  saveWaitsForPreview: 'It will be saved when the preview is ready.',
   savedLine: 'Saved.',
   savedUpdatingLine: 'Saved. The preview is updating.',
   publishingLine: 'Publishing. This can take a few minutes…',

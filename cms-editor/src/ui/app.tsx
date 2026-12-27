@@ -1474,6 +1474,13 @@ export function App({
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
         noPageLine={view.noPage === true ? strings.noPageAt : undefined}
+        saveWaitLine={
+          workflow?.saveState.value !== 'running'
+            ? undefined
+            : workflow.waitsForPreview.value
+              ? strings.saveWaitsForPreview
+              : ''
+        }
         product={
           version === undefined ? undefined : strings.productVersion(version)
         }

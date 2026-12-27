@@ -8,6 +8,8 @@ import type {
   ChangedDocument,
   ConflictingDocument,
   FieldTree,
+  SaveRequest,
+  StatusAnswerBody,
 } from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
 import {
@@ -44,10 +46,14 @@ import { isMarkdown } from './field-values.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
 import type { FieldPath } from './paths.ts';
+import { createPreviewWait } from './preview-wait.ts';
 import { refusalLine } from './refusal.ts';
 
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 4000;
+
+/** How long a refused save waits before the status bar says so: a second try that answers sooner is not announced. */
+export const WAIT_NOTICE_MS = 1500;
 
 /** What a publish said under the buttons, until the next edit, save, publish, delete, discard or undo: the commit it made (null
  *  when there was nothing to publish) and the time its answer came, as an ISO date. */
@@ -82,6 +88,8 @@ export interface SaveWorkflow {
   readonly publishBlock: ReadonlySignal<PublishBlock | undefined>;
   /** Where the last Save is: in flight, finished (its confirmation shows), refused, or idle. */
   readonly saveState: ReadonlySignal<ActionPhase>;
+  /** True while a save waits for the preview to check it, once the wait is long enough to be said. */
+  readonly waitsForPreview: ReadonlySignal<boolean>;
   /** Where the last Publish is, with the same phases. */
   readonly publishState: ReadonlySignal<ActionPhase>;
   readonly messages: ReadonlySignal<readonly Message[]>;
@@ -197,6 +205,10 @@ export function createSaveWorkflow(deps: {
   readonly nameOf?: (key: string) => string | undefined;
   /** A save was accepted and asked for a build. */
   readonly onRebuildAsked?: () => void;
+  /** The newest answer of GET /api/status. With it, a save the preview could not check is sent again once it can. */
+  readonly previewStatus?: () => StatusAnswerBody | undefined;
+  /** The time in milliseconds, for the limit of that wait. The default is `Date.now`. */
+  readonly now?: () => number;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => () => void;
   /** The texts of the messages, read each time a message is made, so a change of language reaches the next one. The default is English. */
@@ -209,6 +221,7 @@ export function createSaveWorkflow(deps: {
   const busy = signal(false);
   const saveState = signal<ActionPhase>('idle');
   const publishState = signal<ActionPhase>('idle');
+  const waitsForPreview = signal(false);
   const messages = signal<readonly Message[]>([]);
   const publishedNote = signal<PublishedNote | undefined>(undefined);
   const changes = signal<readonly ChangedDocument[]>([]);
@@ -558,6 +571,35 @@ export function createSaveWorkflow(deps: {
     await deps.refresh();
     await refreshChanges();
   }
+  /** Sends the save. While the answer is that the preview could not check it, which is said before anything is written, the
+   *  same request waits and is sent again. Any other answer, and no answer, is returned as it comes. */
+  async function saveWhenChecked(request: SaveRequest) {
+    let answer = await saveChanges(deps.fetchImpl, request);
+    const status = deps.previewStatus;
+    let wait: (() => Promise<boolean>) | undefined;
+    let stopNotice: (() => void) | undefined;
+    while (
+      status !== undefined &&
+      !answer.ok &&
+      answer.failure.code === 'preview-unavailable'
+    ) {
+      if (wait === undefined) {
+        wait = createPreviewWait({
+          status,
+          schedule,
+          now: deps.now ?? Date.now,
+        });
+        stopNotice = schedule(() => {
+          waitsForPreview.value = true;
+        }, WAIT_NOTICE_MS);
+      }
+      if (!(await wait())) break;
+      answer = await saveChanges(deps.fetchImpl, request);
+    }
+    stopNotice?.();
+    waitsForPreview.value = false;
+    return answer;
+  }
   /** One save of the dirty documents. True when it was refused only for changes that are now joined, so it can be sent
    *  again; `first` is false for that second try, which does not ask for a third. */
   async function send(first: boolean): Promise<boolean> {
@@ -634,7 +676,7 @@ export function createSaveWorkflow(deps: {
       if (!first && refusals.length === 0) await accepted(false);
       return false;
     }
-    const answer = await saveChanges(deps.fetchImpl, { changes });
+    const answer = await saveWhenChecked({ changes });
     if (!answer.ok) {
       // A create the server refuses as a conflict is the `exists` refusal: a new document has no saved value to keep or discard.
       const created = new Set(
@@ -739,6 +781,7 @@ export function createSaveWorkflow(deps: {
     canPublish,
     publishBlock,
     saveState,
+    waitsForPreview,
     publishState,
     messages,
     changes,

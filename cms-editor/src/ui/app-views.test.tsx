@@ -146,6 +146,7 @@ function mount(
     showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    previewStatus: () => undefined,
     uploadImage: vi.fn(),
   };
   const store = createDraftStore();

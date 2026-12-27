@@ -1341,6 +1341,15 @@ footer ul {
   list-style: none;
 }
 
+footer .save-wait {
+  margin: 0;
+}
+
+/* Empty, it takes no place and no gap in the bar, and stays in the accessibility tree. */
+footer .save-wait:empty {
+  position: absolute;
+}
+
 footer p[data-level="error"] {
   color: var(--danger);
   font-weight: 600;
