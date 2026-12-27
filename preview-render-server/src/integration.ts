@@ -27,6 +27,7 @@ import type { ProjectScan } from './manifest/import-scan.ts';
 import { scanProject } from './manifest/import-scan.ts';
 import { collectLanguages, LANGUAGES_FILE } from './manifest/languages.ts';
 import { shapeRoutes } from './manifest/routes.ts';
+import { MIDDLEWARE_WARNING, middlewareProbe } from './middleware-probe.ts';
 import { previewImageService } from './overlay/image-service.ts';
 import {
   contentImportRewrite,
@@ -134,6 +135,8 @@ export default function previewRenderServer(
   let markdownBodies = false;
   // The collections the CMS treats as read-only: the site's list, plus fixed ones whose ids the CMS cannot check.
   let readOnlyNames: string[] = lists.readOnlyCollections;
+  // Set by the middleware probe at the end of the build (middleware-probe.ts), and reported by astro:build:done.
+  let middlewareFound = false;
 
   return {
     name: 'preview-render-server',
@@ -254,6 +257,15 @@ export default function previewRenderServer(
                 onClientImport: (key) => clientData.add(key),
               }),
               serverOnlyTripwire(),
+              middlewareProbe({
+                root: site.root,
+                ownMiddleware: fileURLToPath(
+                  new URL('./render-error-middleware.ts', import.meta.url),
+                ),
+                onMiddleware: () => {
+                  middlewareFound = true;
+                },
+              }),
             ],
           },
         });
@@ -338,6 +350,7 @@ export default function previewRenderServer(
       // The content data store is complete once the build is done, and so is
       // the outDir clean-up, so the manifests are written from here on.
       'astro:build:done': ({ logger }) => {
+        if (middlewareFound) logger.warn(MIDDLEWARE_WARNING);
         try {
           const bundle: BundleJson = {
             bundleId,
