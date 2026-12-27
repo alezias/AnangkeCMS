@@ -18,6 +18,7 @@ import {
   readStoredLocale,
   resolveLocale,
 } from './model/locale.ts';
+import { missingFields } from './model/missing.ts';
 import { createOtherTabEdits } from './model/other-tab-edits.ts';
 import { readPanelHidden, writePanelHidden } from './model/panel-visibility.ts';
 import { readPanelWidth, writePanelWidth } from './model/panel-width.ts';
@@ -41,7 +42,6 @@ import { createShell, scheduleTimeout } from './shell/shell.ts';
 import type { Locale } from './strings/locales.ts';
 import { App } from './ui/app.tsx';
 import { commitFocusedBox } from './ui/blur-commit.ts';
-import { hasEmptyRequired } from './ui/fields/required-check.ts';
 
 const root = document.getElementById('app');
 if (root) {
@@ -131,11 +131,13 @@ if (root) {
     requiredEmpty: async (key, value) => {
       const checked = await session.treeOf(key, value);
       if (checked === undefined) return undefined;
-      if (checked.unreadable) return false;
-      return hasEmptyRequired(
+      if (checked.unreadable) return [];
+      const markdown = isMarkdown(checked.format);
+      return missingFields(
         checked.tree,
-        dataOf(isMarkdown(checked.format), value),
+        dataOf(markdown, value),
         getPath(value, ['body']),
+        markdown ? ['data'] : [],
       );
     },
     onInvalid: (errors) => shell.saveRefused(errors),

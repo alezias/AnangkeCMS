@@ -22,6 +22,7 @@ import {
   deletedMessage,
   deleteFailureMessages,
   failureMessages,
+  issueText,
   type Message,
   publishFailureMessages,
   publishWarnings,
@@ -39,8 +40,11 @@ import { hiddenDepthOf } from './breadcrumbs.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { pathKeyOf } from './expand-state.ts';
+import { isMarkdown } from './field-values.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
+import type { FieldPath } from './paths.ts';
+import { refusalLine } from './refusal.ts';
 
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 4000;
@@ -94,6 +98,8 @@ export interface SaveWorkflow {
   clearErrors(key: string): void;
   /** A document was edited: the error messages Save made of its value are worked out again. */
   edited(key: string): Promise<void>;
+  /** Whether a message is Save's refusal of a document's value, which the list of what to check holds. */
+  refuses(message: Message): boolean;
   refreshChanges(): Promise<void>;
   /** The count of changed files of a status answer. A new one reads the saved changes again, since another tab or a sync
    *  can change them. */
@@ -148,12 +154,13 @@ export function createSaveWorkflow(deps: {
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
   /** What the pages whose last render failed had read, which the publish is told. */
   readonly failedReads?: () => readonly string[] | undefined;
-  /** Whether a draft value leaves a required field empty: Save refuses it, and the form marks the field. It is given the value
-   *  Save would send, so a later edit cannot change the verdict of the request. Undefined: the check could not be made. */
+  /** The required fields a draft value leaves empty, by their paths: Save refuses it, and the form marks them. It is given
+   *  the value Save would send, so a later edit cannot change the verdict of the request. Undefined: the check could not
+   *  be made. */
   readonly requiredEmpty?: (
     document: string,
     value: unknown,
-  ) => Promise<boolean | undefined>;
+  ) => Promise<readonly FieldPath[] | undefined>;
   /** Marks the fields a save refused with a 422. */
   readonly onInvalid?: (errors: readonly FieldError[]) => void;
   /** The documents a save was accepted for: their marks from a refused save are gone. */
@@ -386,19 +393,27 @@ export function createSaveWorkflow(deps: {
     set.add(message);
     return message;
   }
-  /** Drops these messages of one document, and those of them that name none. */
-  function drop(key: string, set: WeakSet<Message>) {
+  /** Drops these messages of one document, and those of them that name none, but for the lines of the fields in `still`. */
+  function drop(
+    key: string,
+    set: WeakSet<Message>,
+    still: ReadonlySet<string> = new Set(),
+  ) {
     const shown = messages.peek();
     const kept = shown.filter(
       (message) =>
         !set.has(message) ||
-        (message.field !== key && message.field !== undefined),
+        (message.field !== key && message.field !== undefined) ||
+        // A line with no path speaks of the document: it stays while any field is empty.
+        (message.path === undefined
+          ? still.size > 0
+          : still.has(pathKeyOf(message.path))),
     );
     // An edit that ends no message draws nothing again.
     if (kept.length !== shown.length) messages.value = kept;
   }
-  /** A document was edited: what Save said of its value goes, so no message outlives its cause. The one of an empty
-   *  required field stays while the check still finds one; the site's own check needs the next Save. */
+  /** A document was edited: what Save said of its value goes, so no message outlives its cause. A line of an empty
+   *  required field stays while the check still finds that field empty; the site's own check needs the next Save. */
   async function edited(key: string) {
     drop(key, ofValue);
     const entry = deps.store.entry(key)?.peek();
@@ -411,8 +426,40 @@ export function createSaveWorkflow(deps: {
       return;
     const empty = await deps.requiredEmpty?.(key, entry.value);
     // An edit made meanwhile has its own look at the newer value.
-    if (empty === false && deps.store.entry(key)?.peek() === entry)
-      drop(key, ofRequired);
+    if (empty !== undefined && deps.store.entry(key)?.peek() === entry)
+      drop(key, ofRequired, new Set(empty.map(pathKeyOf)));
+  }
+  /** The lines of a document the check or the site refused, each naming its field. When the document cannot be described,
+   *  the plain message `otherwise` stands for them all. */
+  async function refusedLines(
+    key: string,
+    value: unknown,
+    refused: readonly {
+      readonly path: FieldPath;
+      readonly message?: string;
+      /** The path is one of the schema's, which for a Markdown document names a field of its front matter. */
+      readonly ofSchema?: boolean;
+    }[],
+    otherwise: (message: string | undefined) => Message,
+  ): Promise<Message[]> {
+    if (refused.length === 0) return [];
+    const described = await deps.treeOf?.(key, value);
+    // With no field to name, the lines of several fields would read the same: one says it.
+    if (described === undefined) return [otherwise(refused[0]?.message)];
+    return refused.map(({ path: given, message, ofSchema }) => {
+      // The value holds the front matter under `data`. A property can have that name too, so the path's own first name
+      // does not say which of the two it starts from.
+      const path =
+        ofSchema === true && given.length > 0 && isMarkdown(described.format)
+          ? ['data', ...given]
+          : given;
+      return {
+        level: 'error' as const,
+        field: key,
+        path,
+        ...refusalLine(described, value, path, message, strings()),
+      };
+    });
   }
   /** Drops the error messages next to one document: a discard or an undo supersedes the save error it had. */
   function dropErrorsOf(key: string) {
@@ -501,11 +548,12 @@ export function createSaveWorkflow(deps: {
     return undefined;
   });
   const canPublish = computed(() => publishBlock.value === undefined);
-  /** A save is done. */
-  async function accepted(rebuild: boolean) {
+  /** A save is done. With something refused beside it, the button does not say "saved": it is idle again, and the
+   *  message says what was saved. */
+  async function accepted(rebuild: boolean, whole = true) {
     changesOutdated();
     changed();
-    if (!disposed) saveConfirmation.show();
+    if (!disposed && whole) saveConfirmation.show();
     if (rebuild) deps.onRebuildAsked?.();
     await deps.refresh();
     await refreshChanges();
@@ -533,7 +581,7 @@ export function createSaveWorkflow(deps: {
             ),
           );
     const empty = candidates
-      .filter((_, index) => verdicts[index] === true)
+      .filter((_, index) => (verdicts[index]?.length ?? 0) > 0)
       .map(([document]) => document);
     const unchecked = candidates
       .filter(
@@ -541,10 +589,19 @@ export function createSaveWorkflow(deps: {
           deps.requiredEmpty !== undefined && verdicts[index] === undefined,
       )
       .map(([document]) => document);
+    for (const [index, [document, entry]] of candidates.entries()) {
+      const paths = verdicts[index] ?? [];
+      // A document with nothing missing is not waited for.
+      if (paths.length === 0) continue;
+      const lines = await refusedLines(
+        document,
+        entry.value,
+        paths.map((path) => ({ path })),
+        () => requiredEmptyMessage(document, strings()),
+      );
+      for (const line of lines) refusals.push(marked(ofRequired, line));
+    }
     refusals.push(
-      ...empty.map((document) =>
-        marked(ofRequired, requiredEmptyMessage(document, strings())),
-      ),
       ...unchecked.map((document) =>
         marked(ofValue, requiredUncheckedMessage(document, strings())),
       ),
@@ -562,8 +619,17 @@ export function createSaveWorkflow(deps: {
     }));
     // The entry object each document is sent with: its version, checked when the answer comes.
     const submitted = new Map(sent);
+    const versions = new Map(dirty);
+    /** A refusal of a value that was edited since says nothing of the value there is now. */
+    const current = (list: readonly Message[]) =>
+      list.filter(
+        (message) =>
+          !(ofValue.has(message) || ofRequired.has(message)) ||
+          message.field === undefined ||
+          stillSubmitted(deps.store, versions, message.field),
+      );
     if (changes.length === 0) {
-      messages.value = [...refusals, ...joinedLine()];
+      messages.value = [...current(refusals), ...joinedLine()];
       // The draft that was to be sent again is now what is saved: the save is done.
       if (!first && refusals.length === 0) await accepted(false);
       return false;
@@ -600,19 +666,59 @@ export function createSaveWorkflow(deps: {
               message: issue.message,
             })),
         );
-      const answered = saveFailureMessages(answer.failure, created, strings());
+      let answered = saveFailureMessages(answer.failure, created, strings());
+      if (
+        answer.failure.code === 'invalid' &&
+        answer.failure.body.errors.length > 0
+      ) {
+        const lines: Message[] = [];
+        for (const issue of answer.failure.body.errors) {
+          const words = issueText(issue, strings());
+          lines.push(
+            ...(await refusedLines(
+              issue.key,
+              submitted.get(issue.key)?.value,
+              // Only the image rewrite names its refusal with a code, and its path is already one of the value's.
+              [
+                {
+                  path: issue.path,
+                  message: words,
+                  ofSchema: issue.code === undefined,
+                },
+              ],
+              () => ({ level: 'error', field: issue.key, text: words }),
+            )),
+          );
+        }
+        answered = lines;
+      }
       if (answer.failure.code === 'invalid')
         for (const message of answered) ofValue.add(message);
       messages.value = [
-        ...refusals,
-        ...answered,
+        ...current([...refusals, ...answered]),
         ...(again ? [at('error', strings().saveChangedAgain)] : []),
         ...joinedLine(),
       ];
       return false;
     }
+    const refused = current(refusals);
+    // Beside a refusal, what was saved is said first: without it the refusal reads as if nothing had been.
+    const saved =
+      refused.length === 0
+        ? []
+        : [
+            at(
+              'ok',
+              strings().savedToo(
+                changes.map(
+                  ({ document }) => deps.nameOf?.(document) ?? document,
+                ),
+              ),
+            ),
+          ];
     messages.value = [
-      ...refusals,
+      ...saved,
+      ...refused,
       ...saveMessages(answer.body, strings()),
       ...joinedLine(),
     ];
@@ -624,7 +730,7 @@ export function createSaveWorkflow(deps: {
       deps.persist(change.document);
     }
     deps.onAccepted?.(changes.map((change) => change.document));
-    await accepted(answer.body.rebuild);
+    await accepted(answer.body.rebuild, refused.length === 0);
     return false;
   }
   return {
@@ -643,6 +749,7 @@ export function createSaveWorkflow(deps: {
     clearErrors: dropErrorsOf,
     published: publishedNote,
     edited,
+    refuses: (message) => ofValue.has(message) || ofRequired.has(message),
     addConflict,
     refreshChanges,
     changesetCounted,

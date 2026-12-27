@@ -90,6 +90,8 @@ export type FieldNode = FieldBase &
         readonly kind: 'number';
         readonly minimum?: number;
         readonly maximum?: number;
+        readonly exclusiveMinimum?: number;
+        readonly exclusiveMaximum?: number;
       }
     | { readonly kind: 'json'; readonly jsonType?: JsonType }
     | { readonly kind: 'date'; readonly dateTime?: true }
@@ -543,7 +545,12 @@ function shapeOfType(
       return {
         ...base,
         kind: 'number',
-        ...limitsOf(target, ['minimum', 'maximum']),
+        ...limitsOf(target, [
+          'minimum',
+          'maximum',
+          'exclusiveMinimum',
+          'exclusiveMaximum',
+        ]),
       };
     case 'array':
       return isObject(target.items)

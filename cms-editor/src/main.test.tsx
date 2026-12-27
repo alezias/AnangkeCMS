@@ -3,7 +3,6 @@
 // workflow to the document session, then clicks through the form against a fake server. The Save check is the one main.tsx
 // passes to the workflow, so a change there is seen here.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { requiredEmptyMessage } from './api/messages.ts';
 import { en } from './strings/en.ts';
 
 /** The fake server's answer to the request now in flight. It stays installed for the file: the editor's status polling of an earlier test keeps reading it. */
@@ -240,9 +239,8 @@ describe('the entry point: Save after a JSON box commit that repairs a container
     await settle();
     await until(() => !blocked(saveButtonOf(root)));
     saveButtonOf(root).click();
-    // The refusal names its document: the App writes it as `field: text`.
-    const refusal = requiredEmptyMessage('shapes/repaired', en);
-    const shown = `${refusal.field}: ${refusal.text}`;
+    // The App lists the line under its document; the line names the field.
+    const shown = `Box › Label: ${en.emptyValue}`;
     await until(() => alertsOf(root).includes(shown));
     expect(alertsOf(root).filter((text) => text === shown)).toHaveLength(1);
     expect(saves).toEqual([]);

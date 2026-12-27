@@ -271,7 +271,7 @@ describe('visible drafts, on the sample site', () => {
         await title.fill(`${original} edited`);
         await page.locator('.save-actions > button').first().click();
         const refusal = page.locator('.bar-messages [role="alert"]');
-        await browserExpect(refusal).toHaveText('blog/blog-1: title: Too long');
+        await browserExpect(refusal).toHaveText('Title: Too long');
 
         await discardFromDrawer(page);
         await browserExpect(page.locator('.bar-messages')).toHaveCount(0);

@@ -69,6 +69,7 @@ import {
 import { addItemLabelOf, lowerInitial } from '../model/item-add-label.ts';
 import { type Origin, pageFollows } from '../model/landing.ts';
 import { type TextShape, textShapeOf } from '../model/long-text.ts';
+import { asItem, missingIn, savedRowsOf } from '../model/missing.ts';
 import { keyOf, newBlockOf, startOf } from '../model/new-block.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import {
@@ -78,6 +79,7 @@ import {
   setPath,
 } from '../model/paths.ts';
 import { referenceIdOf } from '../model/reference-choices.ts';
+import { refusalWords } from '../model/refusal.ts';
 import {
   blockTagOf,
   hasFieldFrame,
@@ -563,9 +565,16 @@ export function DocumentForm({
       ? 'required-legend'
       : 'required-legend is-inline';
   // The 422 message above the form: the document's own, and any that no top-level field takes.
-  const topMessage = whole
+  const unplaced = whole
     ? undefined
     : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
+  const topMessage =
+    unplaced === undefined
+      ? undefined
+      : refusalWords(unplaced, undefined, undefined, strings);
+  // The saved value of each field tells which rows of a list are new. A document never saved has none. It is not followed:
+  // a save changes no value the form shows, and the form is drawn again as the save ends.
+  const savedData = dataOf(markdown, fieldMap.saved.peek());
 
   const form = (
     <section
@@ -612,7 +621,13 @@ export function DocumentForm({
             disabled={disabled}
             description={lifted?.description}
             error={
-              messageOf(errorTree.within.get(visibility.field), []) ??
+              refusedOf(
+                errorTree.within.get(visibility.field),
+                [],
+                lifted,
+                valueAt(visibility.field),
+                strings,
+              ) ??
               (!visibility.always &&
               lifted?.required === true &&
               isMissingRequired(lifted, valueAt(visibility.field))
@@ -673,6 +688,12 @@ export function DocumentForm({
             node={node}
             imageMarks={marks}
             value={valueAt(node.key)}
+            before={
+              node.key === undefined
+                ? savedData
+                : getPath(savedData, [node.key])
+            }
+            inAdded={savedData === undefined}
             messages={
               node.key === undefined
                 ? errorTree
@@ -793,6 +814,10 @@ interface FieldViewProps {
   readonly expand: ExpandState;
   readonly node: FieldNode;
   readonly value: unknown;
+  /** The value this field came from in the saved document: what tells a list's added rows from its saved ones. */
+  readonly before?: unknown;
+  /** The field is inside something added since the last save, which alone says that a Save keeps it. */
+  readonly inAdded?: boolean;
   /** The 422 messages inside this field, from the last refused draft: its own, and those of its children. */
   readonly messages: ErrorTree | undefined;
   readonly disabled: boolean;
@@ -861,6 +886,8 @@ function FieldView({
   expand,
   node,
   value,
+  before,
+  inAdded = false,
   messages,
   disabled,
   previewOrigin,
@@ -1009,7 +1036,7 @@ function FieldView({
   // The 422 message names the failure, so it comes first; an empty required field with none is marked as before.
   const error = refused
     ? undefined
-    : (messageOf(messages, shown) ??
+    : (refusedOf(messages, shown, node, value, strings) ??
       (node.required === true &&
       !inAbsentGroup &&
       isMissingRequired(node, value)
@@ -1082,6 +1109,8 @@ function FieldView({
                 covered={covered}
                 putBack={putBackNow()}
                 value={getPath(value, [key])}
+                before={getPath(before, [key])}
+                inAdded={inAdded}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
@@ -1214,6 +1243,12 @@ function FieldView({
     // An item of one value drawn by a field frame has its row's buttons drawn by the frame, at its end. An item drawn without
     // a frame (a list of lists) has them drawn by its row, and its own help text by the list it is.
     const framed = hasFieldFrame(node.item);
+    const itemNode = asItem(node.item);
+    const savedRows = savedRowsOf(items, before, unionItem?.discriminator);
+    const { minItems = 0, maxItems } = node;
+    const full = maxItems !== undefined && items.length >= maxItems;
+    const limits = limitsText(minItems, maxItems, strings);
+    const limitsId = limits === undefined ? undefined : `${id}-limits`;
     return (
       <fieldset
         data-path={pathKeyOf(path)}
@@ -1226,6 +1261,11 @@ function FieldView({
             {node.label}
             {mark}
           </span>
+          {limits !== undefined && (
+            <span class="list-limits" id={limitsId}>
+              {limits}
+            </span>
+          )}
           {undo}
         </legend>
         <FieldDescription
@@ -1255,6 +1295,17 @@ function FieldView({
               const rowKey = keys[index] ?? -1;
               const rowPath = [...path, index];
               const rowId = idOfRow(id, index);
+              // A row of one value has no chip: it stays on one line, and an empty one says so under its field.
+              const added = !inAdded && savedRows[index] === undefined;
+              const missing = withBody
+                ? missingIn(itemNode, item, [], true).length
+                : 0;
+              const chip =
+                missing > 0
+                  ? strings.toFillIn(missing)
+                  : added && withBody
+                    ? strings.saveToKeep
+                    : undefined;
               return (
                 <Row
                   key={rowKey}
@@ -1276,13 +1327,14 @@ function FieldView({
                   onMove={(delta) => moveBy(rowKey, delta)}
                   onRemove={() => removeRow(rowKey)}
                   framed={framed}
+                  chip={chip}
                 >
                   <FieldView
                     id={rowId}
                     path={rowPath}
                     fieldMap={fieldMap}
                     expand={expand}
-                    node={node.item}
+                    node={itemNode}
                     imageMarks={imageMarks}
                     inAbsentGroup={quiet}
                     fresh={fresh || !opened.has(rowKey)}
@@ -1307,6 +1359,8 @@ function FieldView({
                         : undefined
                     }
                     value={item}
+                    before={savedRows[index]}
+                    inAdded={inAdded || added}
                     messages={messages?.within.get(index)}
                     disabled={blocked}
                     previewOrigin={previewOrigin}
@@ -1334,7 +1388,9 @@ function FieldView({
         {unionItem === undefined ? (
           <button
             type="button"
-            disabled={blocked}
+            disabled={blocked || full}
+            aria-describedby={limitsId}
+            data-tip={full ? strings.listFull(maxItems) : undefined}
             onClick={() => addRow(startOf(node.item))}
           >
             <Icon name="plus" />
@@ -1350,7 +1406,9 @@ function FieldView({
             <button
               key={branch.type}
               type="button"
-              disabled={blocked}
+              disabled={blocked || full}
+              aria-describedby={limitsId}
+              data-tip={full ? strings.listFull(maxItems) : undefined}
               onClick={() => {
                 // The new block is the last row; its first empty required field takes the focus. The request is
                 // kept only when the write made the row: a refused add asks for nothing.
@@ -1422,6 +1480,8 @@ function FieldView({
                 covered={covered}
                 putBack={putBackNow()}
                 value={getPath(value, [key])}
+                before={getPath(before, [key])}
+                inAdded={inAdded}
                 messages={messages?.within.get(key)}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
@@ -1592,6 +1652,31 @@ function rowDescribedBy(
   return branchOf(item, value)?.description === undefined
     ? undefined
     : idOfBlockDescription(rowId);
+}
+
+/** The message of a refusal this field shows, in the editor's words. */
+function refusedOf(
+  messages: ErrorTree | undefined,
+  shown: readonly FieldSegment[],
+  node: FieldNode | undefined,
+  value: unknown,
+  strings: Strings,
+): string | undefined {
+  const message = messageOf(messages, shown);
+  return message === undefined
+    ? undefined
+    : refusalWords(message, node, value, strings);
+}
+
+/** The limits of a list, said beside its name; undefined for a list with none. */
+function limitsText(
+  min: number,
+  max: number | undefined,
+  strings: Strings,
+): string | undefined {
+  if (max === undefined) return min > 0 ? strings.atLeast(min) : undefined;
+  if (min === max) return strings.exactly(max);
+  return min > 0 ? strings.listRange(min, max) : strings.atMost(max);
 }
 
 /** The keys of the visible fields of a container: the segments its 422 messages are shown under. */

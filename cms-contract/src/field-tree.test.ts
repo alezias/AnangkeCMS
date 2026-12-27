@@ -2224,3 +2224,27 @@ describe('fieldTree: the ui of a $ref merges with the target in $defs', () => {
     });
   });
 });
+
+describe('the limits of a number', () => {
+  it('carries the limits that leave their own value out', () => {
+    const [field] = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            weight: {
+              type: 'number',
+              exclusiveMinimum: 0,
+              exclusiveMaximum: 10,
+            },
+          },
+        },
+      },
+    }).fields;
+    expect(field).toMatchObject({
+      exclusiveMinimum: 0,
+      exclusiveMaximum: 10,
+    });
+  });
+});

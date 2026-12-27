@@ -2,7 +2,8 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Drawer, type DrawerProps, type DrawerQuestion } from './drawer.tsx';
+import type { Question } from './ask-box.tsx';
+import { Drawer, type DrawerProps } from './drawer.tsx';
 
 const mounted: HTMLElement[] = [];
 
@@ -34,7 +35,7 @@ const ACTION = {
   press: () => undefined,
 };
 
-const QUESTION: DrawerQuestion = {
+const QUESTION: Question = {
   text: 'Sure?',
   confirmLabel: 'Discard',
   cancelLabel: 'Cancel',

@@ -98,6 +98,7 @@ import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PageSwitch } from './page-switch.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
+import { SaveMessages } from './save-messages.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
@@ -997,6 +998,13 @@ export function App({
     if (done && earlier !== undefined) undo?.forget(earlier.documentKey);
     return done;
   };
+  /** Opens a place a list of the panel names, as a click in the preview does: the newest click wins, and the form is
+   *  revealed. A place with no path is a document that names another no more in its draft: it opens at its top. */
+  const openPlace = (target: ClickTarget): void => {
+    const seq = ++clickSeq.current;
+    if (target.path.length === 0) void openAtTop(target.document, seq);
+    else void openAndReveal(target, seq, 'form', () => []);
+  };
   /** A row of the page's list, or of a drawer, opens its document. */
   const openRow = (key: string): void => {
     if (!canOpen()) return;
@@ -1246,15 +1254,7 @@ export function App({
                     ? undefined
                     : (key) => void workflow.remove(key)
                 }
-                onOpenPlace={(target) => {
-                  // A place opens as a click in the preview does: the newest click wins, and the form is revealed. A
-                  // place with no path is a document that names this one no more in its draft: it opens at its top.
-                  const seq = clickSeq.current + 1;
-                  clickSeq.current = seq;
-                  if (target.path.length === 0)
-                    void openAtTop(target.document, seq);
-                  else void openAndReveal(target, seq, 'form', () => []);
-                }}
+                onOpenPlace={openPlace}
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
                 hasPage={namedPage !== undefined}
@@ -1313,17 +1313,22 @@ export function App({
                     {strings.renderWarning(failedPage)}
                   </p>
                 )}
-                {workflow.messages.value.map((message, index) => (
-                  <p
-                    key={`${index}:${message.text}`}
-                    role={message.level === 'error' ? 'alert' : 'status'}
-                    title={message.title}
-                  >
-                    {message.field === undefined
-                      ? message.text
-                      : `${message.field}: ${message.text}`}
-                  </p>
-                ))}
+                <SaveMessages
+                  messages={workflow.messages.value}
+                  refuses={workflow.refuses}
+                  nameOf={nameOf}
+                  strings={strings}
+                  onOpen={(key, path = []) =>
+                    openPlace({ document: key, path: [...path] })
+                  }
+                  onDiscard={async (key) => {
+                    const gone = await discardAsked([key]);
+                    // The list's buttons go with the document: the focus goes to one that stays.
+                    if (gone) saveButton.current?.focus();
+                    return gone;
+                  }}
+                  busy={workflow.busy.value}
+                />
               </div>
             )}
             <div class="bar-body">

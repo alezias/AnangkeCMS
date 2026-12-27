@@ -132,7 +132,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 126121 B, budget 126421 B), because the browser downloads the
+    budget (measured 130222 B, budget 130522 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -299,6 +299,15 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     long help text: a click in the preview lands on the field and not on the
     button that opens its help text, and Undo gives the focus back to the field:
     12 B on top of the 127356 B before it.
+    It was raised to 130522 B, the measured size plus 300 B, for what an added
+    element still misses and what a refused Save says: 2854 B on top of the
+    127368 B of origin/main then, agreed up to 2900 B. Roughly: the rules of
+    what is missing, the words of a refusal, its lines in Save, the new document
+    and the optional reference 1060 B; the chips, limits and resting Add of the
+    form 550 B; the new words in both languages 500 B; the list in the bar, with
+    its links and Discard buttons, 300 B; the question before a Discard from that
+    list 260 B, of which 50 B make the drawer's question a component of its own;
+    the styles 60 B; the fixes of the review 120 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

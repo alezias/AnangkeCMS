@@ -74,6 +74,8 @@ export interface ListRowProps {
   /** A row of one value whose control is drawn by a field frame: the frame draws the row's buttons at its end. False for a
    *  control the form draws without one, so InlineRow draws the buttons beside it. */
   readonly framed?: boolean;
+  /** How many fields are to fill in, or that an added item needs a Save: of a row with a body. */
+  readonly chip?: string | undefined;
   /** The row's fields. */
   readonly children: ComponentChildren;
 }
@@ -198,6 +200,9 @@ export function ListRow(props: ListRowProps) {
         >
           <Icon name="chevron" class="chevron" />
           {title}
+          {props.chip !== undefined && (
+            <span class="row-chip">{props.chip}</span>
+          )}
           {mark}
         </button>
         <RowButtons {...props} />
