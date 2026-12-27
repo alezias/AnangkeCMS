@@ -1,25 +1,28 @@
-// Pages of public templates, frozen, with what the page map answered for every field when a person judged its boxes. Some
-// answers are known to be wrong and are marked so. A change of a rule that moves any answer shows here, row by row.
+// Pages of public templates, frozen, with what the page map answered for every field then. Some answers are known to be
+// wrong and are marked so; the fixtures' README says how far the others were checked. A change of a rule that moves any
+// answer shows here, row by row.
 import type { ProbeResult, RenderResponse } from 'preview-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
+import { roundTrip } from '../page-map/checks.ts';
 import { mapOf } from '../page-map/map-of.ts';
-import { fieldOf } from '../page-map/page-of.ts';
+import { addressOf, fieldOf } from '../page-map/page-of.ts';
 
+/** Each page with the number of its rows: a field with no marker, such as a number, is known by its row alone. */
 const PAGES = [
-  'astro-paper/archives',
-  'astroplate/author',
-  'pinwheel/pricing',
-  'stratus/configuration',
-  'stratus/token-reference',
-  'stratus/writing-content',
-];
+  ['astro-paper/archives', 267],
+  ['astroplate/author', 209],
+  ['pinwheel/pricing', 160],
+  ['stratus/configuration', 274],
+  ['stratus/token-reference', 274],
+  ['stratus/writing-content', 274],
+] as const;
 
 /** What the marker render of a page said, beside its HTML. */
 type Probe = Pick<ProbeResult, 'tokens' | 'references'> &
   Pick<RenderResponse, 'own'>;
 
-interface Judged {
+interface Answers {
   /** By reason, the rows whose answer is wrong. A rule that puts one right changes it here. */
   wrong?: Record<string, string[]>;
   /** By reason, the rows whose answer is wider than it could be, and was not counted as wrong. */
@@ -41,7 +44,7 @@ const nameOf = (element: Element): string => {
   return `${element.localName}[${Array.prototype.indexOf.call(same, element)}]${text ? ` "${text}"` : ''}`;
 };
 
-const noteOf = ({ wrong = {}, loose = {} }: Judged, row: string): string => {
+const noteOf = ({ wrong = {}, loose = {} }: Answers, row: string): string => {
   for (const [kind, reasons] of Object.entries({ wrong, loose })) {
     const found = Object.entries(reasons).find(([, rows]) =>
       rows.includes(row),
@@ -55,20 +58,20 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('pages of public templates, with judged answers', () => {
-  it.each(PAGES)('%s', async (page) => {
+describe('frozen pages of public templates', () => {
+  it.each(PAGES)('%s', async (page, count) => {
     const read = (file: string) =>
       commands.readFile(`test/fixtures/judged-pages/${page}/${file}`);
-    const judged = JSON.parse(await read('answers.json')) as Judged;
+    const kept = JSON.parse(await read('answers.json')) as Answers;
     const { own, ...probe } = JSON.parse(await read('probe.json')) as Probe;
-    const { map } = await mapOf(
+    const { map, evidence, fields } = await mapOf(
       { html: await read('page.html') },
       { html: await read('marked.html'), probe, own },
       {},
       // The frozen page has no styles: it says which elements nobody saw.
       (element) => element.hasAttribute('data-unseen'),
     );
-    const moved = Object.entries(judged.rows).flatMap(([row, expected]) => {
+    const moved = Object.entries(kept.rows).flatMap(([row, expected]) => {
       const { document: key, path } = fieldOf(row);
       const { step, element, hidden } = map.resolve(key, path);
       const now = element
@@ -76,8 +79,14 @@ describe('pages of public templates, with judged answers', () => {
         : step;
       return now === expected
         ? []
-        : [`${row}: ${expected}${noteOf(judged, row)} -> ${now}`];
+        : [`${row}: ${expected}${noteOf(kept, row)} -> ${now}`];
     });
     expect(moved).toEqual([]);
+    expect(Object.keys(kept.rows)).toHaveLength(count);
+    // A field that the map has and no row names would move unseen.
+    expect(fields.map(addressOf).filter((row) => !(row in kept.rows))).toEqual(
+      [],
+    );
+    expect(roundTrip(map, evidence)).toEqual([]);
   });
 });
