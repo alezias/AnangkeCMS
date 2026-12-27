@@ -644,7 +644,13 @@ export function createPublish({
               'publish-failed',
               `Publishing failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`,
             );
-      if (!(error instanceof PublishFailure))
+      // The reason is logged with its code, as the status and the report hold it: the first line of a failed build's error.
+      if (error instanceof PublishFailure)
+        log.warn('a publish did not happen', {
+          code: failure.code,
+          reason: statusErrorOf(failure),
+        });
+      else
         log.error('a publish failed unexpectedly', { error: failure.message });
       status.setPublish('failed', statusErrorOf(failure));
       if (failure.code === 'build-failed')

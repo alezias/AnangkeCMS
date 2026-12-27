@@ -1084,6 +1084,42 @@ describe('createPublish: a sync that fails', () => {
   });
 });
 
+describe('createPublish: the reason of a failed publish is logged', () => {
+  it('logs the code and the redacted message of a sync that failed', async () => {
+    const { publish, log } = rig({
+      syncs: [
+        {
+          kind: 'failed',
+          message: 'could not resolve https://user:secret@example.test/repo',
+        },
+      ],
+    });
+    await publish();
+    expect(log.warn).toHaveBeenCalledWith('a publish did not happen', {
+      code: 'sync-failed',
+      reason:
+        'The site could not be brought up to date with the remote, so nothing was published: could not resolve https://***@example.test/repo',
+    });
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
+  it('logs the first line of the error of a failed build', async () => {
+    const { publish, log } = rig({
+      buildCheck: 'always',
+      build: () => ({
+        kind: 'failed',
+        error: 'src/pages/a.astro: Unexpected token\n  the rest of the error',
+      }),
+    });
+    await publish();
+    expect(log.warn).toHaveBeenCalledWith('a publish did not happen', {
+      code: 'build-failed',
+      reason:
+        'The candidate did not build, so nothing was published. src/pages/a.astro: Unexpected token',
+    });
+  });
+});
+
 describe('createPublish: the lock times out', () => {
   it.each([
     [1, 'the first lock, before the sync'],
