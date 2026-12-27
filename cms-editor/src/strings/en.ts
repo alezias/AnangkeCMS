@@ -245,8 +245,14 @@ export const en: Strings = {
   publishBuildCheckSkipped:
     'The upstream code does not build, so the build check was skipped.',
   publishInvalid: 'The publish did not happen: a document is invalid.',
-  publishBuildFailed: (message, firstError) =>
-    `${message} First error: ${firstError}`,
+  publishBuildFailed: 'The publish did not happen. The site says:',
+  publishPushFailed:
+    "The publish did not happen: the repository did not accept the changes. Tell the site's developer.",
+  publishPushRejected:
+    'The publish did not happen: the site is changing in the repository. Try again in a moment.',
+  publishSyncFailed:
+    'The publish did not happen: the latest version of the site could not be read. Try again.',
+  publishFailedUnexpectedly: 'The publish failed unexpectedly. Try again.',
   publishBusy: 'The repository is busy, so nothing was published. Try again.',
   publishPreviewUpdating:
     'The preview is still updating, so nothing was published. Try again once the update is done.',

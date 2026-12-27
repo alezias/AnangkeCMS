@@ -279,8 +279,16 @@ export interface Strings {
   readonly publishRenamed: (key: string, from: string, to: string) => string;
   readonly publishBuildCheckSkipped: string;
   readonly publishInvalid: string;
-  /** The failed build of a publish: the server's message, then the first error line it found. */
-  readonly publishBuildFailed: (message: string, firstError: string) => string;
+  /** The failed build of a publish: this sentence, then the first error the build found, on its own lines. */
+  readonly publishBuildFailed: string;
+  /** A publish the repository refused. Nothing was published, so the site has not changed. */
+  readonly publishPushFailed: string;
+  /** A publish whose changes the repository did not take because the site changed meanwhile. */
+  readonly publishPushRejected: string;
+  /** A publish that could not read the latest version of the site, so nothing was published. */
+  readonly publishSyncFailed: string;
+  /** A publish that failed after it may have pushed its commit, so it does not say the publish did not happen. */
+  readonly publishFailedUnexpectedly: string;
   readonly publishBusy: string;
   readonly publishPreviewUpdating: string;
   readonly publishUpstreamChanged: string;

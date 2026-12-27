@@ -341,21 +341,25 @@ function codedPublishMessages(
         ),
       );
     case 'build-failed': {
-      const { message, firstError } = failure.body;
+      // A thrown error's class name stays; only a plain "Error: " prefix is dropped.
+      const error = failure.body.firstError.replace(/^Error: /, '');
       return [
         at(
           'error',
-          firstError
-            ? strings.publishBuildFailed(message, firstError)
-            : message,
+          error
+            ? `${strings.publishBuildFailed}\n${error}`
+            : strings.publishBuildFailed,
         ),
       ];
     }
     case 'push-failed':
+      return [at('error', strings.publishPushFailed)];
     case 'push-rejected':
+      return [at('error', strings.publishPushRejected)];
     case 'sync-failed':
+      return [at('error', strings.publishSyncFailed)];
     case 'publish-failed':
-      return [at('error', failure.body.message)];
+      return [at('error', strings.publishFailedUnexpectedly)];
     case 'busy':
       return [at('error', strings.publishBusy)];
     case 'build-in-progress':

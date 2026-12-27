@@ -479,10 +479,26 @@ describe('publishFailureMessages', () => {
       { error: 'remote-moved', message: 'Moved' },
       'The remote moved while the publish ran, so nothing was published. Your saves are kept. Publish again.',
     ],
-    [502, { error: 'push-failed', message: 'Refused' }, 'Refused'],
-    [502, { error: 'push-rejected', message: 'Moved on' }, 'Moved on'],
-    [502, { error: 'sync-failed', message: 'No remote' }, 'No remote'],
-    [500, { error: 'publish-failed', message: 'Failed' }, 'Failed'],
+    [
+      502,
+      { error: 'push-failed', message: 'Refused' },
+      "The publish did not happen: the repository did not accept the changes. Tell the site's developer.",
+    ],
+    [
+      502,
+      { error: 'push-rejected', message: 'Moved on' },
+      'The publish did not happen: the site is changing in the repository. Try again in a moment.',
+    ],
+    [
+      502,
+      { error: 'sync-failed', message: 'No remote' },
+      'The publish did not happen: the latest version of the site could not be read. Try again.',
+    ],
+    [
+      500,
+      { error: 'publish-failed', message: 'Failed' },
+      'The publish failed unexpectedly. Try again.',
+    ],
   ])(
     'shows the text of a %i answer with the code in its body',
     async (status, body, text) => {
@@ -492,7 +508,7 @@ describe('publishFailureMessages', () => {
     },
   );
 
-  it('shows the first error of a 424 build-failed after the message', async () => {
+  it('shows the first error of a 424 build-failed under the sentence', async () => {
     expect(
       publishFailureMessages(
         await publishRefusedWith(424, {
@@ -504,12 +520,12 @@ describe('publishFailureMessages', () => {
     ).toEqual([
       {
         level: 'error',
-        text: 'The site does not build. First error: Unexpected token',
+        text: 'The publish did not happen. The site says:\nUnexpected token',
       },
     ]);
   });
 
-  it('says a multi-line first error after the message, with its line breaks', async () => {
+  it('shows the error lines of a 424 build-failed with their line breaks, without a leading "Error: "', async () => {
     expect(
       publishFailureMessages(
         await publishRefusedWith(424, {
@@ -521,12 +537,40 @@ describe('publishFailureMessages', () => {
     ).toEqual([
       {
         level: 'error',
-        text: 'The candidate did not build, so nothing was published. First error: Error: check failed\n- entries/a.md: title is missing',
+        text: 'The publish did not happen. The site says:\ncheck failed\n- entries/a.md: title is missing',
       },
     ]);
   });
 
-  it('shows the message of a 424 build-failed alone when it has no first error', async () => {
+  it('keeps the class name of a thrown error that is not a plain "Error: "', async () => {
+    expect(
+      publishFailureMessages(
+        await publishRefusedWith(424, {
+          error: 'build-failed',
+          message: 'The candidate did not build, so nothing was published.',
+          firstError: 'TypeError: x is not a function',
+        }),
+      ),
+    ).toEqual([
+      {
+        level: 'error',
+        text: 'The publish did not happen. The site says:\nTypeError: x is not a function',
+      },
+    ]);
+  });
+
+  it('does not show the server message of a build-failed', async () => {
+    const [message] = publishFailureMessages(
+      await publishRefusedWith(424, {
+        error: 'build-failed',
+        message: 'Server detail that stays in the log.',
+        firstError: 'oops',
+      }),
+    );
+    expect(message?.text).not.toContain('Server detail');
+  });
+
+  it('shows the sentence alone for a 424 build-failed with no first error', async () => {
     expect(
       publishFailureMessages(
         await publishRefusedWith(424, {
@@ -535,7 +579,9 @@ describe('publishFailureMessages', () => {
           firstError: '',
         }),
       ),
-    ).toEqual([{ level: 'error', text: 'The site does not build.' }]);
+    ).toEqual([
+      { level: 'error', text: 'The publish did not happen. The site says:' },
+    ]);
   });
 
   it('names each invalid document with its path, and the known image codes in full', async () => {

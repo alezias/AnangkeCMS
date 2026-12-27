@@ -52,7 +52,7 @@ const textsOf = (selector: string) =>
 describe('SaveMessages', () => {
   it('keeps the line breaks of a line, as its text', async () => {
     const text =
-      'The candidate did not build. First error: Error: check failed\n- entries/a.md: title is missing';
+      'The publish did not happen. The site says:\ncheck failed\n- entries/a.md: title is missing';
     await shown({ messages: [{ level: 'error', text }], refuses: () => false });
     expect(textsOf('.save-message')).toStrictEqual([text]);
     expect(

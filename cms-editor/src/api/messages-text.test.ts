@@ -350,21 +350,38 @@ describe('publish messages', () => {
     ],
     ['no-bundle', {}, 'The site is not built yet, so nothing was published.'],
     ['misdirected', {}, 'The publish did not happen (500): server text'],
+    [
+      'push-rejected',
+      { message: 'From the server' },
+      'The publish did not happen: the site is changing in the repository. Try again in a moment.',
+    ],
+    [
+      'sync-failed',
+      { message: 'From the server' },
+      'The publish did not happen: the latest version of the site could not be read. Try again.',
+    ],
+    [
+      'publish-failed',
+      { message: 'From the server' },
+      'The publish failed unexpectedly. Try again.',
+    ],
   ] as const)('words the publish answer %s', (code, body, text) => {
     expect(publishFailureMessages(coded(code, body))).toEqual([
       { level: 'error', text },
     ]);
   });
 
-  it.each([
-    'push-failed',
-    'push-rejected',
-    'sync-failed',
-    'publish-failed',
-  ] as const)('passes the server text of %s through unchanged', (code) => {
+  it('words a publish the server failed with its own sentence, not the server text', () => {
     expect(
-      publishFailureMessages(coded(code, { message: 'From the server' })),
-    ).toEqual([{ level: 'error', text: 'From the server' }]);
+      publishFailureMessages(
+        coded('push-failed', { message: 'From the server' }),
+      ),
+    ).toEqual([
+      {
+        level: 'error',
+        text: "The publish did not happen: the repository did not accept the changes. Tell the site's developer.",
+      },
+    ]);
   });
 
   it('words referenced-by, invalid and build-failed', () => {
@@ -433,12 +450,19 @@ describe('publish messages', () => {
       publishFailureMessages(
         coded('build-failed', { message: 'Build failed.', firstError: 'oops' }),
       ),
-    ).toEqual([{ level: 'error', text: 'Build failed. First error: oops' }]);
+    ).toEqual([
+      {
+        level: 'error',
+        text: 'The publish did not happen. The site says:\noops',
+      },
+    ]);
     expect(
       publishFailureMessages(
         coded('build-failed', { message: 'Build failed.', firstError: '' }),
       ),
-    ).toEqual([{ level: 'error', text: 'Build failed.' }]);
+    ).toEqual([
+      { level: 'error', text: 'The publish did not happen. The site says:' },
+    ]);
   });
 });
 
@@ -503,9 +527,13 @@ describe('the dictionary the messages read', () => {
       ...publishFailureMessages(plain('http', 500), strings),
       ...publishFailureMessages(coded('invalid', { errors: [] }), strings),
       ...publishFailureMessages(
-        coded('build-failed', { message: 'm', firstError: 'e' }),
+        coded('build-failed', { message: 'm', firstError: '' }),
         strings,
       ),
+      ...publishFailureMessages(coded('push-failed', {}), strings),
+      ...publishFailureMessages(coded('push-rejected', {}), strings),
+      ...publishFailureMessages(coded('sync-failed', {}), strings),
+      ...publishFailureMessages(coded('publish-failed', {}), strings),
       ...publishFailureMessages(coded('busy', {}), strings),
       ...publishFailureMessages(coded('build-in-progress', {}), strings),
       ...publishFailureMessages(coded('upstream-changed', {}), strings),
