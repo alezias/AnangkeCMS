@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../api/messages.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
@@ -167,4 +167,110 @@ describe('SaveMessages', () => {
     await shown({ busy: true });
     expect(textsOf('.drawer-ask')).toStrictEqual([]);
   });
+
+  it('keeps a message with no document out of the list, whatever it refuses', async () => {
+    await shown({ messages: [SAVED], refuses: () => true });
+    expect(textsOf('p')).toStrictEqual([SAVED.text]);
+  });
+
+  // A new element is read out as a new alert: one patched in place may not be.
+  it.each([
+    ['a message outside the list', OTHER, { ...OTHER, text: 'Gone' }],
+    [
+      'a line of the list',
+      { ...REFUSED, path: ['rows', 0] },
+      { ...REFUSED, path: ['rows', 1] },
+    ],
+  ])('draws %s anew when another takes its place', async (_name, was, is) => {
+    // Only a line of the list has a path here.
+    const refuses = (message: Message) => message.path !== undefined;
+    await shown({ messages: [was], refuses });
+    const before = root.querySelector('[role="alert"]');
+    await shown({ messages: [is], refuses });
+    expect(root.querySelector('[role="alert"]')).not.toBe(before);
+  });
+
+  it('labels each open question by its own words', async () => {
+    await shown();
+    await press(discardOf('One'));
+    await press(discardOf('pages/two'));
+    const labels = [...root.querySelectorAll('.drawer-ask')].map((group) => {
+      const id = group.getAttribute('aria-labelledby');
+      return root.querySelector(`[id="${id}"]`)?.textContent;
+    });
+    expect(labels).toStrictEqual([
+      en.askDiscardOne('One'),
+      en.askDiscardOne('pages/two'),
+    ]);
+  });
+
+  describe('where the focus is', () => {
+    let outside: HTMLInputElement;
+    beforeEach(() => {
+      outside = document.createElement('input');
+      document.body.append(outside, root);
+    });
+    afterEach(() => {
+      outside.remove();
+      root.remove();
+    });
+    const escapeFrom = async (target: Element) => {
+      await act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    };
+
+    it('takes none when the list is drawn', async () => {
+      await shown();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('leaves it outside the list when Escape takes the question away, after a cancel too', async () => {
+      await shown();
+      await press(discardOf('One'));
+      await press('.drawer-cancel');
+      await press(discardOf('One'));
+      outside.focus();
+      await escapeFrom(outside);
+      expect(textsOf('.drawer-ask')).toStrictEqual([]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it.each([
+      [true, false],
+      [false, true],
+    ])(
+      'after a discard that answered %j, is on that Discard button: %j',
+      async (gone, onButton) => {
+        await shown({ onDiscard: async () => gone });
+        await press(discardOf('One'));
+        await press('.drawer-ask .btn-danger-filled');
+        expect(
+          document.activeElement === root.querySelector(discardOf('One')),
+        ).toBe(onButton);
+      },
+    );
+  });
+
+  it.each([
+    [1, 1],
+    [2, 0],
+  ])(
+    'at click %i of a row of clicks on Discard, shows %i question',
+    async (detail, questions) => {
+      await shown();
+      await act(() => {
+        root
+          .querySelector(discardOf('One'))
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      });
+      expect(root.querySelectorAll('.drawer-ask')).toHaveLength(questions);
+    },
+  );
 });
