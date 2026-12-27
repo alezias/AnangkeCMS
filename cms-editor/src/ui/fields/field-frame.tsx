@@ -221,7 +221,6 @@ export function FieldFrame({
   const root = {
     'data-field-path': pathKey,
     'data-preview-path': previewPathKey,
-    'data-preview-tag': preview?.tag,
     'data-chosen': preview?.chosen,
     'data-invalid': error === undefined ? undefined : 'true',
   };

@@ -36,8 +36,6 @@ export interface FieldPreview {
   readonly onShow: () => void;
   /** The link beside the answer `size`. */
   readonly sizeLink?: string | undefined;
-  /** The text of the tag of the field's outline. The page draws it when no element that is seen shows the field. */
-  readonly tag?: string | undefined;
   /** The key of the document that a reference field names, for the page to show; undefined for the other fields. */
   readonly chosen?: string | undefined;
 }

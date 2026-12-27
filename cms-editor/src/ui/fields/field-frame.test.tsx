@@ -94,37 +94,43 @@ describe('the Go to this page button of a field', () => {
   });
 });
 
-describe('the outline tag of a field row', () => {
-  it('names the tag of a field with no position in the body on its row, and names none for another', async () => {
-    const tagged = await mount(
+describe('a field that the page hides at the size of the preview', () => {
+  it('has a note, and a link that shows the field as the icon does', async () => {
+    const onShow = vi.fn();
+    const root = await mount(
       propsOf({
-        previewPathKey: 'address',
-        preview: {
-          mark: undefined,
-          hasBody: false,
-          result: undefined,
-          onShow: vi.fn(),
-          tag: 'Address: /blog',
-        },
-      }),
-    );
-    expect(
-      tagged.querySelector('.field')?.getAttribute('data-preview-tag'),
-    ).toBe('Address: /blog');
-    const untagged = await mount(
-      propsOf({
-        previewPathKey: 'address',
         preview: {
           mark: undefined,
           hasBody: true,
-          result: undefined,
+          result: 'size',
+          sizeLink: 'See it in Mobile',
+          onShow,
+        },
+      }),
+    );
+    expect(root.querySelector('[role="status"]')?.textContent).toBe(
+      'Not visible at this screen size.',
+    );
+    const link = root.querySelector<HTMLButtonElement>(
+      '[data-preview-action="size"]',
+    );
+    expect(link?.textContent).toBe('See it in Mobile');
+    link?.click();
+    expect(onShow).toHaveBeenCalledOnce();
+  });
+
+  it('has neither once the page has no place for it', async () => {
+    const root = await mount(
+      propsOf({
+        preview: {
+          mark: undefined,
+          hasBody: false,
+          result: 'size',
           onShow: vi.fn(),
         },
       }),
     );
-    expect(
-      untagged.querySelector('.field')?.hasAttribute('data-preview-tag'),
-    ).toBe(false);
+    expect(root.querySelector('.note')).toBeNull();
   });
 });
 

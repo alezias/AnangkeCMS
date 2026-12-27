@@ -1,0 +1,202 @@
+// Browser. A field that the page hides at the size of the preview, in the editor on the CMS origin: the note, its link, the
+// search through the real sizes, and what never changes the size. The page's own CSS and scripts hide the heading here, each
+// in the way a site does it. The texts are the English ones of cms-editor/src/strings/en.ts.
+import { type Browser, chromium, type Frame, type Page } from 'playwright';
+import { expect } from 'playwright/test';
+import { afterAll, beforeAll, describe, inject, it } from 'vitest';
+import { clickInFrame } from './frame-click.ts';
+import { renderedAt } from './rendered-at.ts';
+import { withRig } from './rig.ts';
+
+const BUNDLE = inject('bundleDir');
+const POST = 'blog/blog-1';
+const NOTE = 'Not visible at this screen size.';
+
+let browser: Browser | undefined;
+
+beforeAll(async () => {
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+/** The post in the form and in the preview, whose heading `hide` hides in the page. */
+async function withPost(
+  hide: (frame: Frame) => Promise<unknown>,
+  check: (at: {
+    page: Page;
+    frame: Frame;
+    title: ReturnType<Page['locator']>;
+    size: ReturnType<Page['locator']>;
+  }) => Promise<void>,
+): Promise<void> {
+  await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    const context = await browser.newContext({
+      viewport: { width: 1500, height: 900 },
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${cmsOrigin}/editor/`);
+      await renderedAt(page, '/').waitFor({ state: 'attached' });
+      const frame = page
+        .frames()
+        .find((item) => item.url().startsWith(previewOrigin));
+      if (frame === undefined) throw new Error('no preview frame');
+      await frame.evaluate((next) => {
+        location.assign(next);
+      }, `/${POST}`);
+      await renderedAt(page, `/${POST}`).waitFor({ state: 'attached' });
+      await page.locator(`aside li[data-key="${POST}"] > button`).click();
+      const title = page.locator('section.form .field:has(#field-title)');
+      await title.locator('.preview-icon').waitFor();
+      await hide(frame);
+      await check({
+        page,
+        frame,
+        title,
+        size: page.locator('.preview-width select'),
+      });
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+/** Adds a rule to the page as one of its own stylesheets. */
+const addRule = (rule: string) => (frame: Frame) =>
+  frame.evaluate((text) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(text);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, rule);
+
+describe('a field that shows only at another screen size', () => {
+  it('has a note and a link that takes the preview to the size, and a broken line until then', async () => {
+    await withPost(
+      addRule('@media (min-width: 900px) { article h1 { display: none } }'),
+      async ({ page, frame, title, size }) => {
+        const outline = frame.locator('avc-outline');
+        await page.locator('#field-title').focus();
+        await expect(title.getByText(NOTE)).toBeVisible();
+        await expect(outline).toHaveCSS('outline-style', 'dashed');
+        await expect(outline).toContainText('· hidden');
+        await expect(size).toHaveValue('desktop');
+
+        // Typing, Undo and a click in the page keep the size.
+        await page.keyboard.press('End');
+        await page.keyboard.type('!');
+        await expect(size).toHaveValue('desktop');
+        await page.keyboard.press('Control+z');
+        await clickInFrame(page, frame.locator('.content p').first());
+        await expect(page.locator('#body-field')).toBeFocused();
+        await expect(size).toHaveValue('desktop');
+
+        await page.locator('#field-title').focus();
+        const link = title.getByRole('button', { name: 'Try another size' });
+        await link.click();
+        await expect(size).toHaveValue('mobile');
+        await expect(title.getByText(NOTE)).toHaveCount(0);
+        await expect(page.locator('#field-title')).toBeFocused();
+        await expect(frame.locator('article h1')).toBeInViewport();
+        await expect(outline).not.toHaveCSS('outline-style', 'dashed');
+
+        // The size stays where the search left it. Back at the first one, the link knows the size.
+        await size.selectOption('desktop');
+        await page.locator('#field-title').focus();
+        await title.getByRole('button', { name: 'See it in Mobile' }).click();
+        await expect(size).toHaveValue('mobile');
+      },
+    );
+  }, 180_000);
+
+  it('is found by Show in preview alone, from a small size to a large one', async () => {
+    await withPost(
+      addRule('@media (max-width: 800px) { article h1 { display: none } }'),
+      async ({ title, size }) => {
+        await size.selectOption('mobile');
+        await title.locator('.preview-icon').click();
+        await expect(size).toHaveValue('desktop');
+        await expect(title.getByText(NOTE)).toHaveCount(0);
+      },
+    );
+  }, 180_000);
+
+  it('is found when a script of the page follows the width, a little later than its styles', async () => {
+    await withPost(
+      (frame) =>
+        frame.evaluate(() => {
+          const heading = document.querySelector<HTMLElement>('article h1');
+          const wide = matchMedia('(min-width: 500px)');
+          const follow = () => {
+            if (heading) heading.style.display = wide.matches ? 'none' : '';
+          };
+          follow();
+          wide.addEventListener('change', () => setTimeout(follow, 250));
+        }),
+      async ({ title, size }) => {
+        await title.locator('.preview-icon').click();
+        await expect(size).toHaveValue('mobile');
+        await expect(title.getByText(NOTE)).toHaveCount(0);
+        await expect(title.getByText('hidden on this page')).toHaveCount(0);
+      },
+    );
+  }, 180_000);
+
+  it('goes back to its size and stays hidden when no size shows it', async () => {
+    await withPost(
+      addRule('article h1 { display: none }'),
+      async ({ page, title, size }) => {
+        await title.locator('.preview-icon').click();
+        await expect(title.getByText('hidden on this page')).toBeVisible();
+        await expect(size).toHaveValue('desktop');
+        await page.locator('#field-title').focus();
+        await expect(title.getByText('hidden on this page')).toBeVisible();
+        await expect(title.locator('[data-preview-action="size"]')).toHaveCount(
+          0,
+        );
+      },
+    );
+  }, 180_000);
+
+  it('offers no size for a field in a closed panel', async () => {
+    await withPost(
+      (frame) =>
+        frame.evaluate(() => {
+          const heading = document.querySelector('article h1');
+          const panel = document.createElement('details');
+          heading?.replaceWith(panel);
+          if (heading) panel.append(heading);
+        }),
+      async ({ page, frame, title, size }) => {
+        await page.locator('#field-title').focus();
+        await expect(title.getByText('hidden on this page')).toBeVisible();
+        await title.locator('.preview-icon').click();
+        await expect(size).toHaveValue('desktop');
+        await expect(title.locator('[data-preview-action="size"]')).toHaveCount(
+          0,
+        );
+        // Opened by hand, it is there: the broken line turns into a solid one with no new render.
+        await page.locator('#field-title').focus();
+        await expect(frame.locator('avc-outline')).toHaveCSS(
+          'outline-style',
+          'dashed',
+        );
+        await frame.evaluate(() =>
+          document.querySelector('article details')?.setAttribute('open', ''),
+        );
+        await expect(frame.locator('avc-outline')).not.toHaveCSS(
+          'outline-style',
+          'dashed',
+        );
+      },
+    );
+  }, 180_000);
+});

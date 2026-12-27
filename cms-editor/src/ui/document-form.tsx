@@ -216,6 +216,8 @@ interface FieldMapProps extends RowSource, UndoSource {
     chosen?: string | undefined,
     still?: boolean,
   ) => void;
+  /** The text of the outline's tag of each field, by preview path key. */
+  readonly tags: Map<string, string>;
   /** The readable name of a document, for a reference's tag. */
   readonly nameOf: DocumentFormProps['nameOf'];
   /** A list item was added at `path`. */
@@ -366,6 +368,7 @@ export function DocumentForm({
           : previous,
       );
   }, [size, search]);
+  const tags = useMemo(() => new Map<string, string>(), [openKey]);
   const redo = useMemo(() => createRedoSlot(redoHeld), []);
   useLayoutEffect(() => () => redo.end(), [redo]);
   useLayoutEffect(() => {
@@ -556,6 +559,7 @@ export function DocumentForm({
       if (at - changedAt.current >= 1500) comeBack(previewPath);
       changedAt.current = at;
     },
+    tags,
     nameOf,
   };
   /** The field row a focus is in, by its preview path; undefined for anything else in the form. */
@@ -566,13 +570,10 @@ export function DocumentForm({
       ? previewPathOf(row.getAttribute('data-preview-path'))
       : undefined;
   };
-  /** The outline's tag, or the chosen document, of the field row a focus is in, when it has one. */
-  const ofFocus = (
-    target: EventTarget | null,
-    name: 'data-preview-tag' | 'data-chosen',
-  ): string | undefined =>
+  /** The chosen document of the field row a focus is in, when it has one. */
+  const chosenOfFocus = (target: EventTarget | null): string | undefined =>
     (target instanceof Element
-      ? target.closest('.field')?.getAttribute(name)
+      ? target.closest('.field')?.getAttribute('data-chosen')
       : undefined) ?? undefined;
   /** Outlines the field at `path` in the page, with the tag and the chosen document its row has. */
   const highlightField = (
@@ -591,8 +592,8 @@ export function DocumentForm({
     const path = focusedPath(event.target);
     highlightField(
       path,
-      ofFocus(event.target, 'data-preview-tag'),
-      ofFocus(event.target, 'data-chosen'),
+      path && tags.get(pathKeyOf(path)),
+      chosenOfFocus(event.target),
     );
     changedAt.current = -Infinity;
     if (
@@ -1648,13 +1649,13 @@ function FieldView({
   /** The text of the field's outline tag for a value. The page draws it only when no element that is seen shows the field. */
   const tagWith = (next: unknown): string =>
     tagTextOf(node, next, strings, fieldMap.nameOf);
+  fieldMap.tags.set(previewPathKey, tagWith(value));
   const preview: FieldPreview = {
     mark: fieldMarkOf(answer, fieldMap.shown?.complete === true, node),
     hasBody: answer === 'own' || answer === 'near',
     result: fieldMap.resultOf(previewPathKey),
     sizeLink: fieldMap.sizeLinkOf(previewPathKey),
     onShow: () => fieldMap.onShow(previewPath),
-    tag: tagWith(value),
     chosen: picked,
   };
   const widget = widgetOf(node);
