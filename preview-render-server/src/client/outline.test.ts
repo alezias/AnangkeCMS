@@ -121,8 +121,9 @@ describe('createOutline', () => {
       next: Element | undefined,
       why?: 'field' | 'positions',
       text?: string,
+      broken?: boolean,
     ): void => {
-      outline.show(next, why, text);
+      outline.show(next, why, text, broken);
       const element = drawn();
       if (element) element.animate = flash;
     };
@@ -211,14 +212,25 @@ describe('createOutline', () => {
     expect(tagOf(drawn)?.style.display).toBe('none');
   });
 
-  it('takes the text of the element it is given, and keeps it while the box keeps its element', () => {
+  it('takes the text of the element it is given', () => {
     const { title, show, drawn } = made();
     show(title, 'field', 'Ancla: a');
     show(title, undefined, 'Ancla: ab');
     expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
-    show(undefined, 'positions');
-    expect(tagOf(drawn)?.textContent).toBe('Ancla: ab');
-    expect(tagOf(drawn)?.style.display).toBe('block');
+    show(title, 'positions');
+    expect(tagOf(drawn)?.textContent).toBe('');
+    expect(tagOf(drawn)?.style.display).toBe('none');
+  });
+
+  it('breaks the line for a field that nobody sees now, and only for it', () => {
+    const { title, show, drawn } = made();
+    show(title, 'field', 'Ancla', true);
+    expect(drawn()?.style.outline).toContain('dashed 3px');
+    expect(drawn()?.style.outlineOffset).toBe('-3px');
+    expect(drawn()?.style.display).toBe('block');
+    show(title);
+    expect(drawn()?.style.outline).toBe('');
+    expect(drawn()?.style.display).toBe('block');
   });
 
   it('moves the tag inside the box on the frame in which the box reaches the top of the view', () => {
@@ -253,12 +265,9 @@ describe('createOutline', () => {
     expect(frames).toHaveLength(asked);
   });
 
-  it('keeps its element while no other is found, and hides once that one has left the page', () => {
+  it('hides when it is given no element', () => {
     const { title, show, geometry } = made();
     show(title, 'field');
-    show(undefined);
-    expect(geometry()[0]).toBe('block');
-    title.remove();
     show(undefined);
     expect(geometry()[0]).toBe('none');
   });
@@ -277,7 +286,7 @@ describe('createOutline', () => {
     });
     wait(1500);
     title.textContent = 'A third';
-    show(undefined);
+    show(title);
     expect(flash).toHaveBeenCalledTimes(2);
   });
 

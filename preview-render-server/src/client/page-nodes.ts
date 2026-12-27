@@ -19,6 +19,8 @@ export interface Evidence extends Field {
   attribute?: string | undefined;
   /** Found by its text alone, no longer at its position: enough to show the field, not to answer a click. */
   searched?: true;
+  /** The file of a picture that shows another one now, as it does at another width of the page. */
+  unused?: true;
 }
 
 /** All that a page map is built from. */
@@ -69,6 +71,42 @@ export function collectionOf(document: string): string | undefined {
     : document.slice(0, cut);
 }
 
+/** An element and the ones around it, up to the body and without it. */
+export function* upFrom(element: Element, body: Element): Generator<Element> {
+  for (
+    let node: Element | null = element;
+    node && node !== body;
+    node = node.parentElement
+  )
+    yield node;
+}
+
+/** Puts a value in the list that a map has for a key. */
+export function push<Key, Value>(
+  lists: Map<Key, Value[]>,
+  key: Key,
+  value: Value,
+): void {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
+}
+
+/** Makes each answer once. One that is asked for while it is being made is `meanwhile`. */
+export function once<Key, Value>(
+  make: (key: Key) => Value,
+  meanwhile?: Value,
+): (key: Key) => Value {
+  const made = new Map<Key, Value>();
+  return (key) => {
+    if (!made.has(key)) {
+      if (meanwhile) made.set(key, meanwhile);
+      made.set(key, make(key));
+    }
+    return made.get(key) as Value;
+  };
+}
+
 /** For each element that holds one of these, how many it holds. */
 export function countIn(
   body: Element,
@@ -76,11 +114,7 @@ export function countIn(
 ): Map<Element, number> {
   const counts = new Map<Element, number>();
   for (const element of elements)
-    for (
-      let node: Element | null = element;
-      node && node !== body;
-      node = node.parentElement
-    )
+    for (const node of upFrom(element, body))
       counts.set(node, (counts.get(node) ?? 0) + 1);
   return counts;
 }
@@ -88,32 +122,24 @@ export function countIn(
 export function createNodes(content: PageContent) {
   const { body, markdown } = content;
   /** By document. */
-  const roots = new Map<string, MapNode>();
+  const roots = new Map<string | number, MapNode>();
 
   const nodeOf = ({ document, path }: Field): MapNode => {
-    let node = roots.get(document);
-    if (!node) {
-      node = {
+    let node: MapNode | undefined;
+    for (let length = 0; length <= path.length; length++) {
+      const siblings: Map<string | number, MapNode> = node?.children ?? roots;
+      const key = length ? (path[length - 1] as string | number) : document;
+      const next: MapNode = siblings.get(key) ?? {
         document,
-        path: [],
-        parent: undefined,
-        children: new Map(),
-        evidence: [],
-      };
-      roots.set(document, node);
-    }
-    for (const [index, key] of path.entries()) {
-      const next: MapNode = node.children.get(key) ?? {
-        document,
-        path: path.slice(0, index + 1),
+        path: path.slice(0, length),
         parent: node,
         children: new Map(),
         evidence: [],
       };
-      node.children.set(key, next);
+      siblings.set(key, next);
       node = next;
     }
-    return node;
+    return node as MapNode;
   };
 
   /** The node at a path, or the nearest one above it. */
@@ -143,8 +169,7 @@ export function createNodes(content: PageContent) {
     }
     const attributes = carried.get(one.element) ?? new Map<string, MapNode[]>();
     carried.set(one.element, attributes);
-    const key = one.attribute ?? '';
-    attributes.set(key, [...(attributes.get(key) ?? []), node]);
+    push(attributes, one.attribute ?? '', node);
   }
 
   /** The part of a document that holds all of these fields, or for one field the part it is in. */
@@ -170,52 +195,32 @@ export function createNodes(content: PageContent) {
     for (const fields of attributes.values()) {
       const documents = new Set(fields.map(({ document }) => document));
       const part = documents.size === 1 ? partOf(fields) : undefined;
-      if (part) carriers.set(part, [...(carriers.get(part) ?? []), element]);
+      if (part) push(carriers, part, element);
     }
 
-  const pieces = new Map<MapNode, Piece[]>();
   /** All that shows a node or a part of it. */
-  const piecesOf = (node: MapNode): Piece[] => {
-    let list = pieces.get(node);
-    if (!list) {
-      list = [
-        ...node.evidence.map(({ element, presence }) => ({
-          element,
-          field: node,
-          weight: presence === 'label' ? 1 : 2,
-        })),
-        ...(carriers.get(node) ?? []).map((element) => ({
-          element,
-          field: node,
-          weight: 0,
-        })),
-        ...[...node.children.values()].flatMap(piecesOf),
-      ];
-      pieces.set(node, list);
-    }
-    return list;
-  };
+  const piecesOf: (node: MapNode) => Piece[] = once((node) => [
+    ...node.evidence.map(({ element, presence }) => ({
+      element,
+      field: node,
+      weight: presence === 'label' ? 1 : 2,
+    })),
+    ...(carriers.get(node) ?? []).map((element) => ({
+      element,
+      field: node,
+      weight: 0,
+    })),
+    ...[...node.children.values()].flatMap(piecesOf),
+  ]);
 
-  const counts = new Map<string, Map<Element, number>>();
-  /** How many pieces of a document each element holds. */
-  const countsOf = (document: string): Map<Element, number> => {
-    let known = counts.get(document);
-    if (!known) {
-      const root = roots.get(document);
-      known = countIn(
-        body,
-        root ? piecesOf(root).map(({ element }) => element) : [],
-      );
-      counts.set(document, known);
-    }
-    return known;
-  };
+  /** How many pieces of a node each element holds. */
+  const countOf = (node: MapNode | undefined): Map<Element, number> =>
+    countIn(body, node ? piecesOf(node).map(({ element }) => element) : []);
+  /** The same for a document. */
+  const countsOf = once((document: string) => countOf(roots.get(document)));
   /** Whether an element holds nothing of a node's document but the node. */
   const onlyOf = (node: MapNode): ((element: Element) => boolean) => {
-    const mine = countIn(
-      body,
-      piecesOf(node).map(({ element }) => element),
-    );
+    const mine = countOf(node);
     const all = countsOf(node.document);
     return (element) => mine.get(element) === all.get(element);
   };

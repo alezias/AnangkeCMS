@@ -14,7 +14,8 @@ import {
   textsOf,
 } from '../../test/page-map/page-of.ts';
 import { SHAPES } from '../../test/page-map/shapes.ts';
-import { type Answer, buildPageMap, type Hit } from './page-map.ts';
+import type { Hit } from './page-hits.ts';
+import { type Answer, buildPageMap } from './page-map.ts';
 import type { Field, MapNode } from './page-nodes.ts';
 
 /** The test DOM has no layout: what a style or a closed `<details>` hides is read from the markup. */
@@ -149,6 +150,36 @@ describe('the checks find a map that', () => {
     expect(nesting(moved, undefined)).toEqual([
       'c/x#lead at <p id="o"> is not in c/x#',
     ]);
+  });
+});
+
+describe('the answers for a document', () => {
+  it('say for each of its fields what the answer for that field says', () => {
+    const { map } = pageOf(
+      {
+        name: '',
+        own: 'p/a',
+        html: '<main><h1>{p/a#title}</h1><section><h2>{p/a#blocks.0.title}</h2><p>{p/a#blocks.0.text}</p></section><p>{p/a#blocks.1.title}</p></main>',
+        expect: {},
+      },
+      hidden,
+    );
+    const { own, parts, unsure } = map.fieldsOf('p/a');
+    expect(own).toEqual([
+      [],
+      ['title'],
+      ['blocks'],
+      ['blocks', 0],
+      ['blocks', 0, 'title'],
+      ['blocks', 0, 'text'],
+      ['blocks', 1],
+      ['blocks', 1, 'title'],
+    ]);
+    expect(parts).toContainEqual(['blocks', 0]);
+    // The whole page stands for no field.
+    expect(parts).not.toContainEqual([]);
+    expect(unsure).toEqual([]);
+    expect(map.fieldsOf('p/b')).toEqual({ own: [], parts: [], unsure: [] });
   });
 });
 

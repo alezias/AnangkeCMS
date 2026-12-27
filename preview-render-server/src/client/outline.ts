@@ -46,6 +46,7 @@ const REST_MS = 100;
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
 const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${EDGE}px ${LINE_EDGE}`;
+const BROKEN = `;border-color:${LINE_EDGE};outline:3px dashed ${LINE_COLOR};outline-offset:-3px`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
 const TINT_STYLE = `${LAYER}border-radius:5px;background:${TINT_COLOR};place-items:center`;
@@ -146,14 +147,15 @@ export interface Outline {
    *  Edit mode, which takes it away. */
   hear(data: unknown): void;
   /** Draws the box around `next`, after a render unless `why` says otherwise. `field` starts over, for another field.
-   *  Else the box keeps its element when `next` is undefined and the element is still in the page. A render flashes when
-   *  what the element shows is not what it showed; `positions`, new ones for the same page, never does. An element with
-   *  no box of its own is drawn on the one inside it that has, or else on the nearest ancestor with a box. `text`, given
-   *  with an element, is the tag on the box's top left corner: none without it. */
+   *  Without `next` there is no box. A render flashes when what the element shows is not what it showed; `positions`, new
+   *  ones for the same page, never does. An element with no box of its own is drawn on the one inside it that has, or else
+   *  on the nearest ancestor with a box. `text` is the tag on the box's top left corner: none without it. With `broken` the
+   *  line is broken: the field is in there, and nobody sees it now. */
   show(
     next: Element | undefined,
     why?: 'field' | 'positions',
     text?: string,
+    broken?: boolean,
   ): void;
   /** The place on the page that a list item takes, by the places of its fields and of the fields of another item of the
    *  list, each a chain of child indexes from the body: the child that holds the item's in the element the two share.
@@ -225,7 +227,7 @@ export function createOutline(
   /** The tag shown with no box, appended to the page on its first use. */
   const cornerEl = tagOf(doc, CORNER_STYLE);
   let element: Element | undefined;
-  /** The text of the tag on the box, from the last show that named an element. Undefined for no tag. */
+  /** The text of the tag on the box, from the last show. Undefined for no tag. */
   let tagText: string | undefined;
   let cutters: Cutters = [];
   /** The tint of a moved block, while it shows. */
@@ -545,7 +547,7 @@ export function createOutline(
       if (!hoverBox.isConnected) doc.documentElement.append(hoverBox);
       restart();
     },
-    show(next, why, text) {
+    show(next, why, text, broken) {
       // A render, another field or new positions: what is under the pointer may no longer be what it was.
       forget();
       if (why === 'field') {
@@ -553,16 +555,11 @@ export function createOutline(
         shown = '';
         changedAt = -Infinity;
       }
-      element = next
-        ? boxOf(next, true)
-        : element?.isConnected
-          ? element
-          : undefined;
-      // A tag belongs to the element it was given with: a box that keeps its element keeps its tag.
-      if (next) {
-        tagText = text;
-        tagEl.textContent = text ?? '';
-      }
+      element = next && boxOf(next, true);
+      tagText = text;
+      tagEl.textContent = text ?? '';
+      // The line is drawn broken over its own dark ground.
+      box.style.cssText = STYLE + (broken ? BROKEN : '');
       if (element !== undefined) {
         cutters = cuttersOf(element);
         // A navigation that swaps the document takes the box with it.

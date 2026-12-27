@@ -2,7 +2,12 @@
 import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocators } from './locate.ts';
-import { evidenceOf, isUnseen, type Positions } from './page-evidence.ts';
+import {
+  evidenceOf,
+  isUnseen,
+  type Positions,
+  visibleAncestor,
+} from './page-evidence.ts';
 
 const DOCUMENT = 'blog/a';
 const token = (
@@ -255,6 +260,33 @@ describe('evidenceOf', () => {
     expect(found.doubted.map(({ element }) => element)).toEqual([byId('p')]);
   });
 
+  it('says which file of a picture is not in use at this width', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: query !== '(min-width: 9in)' }) as MediaQueryList,
+    );
+    const page = (wide: string, narrow: string, last: string) =>
+      `<picture><source media="(min-width: 9in)" srcset="/a${wide}"><source srcset="/b${narrow}"><img src="/c${last}"></picture>`;
+    const found = evidence(
+      `${page('', '', '')}<img src="/d">`,
+      `<body>${page('#xcms1x', '#xcms2x', '#xcms3x')}<img src="/d#xcms4x"></body>`,
+      {
+        xcms1x: token(['wide'], 'image'),
+        xcms2x: token(['narrow'], 'image'),
+        xcms3x: token(['last'], 'image'),
+        xcms4x: token(['alone'], 'image'),
+      },
+    );
+    vi.restoreAllMocks();
+    expect(found.evidence.map(({ path, unused }) => [path[0], unused])).toEqual(
+      [
+        ['wide', true],
+        ['narrow', undefined],
+        ['last', true],
+        ['alone', undefined],
+      ],
+    );
+  });
+
   it("takes the site's own marks, and leaves out one that names no field", () => {
     const found = evidence(
       '<p id="p" data-cms="known">4</p><p data-cms="other">5</p>',
@@ -318,5 +350,12 @@ describe('isUnseen', () => {
   it('sees an element that only holds a picture, whatever its own box', () => {
     box = { width: 1, height: 1 };
     expect(unseen('s')).toBe(false);
+  });
+
+  it('has the nearest element around it that is seen, or itself', () => {
+    document.body.innerHTML =
+      '<div id="panel"><div style="display:none"><span id="leaf">x</span></div></div>';
+    expect(visibleAncestor(byId('leaf') as Element).id).toBe('panel');
+    expect(visibleAncestor(byId('panel') as Element).id).toBe('panel');
   });
 });

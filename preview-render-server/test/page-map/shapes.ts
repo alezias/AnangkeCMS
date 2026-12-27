@@ -161,6 +161,13 @@ export const SHAPES: Shape[] = [
     expect: { 'r/ana#name': 'own by', 'b/x#author': 'own by' },
   },
   {
+    name: 'cards that name the same author',
+    html: `<main><ul><li id="c1"><h3>{b/x#title}</h3><div id="by1"><b>{r/ana#name}</b><i>{r/ana#role}</i></div></li><li id="c2"><h3>{b/y#title}</h3><div id="by2"><b>{r/ana#name}</b><i>{r/ana#role}</i></div></li></ul></main><footer><p>{r/bea#name}</p></footer>`,
+    refs: { 'b/x#author': 'r/ana', 'b/y#author': 'r/ana' },
+    // Each card's author is the one in that card.
+    expect: { 'b/x#author': 'own by1', 'b/y#author': 'own by2' },
+  },
+  {
     name: 'a list with one item',
     html: `<main><section id="s"><h2>{p/a#title}</h2><ul id="u"><li id="c"><b id="n">{p/a#items.0.name}</b> <i>{p/a#items.0.text}</i></li></ul></section></main>`,
     expect: {

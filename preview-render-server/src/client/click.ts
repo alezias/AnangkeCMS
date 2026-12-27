@@ -11,8 +11,8 @@ export interface ClickPage {
   body: Element;
   tokens: Record<string, ProbeToken>;
   located: ReadonlyMap<string, LocatedField> | undefined;
-  /** The documents whose positions no longer hold. */
-  invalidated: ReadonlySet<string>;
+  /** No position holds. */
+  invalidated: boolean;
   /** The fields located at the position of an element. */
   at(element: Element): Array<{ token: string; locator: Locator }> | undefined;
   /** Whether the element still shows what was located there. */
@@ -171,7 +171,7 @@ const isBody = ({ kind, path }: ProbeToken): boolean =>
 function bodyStarts(page: ClickPage): Map<Element, ProbeToken> {
   const starts = new Map<Element, ProbeToken>();
   for (const [token, entry] of Object.entries(page.tokens)) {
-    if (!isBody(entry) || page.invalidated.has(entry.document)) continue;
+    if (!isBody(entry) || page.invalidated) continue;
     for (const locator of page.located?.get(token)?.locators ?? []) {
       const element = page.trustedElement(locator, entry);
       if (element && locator.attribute === undefined)
@@ -214,8 +214,7 @@ function counts(
 function textsInside(page: ClickPage, element: Element): ProbeToken[] {
   const texts = new Map<string, ProbeToken>();
   for (const [token, entry] of Object.entries(page.tokens)) {
-    if (entry.kind === 'image' || page.invalidated.has(entry.document))
-      continue;
+    if (entry.kind === 'image' || page.invalidated) continue;
     for (const locator of page.located?.get(token)?.locators ?? []) {
       if (locator.attribute !== undefined) continue;
       const found = page.trustedElement(locator, entry);
@@ -248,7 +247,7 @@ function cluesOf(
 ): Pick<ClickedField, 'near' | 'others'> {
   const fields: [Element, ProbeToken, string][] = [];
   for (const [token, entry] of Object.entries(page.tokens)) {
-    if (page.invalidated.has(entry.document)) continue;
+    if (page.invalidated) continue;
     for (const locator of page.located?.get(token)?.locators ?? []) {
       const { attribute = '' } = locator;
       // A data attribute can sit on a wrapper and says nothing of what is shown there.

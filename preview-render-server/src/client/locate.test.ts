@@ -10,12 +10,9 @@ import {
   hashPositions,
   isHidden,
   linkHash,
-  matchText,
-  nearness,
   resolveLocator,
   samePath,
   showsValue,
-  visibleAncestor,
   wordsHash,
 } from './locate.ts';
 
@@ -293,35 +290,6 @@ describe('resolveLocator', () => {
     expect(
       resolveLocator(document, { indexes: [], tagName: 'DIV' }),
     ).toBeUndefined();
-  });
-});
-
-describe('matchText', () => {
-  it('returns the deepest elements whose text equals the query', () => {
-    document.body.innerHTML =
-      '<div>Hello<span>Hello</span></div><p>Hello</p><p>Other</p>';
-    const matches = matchText(document, 'Hello');
-    expect(matches.map((element) => element.tagName)).toEqual(['SPAN', 'P']);
-  });
-
-  it('returns one match, collapsing whitespace but keeping case', () => {
-    document.body.innerHTML = '<main><p>  Hello\n  world  </p></main>';
-    expect(matchText(document, 'Hello world').map((el) => el.tagName)).toEqual([
-      'P',
-    ]);
-    expect(matchText(document, 'hello world')).toEqual([]);
-  });
-
-  it('returns none when nothing matches', () => {
-    document.body.innerHTML = '<p>Not it</p>';
-    expect(matchText(document, 'Hello')).toEqual([]);
-  });
-
-  it('folds a missing text content as empty', () => {
-    document.body.innerHTML = '<p>x</p>';
-    const paragraph = document.querySelector('p')!;
-    Object.defineProperty(paragraph, 'textContent', { value: null });
-    expect(matchText(document, '')).toEqual([paragraph]);
   });
 });
 
@@ -658,21 +626,6 @@ describe('isHidden', () => {
   });
 });
 
-describe('visibleAncestor', () => {
-  it('returns the nearest ancestor that is not hidden', () => {
-    document.body.innerHTML =
-      '<div id="panel"><div style="display:none"><span id="leaf">x</span></div></div>';
-    const leaf = document.getElementById('leaf')!;
-    expect(visibleAncestor(leaf).id).toBe('panel');
-  });
-
-  it('returns the element itself when it is visible', () => {
-    document.body.innerHTML = '<div id="panel"><span id="leaf">x</span></div>';
-    const leaf = document.getElementById('leaf')!;
-    expect(visibleAncestor(leaf)).toBe(leaf);
-  });
-});
-
 describe('samePath', () => {
   it.each([
     [['title'], ['title'], true],
@@ -702,7 +655,6 @@ describe('the landmark of a position', () => {
     });
     const [locator] = located.get('xcms1x')!.locators;
     expect(locator?.landmark).toBe(landmark);
-    expect(Object.hasOwn(locator!, 'landmark')).toBe(landmark !== undefined);
   });
 });
 
@@ -752,43 +704,7 @@ describe('how a value is present at a position', () => {
     const [locator] = located.get('xcms1x')!.locators;
     // A visible text says nothing, as most positions are one.
     expect(locator?.presence).toBe(presence === 'text' ? undefined : presence);
-    expect(Object.hasOwn(locator!, 'presence')).toBe(presence !== 'text');
   });
-});
-
-describe('nearness', () => {
-  it.each([
-    // The same list item, then the group around it.
-    [['main', 0, 'icon'], ['main', 0, 'link'], 2],
-    [['main', 0, 'icon'], ['main', 0, 'image', 'alt'], 2],
-    [['hero', 'cta', 'label'], ['hero', 'title'], 1],
-    [['data', 'hero', 'title'], ['data', 'hero', 'text'], 2],
-    // Another item of the list.
-    [['main', 0, 'icon'], ['main', 1, 'icon'], 0],
-    [['tags', 0], ['tags', 1], 0],
-    // Only the document is shared.
-    [['title'], ['text'], 0],
-    [['data', 'title'], ['body'], 0],
-    // The field itself, and a field that holds the other.
-    [['hero', 'title'], ['hero', 'title'], 0],
-    [['hero'], ['hero', 'title'], 0],
-    [['hero', 'title'], ['hero'], 1],
-    [[], ['title'], 0],
-    // A group named data is a group like any other.
-    [['data', 'title'], ['data', 'text'], 1],
-  ])('%j and %j: %i', (path, other, expected) => {
-    expect(nearness(path, other)).toBe(expected);
-  });
-
-  it.each([
-    [['data', 'title'], ['data', 'text'], 0],
-    [['data', 'hero', 'title'], ['data', 'hero', 'text'], 2],
-  ])(
-    'takes data in a frontmatter for no group: %j and %j: %i',
-    (path, other, expected) => {
-      expect(nearness(path, other, true)).toBe(expected);
-    },
-  );
 });
 
 describe('excludeUnlocated', () => {

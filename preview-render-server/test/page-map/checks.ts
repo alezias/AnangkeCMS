@@ -9,7 +9,7 @@ import {
   isList,
   type MapNode,
 } from '../../src/client/page-nodes.ts';
-import { addressOf } from './page-of.ts';
+import { addressOf, type BothWays } from './page-of.ts';
 
 export const nodesOf = (map: PageMap): MapNode[] => {
   const nodes: MapNode[] = [];
@@ -42,7 +42,7 @@ const fieldsOf = (
 /** A field that the page shows has a place, and a click there is for that field, or for another one that the same element
  *  shows. */
 export function roundTrip(
-  map: PageMap,
+  map: BothWays,
   evidence: readonly Evidence[],
 ): string[] {
   const shown = evidence.filter(
