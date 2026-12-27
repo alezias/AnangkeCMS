@@ -376,6 +376,7 @@ export function createContentApi(deps: ContentApiDeps) {
     context.probeState.short.delete(key);
     context.probeState.skipped.delete(key);
     context.probeState.references.delete(key);
+    context.probeState.items.delete(key);
     const replaced = replaceEntry(context.probeState, {
       data: entry.data,
       body: typeof entry.body === 'string' ? entry.body : undefined,

@@ -1228,6 +1228,76 @@ describe('the documents that fields name', () => {
   });
 });
 
+describe('the list items with an id', () => {
+  const read = (
+    probe: ReturnType<typeof createProbe>,
+    value: unknown,
+    options: { document?: string; named?: boolean } = {},
+  ) => {
+    const sizes = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, note: { type: 'string' } },
+      },
+    };
+    const rooms = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, sizes },
+      },
+    };
+    return replaceEntry(probe, {
+      data: value,
+      body: undefined,
+      entry: { schema: { type: 'object', properties: { rooms } } },
+      format: 'json',
+      document: options.document ?? 'blog/a',
+      ...(options.named && { named: true }),
+    });
+  };
+
+  it('are named with their path, the outer ones first', () => {
+    const probe = createProbe();
+    read(probe, {
+      rooms: [
+        { id: 'north', sizes: [{ note: 'x' }, { id: 7 }] },
+        { id: '', sizes: [] },
+        'text',
+        null,
+        { id: true },
+        Object.create({ id: 'inherited' }),
+      ],
+    });
+    expect(probeResult(probe).items).toEqual([
+      { document: 'blog/a', path: ['rooms', 0], id: 'north' },
+      { document: 'blog/a', path: ['rooms', 0, 'sizes', 1], id: '7' },
+    ]);
+  });
+
+  it('are left out of the answer when there is none', () => {
+    const probe = createProbe();
+    read(probe, { rooms: [{ sizes: [] }] });
+    expect(probeResult(probe)).not.toHaveProperty('items');
+  });
+
+  it('are, past the cap, only those of an entry that the page reads by name', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    probe.capped = true;
+    read(probe, { rooms: [{ id: 'a' }] }, { document: 'blog/other' });
+    read(
+      probe,
+      { rooms: [{ id: 'a' }] },
+      { document: 'blog/named', named: true },
+    );
+    expect(probeResult(probe).items?.map(({ document }) => document)).toEqual([
+      'blog/named',
+    ]);
+  });
+});
+
 describe('excluded fields', () => {
   it('gives no token to an excluded field of an entry, and names it as skipped', () => {
     const probe = createProbe({
