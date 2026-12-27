@@ -1,0 +1,311 @@
+{
+ "references": [],
+ "tokens": {
+  "xcms2x": {
+   "document": "posts/adding-new-posts-in-astropaper-theme",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms4x": {
+   "document": "posts/adding-new-posts-in-astropaper-theme",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms7x": {
+   "document": "posts/astro-paper-2",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms9x": {
+   "document": "posts/astro-paper-2",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmscx": {
+   "document": "posts/astro-paper-v3",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsex": {
+   "document": "posts/astro-paper-v3",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmshx": {
+   "document": "posts/astro-paper-v4",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsjx": {
+   "document": "posts/astro-paper-v4",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsmx": {
+   "document": "posts/astro-paper-v5",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsox": {
+   "document": "posts/astro-paper-v5",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsrx": {
+   "document": "posts/astro-paper-v6",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmstx": {
+   "document": "posts/astro-paper-v6",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmswx": {
+   "document": "posts/customizing-astropaper-theme-color-schemes",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmszx": {
+   "document": "posts/customizing-astropaper-theme-color-schemes",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms12x": {
+   "document": "posts/dynamic-og-image-generation-in-astropaper-blog-posts",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms15x": {
+   "document": "posts/dynamic-og-image-generation-in-astropaper-blog-posts",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1ex": {
+   "document": "posts/examples/tailwind-typography",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1hx": {
+   "document": "posts/examples/tailwind-typography",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1kx": {
+   "document": "posts/how-do-i-develop-my-portfolio-and-blog",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1px": {
+   "document": "posts/how-do-i-develop-my-portfolio-and-blog",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1tx": {
+   "document": "posts/how-do-i-develop-my-terminal-portfolio-website-with-react",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1zx": {
+   "document": "posts/how-do-i-develop-my-terminal-portfolio-website-with-react",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms23x": {
+   "document": "posts/how-to-add-latex-equations-in-blog-posts",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms25x": {
+   "document": "posts/how-to-add-latex-equations-in-blog-posts",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms28x": {
+   "document": "posts/how-to-configure-astropaper-theme",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2bx": {
+   "document": "posts/how-to-configure-astropaper-theme",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2ex": {
+   "document": "posts/how-to-integrate-giscus-comments",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2ix": {
+   "document": "posts/how-to-integrate-giscus-comments",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2lx": {
+   "document": "posts/how-to-update-dependencies",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2nx": {
+   "document": "posts/how-to-update-dependencies",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2qx": {
+   "document": "posts/predefined-color-schemes",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2sx": {
+   "document": "posts/predefined-color-schemes",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2vx": {
+   "document": "posts/setting-dates-via-git-hooks",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2yx": {
+   "document": "posts/setting-dates-via-git-hooks",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  }
+ }
+}

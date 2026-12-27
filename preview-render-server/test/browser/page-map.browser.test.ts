@@ -1,21 +1,9 @@
 // The page map in a real browser, with real boxes: one page per shape of content, with the answers written beside it, and
 // the pages of the sample site. On all of them the same checks hold, whatever a page looks like.
-import {
-  type FieldPath,
-  isObject,
-  type RenderResponse,
-} from 'preview-protocol';
+import type { RenderResponse } from 'preview-protocol';
 import { afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { commands } from 'vitest/browser';
-import {
-  buildLocators,
-  elementHash,
-  elementKey,
-  hashPositions,
-  showsProbeText,
-  showsValue,
-} from '../../src/client/locate.ts';
-import { evidenceOf, isUnseen } from '../../src/client/page-evidence.ts';
+import { isUnseen } from '../../src/client/page-evidence.ts';
 import type { Evidence, Field } from '../../src/client/page-nodes.ts';
 import {
   carriedOnly,
@@ -25,10 +13,10 @@ import {
   roundTrip,
   unlikeLists,
 } from '../page-map/checks.ts';
+import { mapOf } from '../page-map/map-of.ts';
 import {
   addressOf,
   type BothWays,
-  bothWays,
   fieldOf,
   pageOf,
   textsOf,
@@ -129,85 +117,6 @@ describe('the pages of the sample site', () => {
       ...(probe && { probe }),
     });
     return answer && JSON.parse(answer);
-  };
-
-  /** Draws a render in a frame of its own, with the site's styles and without its scripts. */
-  const draw = async (html: string): Promise<Window & typeof globalThis> => {
-    const page = new DOMParser().parseFromString(html, 'text/html');
-    for (const script of page.querySelectorAll(
-      'script:not([type="application/json"], [type="application/ld+json"])',
-    )) {
-      // Its place counts: a position is a chain of indexes.
-      script.replaceWith(page.createElement('script'));
-    }
-    const base = page.createElement('base');
-    base.href = inject('baseUrl');
-    page.head.prepend(base);
-    const frame = document.createElement('iframe');
-    frame.width = '1280';
-    frame.height = '900';
-    const loaded = new Promise((resolve) => {
-      frame.addEventListener('load', resolve, { once: true });
-    });
-    frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML}`;
-    document.body.append(frame);
-    await loaded;
-    return frame.contentWindow as Window & typeof globalThis;
-  };
-
-  const valueAt = (value: unknown, path: FieldPath): unknown =>
-    path.reduce<unknown>(
-      (at, key) =>
-        Array.isArray(at) || isObject(at)
-          ? (at as Record<string | number, unknown>)[key]
-          : undefined,
-      value,
-    );
-
-  /** The map of a render, by the positions of a marker render. `drafts` are the documents the render has unsaved. */
-  const mapOf = async (
-    now: RenderResponse | undefined,
-    marked: RenderResponse | undefined,
-    drafts: Record<string, unknown> = {},
-  ) => {
-    if (!now || !marked) throw new Error('no render of the page');
-    const win = await draw(now.html);
-    const tokens = marked.probe?.tokens ?? {};
-    const located = buildLocators(win, marked.html, tokens);
-    const hashes = hashPositions(
-      win,
-      now.html,
-      [...located.values()].flatMap(({ locators }) => locators),
-      marked.html,
-    );
-    const found = evidenceOf(win.document, {
-      tokens,
-      located,
-      trusted: (element, locator, { kind, document: key, path }) => {
-        const hash = hashes.get(elementKey(locator.tagName, locator.indexes));
-        if (kind === 'image' || kind === 'markdown') return hash !== undefined;
-        const value = valueAt(drafts[key], path);
-        return (
-          hash === elementHash(element) &&
-          (showsProbeText(element, kind, locator) ||
-            showsValue(element, kind, value, locator.attribute))
-        );
-      },
-    });
-    const map = bothWays({
-      ...found,
-      body: win.document.body,
-      references: marked.probe?.references ?? [],
-      own: marked.own?.document,
-      hidden: isUnseen,
-    });
-    const fields = [
-      ...Object.values(tokens),
-      ...Object.entries(marked.probe?.skipped ?? {}).flatMap(([key, list]) =>
-        list.map((path) => ({ document: key, path })),
-      ),
-    ];
-    return { map, evidence: found.evidence, fields };
   };
 
   it('hold the checks', async () => {

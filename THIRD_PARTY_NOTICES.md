@@ -9,6 +9,10 @@ the origin and license of the pictures in the sample site.
 | --- | --- | --- |
 | `sample-site/` (code and text) | [themefisher/bigspring-light-astro](https://github.com/themefisher/bigspring-light-astro), with changes | MIT, see [`sample-site/LICENSE`](sample-site/LICENSE) |
 | Text copied from that theme into `cms-server/test/fixtures/` (`bundle`, `bundle-src`, `data-config`, `json`, `markdown`) | The same theme | MIT, see [`sample-site/LICENSE`](sample-site/LICENSE) |
+| Rendered pages in `preview-render-server/test/fixtures/judged-pages/stratus/` | [CloudCannon/stratus-astro-documentation-template](https://github.com/CloudCannon/stratus-astro-documentation-template), cut down | MIT, see [`stratus/LICENSE`](preview-render-server/test/fixtures/judged-pages/stratus/LICENSE) |
+| Rendered pages in `preview-render-server/test/fixtures/judged-pages/astroplate/` | [zeon-studio/astroplate](https://github.com/zeon-studio/astroplate), cut down | MIT, see [`astroplate/LICENSE`](preview-render-server/test/fixtures/judged-pages/astroplate/LICENSE) |
+| Rendered pages in `preview-render-server/test/fixtures/judged-pages/astro-paper/` | [satnaing/astro-paper](https://github.com/satnaing/astro-paper), cut down | MIT, see [`astro-paper/LICENSE`](preview-render-server/test/fixtures/judged-pages/astro-paper/LICENSE) |
+| Rendered pages in `preview-render-server/test/fixtures/judged-pages/pinwheel/` | [themefisher/pinwheel-astro](https://github.com/themefisher/pinwheel-astro), cut down | MIT, see [`pinwheel/LICENSE`](preview-render-server/test/fixtures/judged-pages/pinwheel/LICENSE) |
 
 ## Fonts
 

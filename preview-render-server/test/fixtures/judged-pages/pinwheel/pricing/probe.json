@@ -1,0 +1,1113 @@
+{
+ "references": [],
+ "tokens": {
+  "xcms1x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "page_title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms3x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms4x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "pre_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms5x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "post_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms6x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms7x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "buttons",
+    "buy_now",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms8x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "buttons",
+    "buy_now",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms9x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "buttons",
+    "free_trial",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsax": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "buttons",
+    "free_trial",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsbx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "services",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmscx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "services",
+    "list",
+    0
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsdx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "services",
+    "list",
+    1
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsex": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "services",
+    "list",
+    2
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsfx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    0,
+    "services",
+    "list",
+    3
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsgx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmshx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "pre_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsix": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "post_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsjx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmskx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "buttons",
+    "buy_now",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmslx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "buttons",
+    "buy_now",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsmx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "buttons",
+    "free_trial",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsnx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "buttons",
+    "free_trial",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsox": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "services",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmspx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "services",
+    "list",
+    0
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsqx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "services",
+    "list",
+    1
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsrx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "services",
+    "list",
+    2
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmssx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    1,
+    "services",
+    "list",
+    3
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmstx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsux": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "pre_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsvx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "post_currency"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmswx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsxx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "buttons",
+    "buy_now",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsyx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "buttons",
+    "buy_now",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmszx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "buttons",
+    "free_trial",
+    "label"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms10x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "buttons",
+    "free_trial",
+    "link"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms11x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "services",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms12x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "services",
+    "list",
+    0
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms13x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "services",
+    "list",
+    1
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms14x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "services",
+    "list",
+    2
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms15x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "pricing_card",
+    2,
+    "services",
+    "list",
+    3
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms16x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms17x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms18x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    0,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms19x": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    0,
+    "content"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1ax": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    1,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1bx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    1,
+    "content"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1cx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    2,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1dx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    2,
+    "content"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1ex": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    3,
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1fx": {
+   "document": "pricing/-index",
+   "path": [
+    "data",
+    "faq",
+    "faq_list",
+    3,
+    "content"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1gx": {
+   "document": "pricing/-index",
+   "path": [
+    "body"
+   ],
+   "kind": "markdown"
+  },
+  "xcms1lx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "site",
+    "title"
+   ],
+   "kind": "string"
+  },
+  "xcms1mx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "site",
+    "base_url"
+   ],
+   "kind": "link"
+  },
+  "xcms1nx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "footer_description"
+   ],
+   "kind": "string"
+  },
+  "xcms1ox": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "email"
+   ],
+   "kind": "string"
+  },
+  "xcms1px": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "location"
+   ],
+   "kind": "string"
+  },
+  "xcms1qx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "phone"
+   ],
+   "kind": "string"
+  },
+  "xcms1rx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "copyright"
+   ],
+   "kind": "string"
+  },
+  "xcms1sx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "metadata",
+    "meta_author"
+   ],
+   "kind": "string"
+  },
+  "xcms1tx": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "metadata",
+    "meta_description"
+   ],
+   "kind": "string"
+  },
+  "xcms1ux": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms1vx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms1wx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms1xx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms1yx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms1zx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    2,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms20x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms21x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms22x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    4,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms23x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    4,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms24x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms25x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms26x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms27x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms28x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms29x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ax": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    2,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2bx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2cx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    3,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2dx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    4,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ex": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    4,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2fx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    5,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2gx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    5,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2hx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    6,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ix": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    5,
+    "children",
+    6,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2jx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    6,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2kx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    6,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2lx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2mx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2nx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ox": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2px": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2qx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    2,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2rx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2sx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    3,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2tx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ux": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    0,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms2vx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2wx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    1,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms2xx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2yx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    2,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms2zx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms30x": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    3,
+    "link"
+   ],
+   "kind": "link"
+  }
+ }
+}

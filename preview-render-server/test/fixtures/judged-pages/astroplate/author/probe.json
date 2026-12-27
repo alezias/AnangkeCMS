@@ -1,0 +1,459 @@
+{
+ "own": {
+  "document": "authors/john-doe"
+ },
+ "references": [],
+ "tokens": {
+  "xcms1x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms2x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms3x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "image"
+   ],
+   "kind": "link",
+   "frontmatter": true
+  },
+  "xcms4x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    0,
+    "name"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms5x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    0,
+    "link"
+   ],
+   "kind": "link",
+   "frontmatter": true
+  },
+  "xcms6x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    1,
+    "name"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms7x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    1,
+    "link"
+   ],
+   "kind": "link",
+   "frontmatter": true
+  },
+  "xcms8x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    2,
+    "name"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms9x": {
+   "document": "authors/john-doe",
+   "path": [
+    "data",
+    "social",
+    2,
+    "link"
+   ],
+   "kind": "link",
+   "frontmatter": true
+  },
+  "xcmsax": {
+   "document": "authors/john-doe",
+   "path": [
+    "body"
+   ],
+   "kind": "markdown"
+  },
+  "xcms23x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "site",
+    "title"
+   ],
+   "kind": "string"
+  },
+  "xcms24x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "site",
+    "base_url"
+   ],
+   "kind": "link"
+  },
+  "xcms25x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "params",
+    "copyright"
+   ],
+   "kind": "string"
+  },
+  "xcms26x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "navigation_button",
+    "label"
+   ],
+   "kind": "string"
+  },
+  "xcms27x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "navigation_button",
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms28x": {
+   "document": "data:src/config/config.json",
+   "path": [
+    "metadata",
+    "meta_author"
+   ],
+   "kind": "string"
+  },
+  "xcms29x": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ax": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2bx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2cx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2dx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2ex": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    2,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2fx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2gx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2hx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2ix": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2jx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2kx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2lx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    2,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2mx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2nx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    3,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2ox": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    4,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2px": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    4,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2qx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    5,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2rx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "main",
+    3,
+    "children",
+    5,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2sx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2tx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    0,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2ux": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2vx": {
+   "document": "data:src/config/menu.json",
+   "path": [
+    "footer",
+    1,
+    "url"
+   ],
+   "kind": "link"
+  },
+  "xcms2wx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2xx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    0,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms2yx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms2zx": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    1,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms30x": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms31x": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    2,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms32x": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    3,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms33x": {
+   "document": "data:src/config/social.json",
+   "path": [
+    "main",
+    3,
+    "link"
+   ],
+   "kind": "link"
+  }
+ }
+}
