@@ -53,6 +53,19 @@ const focusedField = (page: Page): Promise<string | null> =>
         ?.getAttribute('data-field-path') ?? null,
   );
 
+/** How many pixels of the bubble stand outside the preview's frame, above it or under it. */
+const bubbleOverflow = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const edges = (selector: string) =>
+      (document.querySelector(selector) as Element).getBoundingClientRect();
+    const frame = edges('.preview-box');
+    const bubble = edges('.item-bubble');
+    return Math.round(
+      Math.max(0, frame.top - bubble.top) +
+        Math.max(0, bubble.bottom - frame.bottom),
+    );
+  });
+
 describe('a click on an item that two lists of the page hold', () => {
   it('opens the clicked list, and names both, the clicked one first, when it cannot prove it', async () => {
     await withRig(
@@ -99,6 +112,21 @@ describe('a click on an item that two lists of the page hold', () => {
             'Blocks › Heard again › Items',
             'Blocks › Loved by teams › Items',
           ]);
+
+          // A click half way down a short frame has no room under it or over it: the bubble stays whole inside the frame,
+          // and scrolls inside itself in a frame shorter than it is.
+          for (const height of [600, 400]) {
+            await page.keyboard.press('Escape');
+            await page.setViewportSize({ width: 1280, height });
+            await name.evaluate((element) =>
+              element.scrollIntoView({ block: 'center' }),
+            );
+            await clickInFrame(page, name);
+            await browserExpect(choices).toHaveCount(3);
+            await expect.poll(() => bubbleOverflow(page)).toBe(0);
+            await choices.last().focus();
+            await browserExpect(choices.last()).toBeInViewport({ ratio: 1 });
+          }
         } finally {
           await context.close();
         }

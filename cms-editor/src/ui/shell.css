@@ -2061,6 +2061,9 @@ footer select:hover {
   box-sizing: border-box;
   width: 24rem;
   max-width: 100%;
+  /* A frame shorter than the bubble: it scrolls inside itself. */
+  max-height: 100%;
+  overflow-y: auto;
   padding: 0.625rem;
   border: 1px solid var(--edge);
   border-radius: 10px;

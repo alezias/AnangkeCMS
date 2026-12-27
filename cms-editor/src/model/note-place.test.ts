@@ -34,4 +34,18 @@ describe('notePlaceOf', () => {
   ])('goes %s', (_name, point, place) => {
     expect(notePlaceOf(point, BOX, NOTE)).toStrictEqual(place);
   });
+
+  it('starts at the top of a short frame when a click half way down leaves room neither way', () => {
+    const place = notePlaceOf(
+      { x: 400, y: 150 },
+      { width: 800, height: 300 },
+      { width: 160, height: 280 },
+    );
+    expect(place).toStrictEqual({
+      left: 386,
+      top: 0,
+      arrow: 14,
+      side: 'above',
+    });
+  });
 });

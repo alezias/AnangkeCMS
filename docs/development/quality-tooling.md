@@ -131,7 +131,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 133430 B, budget 133730 B), because the browser downloads the
+    budget (measured 133444 B, budget 133744 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -310,8 +310,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     second render after a refusal in the shell and the number that starts empty
     340 B; what is held back sent once more when the drafts rest, and the copies
     kept while a draft does not change, 280 B.
-    It was raised to 133730 B, the measured size plus 300 B, for telling which
-    of several places that hold an item was clicked: 1086 B on top of the
+    It was raised to 133744 B, the measured size plus 300 B, for telling which
+    of several places that hold an item was clicked: 1100 B on top of the
     132344 B before it, accepted up to 1200 B. Roughly: the places of an item,
     the one a click proves and their names, the marks and positions of what
     stands around a click read as the draft's, and a choice for each place in
