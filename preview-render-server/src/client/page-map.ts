@@ -195,7 +195,7 @@ export function buildPageMap(input: MapInput) {
    *  something else, and does not stand beside it. */
   const isUnsure = (node: MapNode, element: Element): boolean => {
     const of = placed(node).item ? familyOf(node) : undefined;
-    if (of === undefined) return false;
+    if (of === undefined || marksOf(node).includes(element)) return false;
     return [...(doubts.get(of)?.get(element) ?? [])].some((member) => {
       const sibling =
         typeof of === 'string'
@@ -308,18 +308,30 @@ export function buildPageMap(input: MapInput) {
       );
       return inside.length ? inside : elements;
     };
-    if (node.target !== undefined)
-      return only(namedPlaces(node, node.target, around, bounds[0]));
-    if (!isGroup(node)) return only(within(fieldPlaces(node)));
-    const found = isList(node)
-      ? only(listPlaces(node, bounds, within))
-      : partPlaces(node, within);
-    // A mark on the part itself is the site's own word.
-    const marks = node.evidence.filter(isMark);
-    return marks.length
-      ? { ...found, all: inOrder(marks.map(({ element }) => element)) }
-      : found;
+    const found = ((): Places => {
+      if (node.target !== undefined)
+        return only(namedPlaces(node, node.target, around, bounds[0]));
+      if (!isGroup(node)) return only(within(fieldPlaces(node)));
+      return isList(node)
+        ? only(listPlaces(node, bounds, within))
+        : partPlaces(node, within);
+    })();
+    // A mark is the site's own word, wherever it stands.
+    const marks = marksOf(node);
+    if (!marks.length) return found;
+    const isField = !isGroup(node) && node.target === undefined;
+    return {
+      ...found,
+      all: isField ? [...new Set([...marks, ...found.all])] : marks,
+    };
   }
+
+  /** The elements that the site marked for a node. */
+  const marksOf = ({ document, evidence }: MapNode): Element[] =>
+    inOrder(
+      evidence.filter(isMark).map(({ element }) => element),
+      document === ownDocument,
+    );
 
   /** The places of a list: what holds all its items in the part around it. The items of a part that is drawn as several
    *  elements side by side stand in all of them, and so does their list. */
@@ -368,22 +380,18 @@ export function buildPageMap(input: MapInput) {
     return false;
   };
 
-  /** The elements that show a field, the most trusted first: a mark, then a text or a picture, then a label. What stands in
-   *  the card of another document speaks of that document first. */
+  /** The elements that show a field, the most trusted first: a text or a picture, then a label. What stands in the card of
+   *  another document speaks of that document first. */
   function fieldPlaces(node: MapNode): Element[] {
-    const trust = ({ source, presence, element }: Evidence): number =>
-      source === 'mark'
-        ? 0
-        : (presence === 'label' ? 2 : 1) +
-          (node.evidence.length > 1 && isInOther(node.document, element)
-            ? 2
-            : 0);
+    const trust = ({ presence, element }: Evidence): number =>
+      (presence === 'label' ? 1 : 0) +
+      (node.evidence.length > 1 && isInOther(node.document, element) ? 2 : 0);
     const levels = new Map<number, Element[]>();
     for (const one of node.evidence)
       levels.set(trust(one), [...(levels.get(trust(one)) ?? []), one.element]);
     return [
       ...new Set(
-        [0, 1, 2, 3, 4].flatMap((level) =>
+        [0, 1, 2, 3].flatMap((level) =>
           inOrder(levels.get(level) ?? [], isOwn(node)),
         ),
       ),
@@ -459,7 +467,11 @@ export function buildPageMap(input: MapInput) {
     const siblings = of === undefined ? undefined : family(of);
     if (siblings && siblings.members.size > 1 && siblings.members.has(node))
       return itemPlaces(node, siblings, within);
-    const fields = byField(pieces).map(within);
+    // A field that shows only outside the part around this one widens nothing.
+    const near = new Set(within(pieces.map(({ element }) => element)));
+    const fields = byField(pieces)
+      .map((elements) => elements.filter((element) => near.has(element)))
+      .filter(({ length }) => length);
     const targets = nodes.targetsIn(node);
     if (!fields.length) {
       // Only references: what holds everything they name, when each of it shows once.
@@ -550,6 +562,7 @@ export function buildPageMap(input: MapInput) {
   const standsIn = (node: MapNode): boolean => {
     const [place] = placesOf(node);
     if (!place || nodes.isFrontmatter(node)) return false;
+    if (node.evidence.some(isMark)) return true;
     // A list that shows one of its items stands where that item is, and for no other.
     if (
       isList(node) &&
@@ -558,7 +571,6 @@ export function buildPageMap(input: MapInput) {
     )
       return false;
     if (placed(node).item) return true;
-    if (node.evidence.some(isMark)) return true;
     if (place.matches('main') || place.querySelector('main')) return false;
     return (
       !!node.parent ||
@@ -569,7 +581,7 @@ export function buildPageMap(input: MapInput) {
 
   const resolve = (document: string, path: FieldPath): Answer => {
     const node = nodes.nearest({ document, path });
-    if (!node) return { step: 'none' };
+    if (!node) return { step: document === ownDocument ? 'page' : 'none' };
     const seen = (elements: readonly Element[]): Element | undefined =>
       elements.find((element) => !hidden(element));
     let up: MapNode | undefined = node;
@@ -725,5 +737,8 @@ export function buildPageMap(input: MapInput) {
     return undefined;
   };
 
-  return { resolve, at, placesOf, each: nodes.each };
+  /** Whether siblings bound the places of a node, as they do for a card. */
+  const isItem = (node: MapNode): boolean => placed(node).item;
+
+  return { resolve, at, placesOf, isItem, each: nodes.each };
 }

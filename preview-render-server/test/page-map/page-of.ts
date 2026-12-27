@@ -9,7 +9,11 @@ import {
   showsValue,
 } from '../../src/client/locate.ts';
 import { evidenceOf } from '../../src/client/page-evidence.ts';
-import { buildPageMap, type PageMap } from '../../src/client/page-map.ts';
+import {
+  buildPageMap,
+  type MapInput,
+  type PageMap,
+} from '../../src/client/page-map.ts';
 import type { Field } from '../../src/client/page-nodes.ts';
 import type { Shape } from './shapes.ts';
 
@@ -47,8 +51,12 @@ export const textsOf = (shape: Shape): string[] => [
 
 export interface ShownPage {
   map: PageMap;
+  /** What the map is built from. */
+  input: MapInput;
   /** The answer for a field: the step, and the id or the name of the element. */
   answer(address: string): string;
+  /** The same answer, with the element's place in the page: two elements can have the same name. */
+  exact(address: string): string;
   /** What a click on the element with an id is for. */
   click(id: string): string;
 }
@@ -105,7 +113,7 @@ export function pageOf(
       ),
     marked: fieldOf,
   });
-  const map = buildPageMap({
+  const input: MapInput = {
     ...found,
     body: document.body,
     own: shape.own,
@@ -115,14 +123,25 @@ export function pageOf(
       target,
     })),
     hidden,
-  });
+  };
+  const map = buildPageMap(input);
+  const answer = (address: string, suffix = (_: Element): string => '') => {
+    const { document: key, path } = fieldOf(address);
+    const { step, element } = map.resolve(key, path);
+    return element
+      ? `${step} ${element.id || element.localName}${suffix(element)}`
+      : step;
+  };
   return {
     map,
-    answer(address) {
-      const { document: key, path } = fieldOf(address);
-      const { step, element } = map.resolve(key, path);
-      return element ? `${step} ${element.id || element.localName}` : step;
-    },
+    input,
+    answer: (address) => answer(address),
+    exact: (address) =>
+      answer(
+        address,
+        (element) =>
+          ` ${Array.from(document.querySelectorAll('*')).indexOf(element)}`,
+      ),
     click(id) {
       const hit = map.at(document.getElementById(id) as Element);
       return hit ? addressOf(hit.node) : '';

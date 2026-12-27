@@ -40,6 +40,8 @@ export interface LocatedField {
   head: boolean;
   /** The owning element's visible text without tokens, for the string fallback. */
   text?: string;
+  /** The same for an element that shows the field: around an attribute that only carries it, the text is another's. */
+  shown?: string;
 }
 
 const ATTRIBUTES = [
@@ -81,10 +83,18 @@ function presenceOf(
       ).test(content)
         ? 'picture'
         : 'carrier';
+    case 'value':
+      return owner.tagName === 'INPUT' &&
+        READ_INPUTS.test((owner as HTMLInputElement).type)
+        ? 'text'
+        : 'carrier';
     default:
       return 'carrier';
   }
 }
+
+/** The kinds of input whose value a person reads. */
+const READ_INPUTS = /^(submit|button|reset|text|search|email|url|tel|number)$/;
 
 const LANDMARKS = 'header, nav, main, aside, footer';
 
@@ -273,7 +283,10 @@ export function buildLocators(
       ...(presence === 'text' ? {} : { presence }),
     });
     const visible = stripTokens(owner.textContent ?? '');
-    if (visible) field.text ??= visible;
+    if (!visible) return;
+    field.text ??= visible;
+    if (presence === 'text' || (presence === 'picture' && attribute === 'href'))
+      field.shown ??= visible;
   };
 
   const visit = (node: Node, inHead: boolean): void => {

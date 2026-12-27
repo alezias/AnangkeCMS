@@ -7,8 +7,15 @@ import {
   roundTrip,
   unlikeLists,
 } from '../../test/page-map/checks.ts';
-import { fieldOf, pageOf } from '../../test/page-map/page-of.ts';
+import {
+  addressOf,
+  fieldOf,
+  pageOf,
+  textsOf,
+} from '../../test/page-map/page-of.ts';
 import { SHAPES } from '../../test/page-map/shapes.ts';
+import { type Answer, buildPageMap, type Hit } from './page-map.ts';
+import type { Field, MapNode } from './page-nodes.ts';
 
 /** The test DOM has no layout: what a style or a closed `<details>` hides is read from the markup. */
 const hidden = (element: Element): boolean =>
@@ -25,16 +32,18 @@ describe('the page map on one page per shape', () => {
   it.each(SHAPES.map((shape) => [shape.name, shape] as const))(
     'answers for %s',
     (_, shape) => {
-      const { map, answer, click } = pageOf(shape, hidden);
+      const { map, input, answer, click } = pageOf(shape, hidden);
       expect({
         fields: asked(shape.expect, answer),
         clicks: asked(shape.clicks, click),
       }).toEqual({ fields: shape.expect, clicks: shape.clicks ?? {} });
-      const fields = Object.keys(shape.expect).map(fieldOf);
+      const fields = [...Object.keys(shape.expect), ...textsOf(shape)].map(
+        fieldOf,
+      );
       expect({
-        roundTrip: roundTrip(map),
+        roundTrip: roundTrip(map, input.evidence),
         oneAnswer: oneAnswer(map, fields, hidden),
-        carriedOnly: carriedOnly(map),
+        carriedOnly: carriedOnly(map, input.evidence),
         outside: nesting(map, shape.own),
         unlike: unlikeLists(map),
       }).toEqual({
@@ -46,6 +55,101 @@ describe('the page map on one page per shape', () => {
       });
     },
   );
+});
+
+describe('the checks find a map that', () => {
+  const HTML =
+    '<main><div id="c" data-id="{p/a#code}"><h1 id="t">{p/a#title}</h1><p id="x">{p/a#lead}</p></div><ul><li id="a"><b>{p/a#days.0.title}</b><i>{p/a#days.0.text}</i></li><li><b>{p/a#days.1.title}</b><i>{p/a#days.1.text}</i></li></ul><p>{s/x#name}</p></main>';
+  const page = () =>
+    pageOf({ name: '', own: 'p/a', html: HTML, expect: {} }, hidden);
+  const at = (id: string) => document.getElementById(id) as Element;
+  const isAt = (node: Field, address: string) => addressOf(node) === address;
+
+  it('has no fault', () => {
+    const { map, input } = page();
+    const fields = textsOf({ name: '', html: HTML, expect: {} }).map(fieldOf);
+    expect([
+      ...carriedOnly(map, input.evidence),
+      ...roundTrip(map, input.evidence),
+      ...oneAnswer(map, fields, hidden),
+      ...nesting(map, 'p/a'),
+      ...unlikeLists(map),
+    ]).toEqual([]);
+  });
+
+  it('gives a place to a field that an attribute only carries', () => {
+    const { input } = page();
+    const map = buildPageMap({
+      ...input,
+      evidence: input.evidence.map((one) => ({ ...one, presence: 'text' })),
+    });
+    expect(carriedOnly(map, input.evidence)).toEqual(['p/a#code']);
+  });
+
+  it('has no place for a field that the page shows, or gives its click to another', () => {
+    const { map, input } = page();
+    const lost = {
+      ...map,
+      placesOf: (node: MapNode) =>
+        isAt(node, 'p/a#title') ? [] : map.placesOf(node),
+    };
+    expect(roundTrip(lost, input.evidence)).toEqual(['p/a#title -> nothing']);
+    const other = map.at(at('x')) as Hit;
+    const wrong = {
+      ...map,
+      at: (element: Element) =>
+        element === at('t') ? { ...other, element } : map.at(element),
+    };
+    expect(roundTrip(wrong, input.evidence)).toEqual(['p/a#title -> p/a#lead']);
+  });
+
+  it('answers with an element that does not go with the step, or with the body of any page', () => {
+    const { map } = page();
+    const fields = [fieldOf('p/a#title')];
+    const broken = (answer: Answer) =>
+      oneAnswer({ ...map, resolve: () => answer }, fields, hidden);
+    const other = new DOMParser().parseFromString('<p>x</p>', 'text/html');
+    expect(broken({ step: 'own', element: at('t') })).toEqual([]);
+    expect(broken({ step: 'own', element: other.body })).toHaveLength(1);
+    expect(broken({ step: 'own' })).toHaveLength(1);
+    expect(broken({ step: 'near' })).toHaveLength(1);
+    expect(broken({ step: 'later', element: at('t') })).toHaveLength(1);
+    expect(broken({ step: 'page', element: at('t') })).toHaveLength(1);
+    expect(broken({ step: 'none', element: at('t') })).toHaveLength(1);
+  });
+
+  it('puts a field outside the part it is in, or the items of a list in unlike elements', () => {
+    const { map } = page();
+    const moved = (address: string, to: string) => ({
+      ...map,
+      placesOf: (node: MapNode) =>
+        isAt(node, address) ? [at(to)] : map.placesOf(node),
+    });
+    expect(nesting(moved('p/a#days.0.title', 't'), 'p/a')).toEqual([
+      'p/a#days.0.title at <h1 id="t"> is not in p/a#days.0',
+    ]);
+    expect(unlikeLists(moved('p/a#days.0', 'x'))).toEqual(['p/a#days']);
+  });
+
+  it('puts a field of a card outside the card', () => {
+    const { map } = pageOf(
+      {
+        name: '',
+        html: '<main><ul><li><h2>{c/x#title}</h2><p>{c/x#lead}</p></li><li><h2>{c/y#title}</h2><p>{c/y#lead}</p></li></ul><p id="o">4</p></main>',
+        expect: {},
+      },
+      hidden,
+    );
+    const moved = {
+      ...map,
+      placesOf: (node: MapNode) =>
+        isAt(node, 'c/x#lead') ? [at('o')] : map.placesOf(node),
+    };
+    expect(nesting(map, undefined)).toEqual([]);
+    expect(nesting(moved, undefined)).toEqual([
+      'c/x#lead at <p id="o"> is not in c/x#',
+    ]);
+  });
 });
 
 describe('an answer', () => {
@@ -65,6 +169,33 @@ describe('an answer', () => {
     expect([near.step, named(near.node)]).toEqual(['near', 'p/a#blocks.0']);
     expect(near).not.toHaveProperty('hidden');
     expect(map.resolve('p/b', ['title'])).toEqual({ step: 'none' });
+  });
+
+  it('is the first element in the page, in whatever order the evidence comes', () => {
+    const { input } = pageOf(
+      {
+        name: '',
+        html: '<main><p id="a">{p/a#title}</p><p>{p/a#title}</p><p>{p/a#title}</p></main>',
+        expect: {},
+      },
+      hidden,
+    );
+    const map = buildPageMap({
+      ...input,
+      evidence: [...input.evidence].reverse(),
+    });
+    expect(map.resolve('p/a', ['title']).element?.id).toBe('a');
+  });
+
+  it('takes every element as seen when nothing says which are not', () => {
+    const { input } = pageOf(
+      { name: '', html: '<main hidden><p>{p/a#title}</p></main>', expect: {} },
+      () => true,
+    );
+    const { hidden: _, ...rest } = input;
+    const answer = buildPageMap(rest).resolve('p/a', ['title']);
+    expect(answer.step).toBe('own');
+    expect(answer).not.toHaveProperty('hidden');
   });
 
   it('says that nobody sees its element now', () => {

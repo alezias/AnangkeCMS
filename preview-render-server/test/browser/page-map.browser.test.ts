@@ -17,7 +17,7 @@ import {
 } from '../../src/client/locate.ts';
 import { evidenceOf, isUnseen } from '../../src/client/page-evidence.ts';
 import { buildPageMap, type PageMap } from '../../src/client/page-map.ts';
-import type { Field } from '../../src/client/page-nodes.ts';
+import type { Evidence, Field } from '../../src/client/page-nodes.ts';
 import {
   carriedOnly,
   nesting,
@@ -44,13 +44,14 @@ const EMPTY = { roundTrip: [], oneAnswer: [], nesting: [], carriedOnly: [] };
 
 const brokenIn = (
   map: PageMap,
+  evidence: readonly Evidence[],
   fields: Iterable<Field>,
   own: string | undefined,
 ) => ({
-  roundTrip: roundTrip(map),
+  roundTrip: roundTrip(map, evidence),
   oneAnswer: oneAnswer(map, fields, isUnseen),
   nesting: nesting(map, own),
-  carriedOnly: carriedOnly(map),
+  carriedOnly: carriedOnly(map, evidence),
 });
 
 afterEach(() => {
@@ -70,7 +71,11 @@ describe('one page per shape', () => {
         ),
         clicks: Object.fromEntries(clicks.map((id) => [id, page.click(id)])),
       }).toEqual({ fields: shape.expect, clicks: shape.clicks ?? {} });
-      expect(brokenIn(page.map, fields.map(fieldOf), shape.own)).toEqual({
+      const texts = textsOf(shape);
+      const all = [...new Set([...fields, ...texts])];
+      expect(
+        brokenIn(page.map, page.input.evidence, all.map(fieldOf), shape.own),
+      ).toEqual({
         ...EMPTY,
         nesting: shape.outside ?? [],
       });
@@ -78,17 +83,18 @@ describe('one page per shape', () => {
 
       // Typing in one field changes the answer of no other. Where the markers put the page in another order, the typed text
       // was found by itself: it is lost until the next marker render, and what is no longer sure without it has no element.
-      const texts = textsOf(shape);
       const before = pageOf(shape, isUnseen);
-      const answers = new Map(
-        [...fields, ...texts].map((key) => [key, before.answer(key)]),
-      );
+      const answers = all.map((key) => ({
+        key,
+        answer: before.answer(key),
+        exact: before.exact(key),
+      }));
       for (const typed of texts) {
         const after = pageOf(shape, isUnseen, { [typed]: 'Words just typed' });
-        const changed = [...answers].flatMap(([key, answer]) => {
+        const changed = answers.flatMap(({ key, answer, exact }) => {
           const now = after.answer(key);
           const isLost = shape.marked && ['page', 'none'].includes(now);
-          return key === typed || now === answer || isLost
+          return key === typed || after.exact(key) === exact || isLost
             ? []
             : [`${key}: ${answer} -> ${now}`];
         });
@@ -168,22 +174,22 @@ describe('the pages of the sample site', () => {
       [...located.values()].flatMap(({ locators }) => locators),
       marked.html,
     );
+    const found = evidenceOf(win.document, {
+      tokens,
+      located,
+      trusted: (element, locator, { kind, document: key, path }) => {
+        const hash = hashes.get(elementKey(locator.tagName, locator.indexes));
+        if (kind === 'image' || kind === 'markdown') return hash !== undefined;
+        const value = valueAt(drafts[key], path);
+        return (
+          hash === elementHash(element) &&
+          (showsProbeText(element, kind, locator) ||
+            showsValue(element, kind, value, locator.attribute))
+        );
+      },
+    });
     const map = buildPageMap({
-      ...evidenceOf(win.document, {
-        tokens,
-        located,
-        trusted: (element, locator, { kind, document: key, path }) => {
-          const hash = hashes.get(elementKey(locator.tagName, locator.indexes));
-          if (kind === 'image' || kind === 'markdown')
-            return hash !== undefined;
-          const value = valueAt(drafts[key], path);
-          return (
-            hash === elementHash(element) &&
-            (showsProbeText(element, kind, locator) ||
-              showsValue(element, kind, value, locator.attribute))
-          );
-        },
-      }),
+      ...found,
       body: win.document.body,
       references: marked.probe?.references ?? [],
       own: marked.own?.document,
@@ -195,7 +201,7 @@ describe('the pages of the sample site', () => {
         list.map((path) => ({ document: key, path })),
       ),
     ];
-    return { map, fields };
+    return { map, evidence: found.evidence, fields };
   };
 
   it('hold the checks', async () => {
@@ -211,8 +217,11 @@ describe('the pages of the sample site', () => {
         unanswered.push(path);
         continue;
       }
-      const { map, fields } = await mapOf(await render(path, {}), marked);
-      const found = brokenIn(map, fields, marked.own?.document);
+      const { map, evidence, fields } = await mapOf(
+        await render(path, {}),
+        marked,
+      );
+      const found = brokenIn(map, evidence, fields, marked.own?.document);
       if (Object.values(found).some(({ length }) => length))
         broken[path] = found;
       const lists = unlikeLists(map);

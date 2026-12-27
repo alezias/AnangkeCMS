@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ProbeToken } from 'preview-protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLocators } from './locate.ts';
 import { evidenceOf, isUnseen, type Positions } from './page-evidence.ts';
 
@@ -151,6 +151,76 @@ describe('evidenceOf', () => {
       expect(found.doubted).toHaveLength(1);
     });
 
+    it.each([
+      [
+        'a data attribute on a card',
+        '<li class="changed" data-id="b">Ana in Quito</li>',
+        '<body><li data-id="xcms1x">Ana in Quito</li></body>',
+        'string',
+      ],
+      [
+        'the label of a button',
+        '<button class="changed" aria-label="b">Send</button>',
+        '<body><button aria-label="xcms1x">Send</button></body>',
+        'string',
+      ],
+      [
+        'an address that only contains it',
+        '<a class="changed" href="/b">Share</a>',
+        '<body><a href="/share?url=/a#xcms1x">Share</a></body>',
+        'link',
+      ],
+    ] as const)(
+      'is not searched for by the text around %s',
+      (_, html, marked, kind) => {
+        const found = evidence(html, marked, { xcms1x: token(['id'], kind) });
+        expect(found.evidence).toEqual([]);
+        expect(found.doubted).toHaveLength(1);
+      },
+    );
+
+    it('is searched for by its own text when an attribute of an element around it comes first', () => {
+      const found = evidence(
+        '<div class="changed" data-name="b"><i>New</i></div><h2 id="t">Ana</h2><p>4</p>',
+        '<body><div data-name="xcms1x"><h2>xcms1x Ana</h2><p>4</p></div></body>',
+        { xcms1x: token(['name']) },
+      );
+      expect(found.evidence.map(({ element }) => element)).toEqual([byId('t')]);
+    });
+
+    it('is searched for by the text of the link when it is an address', () => {
+      const found = evidence(
+        '<a class="changed" href="/b">Other</a><a id="a" href="/a">Read on</a>',
+        '<body><a href="/a#xcms1x">Read on</a></body>',
+        { xcms1x: token(['url'], 'link') },
+      );
+      expect(found.evidence.map(({ element }) => element)).toEqual([byId('a')]);
+    });
+
+    it('is looked up in one reading of the page, however many there are', () => {
+      const read = vi.spyOn(document.body, 'getElementsByTagName');
+      const tokens = {
+        xcms1x: token(['one']),
+        xcms2x: token(['two']),
+        xcms3x: token(['three']),
+      };
+      const marked =
+        '<body><p>xcms1x One</p><p>xcms2x Two</p><p>xcms3x Three</p></body>';
+      const found = evidence(
+        '<p class="changed">a</p><p class="changed">b</p><p class="changed">c</p><div><b id="b">Two</b></div><i id="i"> One </i>',
+        marked,
+        tokens,
+      );
+      expect(found.evidence.map(({ element }) => element)).toEqual([
+        byId('i'),
+        byId('b'),
+      ]);
+      expect(read).toHaveBeenCalledTimes(1);
+      read.mockClear();
+      evidence('<p>One</p><p>Two</p><p>Three</p>', marked, tokens);
+      expect(read).not.toHaveBeenCalled();
+    });
+
     it('is not searched for when another position still holds, or when it had no text', () => {
       const two = evidence(
         '<p class="changed">Other</p><i id="i">Hello</i><b>Words</b>',
@@ -165,6 +235,24 @@ describe('evidenceOf', () => {
       );
       expect(image.evidence).toEqual([]);
     });
+  });
+
+  it('takes the picture for a source in it, and the player for a source of a video', () => {
+    const found = evidence(
+      '<picture><source srcset="/a"><img id="i" src="/a"></picture><video id="v"><source src="/b"><img src="/c"></video><picture id="p"><source class="changed" srcset="/d"></picture>',
+      '<body><picture><source srcset="/a#xcms1x"><img src="/a#xcms1x"></picture><video><source src="/b#xcms2x"><img src="/c"></video><picture><source srcset="/d#xcms3x"></picture></body>',
+      {
+        xcms1x: token(['cover'], 'image'),
+        xcms2x: token(['film'], 'link'),
+        xcms3x: token(['wide'], 'image'),
+      },
+    );
+    expect(found.evidence.map(({ element }) => element)).toEqual([
+      byId('i'),
+      byId('i'),
+      byId('v'),
+    ]);
+    expect(found.doubted.map(({ element }) => element)).toEqual([byId('p')]);
   });
 
   it("takes the site's own marks, and leaves out one that names no field", () => {

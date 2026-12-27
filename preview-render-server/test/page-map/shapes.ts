@@ -306,7 +306,7 @@ export const SHAPES: Shape[] = [
   },
   {
     name: 'a label of a shared document beside a number in a card',
-    html: `<main><ul><li id="a"><h2>{e/x#title}</h2><p id="pa"><i id="la">{s/card#label}</i> 4</p><p id="new"><i>{s/card#badge}</i></p></li><li id="b"><h2>{e/y#title}</h2><p><i>{s/card#label}</i> 9</p></li></ul></main>`,
+    html: `<main><ul><li id="a"><h2>{e/x#title}</h2><p id="pa"><i id="la">{s/card#label}</i> 4</p><p id="new"> <i>{s/card#badge}</i> </p></li><li id="b"><h2>{e/y#title}</h2><p><i>{s/card#label}</i> 9</p></li></ul></main>`,
     expect: { 's/card#label': 'own la', 'e/x#seats': 'near a' },
     clicks: { la: 's/card#label', pa: 'e/x#', new: 's/card#badge' },
   },
@@ -458,6 +458,7 @@ export const SHAPES: Shape[] = [
       'p/a#hero': 'own hero',
       'p/a#list': 'own list',
     },
+    outside: ['q/x#text at <p id=""> is not in q/x#'],
   },
   {
     name: 'a document twice in one list',
@@ -563,6 +564,8 @@ export const SHAPES: Shape[] = [
       'c/x#order': 'near a',
       'c/y#order': 'near b',
     },
+    // What was at an element is not there, so a click there is for nothing that is sure.
+    clicks: { a: '' },
   },
   {
     name: 'cards that the markers put in another order, each text found where it moved',
@@ -672,6 +675,7 @@ export const SHAPES: Shape[] = [
     html: `<main><div id="one"><p>{s/x#title}</p></div><div id="two"><p>{s/y#title}</p><p>{s/x#lead}</p></div></main>`,
     expect: { 's/x#title': 'own p' },
     clicks: { one: 's/x#title', two: '' },
+    outside: ['s/x#title at <p id=""> is not in s/x#'],
   },
   {
     name: 'a reference to a document that the page does not show',
@@ -679,5 +683,257 @@ export const SHAPES: Shape[] = [
     refs: { 'p/a#author': 'u/ana' },
     html: `<main><div id="d"><h1>{p/a#title}</h1><p>{p/a#lead}</p></div></main>`,
     expect: { 'p/a#author': 'near d', 'u/ana#name': 'none' },
+  },
+  {
+    name: 'a form whose words are the values of its controls',
+    own: 'f/x',
+    html: `<main><form id="f"><h2>{f/x#title}</h2><input id="n" type="text" value="{f/x#hint}"><label><input id="c" type="checkbox" value="{f/x#topic.code}"> {f/x#topic.name}</label><input type="hidden" value="{f/x#list}"><button id="b" value="{f/x#next}">Go</button><input id="s" type="submit" value="{f/x#send}"></form><p>Words</p></main>`,
+    expect: {
+      'f/x#hint': 'own n',
+      'f/x#send': 'own s',
+      'f/x#topic.code': 'near label',
+      'f/x#list': 'near f',
+      'f/x#next': 'near f',
+    },
+    clicks: { s: 'f/x#send', n: 'f/x#hint' },
+  },
+  {
+    name: 'a picture with a source for wide screens',
+    own: 'p/a',
+    html: `<main><div id="d"><h1>{p/a#title}</h1><picture id="p"><source srcset="{p/a#cover:image}"><img id="i" width="20" height="20" src="{p/a#cover:image}"></picture><picture><source srcset="{p/a#wide:image}"><img id="j" width="20" height="20" src="/boat.png"></picture></div><p>Words</p></main>`,
+    expect: { 'p/a#cover': 'own i', 'p/a#wide': 'own j' },
+    clicks: { i: 'p/a#cover', j: 'p/a#wide' },
+  },
+  {
+    // The two ids say nothing of where the names are, and the first name is lost with the text around it.
+    name: 'cards with an id, that the markers put in another order',
+    html: `<main><ul><li id="a" data-id="{c/x#code}">{c/x#title}</li><li id="b" data-id="{c/y#code}">{c/y#title}</li></ul></main>`,
+    marked: `<main><ul><li id="a" data-id="{c/y#code}">{c/y#title}</li><li id="b" data-id="{c/x#code}">{c/x#title}</li></ul></main>`,
+    expect: {
+      'c/x#title': 'own a',
+      'c/x#code': 'near a',
+      'c/y#code': 'near b',
+    },
+    clicks: { a: '' },
+  },
+  {
+    name: 'a mark on a field that names a document the page does not show',
+    own: 'b/x',
+    refs: { 'b/x#author': 'u/ana' },
+    html: `<main><article><h1>{b/x#title}</h1><p>{b/x#lead}</p><i id="m" data-cms="b/x#author">4</i></article></main>`,
+    expect: { 'b/x#author': 'own m', 'u/ana#name': 'none' },
+    clicks: { m: 'b/x#author' },
+  },
+  {
+    name: 'a mark on a field that names a document shown elsewhere',
+    own: 'b/x',
+    refs: { 'b/x#author': 'u/ana' },
+    html: `<main><article><h1>{b/x#title}</h1><p>{b/x#lead}</p><i id="m" data-cms="b/x#author">4</i></article><aside><div id="u"><b>{u/ana#name}</b><i>{u/ana#role}</i></div></aside></main>`,
+    expect: {
+      'b/x#author': 'own m',
+      'u/ana#name': 'own b',
+      'b/x#': 'own article',
+    },
+    clicks: { m: 'b/x#author' },
+  },
+  {
+    name: 'a mark on a field outside the part it is in',
+    own: 'q/x',
+    html: `<main><p id="m" data-cms="q/x#days.0.title">First</p><ul><li id="a"><b id="t">{q/x#days.0.title}</b><i>{q/x#days.0.text}</i></li><li><b>{q/x#days.1.title}</b></li></ul></main>`,
+    expect: { 'q/x#days.0.title': 'own m', 'q/x#days.0.icon': 'near a' },
+    clicks: { m: 'q/x#days.0.title', t: 'q/x#days.0.title' },
+    outside: ['q/x#days.0.title at <p id="m"> is not in q/x#days.0'],
+  },
+  {
+    name: 'a mark on a list that shows one item',
+    own: 'q/x',
+    html: `<main><h1>{q/x#title}</h1><div id="m" data-cms="q/x#days"><p id="a">{q/x#days.0.title}</p>and more</div></main>`,
+    expect: { 'q/x#days': 'own m', 'q/x#days.4.title': 'near m' },
+    clicks: { m: 'q/x#days' },
+  },
+  {
+    // The markers put another card at the marked place, but the mark says which card it is.
+    name: 'a mark on a card where another one was',
+    html: `<main><ul><li id="a" data-cms="c/x"><h2>{c/x#title}</h2><p>Soon</p></li><li id="b"><h2>{c/y#title}</h2></li><li><h2>New</h2></li></ul></main>`,
+    marked: `<main><ul><li id="a" data-cms="c/x"><h2>{c/z#title}</h2><p>{c/z#lead}</p></li><li id="b"><h2>{c/y#title}</h2></li><li><h2>{c/x#title}</h2></li></ul></main>`,
+    expect: { 'c/x#order': 'near a', 'c/y#order': 'near b' },
+  },
+  {
+    // Its own document has only a number and a choice, which have no marker.
+    name: 'a page that shows no text of its own document',
+    own: 'p/a',
+    html: `<main><p>12</p><p>{s/x#title}</p></main>`,
+    expect: { 'p/a#columns': 'page', 'p/a#': 'page', 'p/b#columns': 'none' },
+  },
+  {
+    // The unit of the first card is in it, and its amount is only in the table.
+    name: 'a group of a card with a field shown elsewhere',
+    html: `<main><ul><li id="a"><h2>{e/x#title}</h2><p id="s"><i>{e/x#size.unit}</i></p></li><li id="b"><h2>{e/y#title}</h2><p>{e/y#size.unit}</p></li></ul><p id="o">{e/x#size.name}</p></main>`,
+    expect: {
+      'e/x#size': 'own i',
+      'e/x#size.name': 'own o',
+      'e/x#order': 'near a',
+    },
+    outside: ['e/x#size.name at <p id="o"> is not in e/x#size'],
+  },
+  {
+    name: 'a text after a picture with the same words as its label',
+    html: `<main><img alt="{p/a#name}" src="/boat.png"><p id="t">{p/a#name}</p></main>`,
+    expect: { 'p/a#name': 'own t' },
+  },
+  {
+    name: 'a text in the header and in the main part',
+    own: 'p/a',
+    html: `<header><b id="h">{p/a#title}</b><i id="s">{s/x#name}</i></header><main><header><h1 id="t">{p/a#title}</h1></header><p>{p/a#title}</p><p>{s/x#name}</p></main>`,
+    expect: {
+      'p/a#title': 'own t',
+      's/x#name': 'own s',
+      'p/a#noindex': 'page',
+    },
+  },
+  {
+    name: 'cards in a menu and in a list, where the list shows more of them',
+    html: `<nav><a>{c/x#title}</a><a>{c/y#title}</a></nav><main><ul><li id="a"><h2>{c/x#title}</h2><p>{c/x#lead}</p></li><li id="b"><h2>{c/y#title}</h2><p>{c/y#lead}</p></li></ul></main>`,
+    expect: { 'c/x#': 'own a', 'c/x#order': 'near a', 'c/y#order': 'near b' },
+  },
+  {
+    name: 'cards in two menus that show the same',
+    html: `<nav><a id="a">{c/x#title}</a><a>{c/y#title}</a></nav><main><p>{c/x#title}</p><p>{c/y#title}</p></main>`,
+    expect: { 'c/x#': 'own a', 'c/x#order': 'near a' },
+  },
+  {
+    name: 'a document beside none of its kind, shown twice',
+    html: `<main><p id="e">{c/x#title}</p><div id="f"><h2>{c/x#title}</h2><p>{c/x#lead}</p></div><ul><li><b>{c/y#title}</b><i>{c/y#lead}</i></li><li><b>{c/z#title}</b><i>{c/z#lead}</i></li></ul></main>`,
+    expect: { 'c/x#': 'own f', 'c/x#order': 'near f' },
+  },
+  {
+    // Settings share a collection and nothing else, so none of them is a card.
+    name: 'settings of one collection side by side',
+    html: `<header><b data-code="{s/site#code}">{s/site#name}</b><i data-code="{s/menu#code}">{s/menu#label}</i></header>`,
+    expect: { 's/site#order': 'page', 's/menu#order': 'page' },
+  },
+  {
+    name: 'settings that share one field of three',
+    html: `<header><p><b>{s/site#name}</b><i>{s/site#motto}</i><u>{s/site#place}</u></p><p><b>{s/menu#name}</b><i>{s/menu#open}</i><u>{s/menu#close}</u></p></header>`,
+    expect: { 's/site#order': 'page', 's/menu#order': 'page' },
+  },
+  {
+    // The first steps of the two stand at different indexes, and are the same field.
+    name: 'cards that share one field of two, in a list',
+    html: `<main><div id="a"><b>{c/x#steps.0.name}</b><i>{c/x#lead}</i></div><div id="b"><b>{c/y#steps.1.name}</b><i>{c/y#note}</i></div></main>`,
+    expect: { 'c/x#order': 'near a', 'c/y#order': 'near b' },
+  },
+  {
+    name: 'an item of which the page only carries an id',
+    html: `<main><h1>{q/x#title}</h1><ul id="u"><li id="a">{q/x#days.0.title}</li><li id="b">{q/x#days.1.title}</li><li id="c" data-id="{q/x#days.2.id}">more</li></ul></main>`,
+    expect: { 'q/x#days.2': 'near u', 'q/x#days.2.icon': 'near u' },
+  },
+  {
+    name: 'a list of which one item is only in the head',
+    head: ['q/x#days.1.title'],
+    html: `<main><h1>{q/x#title}</h1><ul><li id="a">{q/x#days.0.title}</li></ul></main>`,
+    expect: { 'q/x#days.1.title': 'page', 'q/x#days.2.title': 'page' },
+  },
+  {
+    name: 'a part that only names a document, shown once',
+    own: 'p/a',
+    refs: { 'p/a#blocks.0.author': 'u/ana' },
+    html: `<main><h1>{p/a#title}</h1><p>{p/a#lead}</p><p id="n">{u/ana#name}</p></main>`,
+    expect: { 'p/a#blocks.0.author': 'own n', 'p/a#blocks.0': 'own n' },
+  },
+  {
+    name: 'a part that only names a document, shown twice',
+    own: 'p/a',
+    refs: { 'p/a#blocks.0.author': 'u/ana' },
+    html: `<main><h1>{p/a#title}</h1><p>{p/a#lead}</p><p>{u/ana#name}</p><p>{u/ana#name}</p></main>`,
+    expect: { 'p/a#blocks.0.author': 'page', 'p/a#blocks.0': 'page' },
+  },
+  {
+    name: 'a part that names two documents, one of them shown twice',
+    own: 'p/a',
+    refs: { 'p/a#pair.left': 'u/ana', 'p/a#pair.right': 'v/bo' },
+    html: `<main><h1>{p/a#title}</h1><p>{p/a#lead}</p><p>{u/ana#name}</p><p>{u/ana#name}</p><p>{v/bo#name}</p></main>`,
+    expect: { 'p/a#pair': 'page' },
+  },
+  {
+    // Nothing of the first document is on the page, so the page does not show whom it names for it.
+    name: 'a document read for its references only',
+    refs: { 'p/z#pair.left': 'u/ana', 'p/z#pair.right': 'v/bo' },
+    html: `<main><p>{u/ana#name}</p><p>{v/bo#name}</p></main>`,
+    expect: { 'p/z#pair': 'page', 'p/z#pair.left': 'page' },
+  },
+  {
+    name: 'two documents that name each other and show nothing',
+    refs: { 'u/ana#friend': 'u/bo', 'u/bo#friend': 'u/ana' },
+    html: `<main><p>Words</p></main>`,
+    expect: { 'u/ana#friend': 'page', 'u/bo#friend': 'page' },
+  },
+  {
+    name: 'an own document of which the page shows one text',
+    own: 'p/a',
+    html: `<main><h1>{p/a#title}</h1><p>Words</p></main>`,
+    expect: { 'p/a#noindex': 'page' },
+  },
+  {
+    name: 'an own document that shows only a list of texts',
+    own: 'p/a',
+    html: `<main><ul id="u"><li>{p/a#tags.0}</li><li>{p/a#tags.1}</li></ul><p>Words</p></main>`,
+    expect: { 'p/a#': 'own u', 'p/a#noindex': 'near u' },
+  },
+  {
+    name: 'an own document beside an empty line',
+    own: 'p/a',
+    html: `<main><div id="d"><h1>{p/a#title}</h1><p>{p/a#lead}</p></div><p> </p></main>`,
+    expect: { 'p/a#': 'own d' },
+    clicks: { d: '' },
+  },
+  {
+    // Also the site's own mark says nothing of what was clicked, when it is on the whole page.
+    name: 'a mark for the own document around the main part',
+    own: 'p/a',
+    html: `<div id="w" data-cms="p/a"><h1>{p/a#title}</h1><main><p id="l">{p/a#lead}</p></main></div>`,
+    expect: { 'p/a#noindex': 'near w' },
+    clicks: { w: '', l: 'p/a#lead' },
+  },
+  {
+    name: 'a hidden item whose words a label shows elsewhere',
+    html: `<main><ul><li style="display:none"><b id="t">{q/x#days.0.title}</b></li><li>{q/x#days.1.title}</li></ul><button aria-label="{q/x#days.0.title}">?</button></main>`,
+    expect: { 'q/x#days.0.title': 'later t' },
+  },
+  {
+    name: 'a hidden item whose words a text shows elsewhere',
+    html: `<main><ul><li id="a" style="display:none"><b>{q/x#days.0.title}</b></li><li>{q/x#days.1.title}</li></ul><p id="e">{q/x#days.0.title}</p></main>`,
+    expect: { 'q/x#days.0.title': 'own e', 'q/x#days.0': 'later a' },
+  },
+  {
+    name: 'a part with a text and a label, and a part in a part',
+    html: `<main><div id="d"><h2>{p/a#hero.title}</h2><p>{p/a#hero.text}</p><img alt="{p/a#hero.alt}" src="/boat.png"></div><div id="o"><b>{p/a#outer.inner.name}</b><i>{p/a#outer.inner.note}</i></div></main>`,
+    expect: { 'p/a#hero.size': 'near d', 'p/a#outer.size': 'near o' },
+    clicks: { d: 'p/a#hero', o: 'p/a#outer.inner' },
+  },
+  {
+    name: 'an element around a picture, and labels around words',
+    html: `<main><div id="w"><img src="{p/a#cover:image}" width="20" height="20"></div><a title="{p/a#tip}"><b id="c">Go</b></a><p>{p/a#tip}</p><figure title="{p/a#note}"><img id="i" src="/boat.png"></figure></main>`,
+    expect: { 'p/a#tip': 'own p' },
+    clicks: { w: '', c: '', i: '' },
+  },
+  {
+    name: 'a card with its author, who has a kind of cards too',
+    refs: { 'b/x#author': 'u/ana', 'b/y#author': 'u/bo' },
+    html: `<main><ul><li id="a"><h2>{b/x#title}</h2><div id="u"><b>{u/ana#name}</b> <i>writer</i></div></li><li id="b"><h2>{b/y#title}</h2><div id="v"><b>{u/bo#name}</b> <i>writer</i></div></li></ul></main>`,
+    expect: {
+      'u/ana#age': 'near u',
+      'u/bo#age': 'near v',
+      'b/x#order': 'near a',
+      'b/x#author': 'own u',
+    },
+    clicks: { u: 'u/ana#', a: 'b/x#' },
+  },
+  {
+    // The second document is on the page, but away from the list, so the first card may still show some of it.
+    name: 'cards of which one is found only elsewhere',
+    html: `<main><ul><li id="a"><h2>{c/x#title}</h2><p>Soon</p></li><li id="b"><h2>{c/w#title}</h2><p>Later</p></li><li><h2>New</h2></li></ul></main><aside><div><p>{c/y#title}</p></div><p>Words</p></aside>`,
+    marked: `<main><ul><li id="a"><h2>{c/y#title}</h2><p>{c/y#lead}</p></li><li id="b"><h2>{c/w#title}</h2><p>Later</p></li><li><h2>{c/x#title}</h2></li></ul></main><aside><div><p>Other</p></div><p>Words</p></aside>`,
+    expect: { 'c/x#order': 'page', 'c/w#order': 'near b' },
   },
 ];

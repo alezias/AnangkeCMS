@@ -78,6 +78,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Hello',
+      shown: 'Hello',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
@@ -92,6 +93,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Read More',
+      shown: 'Read More',
     });
     expect(located.get('xcms3x')).toEqual({
       locators: [
@@ -169,6 +171,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'first',
+      shown: 'first',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
@@ -232,6 +235,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Hello 123456789 899999999 900000009',
+      shown: 'Hello 123456789 899999999 900000009',
     });
     expect(located.get('xcms7x')).toEqual({ locators: [], head: false });
   });
@@ -250,6 +254,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Bare text',
+      shown: 'Bare text',
     });
   });
 
@@ -727,6 +732,19 @@ describe('how a value is present at a position', () => {
     ['string', '<a href="mailto:?subject=A xcms1x">b</a>', 'carrier'],
     ['string', '<a href="/search/A xcms1x">b</a>', 'carrier'],
     ['string', '<p data-name="A xcms1x">b</p>', 'carrier'],
+    ['string', '<input type="submit" value="A xcms1x">', 'text'],
+    ['string', '<input type="button" value="A xcms1x">', 'text'],
+    ['string', '<input type="RESET" value="A xcms1x">', 'text'],
+    ['string', '<input value="A xcms1x">', 'text'],
+    ['string', '<input type="text" value="A xcms1x">', 'text'],
+    ['string', '<input type="search" value="A xcms1x">', 'text'],
+    ['string', '<input type="checkbox" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="radio" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="hidden" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="password" value="A xcms1x">', 'carrier'],
+    ['string', '<select><option value="xcms1x">b</option></select>', 'carrier'],
+    ['string', '<button value="xcms1x">b</button>', 'carrier'],
+    ['string', '<ol><li value="xcms1x">b</li></ol>', 'carrier'],
   ] as const)('%s in %s: %s', (kind, body, presence) => {
     const located = buildLocators(window, `<body>${body}</body>`, {
       xcms1x: { document: 'blog/a', path: ['title'], kind },

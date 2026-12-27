@@ -3,10 +3,10 @@
 import type { ProbeToken } from 'preview-protocol';
 
 import {
+  fold,
   isHidden,
   type LocatedField,
   type Locator,
-  matchText,
   resolveLocator,
 } from './locate.ts';
 import type { Evidence, Field, PageContent } from './page-nodes.ts';
@@ -21,6 +21,35 @@ export interface Positions {
   marked?(mark: string): Field | undefined;
 }
 
+/** Finds the deepest elements that show a text, as `matchText` does. The page is read once, for the first text. */
+function textFinder(doc: Document): (text: string) => readonly Element[] {
+  let index: Map<string, Element[]> | undefined;
+  return (text) => {
+    if (!index) {
+      index = new Map();
+      const texts = new Map<Element, string>();
+      const elements = Array.from(doc.body.getElementsByTagName('*'));
+      for (const element of elements)
+        texts.set(element, fold(element.textContent));
+      for (const element of elements) {
+        const own = texts.get(element) as string;
+        if (!Array.from(element.children).some((one) => texts.get(one) === own))
+          index.set(own, [...(index.get(own) ?? []), element]);
+      }
+    }
+    return index.get(text) ?? [];
+  };
+}
+
+/** The element that a person sees for one that has a value: a `<source>` has no box, its picture or player has. */
+function seenOf(element: Element): Element {
+  const player = element.localName === 'source' && element.parentElement;
+  if (!player) return element;
+  return (
+    (player.localName === 'picture' && player.querySelector('img')) || player
+  );
+}
+
 /** The evidence that a page holds, by the positions of its last marker render. */
 export function evidenceOf(
   doc: Document,
@@ -30,7 +59,8 @@ export function evidenceOf(
   const doubted: (Field & { element: Element })[] = [];
   const head: Field[] = [];
   const markdown = new Set<string>();
-  for (const [token, { locators, text, head: isHead }] of located) {
+  const find = textFinder(doc);
+  for (const [token, { locators, shown, head: isHead }] of located) {
     const entry = tokens[token];
     if (!entry) continue;
     const { document, path, kind } = entry;
@@ -38,9 +68,10 @@ export function evidenceOf(
     if (isHead) head.push({ document, path });
     let found = false;
     for (const locator of locators) {
-      const element = resolveLocator(doc, locator);
-      if (!element) continue;
-      if (!trusted(element, locator, entry)) {
+      const holder = resolveLocator(doc, locator);
+      if (!holder) continue;
+      const element = seenOf(holder);
+      if (!trusted(holder, locator, entry)) {
         doubted.push({ document, path, element });
         continue;
       }
@@ -55,9 +86,9 @@ export function evidenceOf(
       });
     }
     // A text that is on the page once is found wherever it stands.
-    if (found || text === undefined || (kind !== 'string' && kind !== 'link'))
+    if (found || shown === undefined || (kind !== 'string' && kind !== 'link'))
       continue;
-    const [element, other] = matchText(doc, text);
+    const [element, other] = find(shown);
     if (element && !other)
       evidence.push({
         document,
