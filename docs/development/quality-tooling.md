@@ -121,10 +121,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 8710 B gzipped (measured 8720 B;
-    raised from 8420 for the question a resting mouse pointer asks, and from
+    first page that takes them, stays under 8730 B gzipped (measured 8720 B;
+    raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
-    page).
+    page, and from 8710 by 16 B for the crosshair on the button of a file
+    input).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
