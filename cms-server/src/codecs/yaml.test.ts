@@ -489,6 +489,12 @@ describe('yamlCodec.write', () => {
     expect(yamlCodec.write(text, { url: 'x', name: 'A' })).toBe(text);
   });
 
+  it('keeps the place of a changed key that the new value holds last, as one removed and typed again is', () => {
+    expect(yamlCodec.write('name: A\nurl: x\n', { url: 'x', name: 'B' })).toBe(
+      'name: B\nurl: x\n',
+    );
+  });
+
   it('changes one field and keeps the comments and the date (atlas)', async () => {
     const text = await fixture('partners/atlas.yaml');
     const value = yamlCodec.parse(text) as { name: string };

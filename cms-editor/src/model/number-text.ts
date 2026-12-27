@@ -10,8 +10,10 @@ export type NumberReading =
 
 /** One separator with three digits after it, and one to three before it that do not start with 0. */
 const TWO_WAYS = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
-/** Thousands marks with the other sign for the decimals, as in `1.250,00` and `1,250.00`. */
-const GROUPED = /^-?[1-9]\d{0,2}(?:(?:\.\d{3})+,\d*|(?:,\d{3})+\.\d*)$/;
+/** Thousands marks: with the other sign for the decimals (`1.250,00`, `1,250.00`), or the same sign twice or more with
+ *  three digits after each (`1.250.000`). */
+const GROUPED =
+  /^-?[1-9]\d{0,2}(?:(?:\.\d{3})+,\d*|(?:,\d{3})+\.\d*|(?:\.\d{3}){2,}|(?:,\d{3}){2,})$/;
 const PLAIN = /^-?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
 /** A sign, a separator or an exponent that waits for its digits. */
 const UNFINISHED = /^(?:-?[.,]?|-?(?:\d+(?:[.,]\d*)?|[.,]\d+)e[+-]?)$/i;
