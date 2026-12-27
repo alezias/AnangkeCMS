@@ -37,6 +37,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   otherVersion: { args: ['other-version-probe'] },
   itemTitle: { args: [43] },
   toFillIn: { args: [51] },
+  newTag: { args: ['tag-probe'] },
+  newLine: { args: ['line-probe', 61] },
   listRange: { args: [52, 53] },
   exactly: { args: [54] },
   atLeast: { args: [55] },
@@ -481,5 +483,25 @@ describe('the in-use text of a delete', () => {
 describe('the line of the places that are not listed', () => {
   it('counts the places after the shown ones, in Spanish', () => {
     expect(es.placesMore(90)).toBe('y 90 más');
+  });
+});
+
+describe('the line where an added item would go', () => {
+  it.each([
+    [en, 0, 'New: A'],
+    [en, 1, 'New: A, 1 field to fill in'],
+    [en, 4, 'New: A, 4 fields to fill in'],
+    [es, 0, 'Nuevo: A'],
+    [es, 1, 'Nuevo: A, falta 1 campo'],
+    [es, 4, 'Nuevo: A, faltan 4 campos'],
+  ])('counts the fields', (strings, count, words) => {
+    expect(strings.newLine('A', count)).toBe(words);
+  });
+
+  it('has the chip in its tag', () => {
+    expect([en.newTag('x'), es.newTag('x')]).toStrictEqual([
+      'New · x',
+      'Nuevo · x',
+    ]);
   });
 });

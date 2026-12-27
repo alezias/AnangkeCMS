@@ -3,6 +3,7 @@
 // value changes. The drafts themselves are never written.
 import type { FieldNode, FieldSegment, FieldTree } from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
+import { type AddedRow, addedRowsOf } from './added-rows.ts';
 import { stepNodesOf } from './breadcrumbs.ts';
 import { type DraftEntry, sameValue } from './draft-store.ts';
 import { sameFieldPath } from './field-map.ts';
@@ -41,6 +42,14 @@ interface Copy extends Filled {
   readonly holds: readonly Hold[];
 }
 
+/** A row added since the last save, as the newest copies have it. */
+interface PageRow extends AddedRow {
+  readonly document: string;
+  /** Its path in the copy; for one that is left out, the path it would take. */
+  readonly path: FieldPath;
+  readonly out: boolean;
+}
+
 export interface PreviewCopies {
   /** The drafts as the preview is to be sent them; undefined when a later call has begun. A draft whose copy cannot be made
    *  is in it as it is. */
@@ -70,6 +79,8 @@ export interface PreviewCopies {
     path: FieldPath,
     next?: boolean,
   ): FieldPath | undefined;
+  /** The rows added since the last save in the newest copies. One inside a row that is left out is not among them. */
+  added(): readonly PageRow[];
   /** The field of the draft that a path of the page names. */
   toDraft(document: string, path: FieldPath): FieldPath;
 }
@@ -122,6 +133,24 @@ function pagePathOf(
         ).length
       : segment,
   );
+}
+
+/** Where the page has, or would have, the rows added to this copy. */
+function pageRowsOf(document: string, copy: Copy): PageRow[] {
+  const { draft, saved, tree, root } = copy;
+  return addedRowsOf(
+    tree.fields,
+    getPath(draft, root),
+    getPath(saved, root),
+    root,
+  ).flatMap((row) => {
+    const path = pagePathOf(copy, row.at);
+    if (path) return { ...row, document, path, out: false };
+    // The place it would take: where the page would have it if it alone were not left out.
+    const holds = copy.holds.filter((hold) => !sameFieldPath(hold.put, row.at));
+    const back = pagePathOf({ ...copy, holds }, row.at);
+    return back ? { ...row, document, path: back, out: true } : [];
+  });
 }
 
 /** The place that the row at `index` had in the rows before, or undefined when it had none or that cannot be told. */
@@ -451,6 +480,7 @@ export function createPreviewCopies(deps: {
         .flatMap(({ error }) => error ?? []),
     toPage: (document, path, next) =>
       pagePathOf((next ? made : sent).get(document), path),
+    added: () => [...made].flatMap(([key, copy]) => pageRowsOf(key, copy)),
     toDraft: (document, path) => draftPathOf(sent.get(document), path),
   };
 }

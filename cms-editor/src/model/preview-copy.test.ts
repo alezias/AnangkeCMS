@@ -710,3 +710,50 @@ describe('an element that the site refuses', () => {
     expect(copies.toDraft(KEY, ['blocks', 0])).toStrictEqual(['blocks', 0]);
   });
 });
+
+describe('the added rows of the copies', () => {
+  const card = (name: string, link = 'https://a.example') => ({
+    name,
+    link,
+    tags: [],
+  });
+
+  /** Each added row as its place on the page, whether it is left out, and what it misses. */
+  const rows = (copies: ReturnType<typeof copiesOf>['copies']) =>
+    copies.added().map((row) => [row.document, row.path, row.out, row.missing]);
+
+  it('are placed where the page has them', async () => {
+    const { copies, send } = copiesOf({ title: 'T', cards: [card('Old')] });
+    await send({ title: 'T', cards: [card('Old'), card('', '')] });
+    expect(rows(copies)).toStrictEqual([[KEY, ['cards', 1], false, 2]]);
+  });
+
+  it('that are left out are placed where they would be', async () => {
+    const saved = { title: 'T', cards: [card('Old')] };
+    const { copies, send } = copiesOf(saved);
+    const draft = {
+      title: 'T',
+      cards: [card('A', 'ht'), card('Old'), card('B', 'ht'), card('C')],
+    };
+    await send(draft);
+    copies.refused([
+      refusal(['cards', 0, 'link']),
+      refusal(['cards', 2, 'link']),
+    ]);
+    await send(draft);
+    expect(rows(copies)).toStrictEqual([
+      [KEY, ['cards', 0], true, 0],
+      [KEY, ['cards', 1], true, 0],
+      [KEY, ['cards', 1], false, 0],
+    ]);
+  });
+
+  it('are none inside a new document that is left out', async () => {
+    const { copies, send } = copiesOf(undefined);
+    const draft = { title: 'T', cards: [card('N', 'ht')] };
+    await send(draft);
+    copies.refused([refusal(['cards', 0, 'link'])]);
+    expect(await send(draft)).toBeUndefined();
+    expect(copies.added()).toStrictEqual([]);
+  });
+});

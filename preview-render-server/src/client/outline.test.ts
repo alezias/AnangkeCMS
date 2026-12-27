@@ -6,6 +6,7 @@ import {
   createOutline,
   type HoverPlace,
   outlineBox,
+  type Spot,
 } from './outline.ts';
 
 /** happy-dom has no layout: every element has a box, but for one whose own style says it has none, and a template. */
@@ -99,7 +100,11 @@ describe('createOutline', () => {
     const title = document.querySelector('h1') as Element;
     const rect = { left: 20, top: 30, right: 120, bottom: 60 };
     title.getBoundingClientRect = () => ({ ...rect }) as DOMRect;
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     const flash = vi.fn();
     const drawn = (): HTMLElement | null =>
       document.querySelector<HTMLElement>('avc-outline');
@@ -384,7 +389,11 @@ describe('the item of a list and its tint', () => {
     Element.prototype.animate = animate;
     document.body.innerHTML =
       '<ul><li data-top="10">One</li><li data-top="100">Two</li></ul>';
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     const layers = (): HTMLElement[] => [
       ...document.querySelectorAll<HTMLElement>('avc-moved'),
     ];
@@ -545,7 +554,11 @@ describe('the corner tag', () => {
     );
 
   it('shows its text alone on the top left corner of the view, fixed, with no box, line or icon, hidden from assistive technology', () => {
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     outline.corner('Meta título: Guía', true);
     const [tag] = corners();
     expect(tag?.textContent).toBe('Meta título: Guía');
@@ -559,7 +572,11 @@ describe('the corner tag', () => {
   });
 
   it('takes each new text in the same tag, and hides it for undefined', () => {
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     outline.corner('Meta título: Gu', true);
     outline.corner('Meta título: Guía', true);
     expect(corners().map((tag) => tag.textContent)).toStrictEqual([
@@ -573,7 +590,11 @@ describe('the corner tag', () => {
   });
 
   it('keeps a tag that shows through a change of its text while the positions are not known, with the new text', () => {
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     outline.corner('Publicada: no', true, 'positions');
     outline.corner('Publicada: Sí', false);
     expect(
@@ -582,7 +603,11 @@ describe('the corner tag', () => {
   });
 
   it('gives a new field no tag while its positions are not known, and shows it once they are', () => {
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     outline.corner('Publicada: no', true, 'positions');
     outline.corner('Meta título: Guía', false, 'field');
     expect(corners().map((tag) => tag.style.display)).toStrictEqual(['none']);
@@ -593,7 +618,11 @@ describe('the corner tag', () => {
   });
 
   it('shows no tag, and appends none, for a text whose positions are not known and that is not shown yet', () => {
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     outline.corner('Meta título: Guía', false);
     expect(corners().every((tag) => tag.style.display === 'none')).toBe(true);
   });
@@ -633,7 +662,11 @@ describe('createOutline: the box under a resting pointer', () => {
     for (const element of document.body.querySelectorAll('*'))
       element.getBoundingClientRect = () =>
         ({ left: 20, top: 30, right: 120, bottom: 60 }) as DOMRect;
-    const outline = createOutline(window as Window & typeof globalThis, boxOf);
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+    );
     const place = (selector: string, path = ['title']): HoverPlace => ({
       at: get(selector),
       document: 'blog/a',
@@ -1005,5 +1038,165 @@ describe('createOutline: the box under a resting pointer', () => {
     get('h1').remove();
     frames.at(-1)?.(16);
     expect(shown()).toBe(false);
+  });
+});
+
+describe('the marks of the added items', () => {
+  const frames: FrameRequestCallback[] = [];
+
+  afterEach(() => {
+    frames.length = 0;
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    for (const layer of document.querySelectorAll('avc-new,avc-tag'))
+      layer.remove();
+  });
+
+  const TWO = '<ul><li data-top="100">One</li><li data-top="200">Two</li></ul>';
+  const FIRST = [[0, 0]];
+  const SECOND = [[0, 1]];
+
+  function made() {
+    withLayout();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
+      frames.push(frame),
+    );
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(800);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const top = Number(this.getAttribute('data-top') ?? 0);
+        return { left: 20, top, right: 220, bottom: top + 50 } as DOMRect;
+      },
+    );
+    document.body.innerHTML = TWO;
+    const reveal = vi.fn();
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      reveal,
+    );
+    const layers = (): HTMLElement[] => [
+      ...document.querySelectorAll<HTMLElement>('avc-new'),
+    ];
+    const items = document.querySelectorAll('li');
+    return { outline, layers, reveal, scrolled, items };
+  }
+
+  const spot = (more: Partial<Spot> = {}): Spot => ({
+    own: SECOND,
+    other: FIRST,
+    under: false,
+    tag: 'New · 2 to fill in',
+    ...more,
+  });
+
+  const geometry = ({ style }: HTMLElement): string[] => [
+    style.top,
+    style.height,
+  ];
+
+  it('draws the line, the tint and the tag over an item with something to fill in', () => {
+    const { outline, layers } = made();
+    outline.added([spot({ mark: 'open' })]);
+    const [layer] = layers();
+    expect(geometry(layer!)).toStrictEqual(['193px', '64px']);
+    expect(layer!.getAttribute('style')).toContain('3px solid rgb(242 140 40)');
+    expect(layer!.textContent).toBe('New · 2 to fill in');
+  });
+
+  it('draws the tag alone over an item with nothing to fill in', () => {
+    const { outline, layers } = made();
+    outline.added([spot()]);
+    expect(layers()[0]!.style.background).toBe('');
+    expect(layers()[0]!.style.borderColor).toBe('transparent');
+    expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
+  });
+
+  it.each([
+    ['over the item below', false, '190.5px'],
+    ['under the item above', true, '254.5px'],
+  ])('draws the line of a left-out item %s', (_, under, top) => {
+    const { outline, layers } = made();
+    outline.added([spot({ mark: 'line', under })]);
+    expect(geometry(layers()[0]!)).toStrictEqual([top, '5px']);
+    expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
+  });
+
+  it('shows the words of a left-out item on the corner when it has no place', () => {
+    const { outline, layers } = made();
+    outline.added([spot({ mark: 'line', own: [], other: [] })]);
+    expect(layers()).toStrictEqual([]);
+    const tag = document.querySelector<HTMLElement>('html>avc-tag');
+    expect(tag?.textContent).toBe('New · 2 to fill in');
+    expect(tag?.style.position).toBe('fixed');
+    expect(tag?.style.display).toBe('block');
+  });
+
+  it('draws nothing for an item with no place, or with no tag', () => {
+    const { outline, layers } = made();
+    outline.added([spot({ own: [], other: [] }), spot({ tag: undefined })]);
+    expect(layers().map((layer) => layer.textContent)).toStrictEqual(['']);
+    expect(document.querySelector('avc-tag')).toBeNull();
+  });
+
+  it('replaces the marks of the draft before, and takes them off at the end of the page', () => {
+    const { outline, layers } = made();
+    outline.added([spot(), spot({ own: FIRST, other: SECOND })]);
+    expect(layers()).toHaveLength(2);
+    outline.added([spot()]);
+    expect(layers()).toHaveLength(1);
+    outline.end();
+    expect(layers()).toStrictEqual([]);
+  });
+
+  it('follows its item while the page moves', () => {
+    const { outline, layers, items } = made();
+    outline.added([spot()]);
+    items[1]!.setAttribute('data-top', '300');
+    frames.at(-1)!(0);
+    expect(layers()[0]!.style.top).toBe('293px');
+    outline.added([]);
+    const count = frames.length;
+    frames.at(-1)!(0);
+    expect(frames).toHaveLength(count);
+  });
+
+  it('brings an added item into view once for each add', () => {
+    const { outline, reveal, items } = made();
+    outline.added([spot({ go: 2 })]);
+    outline.added([spot({ go: 2 })]);
+    outline.added([spot({ go: 1 })]);
+    expect(reveal.mock.calls).toStrictEqual([[items[1], window]]);
+    outline.added([spot({ go: 3, own: FIRST, other: SECOND })]);
+    expect(reveal.mock.calls.at(-1)).toStrictEqual([items[0], window]);
+  });
+
+  it('keeps an add to go to until its item has a place', () => {
+    const { outline, reveal } = made();
+    outline.added([spot({ go: 1, own: [], other: [] })]);
+    expect(reveal).not.toHaveBeenCalled();
+    outline.added([spot({ go: 1 })]);
+    expect(reveal).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['below the view', 700, false, 400],
+    ['above the view', -80, false, -380],
+    ['below the view, under the item above', 620, true, 370],
+  ])('scrolls to the edge of the line when it is %s', (_, top, under, by) => {
+    const { outline, reveal, scrolled, items } = made();
+    items[1]!.setAttribute('data-top', String(top));
+    outline.added([spot({ mark: 'line', under, go: 1 })]);
+    expect(scrolled.mock.calls).toStrictEqual([[0, by]]);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('scrolls nowhere for a line that is in view', () => {
+    const { outline, scrolled } = made();
+    outline.added([spot({ mark: 'line', go: 1 })]);
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });

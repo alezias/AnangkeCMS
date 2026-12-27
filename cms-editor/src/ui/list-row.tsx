@@ -70,7 +70,8 @@ export interface ListRowProps {
   readonly disabled: boolean;
   /** Moves the row. False when nothing was written. */
   readonly onMove: (delta: number) => boolean;
-  readonly onRemove: () => void;
+  /** Undefined: the row cannot be removed, since its list is at the only length it can have. */
+  readonly onRemove: (() => void) | undefined;
   /** A row of one value whose control is drawn by a field frame: the frame draws the row's buttons at its end. False for a
    *  control the form draws without one, so InlineRow draws the buttons beside it. */
   readonly framed?: boolean;
@@ -139,17 +140,19 @@ export function RowButtons({
         <Icon name="down" />
         <span class="visually-hidden">{strings.moveDown}</span>
       </button>
-      <button
-        type="button"
-        class="row-remove btn-icon-danger"
-        disabled={disabled}
-        aria-label={strings.removeItemAt(index + 1)}
-        data-tip={strings.removeItemAt(index + 1)}
-        onClick={onRemove}
-      >
-        <Icon name="trash" />
-        <span class="visually-hidden">{strings.removeItem}</span>
-      </button>
+      {onRemove && (
+        <button
+          type="button"
+          class="row-remove btn-icon-danger"
+          disabled={disabled}
+          aria-label={strings.removeItemAt(index + 1)}
+          data-tip={strings.removeItemAt(index + 1)}
+          onClick={onRemove}
+        >
+          <Icon name="trash" />
+          <span class="visually-hidden">{strings.removeItem}</span>
+        </button>
+      )}
     </div>
   );
 }

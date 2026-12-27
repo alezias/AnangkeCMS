@@ -98,7 +98,8 @@ export function missingFields(
 
 /** For each row of a list, the row of the saved list it came from, or undefined for a row added since. A row that is equal
  *  to a saved one is that one. An edited row is the saved row it still shares a value with (for a row of one value: any saved
- *  row, once it holds text). A row just added shares nothing but its empty values. */
+ *  row, once it holds text). A row just added shares nothing but its empty values. A row of fields whose every value was
+ *  changed is the saved row at its own place, while the list has not become shorter: rows are added at its end. */
 export function savedRowsOf(
   rows: readonly unknown[],
   saved: unknown,
@@ -110,12 +111,28 @@ export function savedRowsOf(
     return at === -1 ? undefined : left.splice(at, 1)[0];
   };
   const same = rows.map((row) => take((old) => sameValue(old, row)));
-  return rows.map(
+  const paired = rows.map(
     (row, index) => same[index] ?? take((old) => kept(row, old, discriminator)),
   );
+  if (!Array.isArray(saved) || rows.length < saved.length) return paired;
+  return paired.map((found, index) => {
+    const old: unknown = saved[index];
+    return (
+      found ??
+      (left.includes(old) && kept(rows[index], old, discriminator, true)
+        ? take((other) => other === old)
+        : undefined)
+    );
+  });
 }
 
-function kept(row: unknown, old: unknown, discriminator?: string): boolean {
+/** Whether `row` can be `old` edited: it shares a value that holds something, or with `changed` only holds one. */
+function kept(
+  row: unknown,
+  old: unknown,
+  discriminator?: string,
+  changed?: boolean,
+): boolean {
   if (typeof row !== 'object' || row === null)
     return row !== '' && typeof row === typeof old;
   if (
@@ -127,7 +144,7 @@ function kept(row: unknown, old: unknown, discriminator?: string): boolean {
     ([key, value]) =>
       key !== discriminator &&
       !isEmptyValue(value) &&
-      sameValue(value, read(old, key)),
+      (changed || sameValue(value, read(old, key))),
   );
 }
 

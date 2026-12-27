@@ -37,6 +37,8 @@ const OWN_RULE = 'no sample satisfies a rule written in the site code';
 
 /** The adds the preview holds back, each with its reason. An add that starts to pass is taken off. */
 const HELD_BACK: Readonly<Record<string, string>> = {
+  'fixtures-sections.sections+': PATTERN,
+  'fixtures-sections:new': PATTERN,
   'fixtures-strict.sections+product': PATTERN,
   'fixtures-strict.sections+slogan': OWN_RULE,
 };

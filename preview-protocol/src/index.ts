@@ -182,6 +182,22 @@ export interface DraftMessage {
   media: Record<string, MediaInfo>;
   /** The editor's counter for this draft. Optional and additive: the answer to the draft echoes it. */
   draftId?: number;
+  /** The list items added since the last save, for the page to mark once this draft is on it. Optional and additive. */
+  added?: readonly AddedItem[];
+}
+
+/** A list item added since the last save, and what the page shows for it. */
+export interface AddedItem {
+  document: string;
+  /** Its place in the sent documents; for one that is left out of them, the place it would take. */
+  path: FieldPath;
+  /** The words of its tag. Without them nothing is drawn: the page only goes there. */
+  tag?: string | undefined;
+  /** `open`: something is to fill in, so it has a tint and an outline. `line`: it is left out, and a line stands where it
+   *  would go. Absent: the tag alone. */
+  mark?: 'open' | 'line' | undefined;
+  /** The number of the add that the page is to bring into view, once. */
+  go?: number | undefined;
 }
 
 /** editor -> page: turns the click-to-field mapping on and off. Off at each

@@ -168,6 +168,10 @@ export interface DocumentFormProps {
     path: PreviewPath,
     from: PreviewPath,
   ) => void;
+  /** Tells the shell that a list item of the document was added. */
+  readonly onAdded?:
+    | ((document: string, path: PreviewPath) => void)
+    | undefined;
   /** The documents another tab has written while this tab holds them dirty. Without it the form shows no such notice. */
   readonly otherTab?: OtherTabEdits | undefined;
   /** A Save is running: it ends the offer of a Redo. */
@@ -203,6 +207,8 @@ interface FieldMapProps extends RowSource, UndoSource {
   ) => void;
   /** The readable name of a document, for a reference's tag. */
   readonly nameOf: DocumentFormProps['nameOf'];
+  /** A list item was added at `path`. */
+  readonly added: (path: PreviewPath) => void;
   /** The list item at `from` is at `path` now. */
   readonly moved: (path: PreviewPath, from: PreviewPath) => void;
 }
@@ -228,6 +234,7 @@ export function DocumentForm({
   onScrollTo,
   onHighlight,
   onMoved,
+  onAdded,
   otherTab,
   nameOf,
   hasPage = false,
@@ -451,6 +458,7 @@ export function DocumentForm({
     documentKey: open.key,
     file: open.file,
     moved: (path, from) => onMoved?.(open.key, path, from),
+    added: (path) => onAdded?.(open.key, path),
     generation: open.generation,
     changedAt: (path) => session.changedAt(open.key, path),
     titleAt: (path, item) =>
@@ -1218,7 +1226,10 @@ function FieldView({
         [...rows, row],
         [...registry.keysOf(rows), registry.fresh()],
       );
-      if (written) expand.set([...path, rows.length], true);
+      if (written) {
+        expand.set([...path, rows.length], true);
+        fieldMap.added([...path, rows.length]);
+      }
     };
     // The row with this key moves by `delta` places among the stored rows. A row the stored value lacks, or a move past
     // an end, writes nothing.
@@ -1254,6 +1265,10 @@ function FieldView({
     const savedRows = savedRowsOf(items, before, unionItem?.discriminator);
     const { minItems = 0, maxItems } = node;
     const full = maxItems !== undefined && items.length >= maxItems;
+    // A list of one length is added to only while it is shorter and removed from only while it is longer, so that an entry
+    // that is missing or one too many can still be put right.
+    const noAdd = node.fixedLength === true && full;
+    const noRemove = node.fixedLength === true && items.length <= minItems;
     const limits = limitsText(minItems, maxItems, strings);
     const limitsId = limits === undefined ? undefined : `${id}-limits`;
     return (
@@ -1313,6 +1328,7 @@ function FieldView({
                   : added && withBody
                     ? strings.saveToKeep
                     : undefined;
+              const onRemove = noRemove ? undefined : () => removeRow(rowKey);
               return (
                 <Row
                   key={rowKey}
@@ -1332,7 +1348,7 @@ function FieldView({
                   describedBy={rowDescribedBy(node.item, item, rowId)}
                   disabled={blocked}
                   onMove={(delta) => moveBy(rowKey, delta)}
-                  onRemove={() => removeRow(rowKey)}
+                  onRemove={onRemove}
                   framed={framed}
                   chip={chip}
                 >
@@ -1359,7 +1375,7 @@ function FieldView({
                                 count={items.length}
                                 disabled={blocked}
                                 onMove={(delta) => moveBy(rowKey, delta)}
-                                onRemove={() => removeRow(rowKey)}
+                                onRemove={onRemove}
                               />
                             ),
                           }
@@ -1392,7 +1408,7 @@ function FieldView({
             })}
           </div>
         )}
-        {unionItem === undefined ? (
+        {noAdd ? null : unionItem === undefined ? (
           <button
             type="button"
             disabled={blocked || full}

@@ -5351,13 +5351,17 @@ describe('what the site refuses of a draft is held back from the preview', () =>
   const text = { type: 'string' };
 
   /** A ready shell on page `/`, with a draft of a page whose rows have a name and a code, and its copies. */
-  async function heldShell(rows: readonly unknown[]) {
+  async function heldShell(rows: readonly unknown[], strings?: () => Strings) {
     const drafts = createDraftStore();
     drafts.open(KEY, { revision: 'r1', value: { title: 'T', rows: [old] } });
     drafts.set(KEY, ['rows'], rows);
     const row = {
       type: 'object',
-      properties: { name: text, code: text },
+      properties: {
+        name: text,
+        code: text,
+        words: { type: 'array', items: text },
+      },
       required: ['name', 'code'],
     };
     const tree = fieldTree({
@@ -5375,7 +5379,12 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       savedOf: (key) => drafts.savedAt(key, []),
       firstOf: async () => undefined,
     });
-    const h = harness({ status: statusBody('ready'), drafts, copies });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts,
+      copies,
+      ...(strings && { strings }),
+    });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     const page = (data: unknown): void =>
@@ -5449,6 +5458,108 @@ describe('what the site refuses of a draft is held back from the preview', () =>
     expect(held.h.shell.view.value.draftErrors).toStrictEqual([
       { key: KEY, path: ['rows', 0, 'code'], message: 'no' },
     ]);
+  });
+
+  /** The added items the newest draft names. */
+  const addedOf = (held: Awaited<ReturnType<typeof heldShell>>) =>
+    held.posted('preview:draft').at(-1)?.added;
+
+  it('names the added rows with their tags, a tint for one with something to fill in', async () => {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newTag(en.toFillIn(2)),
+        mark: 'open',
+        go: undefined,
+      },
+    ]);
+    held.drafts.set(KEY, ['rows', 1], { name: 'N', code: 'B2' });
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newTag(en.saveToKeep),
+        mark: undefined,
+        go: undefined,
+      },
+    ]);
+  });
+
+  it('names none once the document is as it was saved', async () => {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    held.drafts.set(KEY, ['rows'], [old]);
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(held.posted('preview:draft').at(-1)).not.toHaveProperty('added');
+  });
+
+  it('names a line where a row that is left out would be', async () => {
+    const held = await heldShell([old, { name: 'N', code: 'x' }]);
+    held.refuse(['rows', 1, 'code']);
+    await held.sent();
+    expect(held.rowsSent()).toStrictEqual([old]);
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 1],
+        tag: en.newLine('N', 0),
+        mark: 'line',
+        go: undefined,
+      },
+    ]);
+  });
+
+  it('has the page go to the row just added, until the page has its positions', async () => {
+    const held = await heldShell([old, { name: '', code: '' }]);
+    const goes = () => addedOf(held)?.map((item: { go?: number }) => item.go);
+    const change = async (name: string): Promise<void> => {
+      held.drafts.set(KEY, ['rows', 1, 'name'], name);
+      held.h.shell.draftsChanged();
+      await held.sent();
+    };
+    held.h.shell.added?.(KEY, ['rows', 1]);
+    await change('A');
+    expect(goes()).toStrictEqual([1]);
+    await change('B');
+    expect(goes()).toStrictEqual([1]);
+    held.page(shownOf('/', {}, true));
+    await change('C');
+    expect(goes()).toStrictEqual([undefined]);
+    held.h.shell.added?.(KEY, ['rows', 1]);
+    // A probe that answers before the add went out leaves it to go.
+    held.page(shownOf('/', {}, true));
+    await change('D');
+    expect(goes()).toStrictEqual([2]);
+  });
+
+  it('has the page go to an added value, which has no tag', async () => {
+    const held = await heldShell([old]);
+    held.h.shell.added?.(KEY, ['rows', 0, 'words', 0]);
+    held.drafts.set(KEY, ['rows', 0, 'words'], ['one']);
+    held.h.shell.draftsChanged();
+    await held.sent();
+    expect(addedOf(held)).toStrictEqual([
+      {
+        document: KEY,
+        path: ['rows', 0, 'words', 0],
+        tag: undefined,
+        mark: undefined,
+        go: 1,
+      },
+    ]);
+  });
+
+  it('writes the tags again in another language', async () => {
+    let strings: Strings = en;
+    const held = await heldShell([old, { name: '', code: '' }], () => strings);
+    strings = es;
+    held.h.shell.relabel();
+    await held.sent();
+    expect(addedOf(held)?.[0]?.tag).toBe(es.newTag(es.toFillIn(2)));
   });
 
   it('corrects the copies of one change twice at most, and again after the next change', async () => {

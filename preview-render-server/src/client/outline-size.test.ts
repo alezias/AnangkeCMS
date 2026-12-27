@@ -1,4 +1,5 @@
-// Size budget of the chunk that draws the outline in the page. It loads on the first highlight that draws it.
+// Size budget of the chunk that draws the outline in the page. It loads on the first highlight that draws it, or the
+// first render with an added item to mark.
 // Raise the budget on purpose, not to make a failing test pass.
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -6,7 +7,7 @@ import { rolldown } from 'rolldown';
 import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
-const BUDGET_GZIP_BYTES = 2600;
+const BUDGET_GZIP_BYTES = 3050;
 
 async function bundledOutlineChunk(): Promise<Buffer> {
   const bundle = await rolldown({

@@ -5,6 +5,7 @@
 // It turns each page message into an event for the shell, and drops a message whose protocol does not match. The
 // module names no DOM type: the shell checks the origin and the source, and passes `post` in.
 import {
+  type AddedItem,
   type ClickMessage,
   type EditorMessage,
   type FieldError,
@@ -42,6 +43,8 @@ export type ScrollOutcome = ScrollResultMessage['found'];
 interface Envelope {
   readonly documents: Readonly<Record<string, unknown>>;
   readonly media: Readonly<Record<string, MediaInfo>>;
+  /** What the page is to mark as added since the last save. */
+  readonly added?: readonly AddedItem[];
 }
 
 /** What a page message means for the shell. A `superseded` render is not an event: the shell never shows it. */
@@ -254,6 +257,7 @@ export function createPreviewController(
       documents: sent,
       media: { ...envelope.media },
       draftId,
+      ...(envelope.added?.length ? { added: envelope.added } : {}),
     });
   }
 
@@ -334,7 +338,11 @@ export function createPreviewController(
       if (cancelSend === undefined) send();
     },
     setEnvelope(next, waited) {
-      envelope = { documents: { ...next.documents }, media: { ...next.media } };
+      envelope = {
+        ...next,
+        documents: { ...next.documents },
+        media: { ...next.media },
+      };
       sendLater(waited);
     },
     setEditClicks(on) {

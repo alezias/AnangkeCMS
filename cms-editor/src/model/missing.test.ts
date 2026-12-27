@@ -371,6 +371,36 @@ describe('the saved row of each row', () => {
     ).toStrictEqual([undefined]);
   });
 
+  it('pairs a row with everything changed with the one at its place, in a list that did not shrink', () => {
+    const saved = [{ title: 'One' }, { title: 'Two' }];
+    expect(
+      savedRowsOf(
+        [{ title: 'Uno' }, { title: 'Two' }, { title: 'New' }],
+        saved,
+      ),
+    ).toStrictEqual([saved[0], saved[1], undefined]);
+    expect(savedRowsOf([{ title: 'Uno' }], saved)).toStrictEqual([undefined]);
+    expect(savedRowsOf([{ title: '' }, saved[1]], saved)).toStrictEqual([
+      undefined,
+      saved[1],
+    ]);
+  });
+
+  it('pairs no row at its place with one of another type, or with one already paired', () => {
+    expect(
+      savedRowsOf(
+        [{ type: 'b', title: 'N' }],
+        [{ type: 'a', title: 'One' }],
+        'type',
+      ),
+    ).toStrictEqual([undefined]);
+    const saved = [{ title: 'One' }];
+    expect(savedRowsOf([{ title: 'New' }, saved[0]], saved)).toStrictEqual([
+      undefined,
+      saved[0],
+    ]);
+  });
+
   it('pairs an edited value of a list of values, and not an empty one', () => {
     expect(savedRowsOf(['', 'changed'], ['old'])).toStrictEqual([
       undefined,

@@ -6,6 +6,7 @@
 // lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
 // entry's size budget.
 import {
+  type AddedItem,
   type EditorMessage,
   type FieldPath,
   type HighlightMessage,
@@ -93,6 +94,7 @@ export interface ProbeBridge {
       documents: Record<string, unknown>;
       media: Record<string, MediaInfo>;
       draftId?: number;
+      added?: readonly AddedItem[];
     },
     html?: string,
   ): void;
@@ -1173,6 +1175,7 @@ export function startProbe(deps: {
     const changed = marked?.wait === 'positions';
     if (marked && changed) marked.wait = undefined;
     const element = mark('positions');
+    markAdded();
     const box = changed && element && boxOf(element, true);
     if (box && !isInView(box, win)) revealElement(box, win, true);
   };
@@ -1224,10 +1227,42 @@ export function startProbe(deps: {
     revealElement(element, win);
   };
 
+  /** The list items added since the last save, as the newest render's draft names them. */
+  let added: readonly AddedItem[] = [];
+
+  /** Hands the outline where the added items are, once the positions are known: before that it takes its marks off,
+   *  since the old places can be other items by now. */
+  const markAdded = (): void => {
+    const known =
+      located !== undefined && lastProbedKey === currentKey && !probeDue();
+    outline?.added(
+      (known ? added : []).flatMap(
+        ({ document, path, mark: kind, tag, go }) => {
+          if (!pageReads.includes(document)) return [];
+          const row = Number(path.at(-1));
+          const at = (index: number): number[][] =>
+            placesOf(document, [...path.slice(0, -1), index]);
+          // A line for a left-out item goes under the item above it, or with none over the one that has its place.
+          const under = kind === 'line' && at(row - 1).length > 0;
+          const mine = under ? row - 1 : row;
+          const before = at(mine - 1);
+          return {
+            own: at(mine),
+            other: before.length > 0 ? before : at(mine + 1),
+            under,
+            tag,
+            mark: kind,
+            go,
+          };
+        },
+      ),
+    );
+  };
+
   const loadOutline = (): Promise<void> => {
     loading ??= deps.loadOutline().then(
       (module) => {
-        outline = module.createOutline(win, boxOf);
+        outline = module.createOutline(win, boxOf, revealElement);
       },
       () => {
         loading = undefined; // the next mark asks again
@@ -1345,6 +1380,11 @@ export function startProbe(deps: {
         marked.wait = 'positions';
         if (!probeDue()) place();
       } else mark();
+      const items = render[2].added;
+      added = Array.isArray(items) ? items : [];
+      // The outline is loaded for the first item to mark.
+      if (added.length > 0 && !outline) void loadOutline().then(markAdded);
+      else markAdded();
       const draftId = render[2].draftId;
       if (move && draftId !== undefined && draftId >= move.draftId) {
         move.applied = true;
@@ -1356,6 +1396,7 @@ export function startProbe(deps: {
         move = undefined;
     },
     reset() {
+      added = [];
       move = undefined;
       outline?.end();
       marked = undefined;

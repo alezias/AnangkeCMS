@@ -329,6 +329,11 @@ export const en: Strings = {
   itemTitle: (position) => `Item ${position}`,
   toFillIn: (count) => `${count} to fill in`,
   saveToKeep: 'Save to keep',
+  newTag: (label) => `New · ${label}`,
+  newLine: (name, count) =>
+    count === 0
+      ? `New: ${name}`
+      : `New: ${name}, ${count} field${count === 1 ? '' : 's'} to fill in`,
   listRange: (min, max) => `${min} to ${max}`,
   exactly: (count) => `exactly ${count}`,
   atLeast: (count) => `at least ${count}`,
