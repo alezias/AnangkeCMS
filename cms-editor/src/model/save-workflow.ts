@@ -452,10 +452,27 @@ export function createSaveWorkflow(deps: {
   /** A document's name in a message, as its form shows it. */
   const nameOf = (key: string): string =>
     shownName(key, deps.nameOf?.(key), deps.store.entry(key)?.peek().value);
-  /** The documents a refusal says use another may be of a list never read: it is read first, so they have their titles. */
+  /** Reads the lists of the documents a message names, when they were not read yet, so the message names them as their form
+   *  does. A list that fails to read leaves the names as they are: the message is shown all the same. */
+  const readNamed = async (keys: readonly string[]): Promise<void> => {
+    if (keys.length === 0) return;
+    try {
+      await deps.readNames?.(keys);
+    } catch {
+      // The names stay as the lists have them.
+    }
+  };
+  /** The documents a refusal says use another may be of a list never read: they are read first, so they have their titles. */
   const readReferrers = async (failure: ApiFailure): Promise<void> => {
     if (failure.code === 'referenced-by')
-      await deps.readNames?.(failure.body.referrers);
+      await readNamed(failure.body.referrers);
+  };
+  /** The documents a failed publish names: the referrers of a refusal, and the documents of an invalid answer. */
+  const namedByFailure = (failure: ApiFailure): readonly string[] => {
+    if (failure.code === 'referenced-by') return failure.body.referrers;
+    if (failure.code === 'invalid')
+      return failure.body.errors.map((issue) => issue.key);
+    return [];
   };
   /** The lines of a document the check or the site refused, each naming its field. When the document cannot be described,
    *  the plain message `otherwise` stands for them all. */
@@ -1062,7 +1079,14 @@ export function createSaveWorkflow(deps: {
           deps.fetchImpl,
           deps.failedReads?.(),
         );
-        if (!answer.ok) await readReferrers(answer.failure);
+        // The warnings and the invalid issues name their documents, so their lists are read first.
+        await readNamed(
+          answer.ok
+            ? [...answer.body.overwritten, ...answer.body.renamed].map(
+                (entry) => entry.key,
+              )
+            : namedByFailure(answer.failure),
+        );
         const own = answer.ok
           ? publishWarnings(answer.body, strings(), nameOf)
           : publishFailureMessages(answer.failure, strings(), nameOf);

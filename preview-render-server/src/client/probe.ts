@@ -64,7 +64,7 @@ const ASK_AGAIN_MS = 30_000;
 const RE_PROBE_DELAY_MS = 1000;
 /** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
 const PICKER_POINTER_RULE =
-  '*, *::before, *::after { cursor: crosshair !important }';
+  '*, *::before, *::after, *::file-selector-button { cursor: crosshair !important }';
 
 type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
 
