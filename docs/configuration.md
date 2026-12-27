@@ -137,6 +137,8 @@ Consequences:
 
 - A 401 on the first editor load after a start: reload the page. Not reproduced yet.
 
+**Middleware is not fully supported.** The site's middleware, its own or one an integration adds, runs when a page is first loaded, but the preview of unsaved changes is drawn without it: that render has no `locals`, so a page that reads `Astro.locals` can look wrong or fail. The render address of the preview is a route of the built site too, so a middleware that redirects or refuses requests by path or method can block it, and then nothing can be edited. The build logs one warning line when it finds middleware.
+
 ## 6. Browsers and systems
 
 - **Browser:** the editor and its preview are tested in Chromium (the preview cookie, a partitioned `SameSite=None` cookie, was checked in Chromium 156). Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it. WebKit (a Playwright smoke on Windows) dropped the cookie in every variant, so Safari is expected not to show the preview. Serving both origins from one registrable site might fix that; it has not been tried.

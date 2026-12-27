@@ -30,6 +30,7 @@ import previewRenderServer, {
   wrapperSource,
   writeRegionWrappers,
 } from './integration.ts';
+import { MIDDLEWARE_WARNING } from './middleware-probe.ts';
 import { OWN_ROUTES } from './own-routes.ts';
 import type { SiteAstro } from './site-astro.ts';
 import type { ResolvedSiteConfig } from './types.ts';
@@ -573,6 +574,7 @@ describe('previewRenderServer', () => {
       'preview-render-server:image-service',
       'preview-render-server:data-modules',
       'preview-render-server:server-only-tripwire',
+      'preview-render-server:middleware-probe',
     ]);
   });
 });
@@ -1030,6 +1032,74 @@ const runSetup = async (target: ResolvedSiteConfig) => {
     warn,
   };
 };
+
+describe('the middleware notice', () => {
+  const noticeSite: ResolvedSiteConfig = {
+    ...site,
+    manifestDir: path.join(tmp, '.build/notice-manifest'),
+  };
+  const ownMiddlewareFile = path.join(noticeSite.root, 'src', 'middleware');
+  // Runs the probe's end-of-build check once per build environment, for a site with or without its own middleware,
+  // then the build's end, and returns the logger's warn spy.
+  const buildWith = async (environments: number, siteMiddleware: boolean) => {
+    const { hooks, plugins } = await runSetup(noticeSite);
+    const probe = plugins.find(
+      (plugin) => plugin.name === 'preview-render-server:middleware-probe',
+    )!;
+    const buildEnd = probe.buildEnd as unknown as (
+      this: unknown,
+    ) => Promise<void>;
+    const context = {
+      resolve: async (source: string) =>
+        siteMiddleware && source === ownMiddlewareFile
+          ? { id: `${ownMiddlewareFile}.ts` }
+          : null,
+      getModuleInfo: () => null,
+    };
+    for (let i = 0; i < environments; i++) await buildEnd.call(context);
+    const warn = vi.fn();
+    hooks['astro:build:done']!({ logger: { warn } });
+    return warn;
+  };
+
+  it('warns once, with the notice, when the site has middleware of its own', async () => {
+    const warn = await buildWith(1, true);
+    expect(warn.mock.calls).toStrictEqual([[MIDDLEWARE_WARNING]]);
+  });
+
+  it('warns once, however many build environments reported it', async () => {
+    const warn = await buildWith(2, true);
+    expect(warn.mock.calls).toStrictEqual([[MIDDLEWARE_WARNING]]);
+  });
+
+  it('logs no notice for a site with no middleware', async () => {
+    const warn = await buildWith(1, false);
+    expect(warn.mock.calls).toStrictEqual([]);
+  });
+
+  it("logs no notice for the preview's own render-error middleware", async () => {
+    const { hooks, plugins } = await runSetup(noticeSite);
+    const probe = plugins.find(
+      (plugin) => plugin.name === 'preview-render-server:middleware-probe',
+    )!;
+    const buildEnd = probe.buildEnd as unknown as (
+      this: unknown,
+    ) => Promise<void>;
+    const ownFile = fileURLToPath(
+      new URL('./render-error-middleware.ts', import.meta.url),
+    );
+    await buildEnd.call({
+      resolve: async (source: string) =>
+        source === 'virtual:astro:middleware'
+          ? { id: '\0virtual:astro:middleware' }
+          : null,
+      getModuleInfo: () => ({ importedIds: [ownFile] }),
+    });
+    const warn = vi.fn();
+    hooks['astro:build:done']!({ logger: { warn } });
+    expect(warn.mock.calls).toStrictEqual([]);
+  });
+});
 
 describe('findAstroConfig', () => {
   const siteWith = (...files: string[]) => {
@@ -1589,6 +1659,7 @@ describe('previewRenderServer setup', () => {
       'preview-render-server:image-service',
       'preview-render-server:data-modules',
       'preview-render-server:server-only-tripwire',
+      'preview-render-server:middleware-probe',
     ]);
     hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
     const schema = JSON.parse(
