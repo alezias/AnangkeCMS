@@ -1,5 +1,5 @@
 import { type Signal, signal } from '@preact/signals';
-import { fieldTree } from 'cms-contract';
+import { fieldTree, type StatusAnswerBody } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import {
@@ -13,7 +13,17 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { createDraftStore, type DraftStore } from './draft-store.ts';
-import { CONFIRM_MS, createSaveWorkflow } from './save-workflow.ts';
+import {
+  PREVIEW_LOOK_MS,
+  PREVIEW_WAIT_MS,
+  READY_RESENDS,
+} from './preview-wait.ts';
+import {
+  CONFIRM_MS,
+  createSaveWorkflow,
+  type SaveWorkflow,
+  WAIT_NOTICE_MS,
+} from './save-workflow.ts';
 
 /** Lets a conflict's two changes be compared. */
 const compared = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -3042,5 +3052,189 @@ describe('save workflow: the lines of a refused Save', () => {
     store.set('a', ['price'], 1);
     await workflow.edited('a');
     expect(textsOf(workflow)).toStrictEqual([]);
+  });
+});
+
+describe('save workflow: a save the preview could not check', () => {
+  const unavailable = () =>
+    Response.json(
+      { error: 'preview-unavailable', message: 'x' },
+      { status: 503 },
+    );
+  const saved = () =>
+    Response.json({ revisions: { a: 'r2' }, warnings: [], rebuild: false });
+
+  /** A workflow with one dirty document, a clock only the test moves, and the answers of each save in turn. */
+  function waiting(
+    answers: readonly (() => Response | Promise<Response>)[],
+    status: () => StatusAnswerBody | undefined = () =>
+      ({ node: { state: 'ready' } }) as unknown as StatusAnswerBody,
+  ) {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 'one' });
+    store.set('a', [], 'two');
+    let time = 0;
+    const timers = new Map<number, { at: number; run: () => void }>();
+    let ids = 0;
+    const schedule = (run: () => void, ms: number) => {
+      const id = ++ids;
+      timers.set(id, { at: time + ms, run });
+      return () => {
+        timers.delete(id);
+      };
+    };
+    const sent: string[] = [];
+    let turn = 0;
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) => {
+      if (init === undefined) return listedChanges();
+      sent.push(String(init.body));
+      const next = answers[Math.min(turn++, answers.length - 1)];
+      if (next === undefined) throw new Error('no answer');
+      return next();
+    });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      previewStatus: status,
+      schedule,
+      now: () => time,
+    });
+    /** Moves the clock on, running each timer that falls due, in order. */
+    async function advance(ms: number) {
+      const end = time + ms;
+      for (;;) {
+        await compared();
+        const due = [...timers]
+          .filter(([, timer]) => timer.at <= end)
+          .sort(([, a], [, b]) => a.at - b.at)[0];
+        if (due === undefined) break;
+        timers.delete(due[0]);
+        time = due[1].at;
+        due[1].run();
+      }
+      time = end;
+      await compared();
+    }
+    return { workflow, store, sent, advance };
+  }
+
+  const texts = (workflow: SaveWorkflow) =>
+    workflow.messages.value.map((message) => message.text);
+
+  it('sends the same save again, and keeps what was typed meanwhile unsaved', async () => {
+    const { workflow, store, sent, advance } = waiting([unavailable, saved]);
+    const save = workflow.save();
+    await compared();
+    store.set('a', [], 'three');
+    expect(workflow.busy.value).toBe(true);
+    expect(workflow.saveState.value).toBe('running');
+    await advance(PREVIEW_LOOK_MS);
+    await save;
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    expect(store.savedAt('a', [])).toBe('two');
+    expect(store.dirtyKeys()).toStrictEqual(['a']);
+    expect(texts(workflow)).toStrictEqual([]);
+    expect(workflow.busy.value).toBe(false);
+    expect(workflow.waitsForPreview.value).toBe(false);
+  });
+
+  it('says that it waits only once the wait is long, until it ends', async () => {
+    const { workflow, advance } = waiting([unavailable, unavailable, saved]);
+    const save = workflow.save();
+    await advance(WAIT_NOTICE_MS - 1);
+    expect(workflow.waitsForPreview.value).toBe(false);
+    await advance(1);
+    expect(workflow.waitsForPreview.value).toBe(true);
+    await advance(PREVIEW_LOOK_MS);
+    await save;
+    expect(workflow.waitsForPreview.value).toBe(false);
+  });
+
+  it('says nothing when the second try is back soon', async () => {
+    const { workflow, advance } = waiting([unavailable, saved]);
+    const save = workflow.save();
+    await advance(PREVIEW_LOOK_MS);
+    await save;
+    await advance(WAIT_NOTICE_MS);
+    expect(workflow.waitsForPreview.value).toBe(false);
+  });
+
+  it('gives up at the limit with the message of a save not done, and keeps the draft', async () => {
+    const { workflow, store, sent, advance } = waiting(
+      [unavailable],
+      () => ({ node: { state: 'starting' } }) as unknown as StatusAnswerBody,
+    );
+    const save = workflow.save();
+    await advance(PREVIEW_WAIT_MS);
+    await save;
+    expect(texts(workflow)).toStrictEqual([en.saveNotDone]);
+    expect(store.dirtyKeys()).toStrictEqual(['a']);
+    expect(workflow.waitsForPreview.value).toBe(false);
+    const count = sent.length;
+    await advance(PREVIEW_WAIT_MS);
+    expect(sent).toHaveLength(count);
+  });
+
+  it('stops after five more tries of a node that stays ready', async () => {
+    const { workflow, sent, advance } = waiting([unavailable]);
+    const save = workflow.save();
+    await advance(READY_RESENDS * PREVIEW_LOOK_MS);
+    await save;
+    expect(sent).toHaveLength(1 + READY_RESENDS);
+    expect(texts(workflow)).toStrictEqual([en.saveNotDone]);
+  });
+
+  it('does not send again to a node stopped after a failed build', async () => {
+    const { workflow, sent, advance } = waiting(
+      [unavailable, saved],
+      () =>
+        ({
+          node: { state: 'stopped' },
+          build: { state: 'failed' },
+        }) as unknown as StatusAnswerBody,
+    );
+    const save = workflow.save();
+    await advance(PREVIEW_LOOK_MS);
+    await save;
+    expect(sent).toHaveLength(1);
+    expect(texts(workflow)).toStrictEqual([en.saveNotDone]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    [
+      'another code',
+      () => Response.json({ error: 'busy', message: 'x' }, { status: 503 }),
+    ],
+    ['no answer', () => Promise.reject(new TypeError('fetch failed'))],
+    ['an answer with no code', () => Response.json({}, { status: 503 })],
+  ])('never sends again after %s', async (_name, answer) => {
+    const { workflow, sent, advance } = waiting([answer, saved]);
+    const save = workflow.save();
+    await advance(PREVIEW_WAIT_MS);
+    await save;
+    expect(sent).toHaveLength(1);
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('answers a refused field of the later try as any save', async () => {
+    const { workflow, advance } = waiting([
+      unavailable,
+      () =>
+        Response.json(
+          {
+            error: 'invalid',
+            errors: [{ key: 'a', path: [], message: 'too long' }],
+          },
+          { status: 422 },
+        ),
+    ]);
+    const save = workflow.save();
+    await advance(PREVIEW_LOOK_MS);
+    await save;
+    expect(texts(workflow)).toStrictEqual(['too long']);
   });
 });

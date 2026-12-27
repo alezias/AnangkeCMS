@@ -151,6 +151,7 @@ if (root) {
     onInvalid: (errors) => shell.saveRefused(errors),
     onAccepted: (documents) => shell.saveAccepted(documents),
     onRebuildAsked: () => shell.buildAsked(),
+    previewStatus: () => shell.previewStatus(),
     ready: bundleReady,
     persist: persistDraft,
     refresh: () => shell.refreshOverlay(),

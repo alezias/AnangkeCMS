@@ -100,6 +100,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    previewStatus: () => undefined,
     uploadImage: vi.fn(),
   };
   return { shell, state };
@@ -112,7 +113,7 @@ function blocked(button: HTMLButtonElement): boolean {
 
 /** The App with the save phases and the build given: returns its Save, Discard changes and Publish buttons and every live region. */
 function actionsOf(
-  phases: { save?: ActionPhase; publish?: ActionPhase },
+  phases: { save?: ActionPhase; publish?: ActionPhase; waits?: boolean },
   build: { updating?: boolean; building?: boolean } = {},
 ) {
   const { shell } = shellWith({
@@ -139,6 +140,7 @@ function actionsOf(
     canPublish: signal(false),
     saveState: signal<ActionPhase>(phases.save ?? 'idle'),
     publishState: signal<ActionPhase>(phases.publish ?? 'idle'),
+    waitsForPreview: signal(phases.waits ?? false),
   };
   const root = document.createElement('div');
   render(
@@ -158,6 +160,7 @@ function actionsOf(
   return {
     save: buttons[0],
     publish: buttons[1],
+    waitLine: root.querySelector('footer [role="status"]')?.textContent,
     // The frame's own region, which announces a click's note, is not one of the bar's lines.
     live: [
       ...root.querySelectorAll<HTMLElement>('[aria-live]:not(.click-notes)'),
@@ -1817,6 +1820,17 @@ describe('App', () => {
     expect(publish?.querySelector('.progress-mark')).toBeNull();
     expect(publish?.hasAttribute('aria-busy')).toBe(false);
   });
+  it.each<[ActionPhase, boolean, string | undefined]>([
+    ['idle', false, undefined],
+    ['idle', true, undefined],
+    ['running', false, ''],
+    ['running', true, en.saveWaitsForPreview],
+  ])(
+    'says in the status bar that a save %s, waiting %s, waits: %s',
+    (save, waits, text) => {
+      expect(actionsOf({ save, waits }).waitLine).toBe(text);
+    },
+  );
   it.each<[ActionPhase, ActionPhase, boolean, boolean, string, boolean]>([
     // The save phase, the publish phase, whether a save's build is still running, whether a build runs now.
     ['idle', 'idle', false, false, '', false],
