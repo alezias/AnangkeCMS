@@ -340,6 +340,14 @@ describe('startProbe: the picker pointer', () => {
     );
   });
 
+  it('covers the button of a file input with the crosshair too', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const rule = document.adoptedStyleSheets[0]?.cssRules[0]?.cssText;
+    expect(rule).toContain('*::file-selector-button');
+    expect(rule).toContain('cursor: crosshair !important');
+  });
+
   it('removes its sheet on Browse and adds it again on the next Edit', () => {
     harness = setup();
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });

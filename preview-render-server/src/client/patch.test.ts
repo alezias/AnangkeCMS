@@ -280,9 +280,46 @@ describe('outside the regions', () => {
       );
     patcher.patch(render('astro-swiper-aaaaaaaa1'));
     expect(patcher.patch(render('astro-swiper-bbbbbbbb2')).changed).toEqual([]);
-    expect(patcher.patch(render('astro-swiper-home')).changed).toEqual([
+    expect(patcher.patch(render('hero-slider')).changed).toEqual(['body']);
+  });
+
+  it('does not cut a site class whose name runs on past the generated form with a hyphen', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper ${name}">slides</div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-red-card'));
+    expect(patcher.patch(render('astro-swiper-blue-card')).changed).toEqual([
       'body',
     ]);
+  });
+
+  it('cuts a generated carousel class of four characters as it cuts one of nine', () => {
+    const render = (id: string, text: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', `<p>${text}</p>`)}`,
+      );
+    load(
+      '<title>t</title>',
+      '<div class="swiper astro-swiper-abcd">slides</div>',
+    );
+    patcher.patch(render('abcd', 'x'));
+    expect(patcher.patch(render('wxyz', 'y')).changed).toEqual(['region:a']);
+    expect(patcher.patch(render('123456789', 'z')).changed).toEqual([
+      'region:a',
+    ]);
+  });
+
+  it('does not cut a carousel class of ten characters: the body changes', () => {
+    const render = (id: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper astro-swiper-${id}">slides</div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('abcdefghi'));
+    expect(patcher.patch(render('abcdefghij')).changed).toEqual(['body']);
   });
 
   it('compares with the live page again after a reset', () => {
