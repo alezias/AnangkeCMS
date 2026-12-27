@@ -533,10 +533,8 @@ export function createShell(deps: ShellDeps): Shell {
   let liftDue = false;
   let cancelLift: (() => void) | undefined;
 
-  /** The add the preview is still to go to, numbered so that the page goes there once. */
-  let goal:
-    | { document: string; at: FieldPath; go: number; sent?: boolean }
-    | undefined;
+  /** The add the preview is still to go to. Adds are numbered so that the page goes to each one once. */
+  let goal: { document: string; at: FieldPath; sent?: boolean } | undefined;
   let adds = 0;
   /** What the page is to show for the rows added since the last save. */
   function addedItems(made: PreviewCopies): AddedItem[] {
@@ -560,10 +558,10 @@ export function createShell(deps: ShellDeps): Shell {
       }
       return {
         document,
-        path: [...path],
+        path: path as AddedItem['path'],
         tag,
         mark,
-        go: goes ? goal?.go : undefined,
+        go: goes ? adds : undefined,
       };
     });
     if (goal) goal.sent = true;
@@ -1364,7 +1362,8 @@ export function createShell(deps: ShellDeps): Shell {
       return Number(copies.toDraft(document, [...shown, row]).at(-1));
     },
     added(document, at) {
-      goal = { document, at: [...at], go: ++adds };
+      goal = { document, at };
+      adds++;
     },
     onHover(name) {
       hoverNamer = name;

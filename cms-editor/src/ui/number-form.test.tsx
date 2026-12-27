@@ -178,6 +178,24 @@ describe('a number held in the form', () => {
     expect(store.heldTexts(KEY)).toEqual([]);
   });
 
+  it('stops an arrow key at the maximum of the schema, and lets typing pass it', async () => {
+    const { root, draft } = await formOf(
+      { x: 9 },
+      { x: { type: 'number', maximum: 10 } },
+    );
+    const press = () =>
+      act(() => {
+        boxOf(root).dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowUp' }),
+        );
+      });
+    await press();
+    await press();
+    expect(draft().x).toBe(10);
+    await type(boxOf(root), '12');
+    expect(draft().x).toBe(12);
+  });
+
   it('asks nothing of a whole number', async () => {
     const { root, draft } = await formOf({ x: 5 }, { x: { type: 'integer' } });
     await type(boxOf(root), '1.250');
