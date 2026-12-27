@@ -64,12 +64,8 @@ export const isListItem = ({ path }: MapNode): boolean =>
   typeof path.at(-1) === 'number';
 
 /** The collection a document is in. A data file is in none. */
-export function collectionOf(document: string): string | undefined {
-  const cut = document.indexOf('/');
-  return document.startsWith('data:') || cut < 0
-    ? undefined
-    : document.slice(0, cut);
-}
+export const collectionOf = (document: string): string | undefined =>
+  /^(?!data:)([^/]*)\//.exec(document)?.[1];
 
 /** An element and the ones around it, up to the body and without it. */
 export function* upFrom(element: Element, body: Element): Generator<Element> {
@@ -100,7 +96,7 @@ export function once<Key, Value>(
   const made = new Map<Key, Value>();
   return (key) => {
     if (!made.has(key)) {
-      if (meanwhile) made.set(key, meanwhile);
+      made.set(key, meanwhile as Value);
       made.set(key, make(key));
     }
     return made.get(key) as Value;
@@ -120,7 +116,7 @@ export function countIn(
 }
 
 export function createNodes(content: PageContent) {
-  const { body, markdown } = content;
+  const { body, markdown, references = [] } = content;
   /** By document. */
   const roots = new Map<string | number, MapNode>();
 
@@ -154,11 +150,10 @@ export function createNodes(content: PageContent) {
   };
 
   for (const field of content.head ?? []) nodeOf(field).head = true;
-  for (const { target, ...field } of content.references ?? [])
-    nodeOf(field).target = target;
+  for (const { target, ...field } of references) nodeOf(field).target = target;
 
   /** By element and attribute, the fields whose values the attribute carries. */
-  const carried = new Map<Element, Map<string, MapNode[]>>();
+  const carried = new Map<Element, Map<string | undefined, MapNode[]>>();
   for (const one of content.evidence) {
     const node = nodeOf(one);
     // The body stands for nothing: a box around it would mark nothing.
@@ -167,22 +162,23 @@ export function createNodes(content: PageContent) {
       node.evidence.push(one);
       continue;
     }
-    const attributes = carried.get(one.element) ?? new Map<string, MapNode[]>();
+    const attributes =
+      carried.get(one.element) ?? new Map<string | undefined, MapNode[]>();
     carried.set(one.element, attributes);
-    push(attributes, one.attribute ?? '', node);
+    push(attributes, one.attribute, node);
   }
 
   /** The part of a document that holds all of these fields, or for one field the part it is in. */
-  const partOf = ([first, ...others]: MapNode[]): MapNode | undefined => {
-    let part = first?.parent;
+  const partOf = (fields: MapNode[]): MapNode => {
+    let part = (fields[0] as MapNode).parent as MapNode;
     while (
-      part?.parent &&
-      !others.every(({ path }) =>
-        part?.path.every((key, index) => path[index] === key),
+      part.parent &&
+      !fields.every(({ path }) =>
+        part.path.every((key, index) => path[index] === key),
       )
     )
       part = part.parent;
-    return part && isFrontmatter(part) ? part.parent : part;
+    return isFrontmatter(part) ? (part.parent as MapNode) : part;
   };
 
   /** Whether a node is the frontmatter of a Markdown document. */
@@ -194,8 +190,7 @@ export function createNodes(content: PageContent) {
   for (const [element, attributes] of carried)
     for (const fields of attributes.values()) {
       const documents = new Set(fields.map(({ document }) => document));
-      const part = documents.size === 1 ? partOf(fields) : undefined;
-      if (part) push(carriers, part, element);
+      if (documents.size === 1) push(carriers, partOf(fields), element);
     }
 
   /** All that shows a node or a part of it. */
@@ -214,10 +209,15 @@ export function createNodes(content: PageContent) {
   ]);
 
   /** How many pieces of a node each element holds. */
-  const countOf = (node: MapNode | undefined): Map<Element, number> =>
-    countIn(body, node ? piecesOf(node).map(({ element }) => element) : []);
+  const countOf = (node: MapNode): Map<Element, number> =>
+    countIn(
+      body,
+      piecesOf(node).map(({ element }) => element),
+    );
   /** The same for a document. */
-  const countsOf = once((document: string) => countOf(roots.get(document)));
+  const countsOf = once((document: string) =>
+    countOf(roots.get(document) as MapNode),
+  );
   /** Whether an element holds nothing of a node's document but the node. */
   const onlyOf = (node: MapNode): ((element: Element) => boolean) => {
     const mine = countOf(node);
@@ -233,7 +233,7 @@ export function createNodes(content: PageContent) {
     ]);
   /** By document, the other documents that name it. */
   const namers = new Map<string, Set<string>>();
-  for (const { document, target } of content.references ?? [])
+  for (const { document, target } of references)
     if (document !== target)
       namers.set(target, (namers.get(target) ?? new Set()).add(document));
 

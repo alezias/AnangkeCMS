@@ -38,6 +38,56 @@ function el(root: HTMLElement, id: string): HTMLElement {
   return found;
 }
 
+describe('a part', () => {
+  const part = (...path: (string | number)[]): RevealRequest => ({
+    kind: 'field',
+    path,
+    origin: 'page',
+    part: true,
+  });
+
+  it.each([
+    [
+      'a row',
+      `<div data-path='["a"]'><div class="row-head"><button id="head" class="row-toggle">A</button></div><input></div>`,
+    ],
+    [
+      'a group',
+      `<details open data-path='["a"]'><summary id="head">A</summary><input></details>`,
+    ],
+    [
+      'a list',
+      `<fieldset data-path='["a"]'><legend id="head">A</legend><input></fieldset>`,
+    ],
+  ])('is answered by the heading row of %s, not by a field', (_, html) => {
+    const root = formOf(html);
+    const head = el(root, 'head');
+    expect(targetOf(root, part('a'))).toStrictEqual({
+      scrollTo: head,
+      focusOn: head,
+    });
+  });
+
+  it('that is the document is answered by its heading, when the form has one', () => {
+    const root = formOf(
+      '<h2 id="head" tabindex="-1" data-document-heading>A</h2><input>',
+    );
+    const head = el(root, 'head');
+    expect(targetOf(root, part())).toStrictEqual({
+      scrollTo: head,
+      focusOn: head,
+    });
+    expect(targetOf(formOf('<input>'), part())).toBeUndefined();
+  });
+
+  it('with no heading row is answered by the control that stands for it', () => {
+    const root = formOf(
+      `<textarea id="json" data-json-path='["a"]'></textarea>`,
+    );
+    expect(targetOf(root, part('a'))?.focusOn).toBe(el(root, 'json'));
+  });
+});
+
 describe('the body', () => {
   it('is its own control, whatever the fields hold', () => {
     const root = formOf(

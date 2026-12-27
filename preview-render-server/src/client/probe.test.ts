@@ -2885,23 +2885,22 @@ describe('startProbe: stale map validation and structural re-probe', () => {
       ['title'],
       ['aria'],
       ['value'],
-      ['data'],
-      ['content'],
+      // An attribute that only carries a value says which document its element is about, not that the field stands there.
+      [],
+      [],
     ]);
 
     visibleLayout();
     const scrolled = scrollSpy();
-    ids.forEach((_id, index) => {
-      const path = clicksOf(h)[index]?.path;
-      expect(path).toBeDefined();
+    ids.forEach((id, index) => {
       h.probe.handle({
         type: 'preview:scroll-to',
         requestId: index + 1,
         document: 'blog/a',
-        path: path as (string | number)[],
+        path: [id],
       });
     });
-    // An attribute that shows its value to nobody answers a click, and is no place to go to.
+    // An attribute that shows its value to nobody is no place to go to.
     const shown = ids.slice(0, 4);
     expect(scrolled.map((element) => element.id)).toEqual(shown);
     expect(
@@ -8613,6 +8612,152 @@ describe('startProbe: a field in no list that names a document', () => {
     const box = document.querySelector('li:nth-child(2)');
     expect(revealed.sink).toStrictEqual([box]);
     expect(revealed.checked.at(-1)).toBe(box);
+  });
+});
+
+describe('startProbe: a click that the page map answers', () => {
+  const ROWS = (token: (name: string) => string) =>
+    [
+      `<main><h1>${token('xcms1x')}Hello</h1><ul>`,
+      `<li id="one"><b>${token('xcms2x')}First</b><i>${token('xcms3x')}Small</i><u>New</u></li>`,
+      `<li id="two" data-cms="blog/a#rows[1]"><b>${token('xcms4x')}Second</b><i>${token('xcms5x')}Large</i></li>`,
+      '</ul><p id="none" data-cms="none"><b>5</b></p>',
+      '<p id="made-up" data-cms="blog/zz"><b>Words</b></p>',
+      `<h2 data-cms="blog/a#rows[9].title">${token('xcms6x')}More</h2></main>`,
+    ].join('');
+  const TOKENS = {
+    xcms1x: titleToken(['title']),
+    xcms2x: titleToken(['rows', 0, 'title']),
+    xcms3x: titleToken(['rows', 0, 'text']),
+    xcms4x: titleToken(['rows', 1, 'title']),
+    xcms5x: titleToken(['rows', 1, 'text']),
+    xcms6x: titleToken(['more']),
+  };
+
+  async function mapped(): Promise<Harness> {
+    outlined.ask = undefined;
+    const h = setup();
+    h.fetch.mockResolvedValue(
+      answerWith(
+        ROWS((token) => `${token} `),
+        TOKENS,
+        'blog/a',
+      ),
+    );
+    document.body.innerHTML = ROWS(() => '');
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    h.sent.length = 0;
+    return h;
+  }
+  const said = (message: object) => {
+    const { document, path, target, mark } = message as Record<string, unknown>;
+    return { document, path, target, mark };
+  };
+
+  it.each([
+    ['the space of a row', '#one', ['rows', 0], 'other', undefined],
+    [
+      'a text of a row that no field is',
+      '#one u',
+      ['rows', 0],
+      'text',
+      undefined,
+    ],
+    [
+      'a field in a marked row',
+      '#two b',
+      ['rows', 1, 'title'],
+      'text',
+      undefined,
+    ],
+    [
+      'the space of a marked row',
+      '#two',
+      ['rows', 1],
+      'other',
+      'blog/a#rows[1]',
+    ],
+  ])('is for %s', async (_, where, path, target, mark) => {
+    const h = await mapped();
+    document.querySelector<HTMLElement>(where)?.click();
+    expect(h.sent.map(said)).toEqual([
+      { document: 'blog/a', path, target, mark },
+    ]);
+  });
+
+  it('names nothing in what the site works out, and gives the mark', async () => {
+    const h = await mapped();
+    document.querySelector<HTMLElement>('#none b')?.click();
+    expect(h.sent.map(said)).toEqual([{ target: 'text', mark: 'none' }]);
+  });
+
+  it('gives a mark that names no document, for the editor to look for the text', async () => {
+    const h = await mapped();
+    document.querySelector<HTMLElement>('#made-up b')?.click();
+    expect(h.sent.map(said)).toEqual([
+      { document: 'blog/zz', path: [], target: 'text', mark: 'blog/zz' },
+    ]);
+  });
+
+  it('gives the field that a mark hides beside the mark, which can name nothing real', async () => {
+    const h = await mapped();
+    document.querySelector<HTMLElement>('h2')?.click();
+    expect(h.sent.map(said)).toEqual([
+      {
+        document: 'blog/a',
+        path: ['more'],
+        target: 'text',
+        mark: 'blog/a#rows[9].title',
+      },
+    ]);
+  });
+
+  it('reads a mark that a script changed since the last click', async () => {
+    const h = await mapped();
+    const mark = 'blog/a#rows[1]';
+    const row = document.querySelector<HTMLElement>('#one b')!;
+    const label = document.querySelector<HTMLElement>('#one u')!;
+    row.click();
+    label.click();
+    row.setAttribute('data-cms', mark);
+    label.setAttribute('data-cms', mark);
+    // The observer hears of it before the click.
+    await Promise.resolve();
+    row.click();
+    // Nothing else is on this element: only the mark can say that it is not of the row around it.
+    label.click();
+    const title = ['rows', 0, 'title'];
+    expect(h.sent.map(said)).toEqual([
+      { document: 'blog/a', path: title, target: 'text' },
+      { document: 'blog/a', path: ['rows', 0], target: 'text' },
+      { document: 'blog/a', path: title, target: 'text', mark },
+      { document: 'blog/a', path: ['rows', 1], target: 'text', mark },
+    ]);
+  });
+
+  it('asks for the name of a part, and for none in what the site works out', async () => {
+    const h = await mapped();
+    const row = document.querySelector('#one')!;
+    row.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }),
+    );
+    await vi.waitFor(() => expect(outlined.ask).toBeDefined());
+    expect(outlined.ask?.(row, 1, 1)).toEqual({
+      at: row,
+      document: 'blog/a',
+      path: ['rows', 0],
+    });
+    expect(h.sent.map(said)).toEqual([
+      { document: 'blog/a', path: ['rows', 0], target: 'other' },
+    ]);
+    expect(
+      outlined.ask?.(document.querySelector('#none')!, 1, 1),
+    ).toBeUndefined();
   });
 });
 

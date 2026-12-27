@@ -121,6 +121,19 @@ describe('the expand state of a document', () => {
     });
   });
 
+  it('opens a part with all above it, and asks for the part itself', () => {
+    const state = createExpandState();
+    state.entryOf(['a', 0], false);
+    state.revealPart(['a', 0], 'page');
+    expect(state.entryOf(['a', 0]).value.open).toBe(true);
+    expect(state.request.value).toStrictEqual({
+      kind: 'field',
+      path: ['a', 0],
+      origin: 'page',
+      part: true,
+    });
+  });
+
   it('clears a request when it is answered, and only that one', () => {
     const state = createExpandState();
     state.reveal(['a'], 'form');

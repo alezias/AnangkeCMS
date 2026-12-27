@@ -33,10 +33,10 @@ import {
   alsoNamesOf,
   alsoOthersOf,
   besideTargetsOf,
+  type ClickTarget,
   entryOf,
 } from '../model/click-also.ts';
 import {
-  type ClickTarget,
   nearTargetsOf,
   targetOfMark,
   targetsOfClick,
@@ -374,7 +374,7 @@ export function App({
     restoration === undefined || restoration.ready.peek();
   /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
-    { document: documentKey, path }: ClickTarget,
+    { document: documentKey, path, part }: ClickTarget,
     seq: number,
     origin: Origin,
     entriesOf: (open: OpenDocument) => readonly AlsoEntry[],
@@ -395,6 +395,7 @@ export function App({
     });
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody(origin);
+    else if (part) session.expand.revealPart([...path], origin);
     else session.expand.reveal([...path], origin);
   }
   /** Opens a document from a click on a mark that names no field of it, at its top. */
@@ -493,6 +494,14 @@ export function App({
           reads: view.documents,
           read: (key) => session.searchable(key),
           labels: alsoLabels,
+          documentLabel: ({ key, format, value }) => {
+            const collection = collectionOfKey(key) ?? '';
+            const entry = schemaEntries?.get(collection);
+            const name =
+              nameOf?.(key) ??
+              documentName(key, dataOf(isMarkdown(format), value));
+            return `${entry?.singular ?? collectionName(collection, entry?.label)}: ${name}`;
+          },
         })
       : undefined;
   // A click in the preview opens the best field and offers the others under it; with none, a note says so where the click
@@ -523,9 +532,7 @@ export function App({
       if (clickSeq.current !== seq) return;
       // A mark of a whole document gives way to a field the page located below the marked element.
       const marked =
-        named?.path.length === 0 && click.path !== undefined
-          ? undefined
-          : named;
+        named?.path.length === 0 && click.path?.length ? undefined : named;
       let cut = false;
       let several = false;
       let targets: readonly ClickTarget[];
@@ -548,7 +555,7 @@ export function App({
         ...listedRows.metadata,
       ];
       // A mark says what was clicked, not why the item is there, so a marked click asks too. The open document never does.
-      if (marked !== undefined && marked.path.length === 0) {
+      if (marked?.path.length === 0 && click.path === undefined) {
         const openTop = (at: number): Promise<void> =>
           openAtTop(marked.document, at);
         if (
@@ -559,9 +566,11 @@ export function App({
         await openTop(seq);
         return;
       }
-      if (marked !== undefined) targets = [marked];
-      else {
-        targets = await targetsOfClick(click, {
+      // What a mark names opens whatever text is at the place.
+      const { mark: _, ...unmarked } = click;
+      targets = await targetsOfClick(
+        marked === undefined ? click : { ...unmarked, ...marked, text: '' },
+        {
           documents: view.documents,
           read: (key) => session.searchable(key),
           openKey,
@@ -587,8 +596,8 @@ export function App({
           tied: () => {
             several = true;
           },
-        });
-      }
+        },
+      );
       if (clickSeq.current !== seq) return;
       const [first] = targets;
       if (first === undefined) {
@@ -600,8 +609,9 @@ export function App({
       }
       const { path } = click;
       let entriesOf: (open: OpenDocument) => readonly AlsoEntry[];
-      if (
-        marked !== undefined ||
+      if (first.part) entriesOf = () => [];
+      else if (
+        (marked !== undefined && sameFieldPath(first.path, marked.path)) ||
         (path !== undefined &&
           click.document === first.document &&
           sameFieldPath(first.path, path))

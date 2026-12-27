@@ -115,6 +115,7 @@ export type PreviewEvent =
       readonly document: string;
       readonly path: FieldPath;
       readonly text?: string;
+      readonly target?: ClickMessage['target'];
       readonly mark?: string;
     }
   /** One of the editor's shortcuts, typed in the previewed page. */
@@ -451,6 +452,7 @@ export function createPreviewController(
           document: data.document,
           path: [...data.path],
           ...(data.text === undefined ? {} : { text: data.text }),
+          ...(data.target === undefined ? {} : { target: data.target }),
           ...(data.mark === undefined ? {} : { mark: data.mark }),
         };
       }

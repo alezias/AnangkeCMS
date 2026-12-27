@@ -7,7 +7,7 @@ import { rolldown } from 'rolldown';
 import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
-const BUDGET_GZIP_BYTES = 13111;
+const BUDGET_GZIP_BYTES = 14273;
 
 async function bundledProbeChunk(): Promise<Buffer> {
   const bundle = await rolldown({

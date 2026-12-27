@@ -4,8 +4,8 @@ import { proxyData } from '../overlay/data-proxy.ts';
 import {
   declaredPagesOf,
   ownDocumentOf,
-  shownBy,
   type PageEvidence,
+  shownBy,
 } from './own-document.ts';
 
 const entry = (collection: string, id: string) => ({

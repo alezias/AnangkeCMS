@@ -278,13 +278,13 @@ A click in the preview opens the field behind what was clicked. It cannot do tha
 | --- | --- |
 | `products/creatine#price` | this field |
 | `products/creatine#variants[id=90].price` | the field of the list item with that `id`, for a list that skips blank items. `variants[2]` also works: the third item |
-| `products/creatine#variants` | the list, for a text such as "from 18.00" that belongs to no single field |
+| `products/creatine#variants` | the list, at its heading row, for a text such as "from 18.00" that belongs to no single field |
 | `products/creatine` | the document, at its top |
-| `none` | nothing: the click says **Calculated by the site** |
+| `none` | nothing: the click says **Calculated by the site**, also in the empty space of the element. A field that the CMS finds inside the element still opens |
 
 The part before `#` is the document's key: its collection and its id. For a Markdown document, `#body` is the body and any other name is a field of the frontmatter.
 
-The mark of the nearest marked element comes before anything else the click would find, with one exception: a mark with no `#` part gives way to a field that the CMS finds on the clicked element or around it, inside the marked element, so a card marked with its product still opens the product's title from a click on the title. Under a link that covers a card, that is the element beneath, not the link. A mark that names nothing real is ignored, and the report lists it. The page cannot tell that one with no `#` part is such a mark, so a click inside it still does not reach the fields around the marked element. A script may write or change a mark: it is read at each click. A mark on a section also tells the editor which place was clicked when a page shows one item several times.
+The innermost place wins. The mark of the nearest marked element comes before anything the CMS finds around that element, and gives way to what it finds inside it, so a card marked with its product still opens the product's title from a click on the title. On one element the mark comes before the text the element shows, unless that text is part of the list, block or document the mark names. Under a link that covers a card, that is the element beneath, not the link. A mark that names nothing real is ignored, and the report lists it. The page cannot tell such a mark from a real one, so a click inside it does not reach what is around the marked element: the CMS opens the field that the marked element itself shows, or looks for the clicked text. A script may write or change a mark: it is read at each click. A mark on a section also tells the editor which place was clicked when a page shows one item several times.
 
 A preview build sets `import.meta.env.CMS_PREVIEW`. Write marks only when it is set, so your live pages do not show the names of your files:
 

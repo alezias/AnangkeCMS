@@ -1,9 +1,9 @@
 import { fieldTree } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
+import type { ClickTarget } from './click-also.ts';
 import {
   CLICK_TO_EDIT_KEY,
   type ClickContext,
-  type ClickTarget,
   nearTargetsOf,
   type PageClick,
   readClickToEdit,
@@ -203,15 +203,12 @@ describe('a click on a field the page names', () => {
     ...extra,
   });
 
-  it('is that field, with no read for a field that is not a body', async () => {
-    const read = vi.fn(async () => undefined);
-    await expect(
-      targetsOfClick(
-        { ...named(), path: ['data', 'name'] },
-        { ...contextOf([]), read },
-      ),
-    ).resolves.toEqual([{ document: 'blog/a', path: ['data', 'name'] }]);
-    expect(read).not.toHaveBeenCalled();
+  it('is that field, also when the document cannot be read', async () => {
+    const click = { ...named(), path: ['data', 'name'] };
+    for (const documents of [[], [post()]])
+      await expect(
+        targetsOfClick(click, contextOf(documents)),
+      ).resolves.toEqual([{ document: 'blog/a', path: ['data', 'name'] }]);
   });
 
   it('opens a body that holds the clicked text through its formatting', async () => {
@@ -271,6 +268,132 @@ describe('a click on a field the page names', () => {
       await expect(
         targetsOfClick(named({ offset: 0 }), contextOf(documents)),
       ).resolves.toEqual([{ document: 'blog/a', path: ['body'] }]);
+  });
+});
+
+describe('a click in a part', () => {
+  const text = { type: 'string' };
+  const row = {
+    type: 'object',
+    properties: { title: text, price: { type: 'number' }, size: text },
+  };
+  const page = (value: unknown, key = 'pages/one'): SearchableDocument => ({
+    key,
+    format: 'json',
+    value,
+    tree: fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            title: text,
+            rows: { type: 'array', items: row },
+            tags: { type: 'array', items: text },
+          },
+        },
+      },
+      value,
+    }),
+  });
+  const one = () =>
+    page({
+      title: 'Small boats',
+      rows: [
+        { title: 'Red boat', price: 12, size: 'Large' },
+        { title: 'Blue boat', price: 12, size: 'Small' },
+      ],
+      tags: ['Harbor'],
+    });
+  const other = () =>
+    page({ title: 'Opening hours', rows: [], tags: [] }, 'pages/two');
+  const part = {
+    document: 'pages/one',
+    path: ['rows', 1],
+    part: true as const,
+  };
+  const clicked = (
+    words: string,
+    extra: Partial<PageClick> = {},
+    context: Partial<ClickContext> = {},
+  ) =>
+    targetsOfClick(
+      {
+        document: 'pages/one',
+        path: ['rows', 1],
+        text: words,
+        target: 'text',
+        ...extra,
+      },
+      contextOf([one(), other()], context),
+    );
+
+  it.each([
+    ['empty space', 'Blue boat 12', { target: 'other' as const }],
+    ['a picture', 'Blue boat', { target: 'image' as const }],
+    ['a sign', '→', {}],
+    ['a text that no field holds', 'Read more', {}],
+    ['a part of a word', 'mall', {}],
+    ['words of a field elsewhere', 'Opening', {}],
+  ])('opens the part on %s', async (_, words, extra) => {
+    await expect(clicked(words, extra)).resolves.toStrictEqual([part]);
+  });
+
+  it.each([
+    ['a whole text', 'Blue boat', 'title'],
+    ['words of a text', 'Blue', 'title'],
+    ['a number that other rows have too', '12', 'price'],
+  ])('opens the field of the part with %s', async (_, words, key) => {
+    await expect(clicked(words)).resolves.toStrictEqual([
+      { document: 'pages/one', path: ['rows', 1, key] },
+    ]);
+  });
+
+  it('opens a field elsewhere that is the whole text, unless the page shows it in its place', async () => {
+    await expect(clicked('Opening hours')).resolves.toStrictEqual([
+      { document: 'pages/two', path: ['title'] },
+    ]);
+    const shown = probe({ 'pages/two': { body: ['title'] } }, false);
+    await expect(
+      clicked('Opening hours', {}, { shown }),
+    ).resolves.toStrictEqual([part]);
+  });
+
+  it('opens the part when two documents hold the text, and tells of no tie', async () => {
+    const tied = vi.fn();
+    const documents = [
+      one(),
+      other(),
+      page({ title: 'Opening hours', rows: [], tags: [] }, 'pages/three'),
+    ];
+    await expect(
+      targetsOfClick(
+        { ...part, text: 'Opening hours', target: 'text' },
+        contextOf(documents, { tied }),
+      ),
+    ).resolves.toStrictEqual([part]);
+    expect(tied).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a document', []],
+    ['a list', ['rows']],
+    ['a list of texts', ['tags']],
+  ])('takes %s for a part', async (_, path) => {
+    await expect(clicked('Read more', { path })).resolves.toStrictEqual([
+      { ...part, path },
+    ]);
+  });
+
+  it('looks for the text where a mark made the page name what is in no document', async () => {
+    const found = [{ document: 'pages/one', path: ['tags', 0] }];
+    for (const place of [
+      { document: 'pages/nope', path: [] },
+      { document: 'pages/one', path: ['nope'] },
+    ])
+      await expect(
+        clicked('Harbor', { ...place, mark: 'x' }),
+      ).resolves.toStrictEqual(found);
   });
 });
 

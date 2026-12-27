@@ -82,6 +82,7 @@ const context = (over: Partial<HoverContext> = {}): HoverContext => ({
   reads: ['posts/a'],
   read: async () => loadedPost(),
   labels,
+  documentLabel: ({ key }) => `Post: ${key}`,
   ...over,
 });
 
@@ -105,6 +106,38 @@ describe('the name of the field under the pointer', () => {
     [['data', 'blocks', 0, 'text'], 'Code text'],
   ])('is the form label of %j', async (path, name) => {
     expect(await hoverNameOf(post(path), context())).toBe(name);
+  });
+
+  it.each([
+    [[], 'Post: posts/a'],
+    [['data', 'cta'], 'Cta'],
+    [['data', 'links'], 'Links'],
+    [['data', 'links', 0], 'Home'],
+    [['data', 'blocks', 0], 'Code: x'],
+  ])('is the name of the part %j', async (path, name) => {
+    expect(await hoverNameOf(post(path), context())).toBe(name);
+  });
+
+  it('is the kind of a block that has no text', async () => {
+    const found = loadedPost();
+    const value = { data: { blocks: [{ type: 'code' }] }, body: '' };
+    expect(
+      await hoverNameOf(
+        post(['data', 'blocks', 0]),
+        reading({ ...found, value }),
+      ),
+    ).toBe('Code');
+  });
+
+  it('is none on a text of a part that a field of it holds, which a click opens', async () => {
+    const at = (text: string, target: PageHover['target'] = 'text') =>
+      hoverNameOf(post(['data', 'links', 0], { text, target }), context());
+    expect(await at('Home')).toBeUndefined();
+    // Another part's text, a part of a word, a sign, and empty space around the text.
+    expect(await at('Hello')).toBe('Home');
+    expect(await at('Hom')).toBe('Home');
+    expect(await at('→')).toBe('Home');
+    expect(await at('Home', 'other')).toBe('Home');
   });
 
   it('reads the document the page names, and no other', async () => {

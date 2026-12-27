@@ -5,6 +5,7 @@
 // documents are equally good, it is none: the user chooses.
 import { type FieldSegment, markPathOf, parseMark } from 'cms-contract';
 import type { NearPlace } from 'preview-protocol';
+import { type ClickTarget, kindAt } from './click-also.ts';
 import { splitDocuments } from './document-split.ts';
 import { locatorsOf, type ShownFields } from './field-map.ts';
 import {
@@ -61,12 +62,6 @@ export interface PageClick {
   readonly mark?: string;
 }
 
-/** A field a click leads to. */
-export interface ClickTarget {
-  readonly document: string;
-  readonly path: readonly FieldSegment[];
-}
-
 export interface ClickContext {
   /** The documents the page reads: the only ones the text is looked for in. */
   readonly documents: readonly string[];
@@ -112,35 +107,55 @@ function rankOf(
   return seen * 16 + field * 8 + link * 4 + document;
 }
 
+function isInside(match: TextFieldMatch, part: ClickTarget): boolean {
+  return (
+    match.document === part.document &&
+    part.path.every((segment, at) => match.path[at] === segment)
+  );
+}
+
+/** What a search gives: the fields, the best one first, or undefined when documents tie. */
+interface Found {
+  readonly targets: readonly ClickTarget[] | undefined;
+  /** Whether a field is the whole text. */
+  readonly exact: boolean;
+}
+
 /** The matches in documents already read, the best one first: an exact value, then whole words, then a template the text
  *  fills or the number it shows, then parts of words. A template or a number counts only when it is the one match of its
  *  kind and no field holds the text as words; a number only in the page's own document. There are no targets when fields of
- *  different documents are equally good in the first place, which only the page's other content or shared data can be. */
+ *  different documents are equally good in the first place, which only the page's other content or shared data can be.
+ *  `inside` keeps the search to the fields of a part, and leaves out the parts of words. */
 function matchesIn(
   documents: readonly SearchableDocument[],
   { text, target }: PageClick,
   context: ClickContext,
   notBody: string | undefined,
-): {
-  readonly targets: readonly ClickTarget[] | undefined;
-  readonly exact: boolean;
-} {
+  inside?: ClickTarget,
+): Found {
+  const isWanted = (match: TextFieldMatch): boolean =>
+    inside === undefined || isInside(match, inside);
   const literal = textMatchesOf(documents, text)
     .filter((match) => !(match.body && match.document === notBody))
+    .filter(isWanted)
     .map((match) => {
       const read = documents.find((doc) => doc.key === match.document);
       const value = String(getPath(read?.value, match.path));
       const closeness = closenessOf(value, text);
       // Parts of words come after the templates and numbers.
       return { match, tier: closeness === 2 ? 3 : closeness };
-    });
-  const own = documents.find((doc) => doc.key === context.ownKey);
+    })
+    .filter(({ tier }) => inside === undefined || tier < 3);
+  const own = documents.find(
+    (doc) => doc.key === (inside?.document ?? context.ownKey),
+  );
   const written = literal.some(({ tier }) => tier < 2)
     ? []
     : [
         filledMatchesOf(documents, text),
         own === undefined ? [] : numberMatchesOf(own, text),
       ]
+        .map((matches) => matches.filter(isWanted))
         .filter((matches) => matches.length === 1)
         .flatMap((matches) => matches.map((match) => ({ match, tier: 2 })));
   const ranked = [...literal, ...written]
@@ -172,7 +187,7 @@ async function readAll(
 }
 
 /**
- * The fields of the page's documents that hold the clicked text, the best one first, or undefined when documents tie. `notBody` names a document whose body
+ * The fields of the page's documents that hold the clicked text. `notBody` names a document whose body
  * is already known not to hold it. After a finished check of the page, a document it does not show is not read, except the
  * page's own, which may show only what the check cannot find. Without one, the likely documents are read first, and some of
  * the others too when none of those has a field that is the text. The linked document is read with the likely ones.
@@ -181,8 +196,8 @@ async function textTargetsOf(
   click: PageClick,
   context: ClickContext,
   notBody: string | undefined,
-): Promise<readonly ClickTarget[] | undefined> {
-  if (click.text.trim() === '') return [];
+): Promise<Found> {
+  if (click.text.trim() === '') return { targets: [], exact: false };
   const { documents, shown, ownKey, openKey, likely, linked } = context;
   if (shown?.complete === true) {
     const { listed } = splitDocuments(
@@ -190,8 +205,7 @@ async function textTargetsOf(
       shown,
       new Set(ownKey === undefined ? [] : [ownKey]),
     );
-    return matchesIn(await readAll(listed, context), click, context, notBody)
-      .targets;
+    return matchesIn(await readAll(listed, context), click, context, notBody);
   }
   const soon = new Set([...likely, openKey, ownKey]);
   const first = await readAll(
@@ -206,11 +220,11 @@ async function textTargetsOf(
       context,
     )),
   ];
-  if (exact) return matchesIn(near, click, context, notBody).targets;
+  if (exact) return matchesIn(near, click, context, notBody);
   const rest = documents.filter((key) => !soon.has(key) && key !== linked);
   if (rest.length > MOST_OTHERS) context.leftOut?.();
   const others = await readAll(rest.slice(0, MOST_OTHERS), context);
-  return matchesIn([...near, ...others], click, context, notBody).targets;
+  return matchesIn([...near, ...others], click, context, notBody);
 }
 
 /** `textTargetsOf`, with a tie told to the caller and given as no field. */
@@ -219,7 +233,7 @@ async function searchedTargetsOf(
   context: ClickContext,
   notBody: string | undefined,
 ): Promise<readonly ClickTarget[] | undefined> {
-  const targets = await textTargetsOf(click, context, notBody);
+  const { targets } = await textTargetsOf(click, context, notBody);
   if (targets === undefined) context.tied?.();
   return targets;
 }
@@ -273,10 +287,61 @@ export async function nearTargetsOf(
   return targets.filter((one) => one !== undefined);
 }
 
+/** Whether a field of a part holds a text as whole words. */
+export function textIsIn(
+  document: SearchableDocument,
+  path: readonly FieldSegment[],
+  text: string,
+): boolean {
+  const part = { document: document.key, path };
+  return (
+    hasWords(text) &&
+    textMatchesOf([document], text).some(
+      (match) =>
+        isInside(match, part) &&
+        closenessOf(String(getPath(document.value, match.path)), text) < 2,
+    )
+  );
+}
+
+/**
+ * The fields a click in a part leads to, where the page knows no closer field. A click on a text there looks for the text in
+ * the part, then for a field that is the whole text and that the page shows nowhere else. On anything else, and for a text
+ * that is in neither, it is the part.
+ */
+async function targetsInPart(
+  click: PageClick,
+  context: ClickContext,
+  document: SearchableDocument,
+  path: readonly FieldSegment[],
+): Promise<readonly ClickTarget[]> {
+  const part = { document: document.key, path, part: true } as const;
+  if (click.target !== 'text' || !hasWords(click.text)) return [part];
+  const { targets = [] } = matchesIn(
+    [document],
+    click,
+    context,
+    undefined,
+    part,
+  );
+  if (targets.length) return targets;
+  const { targets: [first] = [], exact } = await textTargetsOf(
+    click,
+    context,
+    undefined,
+  );
+  return first &&
+    exact &&
+    !locatorsOf(context.shown, first.document, first.path).body
+    ? [first]
+    : [part];
+}
+
 /**
  * The fields a click leads to: one to open, several to choose from (the best first), or none. A field the page named is
  * the only one. The page names a body for whatever follows it in the same container, so a text the body does not hold,
- * clicked at a place in it, is looked for as if nothing was named; found nowhere else, it is the body's.
+ * clicked at a place in it, is looked for as if nothing was named; found nowhere else, it is the body's. A mark can make
+ * the page name what is in no document: the text is then looked for too.
  */
 export async function targetsOfClick(
   click: PageClick,
@@ -286,9 +351,16 @@ export async function targetsOfClick(
   if (document === undefined || path === undefined)
     return (await searchedTargetsOf(click, context, undefined)) ?? [];
   const named = [{ document, path }];
+  // Such a document is not asked for.
+  const isMadeUp =
+    click.mark !== undefined && !context.documents.includes(document);
+  const read = isMadeUp ? undefined : await context.read(document);
+  const kind = read && kindAt(read, path);
+  if (read && kind === 'part') return targetsInPart(click, context, read, path);
+  if (click.mark !== undefined && kind === undefined)
+    return (await searchedTargetsOf(click, context, undefined)) ?? [];
   if (path.length !== 1 || path[0] !== 'body') return named;
   if (offset === undefined || !hasWords(text)) return named;
-  const read = await context.read(document);
   // A field named `body` of a data file is a field like any other.
   if (read?.tree.body === undefined) return named;
   const body = getPath(read.value, ['body']);

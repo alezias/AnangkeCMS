@@ -21,8 +21,9 @@ import {
 } from './page-nodes.ts';
 
 export interface MapInput extends PageContent {
+  doubted: NonNullable<PageContent['doubted']>;
   /** Whether a person sees nothing of an element. */
-  hidden?: (element: Element) => boolean;
+  hidden(element: Element): boolean;
 }
 
 /** What the page answers for a field:
@@ -63,7 +64,7 @@ const LANDMARKS = 'header, nav, footer, aside';
 export const PICTURES = 'img, picture, svg, video';
 
 export function buildPageMap(input: MapInput) {
-  const { body, own: ownDocument, hidden = () => false } = input;
+  const { body, own: ownDocument, hidden } = input;
   const nodes = createNodes(input);
   const { roots, piecesOf } = nodes;
   const isOwn = (node: MapNode): boolean => node.document === ownDocument;
@@ -82,7 +83,7 @@ export function buildPageMap(input: MapInput) {
     let mark = owner;
     for (const node of upFrom(element, body)) {
       const now = owners.get(node);
-      if (now === owner || now === SEVERAL) return;
+      if (now === owner) return;
       if (now !== undefined) mark = SEVERAL;
       owners.set(node, mark);
     }
@@ -139,14 +140,13 @@ export function buildPageMap(input: MapInput) {
     for (const member of members)
       for (const { element, weight } of piecesOf(member)) {
         if (!weight || owners.get(element) !== member) continue;
-        const row = outermost(owners, element).parentElement;
-        if (row)
-          rows.set(
-            row,
-            [undefined, member].includes(rows.get(row) as MapNode | undefined)
-              ? member
-              : SEVERAL,
-          );
+        const row = outermost(owners, element).parentElement as Element;
+        rows.set(
+          row,
+          [undefined, member].includes(rows.get(row) as MapNode | undefined)
+            ? member
+            : SEVERAL,
+        );
       }
     return { members, owners, rows };
   });
@@ -166,33 +166,36 @@ export function buildPageMap(input: MapInput) {
   };
   // Where another field is known to stand, nothing is left open.
   const known = new Set(input.evidence.map(({ element }) => element));
-  for (const { document, path, element } of input.doubted ?? []) {
+  for (const { document, path, element } of input.doubted) {
     if (known.has(element)) continue;
     doubt(collectionOf(document), element, document);
     for (const [depth, key] of path.entries()) {
       const list = nodes.nearest({ document, path: path.slice(0, depth) });
-      if (typeof key === 'number' && list?.path.length === depth)
-        doubt(list, element, key);
+      if (list?.path.length === depth) doubt(list, element, key);
     }
   }
   /** Whether an element that stands for an item may hold a sibling of it: one was at a position in it that now shows
    *  something else, and does not stand beside it. */
   const isUnsure = (node: MapNode, element: Element): boolean => {
     const of = placed(node).item ? familyOf(node) : undefined;
-    if (of === undefined || marksOf(node).includes(element)) return false;
-    return [...(doubts.get(of)?.get(element) ?? [])].some((member) => {
-      const sibling =
-        typeof of === 'string'
-          ? roots.get(member as string)
-          : of.children.get(member as number);
-      return (
-        sibling !== node &&
-        !(sibling ? placesOf(sibling) : []).some(
-          (place) =>
-            place !== element && place.parentElement === element.parentElement,
-        )
-      );
-    });
+    if (marksOf(node).includes(element)) return false;
+    return [...(doubts.get(of as MapNode)?.get(element) ?? [])].some(
+      (member) => {
+        const sibling =
+          typeof of === 'string'
+            ? roots.get(member as string)
+            : of?.children.get(member as number);
+        return (
+          sibling !== node &&
+          !(
+            sibling &&
+            placesOf(sibling).some(
+              ({ parentElement }) => parentElement === element.parentElement,
+            )
+          )
+        );
+      },
+    );
   };
 
   // Places.
@@ -210,10 +213,9 @@ export function buildPageMap(input: MapInput) {
   /** The deepest elements that hold one of each of these lists. */
   const covering = (
     lists: readonly (readonly Element[])[],
-    own = false,
+    own: boolean,
   ): Element[] => {
     const [first = []] = lists;
-    if (lists.length < 2 && first.length < 2) return [...first];
     const held = new Map<Element, number>();
     for (const list of lists)
       for (const element of countIn(body, list).keys())
@@ -257,12 +259,13 @@ export function buildPageMap(input: MapInput) {
   interface Places {
     /** The elements that stand for the node, the best first. */
     all: Element[];
-    /** Where an item shows again, not beside its siblings: a chosen item's name in a heading. */
+    /** Everywhere an item shows, also not beside its siblings: a chosen item's name in a heading. */
     echoes: Element[];
     /** Whether siblings bound the places. */
     item: boolean;
   }
-  const NOWHERE: Places = { all: [], echoes: [], item: false };
+  const NONE: Element[] = [];
+  const NOWHERE: Places = { all: NONE, echoes: NONE, item: false };
   // Two documents can name each other.
   const placed = once(findPlaces, NOWHERE);
   const placesOf = (node: MapNode): readonly Element[] => placed(node).all;
@@ -291,13 +294,7 @@ export function buildPageMap(input: MapInput) {
         : partPlaces(node, within);
     })();
     // A mark is the site's own word, wherever it stands.
-    const marks = marksOf(node);
-    if (!marks.length) return found;
-    const isField = !isGroup(node) && node.target === undefined;
-    return {
-      ...found,
-      all: isField ? [...new Set([...marks, ...found.all])] : marks,
-    };
+    return { ...found, all: [...new Set([...marksOf(node), ...found.all])] };
   }
 
   /** The elements that the site marked for a node. */
@@ -317,32 +314,29 @@ export function buildPageMap(input: MapInput) {
     const items = within(
       [...list.children.values()].flatMap((item) => placesOf(item).slice(0, 1)),
     );
-    const all = covering(items.map((place) => [place]));
-    return all.some((place) =>
-      bounds.some((bound) => place !== bound && place.contains(bound)),
-    )
-      ? [...bounds]
-      : all;
+    const all = covering(
+      items.map((place) => [place]),
+      isOwn(list),
+    );
+    return bounds.some((bound) => all[0]?.contains(bound)) ? [...bounds] : all;
   }
 
   /** By element, the documents that it is the card of. The page's own document has the page, not a card. */
-  let cards: Map<Element, string[]> | undefined;
-  const cardsOf = (): Map<Element, string[]> => {
-    if (cards) return cards;
-    cards = new Map();
+  const cardsOf = once<void, Map<Element, string[]>>(() => {
+    const cards = new Map<Element, string[]>();
     for (const root of roots.values())
       if (!isOwn(root) && placed(root).item)
         for (const place of placesOf(root))
           if (!isUnsure(root, place)) push(cards, place, root.document);
     return cards;
-  };
+  }, new Map());
   /** Whether an element stands in the card of another document, which does not name this one. */
   const isInOther = (document: string, element: Element): boolean => {
     for (const node of upFrom(element, body)) {
       const card = cardsOf().get(node);
       if (card)
-        return ![document, ...(nodes.namers.get(document) ?? [])].some((one) =>
-          card.includes(one),
+        return !card.some(
+          (one) => one === document || nodes.namers.get(document)?.has(one),
         );
     }
     return false;
@@ -353,7 +347,7 @@ export function buildPageMap(input: MapInput) {
   function fieldPlaces(node: MapNode): Element[] {
     const trust = ({ presence, element }: Evidence): number =>
       (presence === 'label' ? 1 : 0) +
-      (node.evidence.length > 1 && isInOther(node.document, element) ? 2 : 0);
+      (isInOther(node.document, element) ? 2 : 0);
     const levels = new Map<number, Element[]>();
     for (const one of node.evidence) push(levels, trust(one), one.element);
     return [
@@ -374,7 +368,7 @@ export function buildPageMap(input: MapInput) {
   ): Element[] {
     const named = roots.get(target);
     if (!named || !around) return [];
-    const near = place ? shownIn(named, node, regionOf(around, place)) : [];
+    const near = place ? shownIn(named, regionOf(around, place)) : [];
     if (near.length) return near;
     const all = placesOf(named);
     // A field in no part of its document takes the document's place wherever it is, but for a card, which shows the one
@@ -385,22 +379,18 @@ export function buildPageMap(input: MapInput) {
     return anywhere && isShown(node) ? [...all] : [];
   }
 
-  /** Where a region shows the document that a field in it names. A place that also holds a text of the naming document is
-   *  that one's: what holds the named document's fields there is taken instead. */
-  function shownIn(
-    named: MapNode,
-    { document }: MapNode,
-    region: Element,
-  ): Element[] {
+  /** Where a region shows the document that a field in it names: its places there, or what holds the fields of it that are
+   *  there. */
+  function shownIn(named: MapNode, region: Element): Element[] {
     const { all, echoes } = placed(named);
     const near = [...all, ...echoes].filter((place) => region.contains(place));
-    const theirs = nodes.countsOf(document);
-    if (near.length && !near.some((place) => theirs.has(place))) return near;
+    if (near.length) return near;
     return covering(
       byField(
         piecesOf(named).filter(({ element }) => region.contains(element)),
       ),
-    ).slice(0, 1);
+      isOwn(named),
+    );
   }
 
   /** The largest element around a place that holds nothing else of the node's document. A place that siblings bound is that
@@ -449,7 +439,7 @@ export function buildPageMap(input: MapInput) {
         return named ? [placesOf(named)] : [];
       });
       return isShown(node) && shown.every(({ length }) => length === 1)
-        ? { ...NOWHERE, all: covering(shown) }
+        ? { ...NOWHERE, all: covering(shown, isOwn(node)) }
         : NOWHERE;
     }
     const all = covering(fields, isOwn(node));
@@ -461,10 +451,10 @@ export function buildPageMap(input: MapInput) {
         const region = regionOf(node, place);
         const named = [...targets].flatMap((target) => {
           const root = roots.get(target);
-          const shown = root ? shownIn(root, node, region) : [];
+          const shown = root ? shownIn(root, region) : [];
           return shown.length ? [shown] : [];
         });
-        return covering([[place], ...named])[0] ?? place;
+        return covering([[place], ...named], isOwn(node))[0] ?? place;
       }),
     };
   }
@@ -502,9 +492,8 @@ export function buildPageMap(input: MapInput) {
     );
     const amount = (place: Element): number => amounts.get(place) ?? 0;
     const beside = near.filter((place) => {
-      const row = outermost(owners, place).parentElement;
-      const other = row ? rows.get(row) : undefined;
-      return other !== undefined && other !== node;
+      const row = outermost(owners, place).parentElement as Element;
+      return rows.get(row) !== node;
     });
     // Beside no sibling: the place with the most of its fields.
     const most = Math.max(...near.map(amount));
@@ -513,15 +502,16 @@ export function buildPageMap(input: MapInput) {
     ).sort((a, b) => amount(b) - amount(a));
     return {
       all,
-      echoes: every.filter((place) => !all.includes(place)),
+      echoes: every,
       item: true,
     };
   }
 
   /** A document is a part of the one that names it: its place ends where that one has a text. */
   function isUnnamedPart({ document }: MapNode): (element: Element) => boolean {
-    const theirs = [...(nodes.namers.get(document) ?? [])].map(nodes.countsOf);
-    return (element) => !theirs.some((counts) => counts.has(element));
+    const theirs = nodes.namers.get(document);
+    return (element) =>
+      !theirs || ![...theirs].some((one) => nodes.countsOf(one).has(element));
   }
 
   // From a field to its element.
@@ -532,11 +522,11 @@ export function buildPageMap(input: MapInput) {
     if (place.contains(main)) return true;
     if (!main.contains(place)) return false;
     for (let node = place; node !== main; node = node.parentElement as Element)
-      for (const other of Array.from(node.parentElement?.children ?? []))
+      for (const other of Array.from((node.parentElement as Element).children))
         if (
           other !== node &&
           !other.matches(`${LANDMARKS}, script, style, template`) &&
-          (other.textContent?.trim() ||
+          (other.textContent.trim() ||
             other.matches(PICTURES) ||
             other.querySelector(PICTURES))
         )
@@ -582,14 +572,29 @@ export function buildPageMap(input: MapInput) {
   /** The place that stands for a node now: the first that is seen. */
   const placeOf = (node: MapNode): Element | undefined => {
     const all = placesOf(node);
+    const isSeen = (element: Element): boolean => !isAway(node, element);
+    const texts = node.evidence.filter(({ presence }) => presence === 'text');
+    /** A label on an element around a text of the node names that text: a button whose words are hidden. */
+    const isBeside = (element: Element): boolean =>
+      node.evidence.some(
+        (one) => one.element === element && one.presence === 'label',
+      ) && !texts.some((one) => element.contains(one.element));
     // An echo that is seen shows the value better than a place that is not.
-    const echoes = node.evidence.flatMap(({ presence, element }) =>
-      presence === 'label' || isGroup(node) ? [] : [element],
-    );
-    return all.length
-      ? ([...all, ...echoes].find((element) => !isAway(node, element)) ??
-          all[0])
-      : undefined;
+    const echoes = isGroup(node)
+      ? []
+      : node.evidence
+          .map(({ element }) => element)
+          .filter((element) => !isBeside(element));
+    const place = [...all, ...echoes].find(isSeen) ?? all[0];
+    // A label beside a text that nobody sees now, such as a picture's words that repeat a title, does not show that text.
+    return place &&
+      all.length &&
+      isBeside(place) &&
+      !texts.some((one) => isSeen(one.element))
+      ? (texts[0]?.element ?? place)
+      : all.length
+        ? place
+        : undefined;
   };
 
   const resolve = (document: string, path: FieldPath): Answer => {

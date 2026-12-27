@@ -115,20 +115,22 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
-    chunk that says which field a click in the preview stands for, loaded when
-    edit-clicks turns on, imports nothing and stays under 2050 B gzipped
-    (measured 1972 B; 2050: a click also says what stands around it and around
-    the other copies of its document; raised from 1650).
+    chunk that finds the element a click is aimed at and the block of a Markdown
+    body, loaded when edit-clicks turns on, imports nothing and stays under
+    1511 B gzipped (measured 1211 B; lowered from 2050 when the page map took
+    over which field an element stands for, and what stands around it).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 13111 B gzipped (measured 12811 B;
+    first page that takes them, stays under 14273 B gzipped (measured 13973 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
     input, and from 8730 for what each position says for the page map: how the
     value is present there, and the text of an element that shows it, and from
     8990 for the page map itself, which decides where every field stands in
-    place of the older rules).
+    place of the older rules, and from 13111 for the clicks and hovers that the
+    map answers and for what stands around a click, both from the click chunk or
+    in place of its rules).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
@@ -142,7 +144,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 139712 B, budget 140012 B), because the browser downloads the
+    budget (measured 140250 B, budget 140550 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -383,6 +385,9 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     preview that shows a field hidden at this one (the search through the sizes,
     the note and its link in both languages), and for a form whose icons and
     marks follow the page's own answers: 1053 B on top of the 138659 B before it.
+    It was set to 140550 B, the measured size plus 300 B, for a click on the
+    empty space of a part, which opens the part at its heading row, and the name
+    of that part under a resting pointer: 538 B on top of the 139712 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

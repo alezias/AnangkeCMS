@@ -122,7 +122,7 @@ export function pageOf(
         nowOf(addressOf(field), kind),
         locator.attribute,
       ),
-    marked: fieldOf,
+    marked: (mark) => (mark === 'none' ? undefined : fieldOf(mark)),
   });
   const input: MapInput = {
     ...found,

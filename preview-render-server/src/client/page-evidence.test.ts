@@ -78,7 +78,25 @@ describe('evidenceOf', () => {
       doubted: [],
       head: [],
       markdown: new Set(),
+      bodies: [],
     });
+  });
+
+  it('lists the positions of the bodies, and takes no other field for one', () => {
+    const found = evidence(
+      '<ul><li id="b" title="x">One</li></ul><p>Two</p><p>Three</p><p>Four</p>',
+      '<body><ul><li title="xcms1x">xcms1x One</li></ul><p>xcms2x Two</p><p>xcms3x Three</p><p>xcms4x Four</p></body>',
+      {
+        xcms1x: token(['body'], 'markdown', { list: true }),
+        xcms2x: token(['body']),
+        xcms3x: token(['lead'], 'markdown'),
+        xcms4x: token(['body', 0], 'markdown'),
+      },
+    );
+    expect(found.bodies).toEqual([
+      { document: DOCUMENT, path: ['body'], element: byId('b'), list: true },
+    ]);
+    expect([...found.markdown]).toEqual([DOCUMENT]);
   });
 
   it('names the fields in the head and the Markdown documents', () => {
@@ -194,6 +212,15 @@ describe('evidenceOf', () => {
       expect(found.evidence.map(({ element }) => element)).toEqual([byId('t')]);
     });
 
+    it('is searched for where only a part of the text is in an element of its own', () => {
+      const found = evidence(
+        '<p id="p" class="changed">A <b>boat</b></p><h2>x</h2>',
+        '<body><h2>xcms1x A boat</h2><p></p></body>',
+        { xcms1x: token(['title']) },
+      );
+      expect(found.evidence.map(({ element }) => element)).toEqual([byId('p')]);
+    });
+
     it('is searched for by the text of the link when it is an address', () => {
       const found = evidence(
         '<a class="changed" href="/b">Other</a><a id="a" href="/a">Read on</a>',
@@ -277,7 +304,15 @@ describe('evidenceOf', () => {
         xcms4x: token(['alone'], 'image'),
       },
     );
+    // Its words are the same whichever file is in use.
+    const words = evidence(
+      '<picture><source srcset="/b"><img alt="A boat"></picture>',
+      '<body><picture><source srcset="/b"><img alt="xcms1x A boat"></picture></body>',
+      { xcms1x: token(['alt']) },
+    );
     vi.restoreAllMocks();
+    expect(words.evidence).toHaveLength(1);
+    expect(words.evidence[0]).not.toHaveProperty('unused');
     expect(found.evidence.map(({ path, unused }) => [path[0], unused])).toEqual(
       [
         ['wide', true],
@@ -346,6 +381,14 @@ describe('isUnseen', () => {
   ])('a box of %i by %i: %s', (width, height, answer) => {
     box = { width, height };
     expect(unseen('p')).toBe(answer);
+  });
+
+  it('sees an element with no box of its own, as what it holds can have one', () => {
+    const element = byId('p') as Element;
+    element.setAttribute('style', 'display:contents');
+    element.getClientRects = () => [] as unknown as DOMRectList;
+    element.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
+    expect(unseen('p')).toBe(false);
   });
 
   it('sees an element that only holds a picture, whatever its own box', () => {

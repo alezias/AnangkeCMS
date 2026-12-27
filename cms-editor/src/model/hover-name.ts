@@ -7,7 +7,8 @@ import {
   markPathOf,
   parseMark,
 } from 'cms-contract';
-import { type AlsoLabels, fieldLabelOf } from './click-also.ts';
+import { type AlsoLabels, fieldLabelOf, kindAt } from './click-also.ts';
+import { type PageClick, textIsIn } from './click-to-edit.ts';
 import { sameFieldPath } from './field-map.ts';
 import {
   bodyHolds,
@@ -23,6 +24,8 @@ export interface PageHover {
   readonly path: readonly FieldSegment[];
   /** For a body, the text of the block under the pointer. */
   readonly text?: string;
+  /** What is under the pointer, as a click there would say. */
+  readonly target?: PageClick['target'];
   /** The `data-cms` mark at the place. */
   readonly mark?: string;
 }
@@ -33,6 +36,8 @@ export interface HoverContext {
   /** Reads a document once and keeps it; undefined when it cannot be read. It opens nothing. */
   readonly read: (key: string) => Promise<SearchableDocument | undefined>;
   readonly labels: AlsoLabels;
+  /** The name of a whole document, with its kind. */
+  readonly documentLabel: (document: SearchableDocument) => string;
 }
 
 /** Whether a click on a marked place still opens the field the page found there. */
@@ -55,9 +60,9 @@ function markAllows(
 
 export async function hoverNameOf(
   hover: PageHover,
-  { reads, read, labels }: HoverContext,
+  { reads, read, labels, documentLabel }: HoverContext,
 ): Promise<string | undefined> {
-  const { document, path, text, mark } = hover;
+  const { document, path, text, target, mark } = hover;
   // Only a document of the page is read, and none for a place where a click opens no field.
   if (mark === MARK_NONE || !reads.includes(document)) return undefined;
   const known = await read(document);
@@ -75,5 +80,15 @@ export async function hoverNameOf(
     )
       return undefined;
   }
-  return fieldLabelOf(known, path, labels);
+  // On a text of a part, a click opens the field that holds the text.
+  if (
+    target === 'text' &&
+    text !== undefined &&
+    kindAt(known, path) === 'part' &&
+    textIsIn(known, path, text)
+  )
+    return undefined;
+  return path.length === 0
+    ? documentLabel(known)
+    : fieldLabelOf(known, path, labels);
 }

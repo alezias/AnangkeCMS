@@ -5,7 +5,7 @@
 
 import type { FieldNode, FieldSegment } from 'cms-contract';
 import { fieldsOf, hiddenDepthOf, stepLabelsOf } from './breadcrumbs.ts';
-import type { ClickTarget } from './click-to-edit.ts';
+import type { ClickTarget } from './click-also.ts';
 import type { DocumentSession } from './document-session.ts';
 import type { SearchableDocument } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';

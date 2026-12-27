@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import type { ClickTarget } from '../model/click-to-edit.ts';
+import type { ClickTarget } from '../model/click-also.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { usageButtonsOf } from '../model/usage-places.ts';

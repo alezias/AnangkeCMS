@@ -851,6 +851,17 @@ describe('App click-to-field', () => {
       expect(root.querySelector('.also')).toBeNull();
     });
 
+    it('opens a marked document that the page named as a whole at its heading, whatever the text', async () => {
+      const { session, click } = mount(pages, ['pages/one']);
+      await clickOn(click, { ...marked('pages/one', 'One'), path: [] });
+      await vi.waitFor(() =>
+        expect(
+          document.activeElement?.hasAttribute('data-document-heading'),
+        ).toBe(true),
+      );
+      expect(session.current.value?.key).toBe('pages/one');
+    });
+
     it.each(['../x#title', 'pages/nope#title'])(
       'asks the server for no document that a mark such as %s makes up',
       async (mark) => {
@@ -870,6 +881,24 @@ describe('App click-to-field', () => {
       },
     );
 
+    it('looks for the text where a mark made the page name what is in no document', async () => {
+      const server = serverFetch(pages);
+      const asked: string[] = [];
+      const { click } = mount(pages, ['pages/one'], (url, init) => {
+        asked.push(url);
+        return server(url, init);
+      });
+      await clickOn(click, {
+        ...marked('pages/nope', 'One'),
+        document: 'pages/nope',
+        path: [],
+      });
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-title'),
+      );
+      expect(asked.filter((url) => url.includes('nope'))).toStrictEqual([]);
+    });
+
     it('says that the site works it out, and opens nothing', async () => {
       const { root, session, click } = mount(pages, ['pages/one']);
       await clickOn(click, marked('none'));
@@ -877,6 +906,48 @@ describe('App click-to-field', () => {
       expect(session.current.value).toBeUndefined();
     });
   });
+
+  it.each([
+    ['named by the page', { path: ['data', 'box'] }],
+    ['named by a mark', { mark: 'docs/a#box' }],
+  ])(
+    'opens a part %s at its heading row, and outlines it in the page',
+    async (_, named) => {
+      const { root, click, shell } = mount(
+        {
+          'docs/a': {
+            format: 'md',
+            value: {
+              data: {
+                title: 'Top',
+                box: { hero: { type: 'plain', title: 'Big' } },
+              },
+              body: '',
+            },
+          },
+        },
+        ['docs/a'],
+      );
+      await clickOn(click, {
+        ...textClick('Big Words'),
+        target: 'other',
+        document: 'docs/a',
+        path: [],
+        ...named,
+      });
+      await vi.waitFor(() =>
+        expect(document.activeElement?.tagName).toBe('SUMMARY'),
+      );
+      expect(document.activeElement?.textContent).toBe('Box');
+      expect(document.activeElement?.hasAttribute('data-arrival')).toBe(true);
+      expect(shell.highlight).toHaveBeenLastCalledWith('docs/a', [
+        'data',
+        'box',
+      ]);
+      expect(shell.scrollTo).not.toHaveBeenCalled();
+      expect(root.querySelector('.also')).toBeNull();
+    },
+  );
 
   it('notes over the frame that there is nothing to edit, until the next click', async () => {
     const { root, session, click } = mount(
@@ -1166,7 +1237,12 @@ describe('App click-to-field', () => {
     const first = deferred<Response>();
     const second = deferred<Response>();
     const { calls, fetchImpl } = scriptedFetch({
-      'pages/one': [() => first.promise, () => second.promise],
+      // Each click first reads what its path is.
+      'pages/one': [
+        () => first.promise,
+        () => second.promise,
+        () => jsonDocument('pages/one', { title: 'Title', shared: 'Shared' }),
+      ],
     });
     const { session, click } = mount({}, ['pages/one'], fetchImpl);
     await clickOn(click, {
@@ -1232,6 +1308,20 @@ describe('App: the name for a resting pointer', () => {
       value: { data: { title: 'Other' }, body: '' },
     },
   };
+
+  it('is the kind and the name of a whole document', async () => {
+    const { hovers } = mount(
+      documents,
+      ['posts/a'],
+      serverFetch(documents),
+      true,
+    );
+    await vi.waitFor(async () =>
+      expect(await hovers.at(-1)?.({ document: 'posts/a', path: [] })).toBe(
+        'Posts: Hello',
+      ),
+    );
+  });
 
   it('is the field label, after one read of the document for a block and a body, and opens nothing', async () => {
     const fetchImpl = vi.fn(serverFetch(documents));
