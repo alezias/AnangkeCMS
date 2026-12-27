@@ -7,7 +7,6 @@ import { stepNodesOf } from './breadcrumbs.ts';
 import { type DraftEntry, sameValue } from './draft-store.ts';
 import { sameFieldPath } from './field-map.ts';
 import { isMarkdown } from './field-values.ts';
-import { savedRowsOf } from './missing.ts';
 import { type FieldPath, getPath, setPath } from './paths.ts';
 import { withSamples } from './samples.ts';
 
@@ -15,6 +14,8 @@ type Drafts = ReadonlyMap<string, Pick<DraftEntry, 'value' | 'dirty'>>;
 
 /** Something the site refused: while the draft has `value` at `at`, the copy has `old` at `put`, or nothing (`out`). */
 interface Hold {
+  /** The newest draft it was held for. */
+  readonly from: unknown;
   readonly at: FieldPath;
   readonly value: unknown;
   readonly put: FieldPath;
@@ -123,6 +124,50 @@ function pagePathOf(
   );
 }
 
+/** The place that the row at `index` had in the rows before, or undefined when it had none or that cannot be told. */
+function rowBefore(
+  before: unknown,
+  rows: readonly unknown[],
+  index: number,
+): number | undefined {
+  if (!Array.isArray(before)) return undefined;
+  const oneEdited =
+    rows.length === before.length &&
+    rows.filter((row, at) => row !== before[at]).length === 1;
+  if (oneEdited) return index;
+  const at = before.indexOf(rows[index]);
+  // Two rows of the same text are not told apart once the list has changed.
+  if (at !== before.lastIndexOf(rows[index])) return undefined;
+  if (at !== -1) return at;
+  const equal = before.findIndex((row) => sameValue(row, rows[index]));
+  if (equal !== -1) return equal;
+  // A changed row is the only one that is gone, when no other is.
+  const gone = before.filter((old) => !rows.some((row) => sameValue(old, row)));
+  return rows.length === before.length && gone.length === 1
+    ? before.indexOf(gone[0])
+    : undefined;
+}
+
+/** The path that a field of the draft `to` had in the draft `from`; undefined when a row on it was not there. */
+function pathBefore(
+  from: unknown,
+  to: unknown,
+  path: FieldPath,
+): FieldPath | undefined {
+  const found: FieldSegment[] = [];
+  for (const [depth, segment] of path.entries()) {
+    const before = getPath(from, found);
+    const rows = getPath(to, path.slice(0, depth));
+    const at =
+      typeof segment === 'number' && Array.isArray(rows) && rows !== before
+        ? rowBefore(before, rows, segment)
+        : segment;
+    if (at === undefined) return undefined;
+    found.push(at);
+  }
+  return found;
+}
+
 /** Whether the check named an empty image, which it does beside any other refusal and which a render draws. */
 function isDrawnImage(
   node: FieldNode | undefined,
@@ -139,7 +184,7 @@ function isDrawnImage(
  *  value or can be left out. Undefined when there is none. */
 function holdOf(
   { draft, sent, tree, root }: Copy,
-  good: unknown,
+  good: Copy | undefined,
   path: FieldPath,
   toDraft: (path: FieldPath) => FieldPath,
 ): Hold | undefined {
@@ -155,33 +200,31 @@ function holdOf(
   )
     return undefined;
   // The good value of each step of the path; a row that the good value lacks, and all in it, has none.
-  const steps = [{ now: sent, old: good, known: good !== undefined }];
+  const steps = [{ now: sent, old: good?.sent, known: good !== undefined }];
   for (const [index, segment] of path.entries()) {
-    const { now, old, known } = steps[index] as (typeof steps)[number];
-    const next = getPath(now, [segment]);
-    if (typeof segment === 'number' && Array.isArray(now)) {
-      const item = nodeAt(index + 1);
-      const type = item?.kind === 'union' ? item.discriminator : undefined;
-      const rows = savedRowsOf(now, old, type);
-      const same = getPath(old, [segment]);
-      // Typing changes no row's place, so a row that shares no value with a good one is the one at its place.
-      const row =
-        rows[segment] ??
-        (Array.isArray(old) &&
-        old.length === now.length &&
-        !rows.includes(same) &&
-        (type === undefined || getPath(same, [type]) === getPath(next, [type]))
-          ? same
-          : undefined);
-      steps.push({ now: next, old: row, known: known && row !== undefined });
-    } else steps.push({ now: next, old: getPath(old, [segment]), known });
+    const step = steps[index] as (typeof steps)[number];
+    const now = getPath(step.now, [segment]);
+    const before =
+      step.known &&
+      pathBefore(good?.draft, draft, toDraft(path.slice(0, index + 1)));
+    const place = before ? pagePathOf(good, before) : undefined;
+    const old = place && getPath(good?.sent, place);
+    const item = nodeAt(index + 1);
+    // A block of another type is another block.
+    const known =
+      place !== undefined &&
+      (typeof segment !== 'number' ||
+        item?.kind !== 'union' ||
+        getPath(old, [item.discriminator]) ===
+          getPath(now, [item.discriminator]));
+    steps.push({ now, old, known });
   }
   for (let depth = path.length; depth >= root.length; depth--) {
     const { now, old, known } = steps[depth] as (typeof steps)[number];
     const put = toDraft(path.slice(0, depth));
     if (known) {
       if (!sameValue(now, old))
-        return { at: put, value: getPath(draft, put), put, old };
+        return { from: draft, at: put, value: getPath(draft, put), put, old };
       continue;
     }
     const list = nodeAt(depth - 1);
@@ -195,6 +238,7 @@ function holdOf(
     ) {
       const at = toDraft(path);
       return {
+        from: draft,
         at,
         value: getPath(draft, at),
         put: whole ? [] : put,
@@ -248,7 +292,7 @@ export function createPreviewCopies(deps: {
   let lifted: typeof held | undefined;
   const filled = new Map<string, Filled>();
   /** The last copy of each draft that the site took. */
-  const good = new Map<string, unknown>();
+  const good = new Map<string, Copy>();
   let made: ReadonlyMap<string, Copy> = new Map();
   let sent = made;
   /** The newest copies made since `lift`. */
@@ -312,9 +356,14 @@ export function createPreviewCopies(deps: {
         // A later call has begun: what is held is its to say.
         if (mine !== turn) return undefined;
         if (!found) continue;
-        const holds = (held.get(key) ?? []).filter((hold) =>
-          sameValue(getPath(value, hold.at), hold.value),
-        );
+        // A hold of a row that changed place goes: a refusal of the row where it is now makes it again.
+        const holds = (held.get(key) ?? [])
+          .filter(
+            ({ from, at, value: refused }) =>
+              sameFieldPath(pathBefore(from, value, at) ?? [], at) &&
+              sameValue(getPath(value, at), refused),
+          )
+          .map((hold) => ({ ...hold, from: value }));
         held.set(key, holds);
         const copy = without(found.full, holds);
         copies.set(key, { ...found, sent: copy, holds });
@@ -346,10 +395,15 @@ export function createPreviewCopies(deps: {
         );
         const mark = { ...error, path: at.slice(copy.root.length) };
         if (wrote) own.push(mark);
-        const saved = good.get(key) ?? deps.savedOf(key);
+        const { saved } = copy;
+        const last =
+          good.get(key) ??
+          (saved === undefined
+            ? undefined
+            : { ...copy, draft: saved, sent: saved, holds: [] });
         // A refusal of a saved document that names no field says nothing of what to hold back.
-        if (error.path.length === 0 && saved !== undefined) continue;
-        const hold = holdOf(copy, saved, path, (from) =>
+        if (error.path.length === 0 && last) continue;
+        const hold = holdOf(copy, last, path, (from) =>
           draftPathOf(copy, from),
         );
         if (!hold) continue;
@@ -367,7 +421,7 @@ export function createPreviewCopies(deps: {
       if (sent === trial) lifted = undefined;
       for (const key of documents) {
         const copy = sent.get(key);
-        if (copy?.sent !== undefined && made.has(key)) good.set(key, copy.sent);
+        if (copy?.sent !== undefined && made.has(key)) good.set(key, copy);
       }
     },
     holding,
