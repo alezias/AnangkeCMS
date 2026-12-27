@@ -117,7 +117,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
     chunk that says which field a click in the preview stands for, loaded when
     edit-clicks turns on, imports nothing and stays under 2050 B gzipped
-    (measured 1913 B; 2050: a click also says what stands around it and around
+    (measured 1972 B; 2050: a click also says what stands around it and around
     the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
