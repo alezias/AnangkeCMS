@@ -254,11 +254,11 @@ export const es: Strings = {
   publishInvalid: 'No se publicó: hay un documento no válido.',
   publishBuildFailed: 'No se publicó. El sitio dice:',
   publishPushFailed:
-    'No se publicó: el repositorio no aceptó los cambios. Avisa al desarrollador del sitio.',
+    'No se publicó: los cambios no llegaron al repositorio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
   publishPushRejected:
     'No se publicó: el sitio está cambiando en el repositorio. Inténtalo de nuevo en un momento.',
   publishSyncFailed:
-    'No se publicó: no se pudo leer la última versión del sitio. Inténtalo de nuevo.',
+    'No se publicó: no se pudieron unir los cambios guardados con la última versión del sitio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
   publishFailedUnexpectedly:
     'La publicación falló por un error inesperado. Inténtalo de nuevo.',
   publishBusy:

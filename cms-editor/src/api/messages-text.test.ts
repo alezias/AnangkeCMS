@@ -358,10 +358,15 @@ describe('publish messages', () => {
     [
       'sync-failed',
       { message: 'From the server' },
-      'The publish did not happen: the latest version of the site could not be read. Try again.',
+      "The publish did not happen: the saved changes could not be joined with the latest version of the site. Try again. If it happens again, tell the site's developer.",
     ],
     [
       'publish-failed',
+      { message: 'From the server' },
+      'The publish failed unexpectedly. Try again.',
+    ],
+    [
+      'bundle-invalid',
       { message: 'From the server' },
       'The publish failed unexpectedly. Try again.',
     ],
@@ -379,7 +384,7 @@ describe('publish messages', () => {
     ).toEqual([
       {
         level: 'error',
-        text: "The publish did not happen: the repository did not accept the changes. Tell the site's developer.",
+        text: "The publish did not happen: the changes did not reach the repository. Try again. If it happens again, tell the site's developer.",
       },
     ]);
   });

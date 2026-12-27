@@ -358,6 +358,7 @@ function codedPublishMessages(
       return [at('error', strings.publishPushRejected)];
     case 'sync-failed':
       return [at('error', strings.publishSyncFailed)];
+    case 'bundle-invalid':
     case 'publish-failed':
       return [at('error', strings.publishFailedUnexpectedly)];
     case 'busy':

@@ -281,11 +281,11 @@ export interface Strings {
   readonly publishInvalid: string;
   /** The failed build of a publish: this sentence, then the first error the build found, on its own lines. */
   readonly publishBuildFailed: string;
-  /** A publish the repository refused. Nothing was published, so the site has not changed. */
+  /** A publish whose changes did not reach the repository: a refusal, or a connection lost while they were sent. */
   readonly publishPushFailed: string;
   /** A publish whose changes the repository did not take because the site changed meanwhile. */
   readonly publishPushRejected: string;
-  /** A publish that could not read the latest version of the site, so nothing was published. */
+  /** A publish that could not read the latest version of the site, or could not re-apply the saved changes to it. */
   readonly publishSyncFailed: string;
   /** A publish that failed after it may have pushed its commit, so it does not say the publish did not happen. */
   readonly publishFailedUnexpectedly: string;
