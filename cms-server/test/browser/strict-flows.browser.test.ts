@@ -105,7 +105,7 @@ describe('flows on a document of a strict schema', () => {
       await control(page, 'data', 'banner', 'title').fill('Saved first');
 
       expect(await save(page)).toBe(200);
-      await browserExpect(messages(page)).toHaveCount(4);
+      await browserExpect(messages(page)).toHaveCount(5);
       const said = page.locator('.bar-messages');
       await browserExpect(said.locator('p').first()).toContainText('Homepage');
       await browserExpect(said.locator('.refused-heading')).toBeVisible();

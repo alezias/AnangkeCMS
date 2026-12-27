@@ -315,7 +315,7 @@ describe('newValueOf: a collection whose root is a union', () => {
   it('holds no title for a branch without a title field, even when another branch has one', () => {
     expect(newValueOf('yaml', 'Hi', unionSchema(), 'count')).toStrictEqual({
       kind: 'count',
-      total: 0,
+      total: '',
     });
   });
 

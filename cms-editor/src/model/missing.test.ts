@@ -338,6 +338,19 @@ describe('what a list still misses', () => {
       asItem({ ...text('a', false), minLength: 1 } as FieldNode).required,
     ).toBe(true);
   });
+
+  it('asks for a number in a row, but not in a document with no schema', () => {
+    const number: FieldNode = {
+      kind: 'number',
+      path: 'n[]',
+      label: 'N',
+      hidden: false,
+    };
+    expect(asItem(number).required).toBe(true);
+    expect(asItem({ ...number, inferred: true })).not.toHaveProperty(
+      'required',
+    );
+  });
 });
 
 describe('the saved row of each row', () => {

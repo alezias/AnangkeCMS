@@ -1725,6 +1725,7 @@ describe('App', () => {
           ensure,
           refresh: vi.fn(),
           list: async () => listOf('blog/a'),
+          known: async () => [],
           reload: async () => listOf('blog/a'),
         }}
         siteName={signal('site')}
@@ -3157,6 +3158,7 @@ describe('App with readable names', () => {
       ensure: vi.fn(),
       refresh: vi.fn(),
       list: vi.fn(),
+      known: vi.fn(),
       reload: vi.fn(),
     };
   }

@@ -161,6 +161,7 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
         itemOf: () => undefined,
         list: async () => ({ ok: true, body: { documents: [] } }),
         ensure: vi.fn(),
+        known: async () => [],
         reload: vi.fn(),
         refresh: vi.fn(),
       }}

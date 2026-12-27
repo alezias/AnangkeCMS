@@ -337,6 +337,29 @@ describe('createDocumentNames', () => {
     expect(names.nameOf('blog/a')).toBeUndefined();
   });
 
+  it('knows the documents of a collection from its last list, and asks again only when a refresh does', async () => {
+    const read = vi.fn(async () => listOf(['blog/a', 'A']));
+    read.mockResolvedValueOnce(listOf());
+    const names = createDocumentNames(read);
+    const keysOf = async () => (await names.known('blog')).map((d) => d.key);
+    expect(await Promise.all([keysOf(), keysOf()])).toStrictEqual([[], []]);
+    expect(await keysOf()).toStrictEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+    names.refresh();
+    await vi.waitFor(async () =>
+      expect(await keysOf()).toStrictEqual(['blog/a']),
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('knows no documents of a collection whose read failed, and does not ask again', async () => {
+    const read = vi.fn(async () => FAILED);
+    const names = createDocumentNames(read);
+    expect(await names.known('blog')).toStrictEqual([]);
+    expect(await names.known('blog')).toStrictEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the old names while a refresh is on its way', async () => {
     const reader = heldReader();
     const names = createDocumentNames(reader.read);

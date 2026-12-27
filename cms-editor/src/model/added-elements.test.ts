@@ -1,6 +1,6 @@
 // Every "add" of the sample site and of its test-only collections, against the site's own schema. The walk follows the
-// field tree the form renders: for each list and each type of block it adds one item as the form does, puts a sample in
-// each empty value, and asks the site's Zod schema about that item alone. A new field kind or rule is covered with no new
+// field tree the form renders: for each list and each type of block it adds one item as the form does, makes the
+// copy the preview is sent, and asks the site's Zod schema about that item alone. A new field kind or rule is covered with no new
 // test code. The schemas are those of the build's schema pass, which takes any text for an image or a reference.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,10 +8,12 @@ import path from 'node:path';
 import {
   type FieldNode,
   type FieldSegments,
+  type FieldTree,
   fieldTree,
   rootUnionOf,
 } from 'cms-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reviveDates } from '../../../preview-render-server/src/overlay/dates.ts';
 import {
   findContentConfig,
   loadCmsCollections,
@@ -25,81 +27,26 @@ import {
   type UnionBranch,
   type UnionNode,
 } from './new-block.ts';
+import { createPreviewCopies } from './preview-copy.ts';
 
 const SITE = path.resolve(import.meta.dirname, '../../../sample-site');
 
-/** Why a sample is refused for good: no value can be made up for the rule, so the person must write it. */
+/** Why the preview holds an add back: no value can be made up for the rule, so the person must write it. */
 const PATTERN = 'no sample satisfies a pattern';
 const OWN_RULE = 'no sample satisfies a rule written in the site code';
-const DATE = 'z.date() takes no text, and a sample is text';
 
-/** The adds the site refuses, each with its reason. An add that starts to pass is taken off. */
-const KNOWN_FAILURES: Readonly<Record<string, string>> = {
+/** The adds the preview holds back, each with its reason. An add that starts to pass is taken off. */
+const HELD_BACK: Readonly<Record<string, string>> = {
   'fixtures-strict.sections+product': PATTERN,
   'fixtures-strict.sections+slogan': OWN_RULE,
-  'stats:new': DATE,
 };
 
-/** The sample of an empty or missing value of each kind, as the preview fills an unfinished element. An image has none
- *  (the preview shows its own placeholder), a switch stays off, and a json or union field has no one sample. */
-function sampleOf(node: FieldNode): unknown {
-  switch (node.kind) {
-    case 'string':
-      if (node.publicImage === true) return '';
-      if (node.format === 'uri') return 'https://example.com';
-      return node.label.slice(0, node.maxLength);
-    case 'text':
-    case 'markdown':
-      return node.label.slice(0, node.maxLength);
-    case 'number':
-      return node.minimum ?? Math.min(1, node.maximum ?? 1);
-    case 'enum':
-      return node.options[0];
-    case 'date':
-      return node.dateTime === true ? '2026-01-31T12:00:00Z' : '2026-01-31';
-    case 'reference':
-      return 'sample';
-    default:
-      return undefined;
-  }
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** `value` with a sample in each empty value it holds. Nothing is added: what the form's add left out stays out. */
-function filled(node: FieldNode, value: unknown): unknown {
-  if (node.kind === 'list')
-    return Array.isArray(value)
-      ? value.map((item) => filled(node.item, item))
-      : value;
-  if (node.kind === 'group') return filledFields(node.fields, value);
-  if (node.kind === 'union')
-    return isRecord(value)
-      ? filledFields(
-          node.branches.find((b) => b.type === value[node.discriminator])
-            ?.fields ?? [],
-          value,
-        )
-      : value;
-  const empty = value === '' || (node.kind === 'number' && value === 0);
-  return empty ? (sampleOf(node) ?? value) : value;
-}
-
-function filledFields(fields: readonly FieldNode[], value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, held]) => {
-      const node = fields.find((field) => field.key === key);
-      return [key, node === undefined ? held : filled(node, held)];
-    }),
-  );
-}
-
-/** One "add" of the form: its name, a document that holds only the path to the added item, and where the item is. */
+/** One "add" of the form: its name, a document that holds only the path to the added item, the same document before the
+ *  add (undefined for a new one), and where the item is. */
 interface Add {
   readonly id: string;
   readonly document: unknown;
+  readonly saved: unknown;
   readonly at: FieldSegments;
 }
 
@@ -161,33 +108,73 @@ function addsOf(
   return [
     ...rows.map(([name, row]) => ({
       id: `${id}${name}`,
-      document: wrap([filled(item, row)]),
+      document: wrap([row]),
+      saved: wrap([]),
       at: [...at, 0],
     })),
     ...addsOf(item, (value) => wrap([value]), [...at, 0], `${id}[]`),
   ];
 }
 
-/** What a list of blocks or items refuses of one added item: the schema's issues at or under it. */
-function refusalsOf(
-  schema: { safeParse(value: unknown): unknown },
-  add: Add,
-): string[] {
-  const result = schema.safeParse(add.document) as {
-    readonly error?: {
-      readonly issues: readonly {
-        readonly path: readonly PropertyKey[];
-        readonly message: string;
-      }[];
-    };
-  };
-  return (result.error?.issues ?? [])
-    .filter((issue) => add.at.every((step, i) => issue.path[i] === step))
-    .map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+type Schema = { safeParse(value: unknown): unknown };
+
+/** What the site refuses of one added item in this copy: the schema's issues at or under it. A date's text is read as the
+ *  render reads it. */
+function refusalsOf(schema: Schema, copy: unknown, at: FieldSegments) {
+  const issuesOf = (value: unknown) =>
+    (
+      schema.safeParse(value) as {
+        readonly error?: {
+          readonly issues: readonly {
+            readonly code: string;
+            readonly expected?: string;
+            readonly path: (string | number)[];
+            readonly message: string;
+          }[];
+        };
+      }
+    ).error?.issues ?? [];
+  const first = issuesOf(copy);
+  const revived = reviveDates(copy, first);
+  return (revived === undefined ? first : issuesOf(revived)).filter((issue) =>
+    at.every((step, i) => issue.path[i] === step),
+  );
 }
 
-/** Every add of every collection of the sample site, built with its test-only collections, and the refusals of each. */
-async function walkSampleSite(outDir: string): Promise<Map<string, string[]>> {
+/** How the preview takes an add, as the editor sends it: `shown` with its samples, `held` back, or what the site still
+ *  refuses after the two corrections one change may take. */
+async function takenAs(
+  schema: Schema,
+  tree: FieldTree,
+  { document, saved, at }: Add,
+): Promise<string> {
+  const copies = createPreviewCopies({
+    treeOf: async () => ({ tree, format: 'json', unreadable: false }),
+    savedOf: () => saved,
+    firstOf: async () => 'sample',
+  });
+  for (let corrections = 0; ; corrections += 1) {
+    const sent = await copies.make(
+      new Map([['x', { value: document, dirty: true }]]),
+    );
+    copies.posted();
+    const copy = sent?.get('x')?.value;
+    const refused = copy === undefined ? [] : refusalsOf(schema, copy, at);
+    if (refused.length === 0) return corrections === 0 ? 'shown' : 'held';
+    if (corrections === 2) return JSON.stringify(refused);
+    copies.refused(
+      refused.map(({ path: where, message }) => ({
+        key: 'x',
+        path: where,
+        message,
+      })),
+    );
+  }
+}
+
+/** Every add of every collection of the sample site, built with its test-only collections, and how the
+ *  preview takes each. */
+async function walkSampleSite(outDir: string): Promise<Map<string, string>> {
   vi.stubEnv('SAMPLE_SITE_FIXTURES', '1');
   const config = findContentConfig(SITE);
   if (config === undefined) throw new Error('no content config');
@@ -200,19 +187,22 @@ async function walkSampleSite(outDir: string): Promise<Map<string, string[]>> {
     '../../../preview-render-server/sites/sample-site.config.ts'
   );
   const entries = applyUiHints(shapeSchemas(collections), site.uiHints);
-  const refused = new Map<string, string[]>();
+  const taken = new Map<string, string>();
   for (const [name, { schema }] of Object.entries(collections)) {
     const entry = entries[name];
     if (schema === undefined || entry === undefined) continue;
     const union = rootUnionOf(entry);
-    const tree = fieldTree({ document: { format: 'json' }, entry });
+    const treeOf = (value?: unknown) =>
+      fieldTree({ document: { format: 'json' }, entry, value });
+    const tree = treeOf();
     const adds =
       union === undefined
         ? addsOfFields(tree.fields, (record) => record, [], name)
         : union.branches.flatMap((branch) =>
             addsOfBranch(union, branch, (value) => value, [], name),
           );
-    for (const add of adds) refused.set(add.id, refusalsOf(schema, add));
+    for (const add of adds)
+      taken.set(add.id, await takenAs(schema, treeOf(add.document), add));
     // And one new document, of the first type of a root that is a union.
     const branch = union?.branches[0];
     const made = newValueOf(
@@ -221,16 +211,17 @@ async function walkSampleSite(outDir: string): Promise<Map<string, string[]>> {
       entry.schema as Record<string, unknown>,
       branch?.type,
     );
-    refused.set(
+    taken.set(
       `${name}:new`,
-      refusalsOf(schema, {
+      await takenAs(schema, treeOf(made), {
         id: name,
-        document: filledFields(branch?.fields ?? tree.fields, made),
+        document: made,
+        saved: undefined,
         at: [],
       }),
     );
   }
-  return refused;
+  return taken;
 }
 
 describe('adding an element to the sample site', () => {
@@ -241,12 +232,12 @@ describe('adding an element to the sample site', () => {
     fs.rmSync(outDir, { recursive: true, force: true });
   });
 
-  it('is accepted by the schema, apart from the known failures', async () => {
+  it('is accepted by the schema with its samples, or held back for a known reason', async () => {
     outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'added-elements-'));
-    const refused = await walkSampleSite(outDir);
+    const taken = await walkSampleSite(outDir);
 
     // The walk reaches lists at every depth and each type of block: without this, an empty walk would pass.
-    expect([...refused.keys()]).toEqual(
+    expect([...taken.keys()]).toEqual(
       expect.arrayContaining([
         'landing.blocks+features',
         'landing.blocks[](features).items+',
@@ -256,12 +247,10 @@ describe('adding an element to the sample site', () => {
         'fixtures-strict.sections[](steps).steps[].notes+',
       ]),
     );
-    const failing = [...refused].filter(([, issues]) => issues.length > 0);
-    // Shown when the lists differ: what the schema said of each refused add.
-    expect(Object.fromEntries(failing)).toEqual(
-      Object.fromEntries(
-        Object.keys(KNOWN_FAILURES).map((id) => [id, expect.any(Array)]),
-      ),
+    expect(
+      Object.fromEntries([...taken].filter(([, how]) => how !== 'shown')),
+    ).toEqual(
+      Object.fromEntries(Object.keys(HELD_BACK).map((id) => [id, 'held'])),
     );
   });
 });

@@ -76,12 +76,8 @@ export async function withEditor(
 }
 
 /** Waits for the preview frame to report a render of this page. */
-export async function rendered(
-  page: Page,
-  path: string,
-  options: { readonly timeout?: number } = {},
-): Promise<void> {
-  await renderedAt(page, path).waitFor({ ...options, state: 'attached' });
+export async function rendered(page: Page, path: string): Promise<void> {
+  await renderedAt(page, path).waitFor({ state: 'attached' });
 }
 
 function formOf(page: Page, key: string): Locator {

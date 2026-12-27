@@ -31,7 +31,12 @@ describe('initialValue: the value a new row starts from, by kind', () => {
       [],
     ],
     ['a boolean', { ...base, kind: 'boolean' }, false],
-    ['a number', { ...base, kind: 'number' }, 0],
+    ['a number', { ...base, kind: 'number' }, ''],
+    [
+      'a number of a document with no schema',
+      { ...base, kind: 'number', inferred: true },
+      0,
+    ],
     [
       'an enum, at its first option',
       { ...base, kind: 'enum', options: ['a', 'b'] },

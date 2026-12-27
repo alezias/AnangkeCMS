@@ -1548,6 +1548,16 @@ describe('fieldTree: build-time fields', () => {
     expect(tree.note).toBe('some');
   });
 
+  it('edits an emptied number of a data document as json, since nothing there would refuse the empty text', () => {
+    const { fields } = fieldTree({
+      document: { format: 'json' },
+      entry: undefined,
+      value: { price: 3 },
+      shown: { price: '' },
+    });
+    expect(fields.map(({ kind }) => kind)).toStrictEqual(['json']);
+  });
+
   it('gives the note of a data document above the form, not to its inferred fields', () => {
     const listed = fieldTree({
       document: { format: 'json', buildTimeFields: ['site.base_url'] },
@@ -1968,6 +1978,7 @@ describe('fieldTree: values that do not fit their node', () => {
       null,
     ],
     ['a number for a number', { type: 'number' }, 3],
+    ['a number not written yet', { type: 'number' }, ''],
     ['a boolean for a boolean', { type: 'boolean' }, false],
     ['an option for an enum', { type: 'string', enum: ['a', 'b'] }, 'b'],
     [

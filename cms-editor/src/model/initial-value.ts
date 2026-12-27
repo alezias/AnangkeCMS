@@ -1,8 +1,9 @@
 // The value a new row or a new block starts from, by the kind of its node. Pure.
 import { type FieldNode, isRefusedKey, type JsonType } from 'cms-contract';
 
-/** The value a new row of this node starts from: empty for text and dates, zero, false, the first option of an enum, and
- *  for a json field the empty value of its JSON type. */
+/** The value a new row of this node starts from: empty for text, dates and numbers, false, the first option of an
+ *  enum, and for a json field the empty value of its JSON type. A number of a document with no schema starts at zero: nothing
+ *  there would refuse an empty text. */
 export function initialValue(node: FieldNode): unknown {
   switch (node.kind) {
     case 'group':
@@ -12,7 +13,7 @@ export function initialValue(node: FieldNode): unknown {
     case 'boolean':
       return false;
     case 'number':
-      return 0;
+      return node.inferred === true ? 0 : '';
     case 'enum':
       return node.options[0] ?? '';
     case 'json':

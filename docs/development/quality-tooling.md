@@ -132,7 +132,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 131003 B, budget 131303 B), because the browser downloads the
+    budget (measured 133412 B, budget 133712 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -315,6 +315,15 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     a page has rendered, and the slow text's count, which starts after a first
     build: 781 B on top of the 130222 B of origin/main then, within the 800 B
     agreed for it.
+    It was raised to 133712 B, the measured size plus 300 B, for the preview's
+    own copy of the drafts: 2409 B on top of the 131003 B of origin/main then,
+    more than the 800 B planned for the change and accepted up to 2400 B (the
+    9 B above it are of the merge). Roughly: the samples in what is new, what
+    is held back and the paths between the draft and the page (`samples.ts` and
+    `preview-copy.ts` in `cms-editor/src/model`) with their wiring 1790 B; the
+    second render after a refusal in the shell and the number that starts empty
+    340 B; what is held back sent once more when the drafts rest, and the copies
+    kept while a draft does not change, 280 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

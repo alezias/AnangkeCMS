@@ -1,6 +1,6 @@
-// Browser. Regular flows that do not work yet. In each test the steps run as in any other; only what a person would expect
-// at the end is asserted to fail (`rejects`), so a broken step still fails the test. When a problem is fixed its test fails
-// too: the `expect(...).rejects.toThrow()` around the expectation is then taken off.
+// Browser. Regular flows that once did not work. A flow that does not work yet is written here too: its steps run as in any
+// other test, and only what a person would expect at the end is asserted to fail (`rejects`), so a broken step still fails
+// the test. When the problem is fixed the test fails too, and the `rejects.toThrow()` is then taken off.
 import { type Browser, chromium } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,9 +26,6 @@ import {
   sixTags,
   withEditor,
 } from './strict-page.ts';
-
-/** How long an expected answer is waited for before the test counts as failing. */
-const SOON = { timeout: 5_000 };
 
 let browser: Browser;
 
@@ -96,7 +93,7 @@ const REFUSED: readonly (readonly [
 const CONTENT: Readonly<Record<string, (siteFolder: string) => Promise<void>>> =
   { 'a list over its maximum': sixTags };
 
-describe('flows on a strict schema that do not work yet', () => {
+describe('flows on a strict schema that once did not work', () => {
   const wordsOfRefusal = async (
     spoil: (editor: Editor) => Promise<void>,
     locale: string,
@@ -151,8 +148,7 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: a required number starts at 0, under its minimum of 5, with no mark until a refused Save.
-  it('marks a new number that starts under its minimum before Save', async () => {
+  it('starts a new number empty, not at zero, and marks it before Save', async () => {
     await withEditor(browser, async ({ page }) => {
       await openFromTree(page, STRICT);
       await add(page, ['sections'], BLOCK.offer);
@@ -160,10 +156,10 @@ describe('flows on a strict schema that do not work yet', () => {
         errorOf(page, 'sections', 2, 'website'),
       ).toBeVisible();
       const quantity = field(page, 'sections', 2, 'quantity');
-      await browserExpect(quantity).toBeVisible();
-      await expect(
-        browserExpect(quantity).toHaveAttribute('data-invalid', 'true', SOON),
-      ).rejects.toThrow();
+      await browserExpect(control(page, 'sections', 2, 'quantity')).toHaveValue(
+        '',
+      );
+      await browserExpect(quantity).toHaveAttribute('data-invalid', 'true');
     });
   }, 180_000);
 
@@ -182,8 +178,6 @@ describe('flows on a strict schema that do not work yet', () => {
     });
   }, 180_000);
 
-  // Seen: a new partner with only its title stops the preview of the page that lists the partners, and every edit of that
-  // page with it: "Could not render /landing/home-v2: Unsaved changes do not fit the schema".
   it('keeps the preview of a page that lists an unfinished new document', async () => {
     await withEditor(browser, async ({ page }) => {
       await createDocument(page, 'partners', 'Fresh partner');
@@ -192,16 +186,10 @@ describe('flows on a strict schema that do not work yet', () => {
         .frameLocator('#preview')
         .locator('body')
         .evaluate(() => location.assign('/landing/home-v2'));
-      // The first render of the page answers, well or not.
-      await browserExpect(
-        page.locator('footer p').filter({ hasText: '/landing/home-v2' }),
-      ).not.toHaveCount(0);
-      await expect(rendered(page, '/landing/home-v2', SOON)).rejects.toThrow();
+      await rendered(page, '/landing/home-v2');
     });
   }, 180_000);
 
-  // Seen: with a new item of a list of references left empty, the preview of the whole page stops, with
-  // "testimonials/ does not exist" on the block.
   it('marks a new reference in a list, and keeps the preview going', async () => {
     await withEditor(browser, async ({ page }) => {
       await page
@@ -223,11 +211,9 @@ describe('flows on a strict schema that do not work yet', () => {
       await browserExpect(added).toBeVisible();
       await browserExpect(added).toHaveAttribute('data-invalid', 'true');
       await heading.fill('Heading after a new reference');
-      await expect(
-        browserExpect(
-          preview.getByText('Heading after a new reference'),
-        ).toBeVisible(SOON),
-      ).rejects.toThrow();
+      await browserExpect(
+        preview.getByText('Heading after a new reference'),
+      ).toBeVisible();
     });
   }, 180_000);
 

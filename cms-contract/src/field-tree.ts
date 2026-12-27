@@ -803,7 +803,8 @@ function requiredOf(target: Obj): readonly string[] {
   return Array.isArray(target.required) ? target.required.filter(isString) : [];
 }
 
-/** Whether a value fits a node's kind. An absent value fits any node; a null fits a nullable one (and a json node). */
+/** Whether a value fits a node's kind. An absent value fits any node; a null fits a nullable one (and a json node). The empty
+ *  text is a number not written yet, unless the number is one only by the value it had. */
 function fits(node: FieldNode, value: unknown): boolean {
   if (value === undefined || node.kind === 'json') return true;
   if (value === null) return node.nullable === true;
@@ -811,7 +812,9 @@ function fits(node: FieldNode, value: unknown): boolean {
     case 'enum':
       return typeof value === 'string' && node.options.includes(value);
     case 'number':
-      return typeof value === 'number';
+      return (
+        typeof value === 'number' || (value === '' && node.inferred !== true)
+      );
     case 'boolean':
       return typeof value === 'boolean';
     case 'list':
