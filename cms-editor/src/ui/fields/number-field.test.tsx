@@ -274,7 +274,26 @@ describe('NumberField', () => {
     expect(box.value).toBe(String(next));
   });
 
+  it('drops the text when the form is drawn again without it, as after a discard', async () => {
+    const root = rootOf();
+    await draw(root, propsOf({ unread: unreadOf() }));
+    await type(input(root), 'abc');
+    await draw(root, propsOf({ unread: unreadOf({ scope: '2/a' }) }));
+    expect(input(root).value).toBe('3');
+    expect(input(root).getAttribute('aria-invalid')).toBeNull();
+  });
+
   it.each<[string, KeyboardEventInit, Partial<FieldProps>]>([
+    [
+      'an arrow past the maximum',
+      { key: 'ArrowUp' },
+      { limits: { maximum: 3 } },
+    ],
+    [
+      'an arrow past the minimum',
+      { key: 'ArrowDown' },
+      { limits: { minimum: 3 } },
+    ],
     ['another key', { key: 'ArrowLeft' }, {}],
     ['a key with Shift', { key: 'ArrowUp', shiftKey: true }, {}],
     ['a key with Ctrl', { key: 'ArrowUp', ctrlKey: true }, {}],

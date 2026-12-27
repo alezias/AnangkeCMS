@@ -1157,6 +1157,75 @@ describe('save workflow: required fields', () => {
     ]);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
+  it('takes a text pasted over a saved value for unsaved work', () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { size: 1 } });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    expect(workflow.canSave.value).toBe(false);
+    store.holdText('blog/a', ['size'], '1.250');
+    expect(workflow.canSave.value).toBe(true);
+    expect(workflow.publishBlock.value).toBe('unsaved');
+    store.holdText('blog/a', ['size'], undefined);
+    expect(workflow.canSave.value).toBe(false);
+  });
+  it('refuses a document whose only work is a pasted text, and sends nothing', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { size: 1 } });
+    store.holdText('blog/a', ['size'], 'abc');
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      { level: 'error', field: 'blog/a', text: 'not a number' },
+    ]);
+  });
+  it('saves another dirty document and still says the pasted text was not saved', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { size: 1 } });
+    store.holdText('blog/a', ['size'], '1.250');
+    store.open('blog/b', { revision: 'r2', value: 1 });
+    store.set('blog/b', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'blog/b': 'r3' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        changes: [{ document: 'blog/b', baseRevision: 'r2', data: 2 }],
+      }),
+    );
+    expect(workflow.messages.value).toEqual([
+      { level: 'ok', text: en.savedToo(['blog/b']) },
+      { level: 'error', field: 'blog/a', text: 'Which one? 1250 · 1.25' },
+    ]);
+    expect(workflow.canSave.value).toBe(true);
+  });
   it('names the field of a text that is not written', async () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: { ratio: 1 } });

@@ -56,9 +56,41 @@ export function numberText(value: number, decimalSign: string): string {
   return String(value).replace('.', decimalSign);
 }
 
-/** A number moved by a step, without the noise of binary fractions. */
+/** The decimal places a number is written with. */
+function placesOf(value: number): number {
+  const [digits = '', exponent = '0'] = String(value).split('e');
+  const places = (digits.split('.')[1]?.length ?? 0) - Number(exponent);
+  return Math.min(Math.max(places, 0), 100);
+}
+
+/** A number moved by a step: rounded to the places of the two, which takes off the noise of binary fractions only. */
 export function steppedNumber(value: number, by: number): number {
-  return Number((value + by).toPrecision(15));
+  return Number((value + by).toFixed(Math.max(placesOf(value), placesOf(by))));
+}
+
+/** The limits a schema gives a number. */
+export interface NumberLimits {
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly exclusiveMinimum?: number;
+  readonly exclusiveMaximum?: number;
+}
+
+/** Where an arrow key takes a number: a step, stopped at the limits. Undefined when it cannot move that way. */
+export function arrowNumber(
+  value: number,
+  by: number,
+  limits: NumberLimits,
+): number | undefined {
+  const {
+    minimum = -Infinity,
+    maximum = Infinity,
+    exclusiveMinimum = -Infinity,
+    exclusiveMaximum = Infinity,
+  } = limits;
+  const next = Math.min(Math.max(steppedNumber(value, by), minimum), maximum);
+  const allowed = next > exclusiveMinimum && next < exclusiveMaximum;
+  return allowed && (next - value) * by > 0 ? next : undefined;
 }
 
 /** What Save says of a text a number box holds. */
