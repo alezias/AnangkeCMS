@@ -1,5 +1,5 @@
-// Browser. A page that shows the same item twice: the click says which list was clicked, and when it cannot, the bubble
-// names every list. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
+// Browser. A page that shows the same item twice: the click says which list was clicked, and when it cannot prove it, the
+// bubble names every list. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -54,7 +54,7 @@ const focusedField = (page: Page): Promise<string | null> =>
   );
 
 describe('a click on an item that two lists of the page hold', () => {
-  it('opens the clicked list, and names both when the page no longer says which one that was', async () => {
+  it('opens the clicked list, and names both, the clicked one first, when it cannot prove it', async () => {
     await withRig(
       inject('bundleDir'),
       async ({ cmsOrigin, previewOrigin }) => {
@@ -86,17 +86,18 @@ describe('a click on an item that two lists of the page hold', () => {
             .poll(() => focusedField(page))
             .toContain('["blocks",6,"items"');
 
-          // Without its heading the second list is like any other place of the page: nothing says which one was clicked.
+          // Without its heading the first list is shown by no copy, so the clicked list is only the likely one: it stands
+          // first of the two.
           await frame.evaluate(() => {
             for (const heading of document.querySelectorAll('h2'))
-              if (heading.textContent?.trim() === 'Heard again')
+              if (heading.textContent?.trim() === 'Loved by teams')
                 heading.remove();
           });
           await clickInFrame(page, name);
           await browserExpect(choices).toHaveCount(3);
           await browserExpect(page.locator('.item-where')).toHaveText([
-            'Blocks › Item 4 › Items',
-            'Blocks › Item 7 › Items',
+            'Blocks › Heard again › Items',
+            'Blocks › Loved by teams › Items',
           ]);
         } finally {
           await context.close();

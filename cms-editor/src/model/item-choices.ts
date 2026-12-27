@@ -15,16 +15,12 @@ import {
   isRefusedKey,
 } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
-import {
-  fieldCrumbsOf,
-  hiddenDepthOf,
-  stepLabelsOf,
-  stepNodesOf,
-} from './breadcrumbs.ts';
+import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
 import type { ClickTarget } from './click-to-edit.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { type FieldPath, getPath } from './paths.ts';
 import { referenceIdOf } from './reference-choices.ts';
+import { rowNameOf } from './row-title.ts';
 
 /** A document of the page's list, with its draft value and its field tree. */
 export interface ListedDocument {
@@ -211,24 +207,32 @@ function placeOf(
   return undefined;
 }
 
-/** The place's name as the form's trail shows it, after its document's name when that is not the page's own. */
+/** The place's name, after its document's name when that is not the page's own: its fields by their labels, and its rows
+ *  as the form names them. `numbered` adds each row's position, for two places whose names are otherwise the same. */
 function whereOf(
   { document, held }: Found,
   own: string | undefined,
   nameOf: (document: ListedDocument) => string,
   strings: Strings,
+  numbered = false,
 ): string {
-  const hidden = hiddenDepthOf(document.format, held.path);
-  const labels = fieldCrumbsOf(
-    held.path,
-    { item: strings.breadcrumbItem, emptyName: strings.breadcrumbEmptyName },
-    hidden,
-    stepLabelsOf(
-      document.tree.fields,
-      held.path.slice(hidden),
-      dataOf(isMarkdown(document.format), document.value),
-    ),
-  ).map((crumb) => crumb.label);
+  const path = held.path.slice(hiddenDepthOf(document.format, held.path));
+  const data = dataOf(isMarkdown(document.format), document.value);
+  const labels = stepNodesOf(document.tree.fields, path, data).map(
+    (node, step) => {
+      const segment = path[step] as string | number;
+      if (typeof segment !== 'number')
+        return node?.label || segment || strings.breadcrumbEmptyName;
+      const name = rowNameOf(
+        // A held path follows the tree, so every step of it has a node.
+        node as FieldNode,
+        getPath(data, path.slice(0, step + 1)),
+        segment + 1,
+        strings.itemTitle,
+      );
+      return numbered ? `${name} (${segment + 1})` : name;
+    },
+  );
   return strings.fieldPathLabel(
     document.key === own ? labels : [nameOf(document), ...labels],
   );
@@ -278,14 +282,18 @@ export function itemChoicesOf(input: {
     clicked &&
     (clicked.marked ||
       found.every(({ held }) => held === clicked.held || reached.has(held)));
+  // The place the clicked copy leads to stands first, proven or not: it is the likely one.
+  const isClicked = ({ held }: Found) => held === clicked?.held;
+  const first = found.filter(isClicked);
   const listed = proven
-    ? found.filter(({ held }) => held === clicked.held)
-    : found;
+    ? first
+    : [...first, ...found.filter((one) => !isClicked(one))];
   const nameOf = input.nameOf ?? ((document: ListedDocument) => document.key);
+  const wheres = listed.map((one) => whereOf(one, own, nameOf, strings));
   return {
     kind: 'ask',
     edit: { label: strings.editContent, hint: strings.changesEverywhere },
-    places: listed.map((one) => {
+    places: listed.map((one, index) => {
       const { document, held } = one;
       const holder =
         held === clicked?.held ? clicked.holder : holderOf(held, held.rows);
@@ -294,7 +302,11 @@ export function itemChoicesOf(input: {
         change: {
           ...changeChoice(held.place, document.key === own, strings),
           ...(listed.length > 1 && {
-            where: whereOf(one, own, nameOf, strings),
+            where:
+              wheres.indexOf(wheres[index] as string) ===
+              wheres.lastIndexOf(wheres[index] as string)
+                ? wheres[index]
+                : whereOf(one, own, nameOf, strings, true),
           }),
         },
       };

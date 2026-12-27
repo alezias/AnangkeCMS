@@ -308,6 +308,15 @@ describe('itemChoicesOf, when several places hold the item', () => {
     );
   });
 
+  it('puts the clicked place first when it cannot prove it, the others after in their order', () => {
+    expect(offered({ near: listed, others: [hero] })).toStrictEqual([
+      'pages/home sections.0.items.0',
+      'pages/home hero.product',
+      'pages/home featured.items',
+      'pages/home plain.0',
+    ]);
+  });
+
   it.each([
     ['the field itself', marked('hero', 'product'), 'hero.product'],
     ['a group around it', marked('hero'), 'hero.product'],
@@ -403,6 +412,46 @@ describe('itemChoicesOf, when several places hold the item', () => {
         hint: 'Swap, add, remove or reorder.',
         where: 'Menu › Pick',
       },
+    ]);
+  });
+
+  it('names a row by its title, else its type, and adds the position only when two names are equal', () => {
+    const block = { title: { type: 'string' }, items: listOf(product) };
+    const branch = (type: string) => ({
+      ...object({ type: { const: type }, ...block }),
+      required: ['type'],
+    });
+    const rows = listOf({
+      oneOf: [branch('quotes'), branch('cards')],
+      cmsDiscriminator: 'type',
+    });
+    const choices = itemChoicesOf({
+      item: 'products/tea',
+      own: HOME,
+      documents: [
+        doc(
+          HOME,
+          { rows },
+          {
+            rows: [
+              { type: 'quotes', title: 'Heard again', items: ['tea'] },
+              { type: 'quotes', items: ['tea'] },
+              { type: 'cards', items: ['tea'] },
+              { type: 'quotes', items: ['tea'] },
+            ],
+          },
+        ),
+      ],
+      strings: en,
+    });
+    expect(
+      choices.kind === 'ask' &&
+        choices.places.map(({ change }) => change.where),
+    ).toStrictEqual([
+      'Rows › Heard again › Items',
+      'Rows › Quotes (2) › Items',
+      'Rows › Cards › Items',
+      'Rows › Quotes (4) › Items',
     ]);
   });
 });
