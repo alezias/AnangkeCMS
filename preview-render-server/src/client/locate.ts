@@ -24,7 +24,13 @@ export interface Locator {
   words?: number;
   /** The landmark element that holds the position. Missing when none does. */
   landmark?: Landmark;
+  /** How the value is present there. Missing for a visible text. */
+  presence?: Exclude<Presence, 'text'>;
 }
+
+/** How a value is present in an element. A label is a text that shows only in place of a picture or on demand. A carrier
+ *  proves that the page reads the value and shows it to nobody. */
+export type Presence = 'text' | 'picture' | 'label' | 'carrier';
 
 /** What the probe HTML says about one token. */
 export interface LocatedField {
@@ -34,6 +40,8 @@ export interface LocatedField {
   head: boolean;
   /** The owning element's visible text without tokens, for the string fallback. */
   text?: string;
+  /** The same for an element that shows the field: around an attribute that only carries it, the text is another's. */
+  shown?: string;
 }
 
 const ATTRIBUTES = [
@@ -47,6 +55,46 @@ const ATTRIBUTES = [
   'placeholder',
   'content',
 ];
+
+/** How a value is present at a position. An address that only contains the value, among other text, carries it. */
+function presenceOf(
+  owner: Element,
+  attribute: string | undefined,
+  content: string,
+  kind: ProbeKind | undefined,
+): Presence {
+  switch (attribute) {
+    case undefined:
+      return owner.closest('script, style, template, noscript')
+        ? 'carrier'
+        : 'text';
+    case 'alt':
+    case 'title':
+    case 'aria-label':
+    case 'placeholder':
+      return 'label';
+    case 'src':
+    case 'srcset':
+      return kind === 'image' || kind === 'link' ? 'picture' : 'carrier';
+    case 'href':
+      return (kind === 'link'
+        ? /^[^?]*#xcms\w+x$/i
+        : /^(# |(mailto|tel):[^?]*)xcms\w+x$/i
+      ).test(content)
+        ? 'picture'
+        : 'carrier';
+    case 'value':
+      return owner.tagName === 'INPUT' &&
+        READ_INPUTS.test((owner as HTMLInputElement).type)
+        ? 'text'
+        : 'carrier';
+    default:
+      return 'carrier';
+  }
+}
+
+/** The kinds of input whose value a person reads. */
+const READ_INPUTS = /^(submit|button|reset|text|search|email|url|tel|number)$/;
 
 const LANDMARKS = 'header, nav, main, aside, footer';
 
@@ -221,6 +269,7 @@ export function buildLocators(
     const content = contentOf(owner, attribute);
     const text = stripTokens(content);
     const landmark = landmarkOf(owner);
+    const presence = presenceOf(owner, attribute, content, tokens[token]?.kind);
     field.locators.push({
       indexes: indexesOf(doc.body, owner),
       tagName: owner.tagName,
@@ -231,9 +280,13 @@ export function buildLocators(
           ? { words: linkHash(content) }
           : { words: wordsHash(text) }),
       ...(landmark === undefined ? {} : { landmark }),
+      ...(presence === 'text' ? {} : { presence }),
     });
     const visible = stripTokens(owner.textContent ?? '');
-    if (visible) field.text ??= visible;
+    if (!visible) return;
+    field.text ??= visible;
+    if (presence === 'text' || (presence === 'picture' && attribute === 'href'))
+      field.shown ??= visible;
   };
 
   const visit = (node: Node, inHead: boolean): void => {

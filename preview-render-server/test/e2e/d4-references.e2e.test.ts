@@ -3,6 +3,7 @@
 // edits some of the referenced testimonials and reorders the block's references.
 import fs from 'node:fs';
 import path from 'node:path';
+import type { RenderResponse } from 'preview-protocol';
 import { describe, expect, inject, it } from 'vitest';
 
 const BASE = inject('baseUrl');
@@ -118,4 +119,33 @@ describe('POST /__preview/render with testimonial references', () => {
       },
     ]);
   });
+});
+
+it('names the documents that the fields of the page name, in a probe render only', async () => {
+  const ask = async (probe?: true) => {
+    const response = await fetch(
+      `${BASE}/__preview/render?path=/landing/home-v2`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ documents: {}, ...(probe && { probe }) }),
+      },
+    );
+    return (await response.json()) as RenderResponse;
+  };
+  const { blocks } = readJson('src/content/landing/home-v2.json') as {
+    blocks: { type: string; items?: string[] }[];
+  };
+  const index = blocks.findIndex(({ type }) => type === 'testimonials');
+  const { probe } = await ask(true);
+  expect(
+    probe?.references?.filter(({ document }) => document === 'landing/home-v2'),
+  ).toEqual(
+    blocks[index]?.items?.map((id, item) => ({
+      document: 'landing/home-v2',
+      path: ['blocks', index, 'items', item],
+      target: `testimonials/${id}`,
+    })),
+  );
+  expect((await ask()).probe).toBeUndefined();
 });

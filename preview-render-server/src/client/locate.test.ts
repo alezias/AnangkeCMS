@@ -78,6 +78,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Hello',
+      shown: 'Hello',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
@@ -87,10 +88,12 @@ describe('buildLocators', () => {
           attribute: 'href',
           words: linkHash('/blog'),
           landmark: 'main',
+          presence: 'picture',
         },
       ],
       head: false,
       text: 'Read More',
+      shown: 'Read More',
     });
     expect(located.get('xcms3x')).toEqual({
       locators: [
@@ -100,6 +103,7 @@ describe('buildLocators', () => {
           attribute: 'src',
           words: wordsHash('/img.png#'),
           landmark: 'main',
+          presence: 'picture',
         },
       ],
       head: false,
@@ -126,10 +130,15 @@ describe('buildLocators', () => {
       tokens,
     );
     expect(located.get('xcms1x')?.locators).toEqual([
-      { indexes: [0], tagName: 'DIV', attribute: 'data-label' },
+      {
+        indexes: [0],
+        tagName: 'DIV',
+        attribute: 'data-label',
+        presence: 'carrier',
+      },
     ]);
     expect(located.get('xcms2x')?.locators).toEqual([
-      { indexes: [0], tagName: 'DIV', attribute: 'title' },
+      { indexes: [0], tagName: 'DIV', attribute: 'title', presence: 'label' },
     ]);
   });
 
@@ -162,6 +171,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'first',
+      shown: 'first',
     });
     expect(located.get('xcms2x')).toEqual({
       locators: [
@@ -170,6 +180,7 @@ describe('buildLocators', () => {
           tagName: 'IMG',
           attribute: 'src',
           words: linkHash('/x'),
+          presence: 'picture',
         },
       ],
       head: false,
@@ -200,7 +211,7 @@ describe('buildLocators', () => {
       all,
     );
     for (let index = 1; index <= 9; index++) {
-      expect(located.get(`xcms${index}x`)?.locators).toEqual([
+      expect(located.get(`xcms${index}x`)?.locators).toMatchObject([
         { indexes: [0], tagName: 'DIV', attribute: attrs[index - 1] },
       ]);
     }
@@ -224,6 +235,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Hello 123456789 899999999 900000009',
+      shown: 'Hello 123456789 899999999 900000009',
     });
     expect(located.get('xcms7x')).toEqual({ locators: [], head: false });
   });
@@ -242,6 +254,7 @@ describe('buildLocators', () => {
       ],
       head: false,
       text: 'Bare text',
+      shown: 'Bare text',
     });
   });
 
@@ -690,6 +703,56 @@ describe('the landmark of a position', () => {
     const [locator] = located.get('xcms1x')!.locators;
     expect(locator?.landmark).toBe(landmark);
     expect(Object.hasOwn(locator!, 'landmark')).toBe(landmark !== undefined);
+  });
+});
+
+describe('how a value is present at a position', () => {
+  it.each([
+    ['string', '<p>A xcms1x</p>', 'text'],
+    [
+      'string',
+      '<script type="application/ld+json">"xcms1x"</script>',
+      'carrier',
+    ],
+    ['string', '<noscript><p>xcms1x</p></noscript>', 'carrier'],
+    ['string', '<img alt="A xcms1x">', 'label'],
+    ['string', '<a title="A xcms1x">b</a>', 'label'],
+    ['string', '<button aria-label="A xcms1x">b</button>', 'label'],
+    ['string', '<input placeholder="A xcms1x">', 'label'],
+    ['image', '<img src="/a.png#xcms1x">', 'picture'],
+    ['image', '<img srcset="/a.png#xcms1x 2x">', 'picture'],
+    ['link', '<img src="/a.png#xcms1x">', 'picture'],
+    ['string', '<img src="/icons/xcms1x.svg">', 'carrier'],
+    ['link', '<a href="/a#xcms1x">b</a>', 'picture'],
+    ['link', '<a href="/share?url=/a#xcms1x">b</a>', 'carrier'],
+    ['link', '<a href="/a#xcms1x&more">b</a>', 'carrier'],
+    ['string', '<a href="mailto:a@example.com xcms1x">b</a>', 'picture'],
+    ['string', '<a href="tel:123 xcms1x">b</a>', 'picture'],
+    ['string', '<a href="# xcms1x">b</a>', 'picture'],
+    ['string', '<a href="mailto:?subject=A xcms1x">b</a>', 'carrier'],
+    ['string', '<a href="/search/A xcms1x">b</a>', 'carrier'],
+    ['string', '<p data-name="A xcms1x">b</p>', 'carrier'],
+    ['string', '<input type="submit" value="A xcms1x">', 'text'],
+    ['string', '<input type="button" value="A xcms1x">', 'text'],
+    ['string', '<input type="RESET" value="A xcms1x">', 'text'],
+    ['string', '<input value="A xcms1x">', 'text'],
+    ['string', '<input type="text" value="A xcms1x">', 'text'],
+    ['string', '<input type="search" value="A xcms1x">', 'text'],
+    ['string', '<input type="checkbox" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="radio" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="hidden" value="A xcms1x">', 'carrier'],
+    ['string', '<input type="password" value="A xcms1x">', 'carrier'],
+    ['string', '<select><option value="xcms1x">b</option></select>', 'carrier'],
+    ['string', '<button value="xcms1x">b</button>', 'carrier'],
+    ['string', '<ol><li value="xcms1x">b</li></ol>', 'carrier'],
+  ] as const)('%s in %s: %s', (kind, body, presence) => {
+    const located = buildLocators(window, `<body>${body}</body>`, {
+      xcms1x: { document: 'blog/a', path: ['title'], kind },
+    });
+    const [locator] = located.get('xcms1x')!.locators;
+    // A visible text says nothing, as most positions are one.
+    expect(locator?.presence).toBe(presence === 'text' ? undefined : presence);
+    expect(Object.hasOwn(locator!, 'presence')).toBe(presence !== 'text');
   });
 });
 

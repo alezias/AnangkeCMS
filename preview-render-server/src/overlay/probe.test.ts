@@ -1153,6 +1153,81 @@ describe('the token cap', () => {
   });
 });
 
+describe('the documents that fields name', () => {
+  const read = (
+    probe: ReturnType<typeof createProbe>,
+    value: unknown,
+    options: {
+      format?: 'md' | 'json';
+      named?: boolean;
+      document?: string;
+    } = {},
+  ) =>
+    replaceEntry(probe, {
+      data: value,
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            author: { type: 'string', cms: 'reference', collection: 'authors' },
+            related: {
+              type: 'array',
+              items: { type: 'string', cms: 'reference', collection: 'blog' },
+            },
+          },
+        },
+      },
+      format: options.format ?? 'json',
+      document: options.document ?? 'blog/a',
+      ...(options.named && { named: true }),
+    });
+
+  it('names each with its key, from an id and from the object the schema makes of it', () => {
+    const probe = createProbe();
+    const value = {
+      author: { collection: 'authors', id: 'ana' },
+      related: ['b', { collection: 'blog', id: 'c' }],
+    };
+    expect(read(probe, value).data).toEqual(value);
+    expect(probeResult(probe).references).toEqual([
+      { document: 'blog/a', path: ['author'], target: 'authors/ana' },
+      { document: 'blog/a', path: ['related', 0], target: 'blog/b' },
+      { document: 'blog/a', path: ['related', 1], target: 'blog/c' },
+    ]);
+  });
+
+  it('starts the path of a frontmatter field with data', () => {
+    const probe = createProbe();
+    read(probe, { author: 'ana' }, { format: 'md' });
+    expect(probeResult(probe).references).toEqual([
+      { document: 'blog/a', path: ['data', 'author'], target: 'authors/ana' },
+    ]);
+  });
+
+  it.each([
+    ['an empty id', ''],
+    ['no value', undefined],
+    ['no id', {}],
+    ['a number', 4],
+  ])('names none for %s, and leaves the list out', (_, author) => {
+    const probe = createProbe();
+    read(probe, { author });
+    expect(probeResult(probe)).not.toHaveProperty('references');
+  });
+
+  it('names, past the cap, only those of an entry that the page reads by name', () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    probe.capped = true;
+    read(probe, { author: 'ana' }, { document: 'blog/other' });
+    read(probe, { author: 'ana' }, { document: 'blog/named', named: true });
+    expect(
+      probeResult(probe).references?.map(({ document }) => document),
+    ).toEqual(['blog/named']);
+  });
+});
+
 describe('excluded fields', () => {
   it('gives no token to an excluded field of an entry, and names it as skipped', () => {
     const probe = createProbe({

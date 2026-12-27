@@ -79,6 +79,15 @@ export interface ProbeResult {
   /** Document key to the fields the probe left alone, and the fields of a document that code outside the probe reads too.
    *  The latter also have a token: without a position, whether the page shows them is unknown. */
   skipped?: Record<string, FieldPath[]>;
+  /** The fields that name another document. Absent when there is none, and from a bundle built before it existed. */
+  references?: FieldReference[];
+}
+
+/** A field that names another document, and the key of that document. */
+export interface FieldReference {
+  document: string;
+  path: FieldPath;
+  target: string;
 }
 
 /** What a probe render must leave alone. One shape for the render request,

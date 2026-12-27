@@ -115,7 +115,51 @@ async function closeForeign() {
   foreignPage = undefined;
 }
 
+/** Asks the preview node for a render, as its answer's text, or nothing for a page that it does not have. The harness page
+ *  is on another origin, so it cannot ask itself. */
+export const postRender: BrowserCommand<
+  [baseUrl: string, path: string, body: unknown]
+> = async (_ctx, baseUrl, path, body) => {
+  const response = await fetch(
+    `${baseUrl}/__preview/render?path=${encodeURIComponent(path)}`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+  const text = await response.text();
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${text}`);
+  return text;
+};
+
+/** The addresses of the site's pages. They are listed only while an editing session renders. */
+export const pagePaths: BrowserCommand<[baseUrl: string]> = async (
+  _ctx,
+  baseUrl,
+) => {
+  for (let count = 0; ; count++) {
+    if (count % 50 === 0)
+      await fetch(`${baseUrl}/__preview/render?path=/`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ documents: {}, media: {} }),
+      });
+    const response = await fetch(`${baseUrl}/__preview/addresses`);
+    const book = (await response.json()) as {
+      state: string;
+      addresses: { path: string }[];
+    };
+    if (book.state !== 'building')
+      return book.addresses.map(({ path }) => path);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+};
+
 export const previewCommands = {
+  postRender,
+  pagePaths,
   previewEval,
   delayRenders,
   blockImages,
