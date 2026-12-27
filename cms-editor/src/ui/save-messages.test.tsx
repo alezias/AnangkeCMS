@@ -55,6 +55,14 @@ describe('SaveMessages', () => {
       'The candidate did not build. First error: Error: check failed\n- entries/a.md: title is missing';
     await shown({ messages: [{ level: 'error', text }], refuses: () => false });
     expect(textsOf('.save-message')).toStrictEqual([text]);
+    expect(
+      root.querySelector('.save-message')?.classList.contains('several-lines'),
+    ).toBe(true);
+  });
+
+  it('marks a line of one line as one line', async () => {
+    await shown({ messages: [OTHER], refuses: () => false });
+    expect(root.querySelector('.save-message')?.className).toBe('save-message');
   });
 
   it.each([en, es])(

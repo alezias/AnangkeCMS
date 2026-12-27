@@ -1955,7 +1955,8 @@ footer select:hover {
 
 /* What Save refused: a heading, then each document with its Discard and its lines. The bar grows to show them, and
    scrolls past that. */
-.bar-messages:has(.refused) {
+.bar-messages:has(.refused),
+.bar-messages:has(.several-lines) {
   max-height: 14rem;
 }
 
