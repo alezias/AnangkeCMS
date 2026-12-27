@@ -60,6 +60,8 @@ const outlined = vi.hoisted(() => ({
   calls: [] as [Element | undefined, 'field' | 'positions' | undefined][],
   /** The tag each show was given, in the order of `calls`. */
   texts: [] as (string | undefined)[],
+  /** Whether each show was for a field that nobody sees, in the order of `calls`. */
+  broken: [] as (boolean | undefined)[],
   /** The text each corner tag shows after a call: undefined for a hide. */
   corners: [] as (string | undefined)[],
   /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
@@ -83,9 +85,11 @@ vi.mock('./outline.ts', async (importOriginal) => {
           next: Element | undefined,
           why?: 'field' | 'positions',
           text?: string,
+          broken?: boolean,
         ) => {
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
+          outlined.broken.push(broken);
         },
         corner: (
           text: string | undefined,
@@ -7468,6 +7472,156 @@ describe('startProbe: the highlight', () => {
     select('b').setAttribute('hidden', '');
     const [element] = (await highlight(h, editing(['links', 0, 'name']))) ?? [];
     expect(element).toBe(select('li'));
+  });
+
+  it('breaks the line of a field that nobody sees, and ends its tag with the word for it', async () => {
+    const h = await probed();
+    const field = {
+      ...editing(['links', 0, 'name']),
+      tag: 'Name: One',
+      hidden: 'oculto',
+    };
+    await highlight(h, field);
+    expect(outlined.broken.at(-1)).toBeFalsy();
+    expect(outlined.texts.at(-1)).toBeUndefined();
+    select('b').setAttribute('hidden', '');
+    await highlight(h, field);
+    expect(outlined.broken.at(-1)).toBe(true);
+    expect(outlined.texts.at(-1)).toBe('Name: One · oculto');
+    // An editor that sends no word gets the tag alone.
+    const { hidden: _, ...plain } = field;
+    await highlight(h, plain);
+    expect(outlined.texts.at(-1)).toBe('Name: One');
+  });
+
+  it('follows a field that a script of the page hides and shows again, with no render', async () => {
+    const h = await probed();
+    await highlight(h, {
+      ...editing(['links', 0, 'name']),
+      tag: 'Name: One',
+      hidden: 'hidden',
+    });
+    const calls = outlined.calls.length;
+    select('b').setAttribute('hidden', '');
+    await vi.waitFor(() => expect(outlined.calls.length).toBe(calls + 1));
+    expect(outlined.calls.at(-1)).toStrictEqual([select('li'), 'positions']);
+    expect(outlined.broken.at(-1)).toBe(true);
+    select('b').removeAttribute('hidden');
+    await vi.waitFor(() => expect(outlined.calls.length).toBe(calls + 2));
+    expect(outlined.calls.at(-1)).toStrictEqual([select('b'), 'positions']);
+    // A change that moves nothing of the field draws nothing.
+    select('h1').setAttribute('class', 'x');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(outlined.calls.length).toBe(calls + 2);
+  });
+
+  it('follows a field that another width of the page hides', async () => {
+    const h = await probed();
+    await highlight(h, editing(['links', 0, 'name']));
+    const calls = outlined.calls.length;
+    const name = select('b');
+    name.getClientRects = () => [] as unknown as DOMRectList;
+    name.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
+    window.dispatchEvent(new Event('resize'));
+    expect(outlined.calls.slice(calls)).toStrictEqual([
+      [select('li'), 'positions'],
+    ]);
+    expect(outlined.broken.at(-1)).toBe(true);
+  });
+
+  it.each([
+    [
+      'the hidden attribute',
+      (element: Element) => element.setAttribute('hidden', ''),
+    ],
+    [
+      'a closed panel',
+      (element: Element) => {
+        element.outerHTML = `<details>${element.outerHTML}</details>`;
+      },
+    ],
+  ])('offers no other width for what %s hides', async (_name, close) => {
+    const h = await probed();
+    close(select('b'));
+    h.probe.handle({
+      type: 'preview:scroll-to',
+      requestId: 1,
+      document: 'blog/a',
+      path: ['links', 0, 'name'],
+    });
+    expect(h.sent.at(-1)).toEqual({
+      type: 'preview:scroll-result',
+      requestId: 1,
+      found: 'hidden',
+    });
+  });
+
+  it('answers for the fields of the document the editor asks about, now and after each probe', async () => {
+    const h = await probed();
+    const answers = () =>
+      h.sent.flatMap((message) =>
+        message.type === 'preview:shown' ? [message.documents] : [],
+      );
+    expect(answers()).toHaveLength(1);
+    expect(answers()[0]?.['blog/a']).not.toHaveProperty('own');
+    h.probe.handle({ type: 'preview:fields', document: 'blog/a' });
+    expect(answers()).toHaveLength(2);
+    expect(answers()[1]?.['blog/a']).toMatchObject({
+      own: expect.arrayContaining([['title'], ['links', 0, 'name']]),
+      parts: expect.arrayContaining([['links', 0]]),
+      unsure: [],
+    });
+    // A document the page does not read has no answers.
+    h.probe.handle({ type: 'preview:fields', document: 'blog/b' });
+    expect(answers()[2]).not.toHaveProperty('blog/b');
+    expect(answers()[2]?.['blog/a']).not.toHaveProperty('own');
+  });
+
+  it('asks nothing of the page before its first probe, whose answer says it', async () => {
+    const h = setup();
+    h.fetch.mockResolvedValue(answerWith(PROBED, tokens));
+    h.probe.handle({ type: 'preview:fields', document: 'blog/a' });
+    expect(h.sent).toEqual([]);
+    document.body.innerHTML = BODY;
+    h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    expect(h.sent).toMatchObject([
+      {
+        type: 'preview:shown',
+        documents: { 'blog/a': { own: expect.any(Array) } },
+      },
+    ]);
+  });
+
+  it('finds the list item that a mark names by its id, wherever it stands in the list', async () => {
+    const h = await probed(() =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${PROBED}</body></html>`,
+        probe: {
+          tokens,
+          capped: false,
+          items: [
+            { document: 'blog/a', path: ['links', 0], id: 'one' },
+            { document: 'blog/a', path: ['links', 1], id: 'two' },
+            { document: 'blog/b', path: ['links', 2], id: 'three' },
+          ],
+        },
+      }),
+    );
+    const mark = (id: string) =>
+      select('p').setAttribute('data-cms', `blog/a#links[id=${id}].price`);
+    mark('two');
+    const [element] =
+      (await highlight(h, editing(['links', 1, 'price']))) ?? [];
+    expect(element).toBe(select('p'));
+    // An id that no item of the document has names nothing.
+    mark('three');
+    const [other] = (await highlight(h, editing(['links', 2, 'price']))) ?? [];
+    expect(other).toBeUndefined();
   });
 
   it.each([
