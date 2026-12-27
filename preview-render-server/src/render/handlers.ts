@@ -15,7 +15,12 @@ import type { ValidationError } from '../overlay/content-api.ts';
 import type { OverlayContext } from '../overlay/context.ts';
 import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
-import { createProbe, type ProbeSetup, probeResult } from '../overlay/probe.ts';
+import {
+  createProbe,
+  type ProbeSetup,
+  placeOf,
+  probeResult,
+} from '../overlay/probe.ts';
 import { rejectUnlessContentType } from '../request-guard.ts';
 import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
@@ -26,8 +31,12 @@ import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
-/** How often a failed marker render is run again, each time without the marker of one more field. */
+/** How often a failed marker render is run again. */
 const MAX_MARKER_RETRIES = 5;
+/** How many of those renders may leave out just the field the error names, so that one bad value costs no other field
+ *  its position. A second failure at the same place in the schema (the icon of another item of a list) leaves out the
+ *  whole place, and past these renders the first failure does, so that several bad places still fit. */
+const SINGLE_FIELD_RETRIES = 2;
 /** No marker render is run again once this long has passed since the first one began. The page asks for a marker render
  *  with a time limit of its own, and may still ask once more without the markers of data files. */
 const MARKER_RETRY_WINDOW_MS = 2000;
@@ -42,7 +51,10 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after' | 'shown'>;
+  probeSetup(): Omit<
+    ProbeSetup,
+    'json' | 'exclude' | 'excludedPlaces' | 'after' | 'shown'
+  >;
 }
 
 export const json = (
@@ -174,12 +186,15 @@ export async function handleRender(
           ...deps.probeSetup(),
           json: envelope.probe === true || envelope.probe.json !== false,
         };
-  // Document key to the fields that get no marker: the request's, and the ones found to break the page.
+  // Document key to the fields that get no marker: the request's, and the ones left out by themselves.
   const unmarked = new Map(
     Object.entries(
       (envelope.probe === true ? undefined : envelope.probe?.exclude) ?? {},
     ),
   );
+  // The places where a field was left out by itself, and the places whose fields are all left out.
+  const failedOnce = new Set<string>();
+  const breaking = new Set<string>();
   const started = performance.now();
   // Each attempt numbers its markers after the ones of the attempt before.
   let after = 0;
@@ -198,6 +213,7 @@ export async function handleRender(
             probeState: createProbe({
               ...marking,
               exclude: Object.fromEntries(unmarked),
+              excludedPlaces: breaking,
               after,
               shown: shownBy(pageUrl.pathname),
             }),
@@ -235,13 +251,20 @@ export async function handleRender(
       if (probe !== undefined && field !== undefined) {
         after = probe.next - 1;
         for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
+        const place = placeOf(field.document, field.path);
+        const whole = again >= SINGLE_FIELD_RETRIES || failedOnce.has(place);
         console.warn(
-          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without it: ${field.document} ${JSON.stringify(field.path)}`,
+          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without ${whole ? 'any marker at its place in the schema' : 'it'}: ${field.document} ${JSON.stringify(field.path)}`,
         );
-        unmarked.set(field.document, [
-          ...(unmarked.get(field.document) ?? []),
-          field.path,
-        ]);
+        if (whole) {
+          breaking.add(place);
+        } else {
+          failedOnce.add(place);
+          unmarked.set(field.document, [
+            ...(unmarked.get(field.document) ?? []),
+            field.path,
+          ]);
+        }
         continue;
       }
       console.error(`[preview] ${kind} of "${requested}" failed:`, error);
