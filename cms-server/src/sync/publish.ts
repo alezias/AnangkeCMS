@@ -646,7 +646,7 @@ export function createPublish({
             );
       if (!(error instanceof PublishFailure))
         log.error('a publish failed unexpectedly', { error: failure.message });
-      status.setPublish('failed', failure.message);
+      status.setPublish('failed', statusErrorOf(failure));
       if (failure.code === 'build-failed')
         return apiError('build-failed', {
           message: failure.message,
@@ -660,6 +660,14 @@ export function createPublish({
       gate.end();
     }
   };
+}
+
+// The error a failed publish leaves in the status and in the report: its sentence, and for a failed build the first line
+// of its error, which is the reason. The rest of the build output stays in the build log.
+function statusErrorOf(failure: PublishFailure): string {
+  if (failure.code !== 'build-failed') return failure.message;
+  const first = failure.firstError.split('\n', 1)[0]?.trim() ?? '';
+  return first === '' ? failure.message : `${failure.message} ${first}`;
 }
 
 /**

@@ -1670,7 +1670,7 @@ describe('createPublish: the candidate build', () => {
     expect(builds.discard).not.toHaveBeenCalled();
     expect((await status.snapshot()).publish).toStrictEqual({
       state: 'failed',
-      error: message,
+      error: `${message} src/pages/a.astro: Unexpected token`,
     });
   });
 
