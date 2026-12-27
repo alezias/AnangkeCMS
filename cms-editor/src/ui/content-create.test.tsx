@@ -81,15 +81,34 @@ function alertText(root: HTMLElement): string | null | undefined {
   return root.querySelector('[role="alert"]')?.textContent;
 }
 
-describe('ContentCreate: fixed collections', () => {
-  it('names the fixed collections as not offered, apart from the choices', () => {
-    const { root } = mount({ fixed: ['pages', 'settings'] });
+describe('ContentCreate: collection names', () => {
+  it('names each collection as the tree does: its label, else its readable name, with the code name as the value', () => {
+    const { root } = mount({
+      collections: ['articles', 'guides'],
+      labels: new Map([['articles', 'Journal']]),
+    });
+    const options = [
+      ...root.querySelectorAll<HTMLOptionElement>('select option'),
+    ];
+    expect(options.map((o) => o.textContent)).toStrictEqual([
+      'Journal',
+      'Guides',
+    ]);
+    expect(options.map((o) => o.value)).toStrictEqual(['articles', 'guides']);
+  });
+
+  it('names the fixed collections as not offered by their labels, apart from the choices', () => {
+    const { root } = mount({
+      collections: ['articles'],
+      fixed: ['pages', 'settings'],
+      labels: new Map([['pages', 'Static pages']]),
+    });
     expect(root.querySelector('.content-create-fixed')?.textContent).toBe(
-      en.newDocumentFixed('pages, settings'),
+      en.newDocumentFixed('Static pages, Settings'),
     );
     expect(
       [...root.querySelectorAll('select option')].map((o) => o.textContent),
-    ).toStrictEqual(['blog', 'pricing']);
+    ).toStrictEqual(['Articles']);
   });
 
   it('shows no such line when no collection is fixed', () => {

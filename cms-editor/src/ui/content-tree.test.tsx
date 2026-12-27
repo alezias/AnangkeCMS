@@ -815,7 +815,7 @@ describe('the content tree: new documents and changed documents', () => {
     const options = [...root.querySelectorAll('select option')].map(
       (option) => option.textContent,
     );
-    expect(options).toStrictEqual(['blog']);
+    expect(options).toStrictEqual(['Blog']);
   });
 
   it('leaves a fixed collection out of the new document form, and names it as not offered', async () => {
@@ -841,9 +841,9 @@ describe('the content tree: new documents and changed documents', () => {
     await flush();
     expect(
       [...root.querySelectorAll('select option')].map((o) => o.textContent),
-    ).toStrictEqual(['blog']);
+    ).toStrictEqual(['Blog']);
     expect(root.querySelector('.content-create-fixed')?.textContent).toBe(
-      en.newDocumentFixed('pages'),
+      en.newDocumentFixed('Pages'),
     );
   });
 
@@ -873,7 +873,7 @@ describe('the content tree: new documents and changed documents', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     const reason = must(root.querySelector('#new-document-fixed'));
     expect(button.getAttribute('aria-describedby')).toBe('new-document-fixed');
-    expect(reason.textContent).toBe(en.newDocumentFixed('pages'));
+    expect(reason.textContent).toBe(en.newDocumentFixed('Pages'));
     button.click();
     await flush();
     expect(root.querySelector('form.content-create')).toBeNull();

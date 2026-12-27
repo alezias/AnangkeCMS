@@ -104,7 +104,7 @@ Before a publish pushes, it may build the candidate commit.
 
 - **Log:** one JSON line per event. `info` goes to stdout, `warn` and `error` to stderr. There is no log file: redirect the output if you want one (for example `npm start > cms.log 2>&1`).
 - **Build logs:** `.cms/<site>/logs/<bundleId>.log`, one per build.
-- **Why a build failed:** `/api/status` (`build.error`) and the `Build finished` line of the log name the first error. The full output is in the build log above.
+- **Why a build failed:** `/api/status` (`build.error`) names the first error, with the lines under it when it has no file: a thrown error's lines up to its stack line (at most 10 lines and 1,000 characters). The `Build finished` line of the log names its first line. The full output is in the build log above.
 - **Secrets:** `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` (64 hex digits each) come from the environment when set. Otherwise they are created once in `.cms/<site>/secrets.json`, so a restart keeps the sessions.
 - **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored. In hosted mode it is under `DATA_DIR` instead.
   - `repo/`: the clone. Saves are commits on the `cms/work` branch here, not yet published.

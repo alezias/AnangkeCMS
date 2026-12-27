@@ -50,6 +50,21 @@ const textsOf = (selector: string) =>
   [...root.querySelectorAll(selector)].map((element) => element.textContent);
 
 describe('SaveMessages', () => {
+  it('keeps the line breaks of a line, as its text', async () => {
+    const text =
+      'The publish did not happen. The site says:\ncheck failed\n- entries/a.md: title is missing';
+    await shown({ messages: [{ level: 'error', text }], refuses: () => false });
+    expect(textsOf('.save-message')).toStrictEqual([text]);
+    expect(
+      root.querySelector('.save-message')?.classList.contains('several-lines'),
+    ).toBe(true);
+  });
+
+  it('marks a line of one line as one line', async () => {
+    await shown({ messages: [OTHER], refuses: () => false });
+    expect(root.querySelector('.save-message')?.className).toBe('save-message');
+  });
+
   it.each([en, es])(
     'says what was saved first, then one heading and each document with its lines',
     async (strings) => {

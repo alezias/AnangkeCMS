@@ -135,3 +135,41 @@ describe('standsAloneOf', () => {
     expect(standsAloneOf(node({ kind: 'string' }))).toBe(true);
   });
 });
+
+describe('tagTextOf: a key the document leaves out shows what its widget shows', () => {
+  it.each<[string, FieldNode, string]>([
+    [
+      'a switch with a true default',
+      node({ kind: 'boolean', default: true }),
+      'Ancla: sí',
+    ],
+    [
+      'a switch with a false default',
+      node({ kind: 'boolean', default: false }),
+      'Ancla: no',
+    ],
+    ['a switch with no default', node({ kind: 'boolean' }), 'Ancla: no'],
+    [
+      'a nullable switch with a true default',
+      node({ kind: 'boolean', nullable: true, default: true }),
+      'Ancla: sí',
+    ],
+    [
+      'a nullable switch with no default',
+      node({ kind: 'boolean', nullable: true }),
+      'Ancla',
+    ],
+    [
+      'a choice with an option as its default',
+      node({ kind: 'enum', options: ['wide', 'narrow'], default: 'narrow' }),
+      'Ancla: narrow',
+    ],
+    [
+      'a choice with no default',
+      node({ kind: 'enum', options: ['wide'] }),
+      'Ancla',
+    ],
+  ])('shows the tag for %s', (_name, field, text) => {
+    expect(tagTextOf(field, undefined, WORDS)).toBe(text);
+  });
+});

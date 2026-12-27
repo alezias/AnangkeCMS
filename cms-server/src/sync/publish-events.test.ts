@@ -990,8 +990,7 @@ describe('publish event order: curated scenarios', () => {
       status: 424,
       body: {
         error: 'build-failed',
-        message:
-          'The candidate did not build, so nothing was published: src/pages/a.astro: boom',
+        message: 'The candidate did not build, so nothing was published.',
         firstError: 'src/pages/a.astro: boom',
       },
     });

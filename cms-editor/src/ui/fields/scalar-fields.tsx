@@ -73,10 +73,18 @@ export function MarkdownField(props: FieldProps) {
   );
 }
 
+/** What a boolean or choice widget shows: the value, or the schema's default while the key is missing. */
+function shownOf(props: FieldProps): unknown {
+  return props.value === undefined ? props.schemaDefault : props.value;
+}
+
 export function SelectField(props: FieldProps) {
-  const chosen = textOf(props.value);
-  // An optional choice can be cleared as a nullable one can.
-  const clearable = props.nullable || props.removable === true;
+  const chosen = textOf(shownOf(props));
+  // A nullable choice can be cleared. An optional one can too, unless the schema gives it a default: clearing takes the key
+  // away, which brings the default back.
+  const clearable =
+    props.nullable ||
+    (props.removable === true && props.schemaDefault === undefined);
   // With no choice made and no empty choice to stand for it, the select would show its first option as if it were chosen.
   // The placeholder is not a value: it cannot be picked, and showing it writes nothing.
   const unchosen = !clearable && chosen === '';
@@ -263,11 +271,12 @@ export function NumberField(props: FieldProps) {
 
 /** A nullable boolean: a select with a clear choice that writes null, as a nullable enum has. */
 function NullableBooleanField(props: FieldProps) {
+  const shown = shownOf(props);
   return (
     <FieldFrame {...props}>
       <select
         id={props.id}
-        value={typeof props.value === 'boolean' ? String(props.value) : ''}
+        value={typeof shown === 'boolean' ? String(shown) : ''}
         disabled={props.disabled}
         aria-required={requiredAttr(props.required)}
         aria-describedby={describedByOf(props)}
@@ -293,7 +302,7 @@ export function CheckboxField(props: FieldProps) {
         type="checkbox"
         aria-required={requiredAttr(props.required)}
         aria-describedby={describedByOf(props)}
-        checked={props.value === true}
+        checked={shownOf(props) === true}
         disabled={props.disabled}
         onChange={(event) => props.onChange(event.currentTarget.checked)}
       />

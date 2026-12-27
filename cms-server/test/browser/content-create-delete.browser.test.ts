@@ -97,7 +97,11 @@ describe('creating and deleting a document in the content tree, on the sample si
         });
 
         await fillNewDocument(page, 'blog', 'Spring Notes');
-        const options = await newForm(page).locator('option').allTextContents();
+        const options = await newForm(page)
+          .locator('option')
+          .evaluateAll((nodes) =>
+            nodes.map((node) => (node as HTMLOptionElement).value),
+          );
         expect(options).toContain('blog');
         expect(options).not.toContain('testimonials');
         expect(options).not.toContain('stats');
