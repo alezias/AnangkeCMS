@@ -15,7 +15,7 @@ import type {
   ProbeToken,
 } from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
-import { entryKey } from './keys.ts';
+import { entryKey, splitKey } from './keys.ts';
 import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
 
 /** The most tokens one probe allocates to the entries of collections. Past it the probe is capped and the
@@ -58,6 +58,8 @@ export interface ProbeSetup {
   json?: boolean;
   /** Document key to the field paths that get no token. They are named as skipped. */
   exclude?: Readonly<Record<string, readonly FieldPath[]>>;
+  /** Places in the schema (`placeOf`) whose fields get no token. They are named as skipped. */
+  excludedPlaces?: ReadonlySet<string>;
   /** Document key to the field paths that build code reads (`*`: the whole file). */
   buildTimeFields?: Readonly<Record<string, readonly string[]>>;
   /** Keys of the data files a client script imports: it writes the built values, so a field that is not found may still
@@ -85,6 +87,7 @@ export interface ProbeState {
   readonly json: boolean;
   /** Document key to the excluded field paths, each as JSON. */
   readonly exclude: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly excludedPlaces: ReadonlySet<string>;
   readonly buildTimeFields: ReadonlyMap<string, readonly string[]>;
   /** How many of the tokens stand for a field of a JSON data file. */
   dataTokens: number;
@@ -113,6 +116,7 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
         new Set(paths.map((path) => JSON.stringify(path))),
       ]),
     ),
+    excludedPlaces: setup.excludedPlaces ?? new Set(),
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
     ownTokens: 0,
@@ -124,12 +128,24 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
   };
 }
 
+/** Where a field sits in the schema: its collection (a data file has a schema of its own) and its path, in which the
+ *  items of a list are all one. */
+export function placeOf(document: string, path: FieldPath): string {
+  return JSON.stringify([
+    splitKey(document)?.collection ?? document,
+    path.map((step) => (typeof step === 'number' ? null : step)),
+  ]);
+}
+
 function isExcluded(
   probe: ProbeState,
   document: string,
   path: FieldPath,
 ): boolean {
-  return probe.exclude.get(document)?.has(JSON.stringify(path)) === true;
+  return (
+    probe.exclude.get(document)?.has(JSON.stringify(path)) === true ||
+    probe.excludedPlaces.has(placeOf(document, path))
+  );
 }
 
 /** The probe's answer, as the render route sends it. A field of an unsure document has a token and is also named as

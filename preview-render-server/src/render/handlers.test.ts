@@ -1147,14 +1147,14 @@ describe('a marker render that fails on a marked value', () => {
     expect(renderPage).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls).toEqual([
       [
-        `[preview] marker render of "/shop" failed on a field's marker; rendering again without it: ${KEY} ["shop","code"]`,
+        `[preview] marker render of "/shop" failed on a field's marker; rendering again without any marker at its place in the schema: ${KEY} ["shop","code"]`,
       ],
     ]);
     expect(error).not.toHaveBeenCalled();
   });
 
   it.each([2, 5])(
-    'leaves out %i breaking fields, one for each render',
+    'leaves out %i breaking fields of different places, one for each render',
     async (count) => {
       const codes = Array.from({ length: count }, (_, i) => `code${i}`);
       const { deps, renderPage } = site(codes);
@@ -1340,6 +1340,114 @@ describe('a marker render that fails on a marked value', () => {
     expect(error.mock.calls).toEqual([
       ['[preview] render of "/shop" failed:', thrown],
     ]);
+  });
+});
+
+describe('a marker render of a page with many breaking fields of one place', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const GUIDE = 'data:src/data/guide.json';
+  const SYMBOLS = new Set(['peak', 'lake']);
+  const draw = (symbol: unknown) => {
+    if (!SYMBOLS.has(symbol as string))
+      throw new Error(`Unknown symbol "${symbol}"`);
+    return `<svg data-symbol="${symbol}"></svg>`;
+  };
+
+  /** A trail guide: eight stops of a data file and eight walks of a collection, each drawn with a symbol that no marker
+   *  is. `walkSymbols` false leaves the walks' symbols as plain text on the page. */
+  function guide({ walkSymbols = true } = {}) {
+    const ids = Array.from({ length: 8 }, (_, i) => `w${i}`);
+    const data = proxyData(GUIDE, {
+      area: {
+        stops: ids.map((id) => ({ name: `Stop ${id}`, symbol: 'peak' })),
+      },
+    });
+    const renderPage = vi.fn(async () => {
+      const probe = currentOverlay()!.probeState!;
+      const walks = ids.map(
+        (id) =>
+          replaceEntry(probe, {
+            data: { title: `Walk ${id}`, symbol: 'lake' },
+            body: undefined,
+            entry: {
+              schema: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  symbol: { type: 'string' },
+                },
+              },
+            },
+            format: 'json',
+            document: `walks/${id}`,
+          }).data as { title: string; symbol: string },
+      );
+      const html = [
+        ...data.area.stops.map(
+          (stop) => `<li>${draw(stop.symbol)}${stop.name}</li>`,
+        ),
+        ...walks.map(
+          (walk) =>
+            `<li>${walkSymbols ? draw(walk.symbol) : walk.symbol}${walk.title}</li>`,
+        ),
+      ].join('');
+      return { ...page, html };
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return { ids, deps: makeDeps({ renderPage }), renderPage, warn };
+  }
+
+  const answer = async (deps: HandlerDeps) => {
+    const response = await handleRender(
+      post({ documents: {}, probe: true }, { path: '/guide' }),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+
+  /** The fields whose marker the page shows, each as its document and path. */
+  const shownIn = (body: {
+    html: string;
+    probe: { tokens: Record<string, { document: string; path: unknown[] }> };
+  }) =>
+    Object.entries(body.probe.tokens)
+      .filter(([token]) => body.html.includes(token))
+      .map(([, { document, path }]) => `${document} ${path.join('.')}`)
+      .sort();
+
+  it('leaves each place out at once, and keeps every other position', async () => {
+    const { ids, deps, renderPage, warn } = guide();
+    const body = await answer(deps);
+    // The first render fails on a walk or a stop, the second on the other, the third succeeds.
+    expect(renderPage).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(shownIn(body)).toEqual(
+      [
+        ...ids.map((_, i) => `${GUIDE} area.stops.${i}.name`),
+        ...ids.map((id) => `walks/${id} title`),
+      ].sort(),
+    );
+    expect(body.probe.skipped).toEqual({
+      [GUIDE]: ids.map((_, i) => ['area', 'stops', i, 'symbol']),
+      ...Object.fromEntries(ids.map((id) => [`walks/${id}`, [['symbol']]])),
+    });
+  });
+
+  it('keeps the markers of a field with the same name at another place', async () => {
+    const { ids, deps, renderPage } = guide({ walkSymbols: false });
+    const body = await answer(deps);
+    expect(renderPage).toHaveBeenCalledTimes(2);
+    expect(shownIn(body)).toEqual(
+      [
+        ...ids.map((_, i) => `${GUIDE} area.stops.${i}.name`),
+        ...ids.map((id) => `walks/${id} title`),
+        ...ids.map((id) => `walks/${id} symbol`),
+      ].sort(),
+    );
   });
 });
 

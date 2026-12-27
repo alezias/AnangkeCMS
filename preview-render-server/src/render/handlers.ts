@@ -15,7 +15,12 @@ import type { ValidationError } from '../overlay/content-api.ts';
 import type { OverlayContext } from '../overlay/context.ts';
 import { createOverlayContext, runWithOverlay } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
-import { createProbe, type ProbeSetup, probeResult } from '../overlay/probe.ts';
+import {
+  createProbe,
+  type ProbeSetup,
+  placeOf,
+  probeResult,
+} from '../overlay/probe.ts';
 import { rejectUnlessContentType } from '../request-guard.ts';
 import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
@@ -26,7 +31,8 @@ import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
-/** How often a failed marker render is run again, each time without the marker of one more field. */
+/** How often a failed marker render is run again, each time without the markers of one more place in the schema: the
+ *  field the error names and every other field like it, such as the icon of every item of a list. */
 const MAX_MARKER_RETRIES = 5;
 /** No marker render is run again once this long has passed since the first one began. The page asks for a marker render
  *  with a time limit of its own, and may still ask once more without the markers of data files. */
@@ -42,7 +48,10 @@ export interface HandlerDeps {
   /** The settings file's `pages` (own-document.ts, declaredPagesOf). */
   declaredPages(): ReadonlyMap<string, string>;
   /** What the build knows about the site's JSON data files, for a probe render. */
-  probeSetup(): Omit<ProbeSetup, 'json' | 'exclude' | 'after' | 'shown'>;
+  probeSetup(): Omit<
+    ProbeSetup,
+    'json' | 'exclude' | 'excludedPlaces' | 'after' | 'shown'
+  >;
 }
 
 export const json = (
@@ -173,13 +182,12 @@ export async function handleRender(
       : {
           ...deps.probeSetup(),
           json: envelope.probe === true || envelope.probe.json !== false,
+          ...(envelope.probe === true
+            ? {}
+            : { exclude: envelope.probe.exclude }),
         };
-  // Document key to the fields that get no marker: the request's, and the ones found to break the page.
-  const unmarked = new Map(
-    Object.entries(
-      (envelope.probe === true ? undefined : envelope.probe?.exclude) ?? {},
-    ),
-  );
+  // The places in the schema found to break the page. Their fields get no marker.
+  const breaking = new Set<string>();
   const started = performance.now();
   // Each attempt numbers its markers after the ones of the attempt before.
   let after = 0;
@@ -197,7 +205,7 @@ export async function handleRender(
         : {
             probeState: createProbe({
               ...marking,
-              exclude: Object.fromEntries(unmarked),
+              excludedPlaces: breaking,
               after,
               shown: shownBy(pageUrl.pathname),
             }),
@@ -236,12 +244,9 @@ export async function handleRender(
         after = probe.next - 1;
         for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
         console.warn(
-          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without it: ${field.document} ${JSON.stringify(field.path)}`,
+          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without any marker at its place in the schema: ${field.document} ${JSON.stringify(field.path)}`,
         );
-        unmarked.set(field.document, [
-          ...(unmarked.get(field.document) ?? []),
-          field.path,
-        ]);
+        breaking.add(placeOf(field.document, field.path));
         continue;
       }
       console.error(`[preview] ${kind} of "${requested}" failed:`, error);

@@ -6,6 +6,7 @@ import {
   isProbeMetadata,
   PROBE_OWN_TOKEN_CAP,
   PROBE_TOKEN_CAP,
+  placeOf,
   probeResult,
   replaceData,
   replaceEntry,
@@ -1332,6 +1333,55 @@ describe('excluded fields', () => {
     ).toEqual({ main: [{ icon: 'FaA xcms1x' }, { icon: 'FaB' }] });
     expect(probeResult(probe).skipped).toEqual({
       'data:src/config/social.json': [['main', 1, 'icon']],
+    });
+    expect(probe.dataTokens).toBe(1);
+  });
+});
+
+describe('excluded places', () => {
+  it.each([
+    ['walks/a', ['symbol'], '["walks",["symbol"]]'],
+    [
+      'walks/2026/a',
+      ['data', 'stops', 3, 'symbol'],
+      '["walks",["data","stops",null,"symbol"]]',
+    ],
+    ['walks/a', ['grid', 0, 1], '["walks",["grid",null,null]]'],
+    ['walks/a', ['codes', '0'], '["walks",["codes","0"]]'],
+    [
+      'data:src/data/guide.json',
+      ['stops', 0],
+      '["data:src/data/guide.json",["stops",null]]',
+    ],
+  ])('places %s %j as %s', (document, path, place) => {
+    expect(placeOf(document, path)).toBe(place);
+  });
+
+  it('gives no token to any item of a list at an excluded place, and names each as skipped', () => {
+    const probe = createProbe({
+      excludedPlaces: new Set([
+        placeOf('data:src/config/social.json', ['main', 5, 'icon']),
+      ]),
+    });
+    const value = {
+      main: [{ icon: 'FaA' }, { icon: 'FaB' }],
+      more: [{ icon: 'FaC' }],
+    };
+    expect(
+      replaceData(probe, {
+        document: 'data:src/config/social.json',
+        built: value,
+        shown: value,
+      }),
+    ).toEqual({
+      main: [{ icon: 'FaA' }, { icon: 'FaB' }],
+      more: [{ icon: 'FaC xcms1x' }],
+    });
+    expect(probeResult(probe).skipped).toEqual({
+      'data:src/config/social.json': [
+        ['main', 0, 'icon'],
+        ['main', 1, 'icon'],
+      ],
     });
     expect(probe.dataTokens).toBe(1);
   });
