@@ -340,6 +340,15 @@ describe('startProbe: the picker pointer', () => {
     );
   });
 
+  it('keeps the arrow on the button of a file input in the picker sheet', () => {
+    harness = setup();
+    harness.probe.handle({ type: 'preview:edit-clicks', on: true });
+    const rules = document.adoptedStyleSheets[0]?.cssRules;
+    expect(rules).toHaveLength(2);
+    expect(rules?.[1]?.cssText).toContain('*::file-selector-button');
+    expect(rules?.[1]?.cssText).toContain('cursor: default !important');
+  });
+
   it('removes its sheet on Browse and adds it again on the next Edit', () => {
     harness = setup();
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });

@@ -101,6 +101,27 @@ it('the preview shows a crosshair on a link, a button, an input and a paragraph 
       };
       await expectCrosshair();
 
+      // The button of a file input keeps the arrow, even where the site sets a pointer on it; its input still shows the
+      // crosshair.
+      await contact.evaluate(() => {
+        const style = document.createElement('style');
+        style.textContent =
+          '#picker-file::file-selector-button { cursor: pointer }';
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.id = 'picker-file';
+        document.body.append(style, picker);
+      });
+      expect(await cursorOf(contact, '#picker-file')).toBe('crosshair');
+      expect(
+        await contact
+          .locator('#picker-file')
+          .evaluate(
+            (element) =>
+              getComputedStyle(element, '::file-selector-button').cursor,
+          ),
+      ).toBe('default');
+
       // A patch in place keeps the page, and the crosshair.
       await page
         .locator('aside li', { hasText: CONTACT_DOCUMENT })

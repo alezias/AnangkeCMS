@@ -62,9 +62,10 @@ const PROBE_RETRY_DELAY_MS = 5000;
 const ASK_AGAIN_MS = 30_000;
 /** The minimum wait after the last draft before a structural re-probe. */
 const RE_PROBE_DELAY_MS = 1000;
-/** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
+/** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets, except the button of
+ *  a file input, which keeps the arrow. */
 const PICKER_POINTER_RULE =
-  '*, *::before, *::after { cursor: crosshair !important }';
+  '*, *::before, *::after { cursor: crosshair !important } *::file-selector-button { cursor: default !important }';
 
 type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
 
