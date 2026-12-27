@@ -657,6 +657,9 @@ describe('click-to-field', () => {
       type: 'preview:click',
       document: 'blog/blog-2',
       path: ['data', 'image'],
+      // The page's other documents, which the layout shows around the post.
+      near: expect.any(Array),
+      others: expect.any(Array),
       text: '',
       tag: 'IMG',
       x: expect.any(Number),
@@ -699,6 +702,9 @@ describe('click-to-field', () => {
       type: 'preview:click',
       document: 'blog/blog-2',
       path: ['body'],
+      // The page's other documents, which the layout shows around the post.
+      near: expect.any(Array),
+      others: expect.any(Array),
       text: expect.stringContaining('Nemo vel'),
       tag: 'P',
       x: expect.any(Number),

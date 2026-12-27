@@ -80,6 +80,7 @@ function shellOf(view: ShellView) {
     showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    previewStatus: () => undefined,
     uploadImage: vi.fn(),
   };
   return shell;

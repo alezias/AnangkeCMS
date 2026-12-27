@@ -115,6 +115,7 @@ export const es: Strings = {
   publishing: 'Publicando',
   published: 'Publicado',
   savingLine: 'Guardando…',
+  saveWaitsForPreview: 'Se guardará cuando la vista previa esté lista.',
   savedLine: 'Guardado.',
   savedUpdatingLine: 'Guardado. La vista previa se está actualizando.',
   publishingLine: 'Publicando. Puede tardar unos minutos…',

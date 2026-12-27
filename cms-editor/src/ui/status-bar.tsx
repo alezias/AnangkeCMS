@@ -28,6 +28,8 @@ export interface StatusBarProps {
   readonly reportDisclosureLabel: string;
   /** The line for an address with no page (strings.noPageAt), given while the preview's address shows none. */
   readonly noPageLine?: string | undefined;
+  /** Given while a save runs: empty, then strings.saveWaitsForPreview once it waits for the preview. */
+  readonly saveWaitLine?: string | undefined;
   /** The product and its version (strings.productVersion). */
   readonly product?: string | undefined;
   /** The light or dark button. Without it the bar shows none. */
@@ -124,6 +126,7 @@ export function StatusBar({
   reportProblemHint,
   reportDisclosureLabel,
   noPageLine,
+  saveWaitLine,
   language,
   product,
   theme,
@@ -141,6 +144,12 @@ export function StatusBar({
         {view.placeholder !== undefined && <li>{view.placeholder}</li>}
         {view.markdownPlugins !== undefined && <li>{view.markdownPlugins}</li>}
       </ul>
+      {/* There, empty, before its line, so a screen reader hears the line appear; not while nothing is saved. */}
+      {saveWaitLine !== undefined && (
+        <p role="status" class="save-wait">
+          {saveWaitLine}
+        </p>
+      )}
       {message !== undefined && (
         <p data-level={message.level}>{message.text}</p>
       )}

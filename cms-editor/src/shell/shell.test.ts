@@ -447,6 +447,20 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.updating).toBe(false);
   });
 
+  it('gives the newest status answer, and none before the first', async () => {
+    const h = harness({ status: statusBody('starting') });
+    expect(h.shell.previewStatus()).toBeUndefined();
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.previewStatus()?.node?.state).toBe('starting'),
+    );
+    h.setStatus(statusBody('ready'));
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.previewStatus()?.node?.state).toBe('ready'),
+    );
+  });
+
   it('clears updating at the first read when the build already ended', async () => {
     const h = harness({
       status: statusBody('ready', {
@@ -5578,6 +5592,31 @@ describe('what the site refuses of a draft is held back from the preview', () =>
     expect(held.h.shell.view.value.draftErrors).toStrictEqual([
       { key: 'pages/b', path: ['title'], message: 'no' },
     ]);
+  });
+
+  it('reads what stands around a click, and the other copies, by the places the draft has', async () => {
+    const held = await heldShell([{ name: 'New', code: 'x' }, old]);
+    held.refuse(['rows', 0, 'code']);
+    await held.sent();
+    held.render();
+
+    const onPage = { document: KEY, path: ['rows', 0, 'name'] };
+    const mark = { mark: `${KEY}#rows[0]` };
+    const place = { text: 'Old', tag: 'p', x: 1, y: 1, target: 'text' };
+    held.page({
+      type: 'preview:click',
+      ...place,
+      near: [onPage, mark],
+      others: [[onPage], [mark]],
+    });
+    const inDraft = { document: KEY, path: ['rows', 1, 'name'] };
+    expect(held.h.shell.click.value).toStrictEqual({
+      type: 'preview:click',
+      ...place,
+      near: [inDraft, mark],
+      others: [[inDraft], [mark]],
+    });
+    expect(held.h.shell.draftRow?.(KEY, ['rows'], 0)).toBe(1);
   });
 
   it('names a field to the page, and reads it from the page, by the place each side has it at', async () => {

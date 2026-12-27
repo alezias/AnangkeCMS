@@ -19,7 +19,12 @@ import {
   useRef,
   useState,
 } from 'preact/hooks';
-import { keyPressOf, type Shortcut, shortcutOf } from 'preview-protocol';
+import {
+  type ClickMessage,
+  keyPressOf,
+  type Shortcut,
+  shortcutOf,
+} from 'preview-protocol';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
 import {
@@ -32,6 +37,7 @@ import {
 } from '../model/click-also.ts';
 import {
   type ClickTarget,
+  nearTargetsOf,
   targetOfMark,
   targetsOfClick,
 } from '../model/click-to-edit.ts';
@@ -392,7 +398,12 @@ export function App({
   }
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
   async function ask(
-    point: { readonly x: number; readonly y: number },
+    point: {
+      readonly x: number;
+      readonly y: number;
+      readonly near?: ClickMessage['near'];
+      readonly others?: ClickMessage['others'];
+    },
     item: string,
     listed: readonly string[],
     seq: number,
@@ -405,11 +416,25 @@ export function App({
       others.map((key) => session.searchable(key)),
     );
     if (clickSeq.current !== seq) return true;
+    const read = documents.filter((document) => document !== undefined);
+    const targetsOf = (clues: NonNullable<ClickMessage['near']>) =>
+      nearTargetsOf(
+        clues,
+        async (key) => read.find((document) => document.key === key),
+        shell.draftRow,
+      );
+    const near = await targetsOf(point.near ?? []);
+    const beside = await Promise.all((point.others ?? []).map(targetsOf));
+    if (clickSeq.current !== seq) return true;
     const choices = itemChoicesOf({
       item,
       own: pageKey,
-      documents: documents.filter((document) => document !== undefined),
+      documents: read,
       strings,
+      near,
+      others: beside,
+      nameOf: ({ key, format, value }) =>
+        nameOf?.(key) ?? documentName(key, dataOf(isMarkdown(format), value)),
     });
     if (choices.kind === 'open') return false;
     const clickedItem = await session.searchable(item);
@@ -434,12 +459,10 @@ export function App({
         ),
       kind: entry?.singular ?? collectionName(collection, entry?.label),
       edit: { ...choices.edit, run: choose(open) },
-      change: {
-        ...choices.change,
-        run: choose((at) =>
-          openAndReveal(choices.holder, at, 'page', () => []),
-        ),
-      },
+      changes: choices.places.map(({ holder, change }) => ({
+        ...change,
+        run: choose((at) => openAndReveal(holder, at, 'page', () => [])),
+      })),
     });
     return true;
   }
@@ -479,10 +502,13 @@ export function App({
         click.mark === undefined
           ? undefined
           : // The page wrote the key: only a document the page read, or one the CMS lists, is asked for.
-            await targetOfMark(click.mark, async (key) =>
-              view.documents.includes(key) || (await session.listed(key))
-                ? session.searchable(key)
-                : undefined,
+            await targetOfMark(
+              click.mark,
+              async (key) =>
+                view.documents.includes(key) || (await session.listed(key))
+                  ? session.searchable(key)
+                  : undefined,
+              shell.draftRow,
             );
       if (clickSeq.current !== seq) return;
       // A mark of a whole document gives way to a field the page located below the marked element.
@@ -1474,6 +1500,13 @@ export function App({
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
         noPageLine={view.noPage === true ? strings.noPageAt : undefined}
+        saveWaitLine={
+          workflow?.saveState.value !== 'running'
+            ? undefined
+            : workflow.waitsForPreview.value
+              ? strings.saveWaitsForPreview
+              : ''
+        }
         product={
           version === undefined ? undefined : strings.productVersion(version)
         }

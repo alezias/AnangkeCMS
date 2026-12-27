@@ -5,6 +5,7 @@ import {
   createPreviewClient,
   PREVIEW_UNAVAILABLE_TEXT,
   PreviewUnavailableError,
+  WARM_UNAVAILABLE_TEXT,
 } from './client.ts';
 import { createStatus, type StatusSource } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
@@ -273,7 +274,7 @@ describe('warm', () => {
     async (status) => {
       const fetch = vi.fn<Fetch>(async () => answer(status, { valid: true }));
       expect(await errorOf(clientOf(fetch).warm())).toStrictEqual(
-        new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT, status),
+        new PreviewUnavailableError(WARM_UNAVAILABLE_TEXT, status),
       );
     },
   );
@@ -281,14 +282,14 @@ describe('warm', () => {
   it('refuses at once when the node is not ready, and maps a refused connection', async () => {
     const notReady = vi.fn<Fetch>(async () => answer(204));
     expect(await errorOf(clientOf(notReady, 'starting').warm())).toStrictEqual(
-      new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT),
+      new PreviewUnavailableError(WARM_UNAVAILABLE_TEXT),
     );
     expect(notReady).not.toHaveBeenCalled();
     const refused = vi.fn<Fetch>(() =>
       Promise.reject(new TypeError('fetch failed')),
     );
     expect(await errorOf(clientOf(refused).warm())).toStrictEqual(
-      new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT),
+      new PreviewUnavailableError(WARM_UNAVAILABLE_TEXT),
     );
   });
 });

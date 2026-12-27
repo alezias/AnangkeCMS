@@ -116,8 +116,9 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
     chunk that says which field a click in the preview stands for, loaded when
-    edit-clicks turns on, imports nothing and stays under 1650 B gzipped
-    (measured 1555 B).
+    edit-clicks turns on, imports nothing and stays under 2050 B gzipped
+    (measured 1913 B; 2050: a click also says what stands around it and around
+    the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
     first page that takes them, stays under 8550 B gzipped (measured 8550 B;
@@ -132,7 +133,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 134901 B, budget 135201 B), because the browser downloads the
+    budget (measured 136707 B, budget 137007 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -324,13 +325,29 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     second render after a refusal in the shell and the number that starts empty
     340 B; what is held back sent once more when the drafts rest, and the copies
     kept while a draft does not change, 280 B.
+    It was raised to 134798 B, the measured size plus 300 B, for telling which
+    of several places that hold an item was clicked: 1086 B on top of the
+    133412 B before it, accepted up to 1200 B. Roughly: the places of an item,
+    the one a click proves and their names, the marks and positions of what
+    stands around a click read as the draft's, and a choice for each place in
+    the bubble.
+    It was raised to 135036 B, the measured size plus 300 B, for what is held back
+    in a list whose rows change place: the hold that goes, and the last good
+    value found by the row it is of and not by its place (`pathBefore` in
+    `preview-copy.ts`): 238 B on top of the 134498 B before it.
+    It was raised to 135461 B, the measured size plus 300 B, for a save that
+    waits for the preview: the wait and its limits, the resend of the same
+    request, and the status bar's line in both languages: 425 B on top of the
+    134736 B before it.
+    It was raised to 137007 B, the measured size plus 300 B, for numbers as
+    people type them (the text box that reads a comma and a point, the question
+    and its two buttons, the held text that Save refuses, and the words in both
+    languages) and for the rule that takes the key of a cleared optional field
+    out: 1546 B on top of the 135161 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
     it, and is recorded here with its reason.
-    It was set to 135201 B, the measured size plus 300 B, for numbers as people type them (about 1370 B: the text box
-    that reads a comma and a point, the question and its two buttons, the held text that Save refuses, and the words in
-    both languages) and for the rule that takes the key of a cleared optional field out (about 120 B).
   - *Render latency* (e2e, `test/e2e/budgets.e2e.test.ts`): after
     warmup, median render under 30 ms and p95 under 50 ms, for an HTML page and
     for a Markdown document. The `landing/long` render budget (100 consecutive

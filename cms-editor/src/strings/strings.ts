@@ -129,6 +129,7 @@ export interface Strings {
   readonly published: string;
   /** The line under the buttons, read out when it changes. */
   readonly savingLine: string;
+  readonly saveWaitsForPreview: string;
   readonly savedLine: string;
   readonly savedUpdatingLine: string;
   readonly publishingLine: string;

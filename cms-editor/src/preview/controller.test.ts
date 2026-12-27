@@ -584,6 +584,8 @@ describe('createPreviewController', () => {
         target: 'text',
         offset: 2,
         mark: 'blog/a#title',
+        near: [{ mark: 'pages/home#hero' }],
+        others: [[{ document: 'pages/home', path: ['list'] }]],
         href: '../about',
       }),
     ).toStrictEqual({
@@ -597,6 +599,8 @@ describe('createPreviewController', () => {
       target: 'text',
       offset: 2,
       mark: 'blog/a#title',
+      near: [{ mark: 'pages/home#hero' }],
+      others: [[{ document: 'pages/home', path: ['list'] }]],
       href: '../about',
     });
     const unlocated = {

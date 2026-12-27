@@ -80,6 +80,7 @@ function mount(
     showPage: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    previewStatus: () => undefined,
     uploadImage: vi.fn(),
   };
   // Attached to the page, so that focus can move in it as it does in the editor.

@@ -385,6 +385,168 @@ const savedPage = () => ({
 });
 const PRODUCT = { type: 'product', sku: '' };
 
+describe('what is held back when the rows of a list change', () => {
+  const block = (sku: string, note = 'same') => ({
+    type: 'product',
+    sku,
+    note,
+  });
+  const page = (...blocks: unknown[]) => ({ title: 'T', blocks });
+  const at = (row: number) => refusal(['blocks', row, 'sku']);
+  const last = block('A3');
+
+  /** Three shown rows that share a value; two are then given the same refused one, and hold their last good ones. */
+  async function twoHeld() {
+    const { copies, send } = copiesOf(page());
+    const [a, b] = [block('A1'), block('A2')];
+    const [x, y] = [block('x'), block('x')];
+    /** The copy of a draft once the site has refused these rows of it. */
+    const corrected = async (draft: unknown, ...rows: number[]) => {
+      await send(draft);
+      copies.refused(rows.map(at));
+      const sent = await send(draft);
+      copies.accepted([KEY]);
+      return sent;
+    };
+    await send(page(a, b, last));
+    copies.accepted([KEY]);
+    expect(await corrected(page(x, b, last), 0)).toStrictEqual(
+      page(a, b, last),
+    );
+    expect(await corrected(page(x, y, last), 1)).toStrictEqual(
+      page(a, b, last),
+    );
+    return { copies, send, corrected, a, b, x, y };
+  }
+
+  it('is worked out again for rows of one refused value that change places', async () => {
+    const { copies, send, corrected, a, b, x, y } = await twoHeld();
+    expect(await send(page(y, x, last))).toStrictEqual(page(y, x, last));
+    expect(copies.holding()).toBe(false);
+    expect(await corrected(page(y, x, last), 0, 1)).toStrictEqual(
+      page(b, a, last),
+    );
+    expect(copies.marks()).toStrictEqual([at(0), at(1)]);
+    expect(await corrected(page(last, y, x), 1, 2)).toStrictEqual(
+      page(last, b, a),
+    );
+  });
+
+  it('is worked out again when a row above it is removed or added', async () => {
+    const { copies, corrected, b, y } = await twoHeld();
+    expect(await corrected(page(y, last), 0)).toStrictEqual(page(b, last));
+    expect(copies.marks()).toStrictEqual([at(0)]);
+    const added = block('A9');
+    expect(await corrected(page(added, y, last), 1)).toStrictEqual(
+      page(added, b, last),
+    );
+    expect(copies.marks()).toStrictEqual([at(1)]);
+  });
+
+  it('stays when only a row after it, or another field, changes', async () => {
+    const { send, a, b, x, y } = await twoHeld();
+    expect(await send(page(x, y))).toStrictEqual(page(a, b));
+    expect(await send({ ...page(x, y, last), title: 'U' })).toStrictEqual({
+      ...page(a, b, last),
+      title: 'U',
+    });
+    const noted = { ...x, note: 'new' };
+    expect(await send(page(noted, y, last))).toStrictEqual(
+      page({ ...a, note: 'new' }, b, last),
+    );
+  });
+
+  it('does not leave out a row that takes the place of one of the same value', async () => {
+    const { copies, send } = copiesOf(page());
+    const [refused, other] = [block('', 'new'), block('', 'other')];
+    await send(page(refused, other));
+    copies.refused([at(0)]);
+    const sent = page({ ...other, sku: 'Sku' });
+    expect(await send(page(refused, other))).toStrictEqual(sent);
+    expect(await send(page(other))).toStrictEqual(sent);
+    expect(copies.holding()).toBe(false);
+  });
+
+  it('is worked out again when the refusal comes after the rows changed', async () => {
+    const { copies, send } = copiesOf(page());
+    const [a, b, x] = [block('A1'), block('A2'), block('x')];
+    await send(page(a, b));
+    copies.accepted([KEY]);
+    await send(page(x, b));
+    const moved = new Map([[KEY, { value: page(b, x), dirty: true }]]);
+    await copies.make(moved);
+    copies.refused([at(0)]);
+    expect(await send(page(b, x))).toStrictEqual(page(b, x));
+    copies.refused([at(1)]);
+    expect(await send(page(b, x))).toStrictEqual(page(b, a));
+  });
+
+  it('does not take two changed rows for one when another row is equal to the row before of one of them', async () => {
+    const { copies, send } = copiesOf(page());
+    const [first, second, copy] = [
+      block('A1', 'a'),
+      block('A2', 'b'),
+      block('A2', 'b'),
+    ];
+    await send(page(first, second, copy));
+    copies.accepted([KEY]);
+    const draft = page({ ...first, sku: 'x' }, { ...second, sku: 'y' }, copy);
+    await send(draft);
+    copies.refused([at(0), at(1)]);
+    // Which row each one was is not known, so neither is shown with a value of the other.
+    expect(await send(draft)).toStrictEqual(page(copy));
+  });
+
+  it('finds the row before of a changed row beside equal ones, but not among equal texts', async () => {
+    const { copies, send } = copiesOf(page());
+    const [a, b, same] = [block('A1'), block('A2'), block('A2')];
+    await send(page(a, b, same));
+    copies.accepted([KEY]);
+    const moved = page(b, same, { ...a, sku: 'x' });
+    await send(moved);
+    copies.refused([at(2)]);
+    expect(await send(moved)).toStrictEqual(page(b, same, a));
+
+    const tags = (...texts: string[]) => ({
+      title: 'T',
+      cards: [{ name: 'N', link: 'https://a.example', tags: texts }],
+    });
+    const list = copiesOf(tags('a', 'a', 'c'));
+    for (const texts of [
+      ['x', 'a', 'y'],
+      ['c', 'a', 'x'],
+    ]) {
+      const draft = tags(...texts);
+      await list.send(draft);
+      const row = texts.indexOf('x');
+      list.copies.refused([refusal(['cards', 0, 'tags', row])]);
+      expect(await list.send(draft)).toStrictEqual(
+        tags(...texts.filter((text) => text !== 'x')),
+      );
+    }
+  });
+
+  it('leaves out the rows whose last good value cannot be told', async () => {
+    const tags = (...texts: string[]) => ({
+      title: 'T',
+      cards: [{ name: 'N', link: 'https://a.example', tags: texts }],
+    });
+    const tag = (row: number) => refusal(['cards', 0, 'tags', row]);
+    const { copies, send } = copiesOf(tags('a', 'b', 'c'));
+    // Two rows changed since the saved value: either can be either.
+    const draft = tags('x', 'x', 'c');
+    await send(draft);
+    copies.refused([tag(0), tag(1)]);
+    expect(await send(draft)).toStrictEqual(tags('c'));
+    copies.accepted([KEY]);
+    // The same texts in another order.
+    const moved = tags('c', 'x', 'x');
+    await send(moved);
+    copies.refused([tag(1), tag(2)]);
+    expect(await send(moved)).toStrictEqual(tags('c'));
+  });
+});
+
 describe('an element that the site refuses', () => {
   it('is left out while its refused value stays, with no mark for a sample', async () => {
     const { copies, send } = copiesOf(savedPage());
