@@ -31,9 +31,12 @@ import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
-/** How often a failed marker render is run again, each time without the markers of one more place in the schema: the
- *  field the error names and every other field like it, such as the icon of every item of a list. */
+/** How often a failed marker render is run again. */
 const MAX_MARKER_RETRIES = 5;
+/** How many of those renders may leave out just the field the error names, so that one bad value costs no other field
+ *  its position. A second failure at the same place in the schema (the icon of another item of a list) leaves out the
+ *  whole place, and past these renders the first failure does, so that several bad places still fit. */
+const SINGLE_FIELD_RETRIES = 2;
 /** No marker render is run again once this long has passed since the first one began. The page asks for a marker render
  *  with a time limit of its own, and may still ask once more without the markers of data files. */
 const MARKER_RETRY_WINDOW_MS = 2000;
@@ -182,11 +185,15 @@ export async function handleRender(
       : {
           ...deps.probeSetup(),
           json: envelope.probe === true || envelope.probe.json !== false,
-          ...(envelope.probe === true
-            ? {}
-            : { exclude: envelope.probe.exclude }),
         };
-  // The places in the schema found to break the page. Their fields get no marker.
+  // Document key to the fields that get no marker: the request's, and the ones left out by themselves.
+  const unmarked = new Map(
+    Object.entries(
+      (envelope.probe === true ? undefined : envelope.probe?.exclude) ?? {},
+    ),
+  );
+  // The places where a field was left out by itself, and the places whose fields are all left out.
+  const failedOnce = new Set<string>();
   const breaking = new Set<string>();
   const started = performance.now();
   // Each attempt numbers its markers after the ones of the attempt before.
@@ -205,6 +212,7 @@ export async function handleRender(
         : {
             probeState: createProbe({
               ...marking,
+              exclude: Object.fromEntries(unmarked),
               excludedPlaces: breaking,
               after,
               shown: shownBy(pageUrl.pathname),
@@ -243,10 +251,20 @@ export async function handleRender(
       if (probe !== undefined && field !== undefined) {
         after = probe.next - 1;
         for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
+        const place = placeOf(field.document, field.path);
+        const whole = again >= SINGLE_FIELD_RETRIES || failedOnce.has(place);
         console.warn(
-          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without any marker at its place in the schema: ${field.document} ${JSON.stringify(field.path)}`,
+          `[preview] marker render of "${requested}" failed on a field's marker; rendering again without ${whole ? 'any marker at its place in the schema' : 'it'}: ${field.document} ${JSON.stringify(field.path)}`,
         );
-        breaking.add(placeOf(field.document, field.path));
+        if (whole) {
+          breaking.add(place);
+        } else {
+          failedOnce.add(place);
+          unmarked.set(field.document, [
+            ...(unmarked.get(field.document) ?? []),
+            field.path,
+          ]);
+        }
         continue;
       }
       console.error(`[preview] ${kind} of "${requested}" failed:`, error);
