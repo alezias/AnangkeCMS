@@ -8,11 +8,13 @@ import type { ImageMetadata } from 'astro';
 import { branchOf, type FieldNode, fieldTree, rootUnionOf } from 'cms-contract';
 import type {
   FieldPath,
+  FieldReference,
   ProbeKind,
   ProbeResult,
   ProbeToken,
 } from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
+import { entryKey } from './keys.ts';
 import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
 
 /** The most tokens one probe allocates to the entries of collections. Past it the probe is capped and the
@@ -73,6 +75,8 @@ export interface ProbeState {
   readonly entries: Map<string, ProbeToken>;
   /** Document key to the fields that were left alone. */
   readonly skipped: Map<string, FieldPath[]>;
+  /** Document key to its fields that name another document. */
+  readonly references: Map<string, FieldReference[]>;
   /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
   readonly unsure: Set<string>;
   readonly json: boolean;
@@ -96,6 +100,7 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
   return {
     entries: new Map(),
     skipped: new Map(),
+    references: new Map(),
     unsure: new Set(setup.clientRead),
     json: setup.json ?? true,
     exclude: new Map(
@@ -136,10 +141,12 @@ export function probeResult(probe: ProbeState): ProbeResult {
       (document.startsWith('data:') && path.length === 1)
     )
       addPath(skipped, document, path);
+  const references = [...probe.references.values()].flat();
   return {
     tokens: Object.fromEntries(probe.entries),
     capped: probe.capped,
     ...(skipped.size === 0 ? {} : { skipped: Object.fromEntries(skipped) }),
+    ...(references.length === 0 ? {} : { references }),
   };
 }
 
@@ -151,6 +158,23 @@ function addPath(
   const list = lists.get(document);
   if (list === undefined) lists.set(document, [path]);
   else list.push(path);
+}
+
+/** Notes the document that a field names. Past the cap only an entry the page is likely about is noted, as for tokens. */
+function addReference(
+  probe: ProbeState,
+  { document, own = false }: WalkTarget,
+  path: FieldPath,
+  collection: string,
+  value: unknown,
+): void {
+  // The site's schema turns the id it reads into an object.
+  const id = isObject(value) ? value.id : value;
+  if (typeof id !== 'string' || id === '' || (probe.capped && !own)) return;
+  const reference = { document, path, target: entryKey(collection, id) };
+  const list = probe.references.get(document);
+  if (list === undefined) probe.references.set(document, [reference]);
+  else list.push(reference);
 }
 
 /** One document the probe walks: its parsed data and body, the schema.json
@@ -475,6 +499,9 @@ function walk(
         ? value
         : replaceFields(probe, branch.fields, value, path, target);
     }
+    case 'reference':
+      addReference(probe, target, path, node.collection, value);
+      return value;
     case 'number':
     case 'json':
       // The page may show a number or a list of mixed values of a data file, so the field is named.

@@ -313,6 +313,34 @@ at 300 characters. Known limit: an unquoted path with a space,
 outside the site, temporary and home folders, keeps what follows the space. The log
 keeps the whole error.
 
+### The page map
+
+The page map is one model of which element of the page stands for each document, group, list item and field (`src/client/page-map.ts`, over the tree of `page-nodes.ts` and the evidence of `page-evidence.ts`). It is read in both directions: from a field to its element, and from an element to what a click there is for. **It is built and tested, and nothing uses it yet:** the outline, the scroll, the marks, the clicks and the hovers still answer with the rules described above, and the map is not in the bridge's bundle.
+
+It is a pure function of the page and of one probe render, and it is built from all the evidence at once by five rules:
+
+1. **Evidence.** A position of the probe render that still shows its field, a text that moved and stands on the page once, and a `data-cms` mark. Each says how the value is present: as a `text`, as a `picture` (an image, or the address of a link), as a `label` (`alt`, `title`, `aria-label`, `placeholder`), or only as a `carrier` (a `data-*` attribute, a script, an address that contains it). A carrier proves that the page reads the value and gives its field no place.
+2. **Trust.** A mark comes before a text or a picture, and these before a label. A place in the card of another document comes after every place outside one, unless that document names this one: such a text speaks of the card first.
+3. **Boundary.** An item with siblings on the page, in a list or among the documents of one collection, takes the largest element around what shows it that holds nothing of a sibling and nothing else of its own document. Any other part takes the smallest element that holds its fields. A place lies in the place of the part around it.
+4. **References.** `probe.references` lists the fields that name another document, `{ document, path, target }`. Such a field stands where that document stands, in the part of the page the field is in. The list is absent when there is none, and from a bundle built before it.
+5. **One answer.** A field has exactly one answer, the first of these that holds: `own` (an element shows it), `later` (an element shows it, and nobody sees that element now), `near` (the nearest part around it stands for it), `page` (the page reads its document and has no place for it: the corner tag), `none` (the page has nothing of its document). A field found only in the head answers `page`.
+
+An answer that is not sure is `page`, never a box. An item's element is not sure when it also holds a position that was a sibling's and now shows something else. It is sure again when a known field stands at that same position, or when that sibling stands beside the item.
+
+A click is for the innermost place that holds the clicked element. The page's own document never answers one where its place is all of the main part, because that says nothing of what was clicked. **The one exception to the map** is a click in a Markdown body: the body has one position, at its first block, and the click rule for the blocks after it stays beside the map.
+
+Limits:
+
+- A value that is only in a `data-*` attribute has no place of its own.
+- An item made of several elements side by side (a term and its definition, a column of a table, a block that draws one section per entry) stands at the first of them.
+- A list printed as one line of text gives each of its items the whole line.
+- A page whose address is made from a content value has no probe render, and so no map.
+- On a page that a probe render puts in another order (related posts, chosen by their tags), a text being typed is not found until the next probe render, and until then the answer for an item beside it can be the corner tag, or a smaller box when no other sibling is known.
+
+A new behavior of the map is a change to one of the five rules, a new page in the tests, or a line in this list. It is never a branch for one case.
+
+The tests have one small page per shape of content, with the answer of each field beside it (`test/page-map/shapes.ts`). On these pages and on all pages of the sample site, `test/browser/page-map.browser.test.ts` checks in a real browser that the place of a field answers a click with that field, that every field has one answer with an element to match, that the items of a list stand in elements of one kind, that a place lies in the place of the part around it, that a carrier gives no place, and that typing in one field changes the answer of no other. A page that breaks a check on purpose has the exception written beside it.
+
 ## Where the unsaved changes live
 
 ```text

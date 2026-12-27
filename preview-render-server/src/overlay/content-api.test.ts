@@ -1531,6 +1531,45 @@ describe('a probe render', () => {
     expect(marked(probe)).toStrictEqual(['blog/hello']);
   });
 
+  it('names a document that an entry names once, though the entry is marked twice', async () => {
+    const probe = createProbe();
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const naming = createContentApi({
+      real,
+      collections,
+      images,
+      hooks,
+      emptyContent: () => 'empty-content',
+      schemaOf: () => ({
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', cms: 'reference', collection: 'authors' },
+          },
+        },
+      }),
+    });
+    await runWithOverlay(
+      createOverlayContext({ probeState: probe }),
+      async () => {
+        await naming.getCollection('blog');
+        await naming.getEntry('blog', 'hello');
+        await naming.getEntry('blog', 'hello');
+      },
+    );
+    expect(
+      probeResult(probe).references?.filter(
+        ({ document }) => document === 'blog/hello',
+      ),
+    ).toEqual([
+      {
+        document: 'blog/hello',
+        path: ['data', 'title'],
+        target: 'authors/Hello',
+      },
+    ]);
+  });
+
   it.each([
     ['getStaticPaths asks for it', 0],
     ['the limit of its own is used up', PROBE_OWN_TOKEN_CAP],

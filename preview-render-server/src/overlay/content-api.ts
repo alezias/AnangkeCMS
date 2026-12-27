@@ -15,7 +15,7 @@ import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
-import { PROBED, PROBE_OWN_TOKEN_CAP, replaceEntry } from './probe.ts';
+import { PROBE_OWN_TOKEN_CAP, PROBED, replaceEntry } from './probe.ts';
 import { emptyPublicImages } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
@@ -375,6 +375,7 @@ export function createContentApi(deps: ContentApiDeps) {
     // What this walk leaves alone is noted again, so the fields are named once.
     context.probeState.short.delete(key);
     context.probeState.skipped.delete(key);
+    context.probeState.references.delete(key);
     const replaced = replaceEntry(context.probeState, {
       data: entry.data,
       body: typeof entry.body === 'string' ? entry.body : undefined,
