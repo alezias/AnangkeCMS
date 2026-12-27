@@ -283,7 +283,7 @@ A click is looked up once, for the element it is aimed at. That is the element t
 
 A preview build sets `import.meta.env.CMS_PREVIEW` (to `true`), so a site can write its marks there only. The live build does not set it.
 
-A click on any block of a Markdown body (a paragraph, a list, a quote) resolves to that body, although only its first block has a token: the block belongs to the nearest body that starts at it or before it in the same container. The message carries the block's whole text and the position of the click in it. A click in the space between the blocks opens the body without a position.
+A click on any block of a Markdown body (a paragraph, a list, a quote) resolves to that body, although only its first block has a token: the block belongs to the nearest body that starts at it or before it in the same container. The message carries the block's whole text and the position of the click in it. A click in the space between the blocks opens the body without a position, but not in the card of another document, where the space is for the card.
 
 Known limits of the positions:
 
@@ -348,6 +348,7 @@ Limits:
 
 - A value that is only in a `data-*` attribute has no place of its own.
 - A value in a `style`, attribute or element, has no place.
+- A picture and a Markdown text are known by their place alone, and a text that several cards share says nothing of which card it is. When a script of the page puts such cards in another order with no new render, the card at a place is still taken for the one that was there before.
 - A mark that names no real document is a place all the same, since the page cannot know it: a click inside it reaches nothing around it. Where the marked element itself shows a field, the click carries that field too, and the editor opens it when the mark names nothing; elsewhere the editor looks for the clicked text.
 - An item made of several elements side by side (a term and its definition, a column of a table, a block that draws one section per entry) stands at the first of them.
 - A list printed as one line of text gives each of its items the whole line.

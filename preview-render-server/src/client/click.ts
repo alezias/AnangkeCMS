@@ -11,6 +11,8 @@ import type { Hit } from './page-hits.ts';
 export interface ClickPage {
   body: Element;
   bodies: readonly Body[];
+  /** The document that is the page. */
+  own?: string | undefined;
   /** The page map's answer for an element. */
   at(element: Element): Hit | undefined;
 }
@@ -168,7 +170,7 @@ function bodyOfBlock(
 
 /** What a click on an element is for: the innermost of what the page map answers and the body whose block was clicked. */
 export function resolveClick(
-  { body, bodies, at }: ClickPage,
+  { body, bodies, own, at }: ClickPage,
   element: Element,
   caret: Caret,
 ): Clicked | undefined {
@@ -206,9 +208,14 @@ export function resolveClick(
     const block = isHit ? undefined : bodyOfBlock(node, starts);
     if (block) return inBody(block, blockOf(element, node));
     if (node === element) {
-      // The space between two blocks belongs to their container.
+      // The space between two blocks belongs to their container. The card of another document is no such container: a text of
+      // the body stands there among its other fields.
       for (const [first, one] of starts)
-        if (first.parentElement === node) return inBody(one, node, false);
+        if (
+          first.parentElement === node &&
+          (one.document === own || one.document !== hit?.node.document)
+        )
+          return inBody(one, node, false);
       // What the element holds comes before what is around it.
       if (hit && node.contains(hit.element)) break;
     }

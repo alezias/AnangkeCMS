@@ -980,6 +980,7 @@ export function startProbe(deps: {
   const clicksIn = (input: MapInput, built: PageMap, bodies: Body[]) => ({
     body: input.body,
     bodies,
+    own: input.own,
     at: hitsOf(input, built),
     clues: (element: Element, document: string) =>
       cluesOf(input, element, document),

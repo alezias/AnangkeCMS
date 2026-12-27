@@ -9,8 +9,8 @@ import { expect, it } from 'vitest';
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
 /** Informational: the gzipped size measured on the head that last changed the chunk. The assertion below checks the
  *  budget only, never this value. */
-const MEASURED_GZIP_BYTES = 1188;
-const BUDGET_GZIP_BYTES = 1488;
+const MEASURED_GZIP_BYTES = 1211;
+const BUDGET_GZIP_BYTES = 1511;
 
 async function clickChunk(): Promise<{ code: Buffer; imports: string[] }> {
   const bundle = await rolldown({

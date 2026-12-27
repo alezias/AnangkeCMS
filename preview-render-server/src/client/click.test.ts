@@ -196,7 +196,9 @@ describe('what a click is for', () => {
     const part = { id: 'c', path: [], part: true as const };
     const page = pageOf(ARTICLE, [{ id: 'first' }], part);
     expect(found(page, 'li')).toEqual(inBody('li', 'Two'));
-    expect(found(page, 'c')).toEqual(inBody('c'));
+    // In the card of another document the space is for the card, and on the page of the document it is the body's.
+    expect(found(page, 'c')).toEqual({ document: DOC, path: [], id: 'c' });
+    expect(found({ ...page, own: DOC }, 'c')).toEqual(inBody('c'));
     expect(found(page, 'h')).toEqual({ document: DOC, path: [], id: 'c' });
     // A document of which the page shows its body alone has the same element.
     const alone = { id: 'first', path: [], part: true as const };
