@@ -1,5 +1,5 @@
 import { type Signal, signal } from '@preact/signals';
-import { fieldTree, type StatusAnswerBody } from 'cms-contract';
+import { documentName, fieldTree, type StatusAnswerBody } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import {
@@ -154,6 +154,128 @@ describe('save workflow', () => {
     expect(
       workflow.messages.value.map((message) => message.text),
     ).toStrictEqual([es.publishOverwrote('A', 'abcdef0')]);
+  });
+  it('reads the list of a document a publish warning names, so the warning names it as its title', async () => {
+    const listed = new Map<string, string>();
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? listedChanges()
+        : Response.json({
+            commit: 'abcdef012345',
+            overwritten: [{ key: 'authors/ana', commit: 'abcdef012345' }],
+            renamed: [],
+          }),
+    );
+    const readNames = vi.fn(async (keys: readonly string[]) => {
+      for (const key of keys) listed.set(key, 'Ana Torres');
+    });
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      nameOf: (key) => listed.get(key),
+      readNames,
+    });
+    await workflow.publish();
+    expect(readNames.mock.calls).toStrictEqual([[['authors/ana']]]);
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'warning',
+        text: en.publishOverwrote('Ana Torres', 'abcdef0'),
+      },
+    ]);
+  });
+  it('names each document of an invalid publish once, by its title, after the list is read', async () => {
+    const listed = new Map<string, string>();
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? listedChanges()
+        : Response.json(
+            {
+              error: 'invalid',
+              errors: [
+                {
+                  key: 'authors/ana',
+                  path: ['links', 0, 'url'],
+                  message: 'Invalid url',
+                },
+              ],
+            },
+            { status: 422 },
+          ),
+    );
+    const readNames = vi.fn(async (keys: readonly string[]) => {
+      for (const key of keys) listed.set(key, 'Ana Torres');
+    });
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      nameOf: (key) => listed.get(key),
+      readNames,
+    });
+    await workflow.publish();
+    expect(readNames.mock.calls).toStrictEqual([[['authors/ana']]]);
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'error',
+        text: 'Ana Torres: links.0.url: Invalid url',
+      },
+    ]);
+  });
+  it('shows a publish message with the id-based name when its list cannot be read', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? listedChanges()
+        : Response.json({
+            commit: 'abcdef012345',
+            overwritten: [{ key: 'authors/ana', commit: 'abcdef012345' }],
+            renamed: [],
+          }),
+    );
+    const readNames = vi.fn(async () => {
+      throw new Error('the list is down');
+    });
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      readNames,
+    });
+    await workflow.publish();
+    expect(readNames).toHaveBeenCalledOnce();
+    expect(workflow.messages.value).toStrictEqual([
+      {
+        level: 'warning',
+        text: en.publishOverwrote(
+          documentName('authors/ana', undefined),
+          'abcdef0',
+        ),
+      },
+    ]);
+  });
+  it('does not read a list for a publish with no warning', async () => {
+    const readNames = vi.fn(async () => undefined);
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined
+          ? listedChanges()
+          : Response.json({ commit: null, overwritten: [], renamed: [] }),
+      ),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      readNames,
+    });
+    await workflow.publish();
+    expect(readNames).not.toHaveBeenCalled();
   });
   it('refuses a document of a page whose newest render failed, and saves the other dirty documents', async () => {
     const store = createDraftStore();
