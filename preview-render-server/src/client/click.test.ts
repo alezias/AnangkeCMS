@@ -894,4 +894,82 @@ describe('what stands around a click', () => {
     expect(others).toHaveLength(50);
     expect(others?.[49]).toEqual([near(['rows', 49, 'title'])]);
   });
+
+  it('takes the closest level of a nested page that shows the other document', () => {
+    const page = pageOf(
+      '<div id="page"><section><article><div><p id="a">a</p><p id="t">t</p></div></article></section><div><span id="b">b</span></div></div>',
+      [
+        [of(HOME, 'sections', 0, 'title'), 'a'],
+        [of(TEA, 'name'), 't'],
+        [of(HOME, 'sections', 1, 'lead'), 'b'],
+      ],
+    );
+    expect(clues(page, 't')).toEqual({
+      near: [near(['sections', 0, 'title'])],
+      others: [[near(['sections', 0, 'title'])]],
+    });
+  });
+
+  it('gives a sibling its own copy of the document, and the common start of the siblings above them', () => {
+    const page = pageOf(
+      '<main><div id="left"><p id="l">l</p><p id="t1">t</p></div><div id="right"><p id="r">r</p><p id="t2">t</p></div></main>',
+      [
+        [of(HOME, 'left', 'title'), 'l'],
+        [of(TEA, 'name'), 't1'],
+        [of(HOME, 'right', 'title'), 'r'],
+        [of(TEA, 'tagline'), 't2'],
+      ],
+    );
+    expect(clues(page, 't1')).toEqual({
+      near: [near(['left', 'title'])],
+      others: [[near(['left', 'title'])], [near(['right', 'title'])]],
+    });
+    expect(clues(page, 't2').near).toEqual([near(['right', 'title'])]);
+  });
+
+  it('takes the common start of sibling items, not the field of one of them', () => {
+    const page = pageOf(
+      '<ul id="list"><li id="x"><p id="a">a</p></li><li id="t"><p id="tp">t</p></li><li id="y"><p id="b">b</p></li></ul>',
+      [
+        [of(HOME, 'items', 0, 'name'), 'a'],
+        [of(TEA, 'name'), 'tp'],
+        [of(HOME, 'items', 2, 'name'), 'b'],
+      ],
+    );
+    expect(clues(page, 'tp').near).toEqual([near(['items'])]);
+  });
+
+  it('reads the page afresh at each click, keeping nothing from the one before', () => {
+    const page = pageOf(
+      '<main><div id="one"><p id="h">h</p></div><div id="two"><p id="t">t</p></div></main>',
+      [
+        [of(HOME, 'hero'), 'h'],
+        [of(TEA, 'name'), 't'],
+      ],
+    );
+    expect(clues(page, 't').near).toEqual([near(['hero'])]);
+    at('h').remove();
+    expect(clues(page, 't')).toEqual({ near: undefined, others: undefined });
+  });
+
+  it('walks the fields once per click, not once per element and field', () => {
+    const rows = Array.from({ length: 40 }, (_, index) => index);
+    const page = pageOf(
+      `<main>${rows.map((i) => `<section><div><p id="h${i}">h</p><p id="c${i}">t</p></div></section>`).join('')}</main>`,
+      rows.flatMap((i): [ProbeToken, string][] => [
+        [of(HOME, 'rows', i, 'title'), `h${i}`],
+        [of(TEA, 'name'), `c${i}`],
+      ]),
+    );
+    const contains = vi.spyOn(Node.prototype, 'contains');
+    let comparisons = 0;
+    try {
+      expect(clues(page, 'c20').others).toHaveLength(40);
+      comparisons = contains.mock.calls.length;
+    } finally {
+      contains.mockRestore();
+    }
+    // A walk that rescans every field at each element makes about 16,000 comparisons here.
+    expect(comparisons).toBeLessThanOrEqual(80);
+  });
 });

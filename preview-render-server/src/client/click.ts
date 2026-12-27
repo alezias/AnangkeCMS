@@ -229,6 +229,13 @@ function textsInside(page: ClickPage, element: Element): ProbeToken[] {
 /** The most documents a copy's clues name, and the most differing clues of other copies: guards only. */
 const MOST_CLUES = 50;
 
+/** What the fields inside one element say: per document, the path its fields share; and the keys of the clicked
+ *  document's fields it holds, in order. */
+interface Inside {
+  starts: Map<string, FieldPath>;
+  copies: string[];
+}
+
 /** The clues to where the clicked field stands, and those of the other places that show a field of its document. The
  *  clues of one element, closest first: for each other document, what the first element around it says of that document.
  *  A `data-cms` mark that names a field or section stands before the located fields. For the clicked element, one that
@@ -251,6 +258,27 @@ function cluesOf(
       if (at) fields.push([at, entry, JSON.stringify([entry.path, attribute])]);
     }
   }
+  // What each element holds, taken in one pass: every field counts for each element from itself up to the body. A walk
+  // around an element then reads these, rather than rescanning all the fields at each step.
+  const inside = new Map<Element, Inside>();
+  for (const [at, { document, path }, key] of fields) {
+    for (
+      let node: Element | null = at;
+      node && node !== page.body.parentElement;
+      node = node.parentElement
+    ) {
+      let found = inside.get(node);
+      if (found === undefined) {
+        found = { starts: new Map(), copies: [] };
+        inside.set(node, found);
+      }
+      if (document === item) found.copies.push(key);
+      const start = found.starts.get(document) ?? path;
+      let length = 0;
+      while (length < start.length && start[length] === path[length]) length++;
+      found.starts.set(document, start.slice(0, length));
+    }
+  }
   const around = (from: Element, stop?: boolean): NearPlace[] => {
     const near = new Map<string, NearPlace>();
     const add = (document: string, place: NearPlace): void => {
@@ -261,21 +289,13 @@ function cluesOf(
       node && node !== page.body.parentElement;
       node = node.parentElement
     ) {
-      const starts = new Map<string, FieldPath>();
-      const copies: string[] = [];
-      for (const [at, { document, path }, key] of fields) {
-        if (!node.contains(at)) continue;
-        if (document === item) copies.push(key);
-        const start = starts.get(document) ?? path;
-        let length = 0;
-        while (length < start.length && start[length] === path[length])
-          length++;
-        starts.set(document, start.slice(0, length));
-      }
+      const found = inside.get(node);
+      const copies = found?.copies ?? [];
       if (stop && new Set(copies).size < copies.length) break;
       const mark = node.getAttribute('data-cms') ?? '';
       const cut = mark.indexOf('#');
       if (cut > 0) add(mark.slice(0, cut), { mark });
+      const starts = found?.starts ?? new Map<string, FieldPath>();
       for (const [document, path] of starts) add(document, { document, path });
     }
     return [...near.values()].slice(0, MOST_CLUES);
