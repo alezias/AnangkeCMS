@@ -866,8 +866,7 @@ describe('publish with a candidate build against a bare remote', () => {
     });
     await saveAna(rig, 'Ana T.');
     const saved = (await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim();
-    const message =
-      'The candidate did not build, so nothing was published: src/pages/a.astro: boom';
+    const message = 'The candidate did not build, so nothing was published.';
     expect(await rig.publish()).toStrictEqual({
       status: 424,
       body: {
