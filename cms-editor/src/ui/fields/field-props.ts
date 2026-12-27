@@ -69,6 +69,9 @@ export interface FieldProps {
   readonly putBack?: number;
   /** The field's value in the draft; undefined when the document has none. */
   readonly value: unknown;
+  /** The schema's default, for a checkbox or a choice. A widget shows it while the key is missing (`value` is undefined);
+   *  nothing is written until the field is changed. Undefined when the schema declares none. */
+  readonly schemaDefault?: boolean | string | undefined;
   readonly required: boolean;
   /** How a one-line string field is drawn, chosen when it first appears; undefined is an input. Other kinds ignore it. */
   readonly textShape?: TextShape;

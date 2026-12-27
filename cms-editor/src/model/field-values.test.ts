@@ -12,6 +12,7 @@ import {
   jsonTextOf,
   otherKeysOf,
   parseJsonText,
+  schemaDefaultOf,
 } from './field-values.ts';
 
 describe('isMarkdown and fieldPathOf: where a field sits in the draft', () => {
@@ -247,4 +248,64 @@ describe('clearedValueOf and canClearImage: the Clear button of an image field',
       expect(canClearImage(value, cleared)).toBe(can);
     },
   );
+});
+
+describe('schemaDefaultOf: the default a checkbox or a choice shows while its key is missing', () => {
+  const field = {
+    path: 'featured',
+    label: 'Featured',
+    hidden: false,
+    key: 'featured',
+  };
+
+  it.each<[string, FieldNode, unknown]>([
+    [
+      'a checkbox with a true default',
+      { ...field, kind: 'boolean', default: true },
+      true,
+    ],
+    [
+      'a checkbox with a false default',
+      { ...field, kind: 'boolean', default: false },
+      false,
+    ],
+    ['a checkbox with no default', { ...field, kind: 'boolean' }, undefined],
+    [
+      'a checkbox whose default is not a boolean',
+      { ...field, kind: 'boolean', default: 'yes' },
+      undefined,
+    ],
+    [
+      'a choice with an option as its default',
+      {
+        ...field,
+        kind: 'enum',
+        options: ['wide', 'narrow'],
+        default: 'narrow',
+      },
+      'narrow',
+    ],
+    [
+      'a choice whose default is not one of its options',
+      { ...field, kind: 'enum', options: ['wide', 'narrow'], default: 'full' },
+      undefined,
+    ],
+    [
+      'a choice whose default is an option name that is an Object.prototype member',
+      { ...field, kind: 'enum', options: ['wide'], default: 'constructor' },
+      undefined,
+    ],
+    [
+      'a choice with no default',
+      { ...field, kind: 'enum', options: ['wide'] },
+      undefined,
+    ],
+    [
+      'a text with a default',
+      { ...field, kind: 'string', default: 'x' },
+      undefined,
+    ],
+  ])('gives the default of %s', (_name, node, expected) => {
+    expect(schemaDefaultOf(node)).toBe(expected);
+  });
 });

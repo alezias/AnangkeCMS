@@ -60,6 +60,7 @@ import {
   isMissingRequired,
   isRemovable,
   otherKeysOf,
+  schemaDefaultOf,
 } from '../model/field-values.ts';
 import {
   type ImageMarks,
@@ -1613,6 +1614,7 @@ function FieldView({
     undo,
     putBack: putBackNow(),
     id,
+    schemaDefault: schemaDefaultOf(node),
     pathKey: pathKeyOf(path),
     previewPathKey,
     preview,
