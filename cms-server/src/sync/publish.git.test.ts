@@ -886,7 +886,7 @@ describe('publish with a candidate build against a bare remote', () => {
     expect(rig.candidate.discarded).toStrictEqual([]);
     expect((await rig.status.snapshot()).publish).toStrictEqual({
       state: 'failed',
-      error: message,
+      error: `${message} src/pages/a.astro: boom`,
     });
   });
 
