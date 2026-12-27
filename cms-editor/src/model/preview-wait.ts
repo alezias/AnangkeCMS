@@ -1,12 +1,16 @@
 // The wait of a save the preview could not check. The server says so before it writes anything, so the same save can be
 // sent again: once the status says the preview node is ready, or after a short pause when it already was. The wait ends
-// when the node has failed, or is stopped after a failed build, or after a limit in which the time of a running build does not count.
+// when the node has failed, or is stopped after a failed build, after a limit in which the time of a running build does
+// not count, or after a few sends in a row to a node that every read says is ready.
 import type { StatusAnswerBody } from 'cms-contract';
 
 /** The pause between two looks at the status, so also the shortest time before a save is sent again. */
 export const PREVIEW_LOOK_MS = 1000;
 /** The longest a save waits, not counting the time a build runs. */
 export const PREVIEW_WAIT_MS = 60_000;
+/** The most times in a row a save is sent again while every read says the node is ready: it then refuses the save for
+ *  another reason than being away. */
+export const READY_RESENDS = 5;
 /** A status that says a build runs is believed this long: with no newer read, the server may be gone. */
 export const STALE_STATUS_MS = 10_000;
 
@@ -26,6 +30,8 @@ export function createPreviewWait(deps: {
   let counted = deps.now();
   let seen: StatusAnswerBody | undefined;
   let seenAt = counted;
+  /** The sends in a row asked for with no read saying the node is anything but ready. */
+  let resends = 0;
   return async () => {
     for (let looked = false; ; looked = true) {
       const status = deps.status();
@@ -47,7 +53,12 @@ export function createPreviewWait(deps: {
       )
         return false;
       if (spent >= PREVIEW_WAIT_MS) return false;
-      if (looked && node === 'ready') return true;
+      if (node !== 'ready') resends = 0;
+      else if (resends >= READY_RESENDS) return false;
+      else if (looked) {
+        resends += 1;
+        return true;
+      }
       await new Promise<void>((resolve) => {
         deps.schedule(resolve, PREVIEW_LOOK_MS);
       });

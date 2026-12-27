@@ -13,7 +13,11 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { createDraftStore, type DraftStore } from './draft-store.ts';
-import { PREVIEW_LOOK_MS, PREVIEW_WAIT_MS } from './preview-wait.ts';
+import {
+  PREVIEW_LOOK_MS,
+  PREVIEW_WAIT_MS,
+  READY_RESENDS,
+} from './preview-wait.ts';
 import {
   CONFIRM_MS,
   createSaveWorkflow,
@@ -3160,7 +3164,10 @@ describe('save workflow: a save the preview could not check', () => {
   });
 
   it('gives up at the limit with the message of a save not done, and keeps the draft', async () => {
-    const { workflow, store, sent, advance } = waiting([unavailable]);
+    const { workflow, store, sent, advance } = waiting(
+      [unavailable],
+      () => ({ node: { state: 'starting' } }) as unknown as StatusAnswerBody,
+    );
     const save = workflow.save();
     await advance(PREVIEW_WAIT_MS);
     await save;
@@ -3170,6 +3177,15 @@ describe('save workflow: a save the preview could not check', () => {
     const count = sent.length;
     await advance(PREVIEW_WAIT_MS);
     expect(sent).toHaveLength(count);
+  });
+
+  it('stops after five more tries of a node that stays ready', async () => {
+    const { workflow, sent, advance } = waiting([unavailable]);
+    const save = workflow.save();
+    await advance(READY_RESENDS * PREVIEW_LOOK_MS);
+    await save;
+    expect(sent).toHaveLength(1 + READY_RESENDS);
+    expect(texts(workflow)).toStrictEqual([en.saveNotDone]);
   });
 
   it('does not send again to a node stopped after a failed build', async () => {

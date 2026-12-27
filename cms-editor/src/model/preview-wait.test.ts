@@ -4,6 +4,7 @@ import {
   createPreviewWait,
   PREVIEW_LOOK_MS,
   PREVIEW_WAIT_MS,
+  READY_RESENDS,
   STALE_STATUS_MS,
 } from './preview-wait.ts';
 
@@ -86,6 +87,48 @@ describe('createPreviewWait', () => {
       expect(time()).toBe(5000);
     },
   );
+
+  it('sends again five times to a node that stays ready, then ends at once', async () => {
+    const { wait, pauses } = rig(() => body('ready'));
+    for (let resend = 1; resend <= READY_RESENDS; resend += 1)
+      await expect(wait()).resolves.toBe(true);
+    await expect(wait()).resolves.toBe(false);
+    expect(READY_RESENDS).toBe(5);
+    expect(pauses).toHaveLength(READY_RESENDS);
+  });
+
+  it('counts the sends again after a read that says anything but ready', async () => {
+    let starting = false;
+    const { wait, time } = rig((now) => {
+      if (now >= 6000) starting = false;
+      return body(starting ? 'starting' : 'ready');
+    });
+    for (let resend = 1; resend <= 4; resend += 1) await wait();
+    starting = true;
+    for (let resend = 1; resend <= READY_RESENDS; resend += 1)
+      await expect(wait()).resolves.toBe(true);
+    await expect(wait()).resolves.toBe(false);
+    expect(time()).toBe(10_000);
+  });
+
+  it('ends at the limit when the requests to a ready node are slow', async () => {
+    let time = 0;
+    const wait = createPreviewWait({
+      status: () => body('ready'),
+      schedule: (run, ms) => {
+        time += ms;
+        queueMicrotask(run);
+      },
+      now: () => time,
+    });
+    let sends = 0;
+    while (await wait()) {
+      sends += 1;
+      time += 20_000;
+    }
+    expect(sends).toBe(3);
+    expect(time).toBe(63_000);
+  });
 
   it('ends at the limit, and not before it', async () => {
     const { wait, time } = rig(() => body('starting'));
