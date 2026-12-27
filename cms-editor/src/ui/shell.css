@@ -2189,6 +2189,9 @@ footer select:hover {
   box-sizing: border-box;
   width: 24rem;
   max-width: 100%;
+  /* A frame shorter than the bubble: it scrolls inside itself. */
+  max-height: 100%;
+  overflow-y: auto;
   padding: 0.625rem;
   border: 1px solid var(--edge);
   border-radius: 10px;
@@ -2224,6 +2227,18 @@ footer select:hover {
 
 .item-choices small {
   color: var(--ink-muted);
+}
+
+/* A choice for each place: one under the other, and no taller than the frame. */
+.item-choices.places {
+  grid-template-columns: 1fr;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.item-where {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .field .hint {

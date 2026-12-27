@@ -31,13 +31,18 @@ const FIELDS = {
 const object = (properties: unknown) => ({ type: 'object', properties });
 
 const DOCUMENTS: Record<string, unknown> = {
-  'pages/home': { title: 'Home', best: ['mint', 'green'], featured: 'black' },
-  'pages/aside': { title: 'Aside', featured: 'oolong' },
+  'pages/home': {
+    title: 'Home',
+    best: ['mint', 'green', 'chai'],
+    featured: 'black',
+  },
+  'pages/aside': { title: 'Aside', best: ['chai'], featured: 'oolong' },
   'products/mint': { name: 'Mint tea' },
   'products/green': { name: 'Green tea' },
   'products/black': { name: 'Black tea' },
   'products/oolong': { name: 'Oolong' },
   'products/loose': { name: 'Loose' },
+  'products/chai': { name: 'Chai' },
 };
 
 const fetchImpl: FetchLike = async (url) => {
@@ -169,6 +174,8 @@ function mount(props: Partial<AppProps> = {}) {
     message: {
       readonly mark?: string;
       readonly path?: ClickMessage['path'] | undefined;
+      readonly near?: ClickMessage['near'];
+      readonly others?: ClickMessage['others'];
     } = {},
   ): Promise<void> => {
     at += 1;
@@ -189,11 +196,13 @@ function mount(props: Partial<AppProps> = {}) {
     await settle();
   };
   const bubble = () => root.querySelector('.item-bubble');
-  const choice = async (name: 'pencil' | 'swap'): Promise<void> => {
+  const choice = async (
+    name: 'pencil' | 'swap-0' | 'swap-1',
+  ): Promise<void> => {
     await act(async () => {
       root
         .querySelector<HTMLButtonElement>(
-          `button[aria-labelledby="item-${name}"]`,
+          `button[aria-labelledby^="item-${name}"]`,
         )
         ?.click();
     });
@@ -210,7 +219,7 @@ async function settle(): Promise<void> {
 }
 
 const texts = (root: Element | null): readonly (string | null)[] =>
-  [...(root?.querySelectorAll('b, p span, small') ?? [])].map(
+  [...(root?.querySelectorAll('b, p span, .item-where, small') ?? [])].map(
     (node) => node.textContent,
   );
 
@@ -262,10 +271,52 @@ describe('a click on a chosen item', () => {
   it('opens the holder’s form on the clicked item of its list', async () => {
     const { session, clickOn, choice } = mount();
     await clickOn('products/green');
-    await choice('swap');
+    await choice('swap-0');
     expect(session.current.value?.key).toBe('pages/home');
     expect(document.activeElement?.id).toContain('best');
     expect(document.activeElement?.id).toContain('1');
+  });
+
+  const best = (document: string, row: number) => ({
+    document,
+    path: ['best', row],
+  });
+
+  it('asks which place to change when several hold the item and the click does not say', async () => {
+    const { session, clickOn, choice, bubble } = mount();
+    await clickOn('products/chai', { near: [best('pages/home', 2)] });
+    expect(texts(bubble()).slice(2)).toStrictEqual([
+      'Edit its content',
+      'It will change everywhere it appears.',
+      'Change this list',
+      'Best',
+      'Swap, add, remove or reorder.',
+      'Change this list',
+      'Aside › Best',
+      'Swap, add, remove or reorder.',
+    ]);
+    await choice('swap-1');
+    expect(session.current.value?.key).toBe('pages/aside');
+  });
+
+  it.each([
+    [
+      'each other place has its own copy',
+      {
+        near: [best('pages/home', 2)],
+        others: [[best('pages/aside', 0)]],
+      },
+    ],
+    ['a mark of the site names it', { near: [{ mark: 'pages/home#best' }] }],
+  ])('opens the clicked place when %s', async (_, message) => {
+    const { session, clickOn, choice, bubble } = mount();
+    await clickOn('products/chai', message);
+    expect(texts(bubble()).slice(4)).toStrictEqual([
+      'Change this list',
+      'Swap, add, remove or reorder.',
+    ]);
+    await choice('swap-0');
+    expect(session.current.value?.key).toBe('pages/home');
   });
 
   it('goes straight to the field once the item is open', async () => {

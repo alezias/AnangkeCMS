@@ -2,6 +2,7 @@ import { fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { itemChoicesOf, type ListedDocument } from './item-choices.ts';
+import type { FieldPath } from './paths.ts';
 
 const product = { type: 'string', cms: 'reference', collection: 'products' };
 const listOf = (items: unknown, limits = {}) => ({
@@ -51,13 +52,16 @@ describe('itemChoicesOf', () => {
       ask([doc('pages/home', { pick: product }, { pick: 'tea' })]),
     ).toStrictEqual({
       kind: 'ask',
-      place: 'one',
-      holder: { document: 'pages/home', path: ['pick'] },
       edit,
-      change: {
-        label: 'Change which one is shown',
-        hint: 'Only this place will change.',
-      },
+      places: [
+        {
+          holder: { document: 'pages/home', path: ['pick'] },
+          change: {
+            label: 'Change which one is shown',
+            hint: 'Only this place will change.',
+          },
+        },
+      ],
     });
   });
 
@@ -65,25 +69,23 @@ describe('itemChoicesOf', () => {
     const choices = ask([doc('data:menu', { pick: product }, { pick: 'tea' })]);
     expect(choices).toStrictEqual({
       kind: 'ask',
-      place: 'one',
-      holder: { document: 'data:menu', path: ['pick'] },
       edit,
-      change: {
-        label: 'Change which one is shown',
-        hint: 'It will change everywhere it appears.',
-      },
+      places: [
+        {
+          holder: { document: 'data:menu', path: ['pick'] },
+          change: {
+            label: 'Change which one is shown',
+            hint: 'It will change everywhere it appears.',
+          },
+        },
+      ],
     });
   });
 
   it.each([
-    ['a list', {}, 'list', 'Swap, add, remove or reorder.'],
-    [
-      'a list of one length',
-      { minItems: 2, maxItems: 2 },
-      'fixed-list',
-      'Swap or reorder.',
-    ],
-  ])('asks to change %s, at the clicked entry', (_, limits, place, hint) => {
+    ['a list', {}, 'Swap, add, remove or reorder.'],
+    ['a list of one length', { minItems: 2, maxItems: 2 }, 'Swap or reorder.'],
+  ])('asks to change %s, at the clicked entry', (_, limits, hint) => {
     expect(
       ask([
         doc(
@@ -94,10 +96,13 @@ describe('itemChoicesOf', () => {
       ]),
     ).toStrictEqual({
       kind: 'ask',
-      place,
-      holder: { document: 'pages/home', path: ['best', 1] },
       edit,
-      change: { label: 'Change this list', hint },
+      places: [
+        {
+          holder: { document: 'pages/home', path: ['best', 1] },
+          change: { label: 'Change this list', hint },
+        },
+      ],
     });
   });
 
@@ -108,26 +113,28 @@ describe('itemChoicesOf', () => {
     };
     const holderOf = (properties: Record<string, unknown>, data: unknown) => {
       const choices = ask([doc('pages/home', properties, data)]);
-      return choices.kind === 'ask' ? [choices.place, choices.holder.path] : [];
+      return choices.kind === 'ask'
+        ? choices.places.map(({ holder }) => holder.path)
+        : [];
     };
     expect(
       holderOf(
         { featured: object({ first: product }) },
         { featured: { first: 'tea' } },
       ),
-    ).toStrictEqual(['one', ['featured', 'first']]);
+    ).toStrictEqual([['featured', 'first']]);
     expect(
       holderOf(
         { rows: listOf(object({ product })) },
         { rows: [{ product: 'oil' }, { product: 'tea' }] },
       ),
-    ).toStrictEqual(['one', ['rows', 1, 'product']]);
+    ).toStrictEqual([['rows', 1, 'product']]);
     expect(
       holderOf(
         { blocks: listOf(block) },
         { blocks: [{ type: 'hero', product: 'tea' }] },
       ),
-    ).toStrictEqual(['one', ['blocks', 0, 'product']]);
+    ).toStrictEqual([['blocks', 0, 'product']]);
     expect(
       holderOf(
         { blocks: listOf(block) },
@@ -140,20 +147,28 @@ describe('itemChoicesOf', () => {
     const choices = ask([
       doc('pages/home', { pick: product }, { pick: 'tea' }, { format: 'md' }),
     ]);
-    expect(choices.kind === 'ask' && choices.holder.path).toStrictEqual([
-      'data',
-      'pick',
-    ]);
+    expect(
+      choices.kind === 'ask' && choices.places[0]?.holder.path,
+    ).toStrictEqual(['data', 'pick']);
   });
 
-  it('asks the page’s own document first, then the others in order', () => {
+  it('lists the page’s own document first, then the others in order', () => {
     const holds = (key: string) => doc(key, { pick: product }, { pick: 'tea' });
-    const holder = (documents: ListedDocument[]) => {
+    const listed = (documents: ListedDocument[]) => {
       const choices = ask(documents);
-      return choices.kind === 'ask' && choices.holder.document;
+      return (
+        choices.kind === 'ask' &&
+        choices.places.map(({ holder }) => holder.document)
+      );
     };
-    expect(holder([holds('data:a'), holds('pages/home')])).toBe('pages/home');
-    expect(holder([holds('data:b'), holds('data:a')])).toBe('data:b');
+    expect(listed([holds('data:a'), holds('pages/home')])).toStrictEqual([
+      'pages/home',
+      'data:a',
+    ]);
+    expect(listed([holds('data:b'), holds('data:a')])).toStrictEqual([
+      'data:b',
+      'data:a',
+    ]);
   });
 
   it.each([
@@ -201,5 +216,242 @@ describe('itemChoicesOf', () => {
       ]),
     ).toStrictEqual(open);
     expect(ask([])).toStrictEqual(open);
+  });
+});
+
+describe('itemChoicesOf, when several places hold the item', () => {
+  const HOME = 'pages/home';
+  const section = object({ title: { type: 'string' }, items: listOf(product) });
+  const properties = {
+    hero: object({ title: { type: 'string' }, product }),
+    featured: section,
+    sections: listOf(section),
+    plain: listOf(product),
+  };
+  const home = () =>
+    doc(HOME, properties, {
+      hero: { title: 'Hi', product: 'tea' },
+      featured: { title: 'F', items: ['oil', 'tea', 'tea'] },
+      sections: [{ title: 'S', items: ['tea'] }],
+      plain: ['tea'],
+    });
+  const near = (...path: FieldPath) => ({ document: HOME, path });
+  const marked = (...path: FieldPath) => ({ ...near(...path), marked: true });
+  const every = [
+    'pages/home hero.product',
+    'pages/home featured.items',
+    'pages/home sections.0.items.0',
+    'pages/home plain.0',
+  ];
+  /** The places offered, each as its document and path. */
+  const offered = (
+    click: Pick<Parameters<typeof itemChoicesOf>[0], 'near' | 'others'>,
+    documents = [home()],
+  ) => {
+    const choices = itemChoicesOf({
+      item: 'products/tea',
+      own: HOME,
+      documents,
+      strings: en,
+      ...click,
+    });
+    return choices.kind === 'ask'
+      ? choices.places.map(
+          ({ holder }) => `${holder.document} ${holder.path.join('.')}`,
+        )
+      : [];
+  };
+  /** Copies that account for the hero, the featured list and the section. */
+  const hero = [near('hero', 'title')];
+  const featured = [near('featured', 'title')];
+  const listed = [near('sections', 0, 'title')];
+  const plain = [marked('plain')];
+
+  it.each([
+    ['the hero', hero, ['pages/home hero.product']],
+    ['a named group’s list', featured, ['pages/home featured.items']],
+    ['a row of a list', listed, ['pages/home sections.0.items.0']],
+  ])(
+    'offers the clicked place alone for %s, with every other place shown by a copy',
+    (_, clicked, expected) => {
+      const others = [hero, featured, listed, plain];
+      expect(offered({ near: clicked, others })).toStrictEqual(expected);
+    },
+  );
+
+  it.each([
+    ['no clue at all', {}],
+    ['no clue of the other copies', { near: hero }],
+    ['one place no copy shows', { near: hero, others: [featured, listed] }],
+    [
+      'a clicked copy that leads nowhere',
+      { near: [near()], others: [hero, featured, listed, plain] },
+    ],
+    [
+      'a clicked copy near a list as a whole',
+      { near: [near('sections')], others: [hero, featured, listed, plain] },
+    ],
+    [
+      'a mark that shares nothing',
+      { near: [marked('other')], others: [hero, featured, plain] },
+    ],
+    [
+      'a mark around several places',
+      { near: [marked('sections')], others: [hero, featured, plain] },
+    ],
+  ])('offers every place with %s', (name, click) => {
+    // A mark of the list of sections is around one place only here, so it names it.
+    expect(offered(click)).toStrictEqual(
+      name === 'a mark around several places'
+        ? ['pages/home sections.0.items.0']
+        : every,
+    );
+  });
+
+  it('puts the clicked place first when it cannot prove it, the others after in their order', () => {
+    expect(offered({ near: listed, others: [hero] })).toStrictEqual([
+      'pages/home sections.0.items.0',
+      'pages/home hero.product',
+      'pages/home featured.items',
+      'pages/home plain.0',
+    ]);
+  });
+
+  it.each([
+    ['the field itself', marked('hero', 'product'), 'hero.product'],
+    ['a group around it', marked('hero'), 'hero.product'],
+    ['its list', marked('plain'), 'plain.0'],
+    ['one of the two rows', marked('featured', 'items', 2), 'featured.items.2'],
+    ['the list of both rows', marked('featured', 'items'), 'featured.items'],
+  ])('takes a mark that names %s, with no other copy', (_, mark, path) => {
+    expect(offered({ near: [mark] })).toStrictEqual([`pages/home ${path}`]);
+  });
+
+  it('asks when a mark shares only a part that is no section', () => {
+    expect(offered({ near: [marked('plain', 3)] })).toStrictEqual(every);
+  });
+
+  it('reads the closest document that holds the item, and no further one', () => {
+    const menu = () =>
+      doc(
+        'data:menu',
+        { promo: object({ product }) },
+        { promo: { product: 'tea' } },
+      );
+    const documents = [home(), menu()];
+    const promo = { document: 'data:menu', path: ['promo', 'title'] };
+    const others = [hero, featured, listed, plain];
+    expect(
+      offered(
+        {
+          near: [{ document: 'data:empty', path: ['a'] }, promo, ...hero],
+          others,
+        },
+        documents,
+      ),
+    ).toStrictEqual(['data:menu promo.product']);
+    expect(
+      offered({ near: [{ ...promo, path: [] }, ...hero], others }, documents),
+    ).toStrictEqual([...every, 'data:menu promo.product']);
+  });
+
+  it('takes no start of a Markdown document’s data as a section', () => {
+    const documents = [
+      doc(
+        HOME,
+        properties,
+        { hero: { product: 'tea' }, plain: ['tea'] },
+        {
+          format: 'md',
+        },
+      ),
+    ];
+    const others = [[marked('data', 'plain')]];
+    expect(
+      offered({ near: [near('data', 'title')], others }, documents),
+    ).toHaveLength(2);
+    expect(
+      offered({ near: [near('data', 'hero', 'title')], others }, documents),
+    ).toStrictEqual(['pages/home data.hero.product']);
+  });
+
+  it('names each place as the form does, after its document when that is not the page’s own', () => {
+    const rows = listOf(object({ product }));
+    const choices = itemChoicesOf({
+      item: 'products/tea',
+      own: HOME,
+      documents: [
+        doc(
+          HOME,
+          { hero: object({ product }), rows },
+          {
+            hero: { product: 'tea' },
+            rows: [{ product: 'oil' }, { product: 'tea' }],
+          },
+        ),
+        doc('data:menu', { pick: listOf(product) }, { pick: ['tea'] }),
+      ],
+      strings: en,
+      nameOf: () => 'Menu',
+    });
+    expect(
+      choices.kind === 'ask' && choices.places.map(({ change }) => change),
+    ).toStrictEqual([
+      {
+        label: 'Change which one is shown',
+        hint: 'Only this place will change.',
+        where: 'Hero › Product',
+      },
+      {
+        label: 'Change which one is shown',
+        hint: 'Only this place will change.',
+        where: 'Rows › Item 2 › Product',
+      },
+      {
+        label: 'Change this list',
+        hint: 'Swap, add, remove or reorder.',
+        where: 'Menu › Pick',
+      },
+    ]);
+  });
+
+  it('names a row by its title, else its type, and adds the position only when two names are equal', () => {
+    const block = { title: { type: 'string' }, items: listOf(product) };
+    const branch = (type: string) => ({
+      ...object({ type: { const: type }, ...block }),
+      required: ['type'],
+    });
+    const rows = listOf({
+      oneOf: [branch('quotes'), branch('cards')],
+      cmsDiscriminator: 'type',
+    });
+    const choices = itemChoicesOf({
+      item: 'products/tea',
+      own: HOME,
+      documents: [
+        doc(
+          HOME,
+          { rows },
+          {
+            rows: [
+              { type: 'quotes', title: 'Heard again', items: ['tea'] },
+              { type: 'quotes', items: ['tea'] },
+              { type: 'cards', items: ['tea'] },
+              { type: 'quotes', items: ['tea'] },
+            ],
+          },
+        ),
+      ],
+      strings: en,
+    });
+    expect(
+      choices.kind === 'ask' &&
+        choices.places.map(({ change }) => change.where),
+    ).toStrictEqual([
+      'Rows › Heard again › Items',
+      'Rows › Quotes (2) › Items',
+      'Rows › Cards › Items',
+      'Rows › Quotes (4) › Items',
+    ]);
   });
 });

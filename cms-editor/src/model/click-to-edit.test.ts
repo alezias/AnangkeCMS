@@ -4,6 +4,7 @@ import {
   CLICK_TO_EDIT_KEY,
   type ClickContext,
   type ClickTarget,
+  nearTargetsOf,
   type PageClick,
   readClickToEdit,
   type SettingStorage,
@@ -288,6 +289,78 @@ describe('what a mark names', () => {
     ['blog/a#body', { document: 'blog/a', path: ['body'] }],
   ])('opens %s', async (mark, target) => {
     await expect(targetOf(mark)).resolves.toStrictEqual(target);
+  });
+
+  it('reads a list position of a mark as the draft’s, but not an id', async () => {
+    const rows = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          cells: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    };
+    const schema = { type: 'object', properties: { rows } };
+    const data = {
+      rows: [
+        { id: 'new', cells: [] },
+        { id: 'old', cells: ['a', 'b'] },
+      ],
+    };
+    const document: SearchableDocument = {
+      key: 'blog/b',
+      format: 'md',
+      value: { data, body: '' },
+      tree: fieldTree({
+        document: { format: 'md' },
+        entry: { schema },
+        value: data,
+      }),
+    };
+    const read = async () => document;
+    // The page lacks the first row of each list.
+    const draftRow = vi.fn(
+      (_: string, __: readonly unknown[], row: number) => row + 1,
+    );
+    const pathOf = async (mark: string) =>
+      (await targetOfMark(mark, read, draftRow))?.path;
+    await expect(pathOf('blog/b#rows[0].cells[0]')).resolves.toStrictEqual([
+      'data',
+      'rows',
+      1,
+      'cells',
+      1,
+    ]);
+    expect(draftRow.mock.calls).toStrictEqual([
+      ['blog/b', ['data', 'rows'], 0],
+      ['blog/b', ['data', 'rows', 1, 'cells'], 0],
+    ]);
+    draftRow.mockClear();
+    await expect(pathOf('blog/b#rows[id=old].id')).resolves.toStrictEqual([
+      'data',
+      'rows',
+      1,
+      'id',
+    ]);
+    expect(draftRow).not.toHaveBeenCalled();
+    // A position in a list that is not there is not asked about.
+    await expect(pathOf('blog/b#price[0]')).resolves.toBeUndefined();
+    expect(draftRow).not.toHaveBeenCalled();
+  });
+
+  it('reads what stands around a click: marks as fields, and one that names nothing is left out', async () => {
+    const path = { document: 'pages/one', path: ['name'] };
+    await expect(
+      nearTargetsOf(
+        [path, { mark: 'blog/a#name' }, { mark: 'pages/two#name' }],
+        contextOf(documents()).read,
+      ),
+    ).resolves.toStrictEqual([
+      path,
+      { document: 'blog/a', path: ['data', 'name'], marked: true },
+    ]);
   });
 
   it.each(['', 'none', 'pages/two', 'pages/one#price', 'blog/a#data.name'])(
