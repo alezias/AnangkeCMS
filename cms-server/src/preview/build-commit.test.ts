@@ -490,6 +490,102 @@ describe('createBuilder', () => {
     );
   });
 
+  it('keeps the list under an uncaught error that a stack line ends, as Node prints it', async () => {
+    const output = [
+      '/site/build.mjs:3',
+      "throw new Error('The catalog has 2 problems:');",
+      '^',
+      '',
+      'Error: The catalog has 2 problems:',
+      '- entries/one.json: title is missing',
+      '- entries/two.json: body is missing',
+      '    at Object.<anonymous> (/site/build.mjs:3:7)',
+      '    at Module._compile (node:internal/modules/cjs/loader:1554:14)',
+      '',
+      'Node.js v22.12.0',
+      '',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect((await build(JOB)).firstError).toStrictEqual({
+      file: null,
+      message:
+        'Error: The catalog has 2 problems:\n- entries/one.json: title is missing\n- entries/two.json: body is missing',
+    });
+  });
+
+  it('keeps the message of a schema error after its blank line, up to the stack line', async () => {
+    const output = [
+      'AstroError [InvalidContentEntryDataError]: **posts → post-1** data does not match collection schema.',
+      '',
+      '  **title**: Required',
+      '    at getEntry (node_modules/astro/dist/content/utils.js:200:11)',
+      '',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect((await build(JOB)).firstError).toStrictEqual({
+      file: null,
+      message:
+        'AstroError [InvalidContentEntryDataError]: **posts → post-1** data does not match collection schema.\n**title**: Required',
+    });
+  });
+
+  it('keeps a list line that starts with "at", since only a stack line ends the error', async () => {
+    const output = [
+      'Error: The catalog has 1 problem:',
+      '- entries/one.json: a gallery needs an image',
+      'at least 1 image is needed in the gallery',
+      '    at check (/site/check.mjs:4:9)',
+      '',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect((await build(JOB)).firstError?.message).toBe(
+      'Error: The catalog has 1 problem:\n- entries/one.json: a gallery needs an image\nat least 1 image is needed in the gallery',
+    );
+  });
+
+  it.each([
+    '    at Object.<anonymous> {',
+    '    at check (entries/check.mjs:4:9)',
+  ])('ends a thrown error at the stack line "%s"', async (stack) => {
+    const output = [
+      'Error: loader check failed',
+      '- entries/a.md: x',
+      stack,
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect((await build(JOB)).firstError?.message).toBe(
+      'Error: loader check failed\n- entries/a.md: x',
+    );
+  });
+
+  it('cuts the lines of a thrown error before its stack line at ten, with an ellipsis', async () => {
+    const items = Array.from(
+      { length: 12 },
+      (_, index) => `  - item ${index + 1}`,
+    );
+    const output = [
+      'Error: loader check failed',
+      ...items,
+      '    at check (entries/check.mjs:4:9)',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    const kept = [
+      'Error: loader check failed',
+      ...items.slice(0, 9).map((item) => item.trim()),
+    ];
+    expect((await build(JOB)).firstError?.message).toBe(`${kept.join('\n')}…`);
+  });
+
   it('keeps ten lines of a thrown error, and marks the cut with an ellipsis', async () => {
     const items = Array.from(
       { length: 15 },

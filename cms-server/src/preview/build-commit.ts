@@ -367,17 +367,30 @@ function firstErrorOf(
 // A thrown error as the runtime prints it: `Error: message`, `TypeError: message` or `Error [CODE]: message`.
 const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z0-9_]+\])?: /;
 
-// A stack line, `at …`: the error ends before it, indented or not.
-const STACK_LINE = /^at /;
+// A stack line, `at …` with a `file:line:column` or `<anonymous>` in it: the error ends before it, indented or not. A line
+// of a message that starts with "at" (`at least 1 image`) is not one.
+const STACK_LINE = /^at .*(?::\d+:\d+|<anonymous>)/;
 
 // What a build error keeps of the output: a site's own check can print a long list under its error.
 const ERROR_LINES = 10;
 const ERROR_CHARACTERS = 1000;
 
+// The index of the first stack line after a thrown error's head, when no other thrown error comes before it; -1 otherwise.
+// A runtime prints its message, then the stack: the message can be a list with unindented lines and blank lines in it.
+function stackLineAfter(lines: readonly string[], head: number): number {
+  for (let index = head + 1; index < lines.length; index += 1) {
+    const line = (lines[index] ?? '').trim();
+    if (STACK_LINE.test(line)) return index;
+    if (THROWN_ERROR.test(line)) return -1;
+  }
+  return -1;
+}
+
 // The reason a build printed, for a build that failed without a located error: a thrown error first, because it carries
 // the cause (`documents.json not written: ...`) and a line like `An unhandled error occurred` only says that something
-// failed. Otherwise the first line that mentions an error. The lines that belong to that line come with it: the indented
-// ones and the stack lines, up to a blank line or the next unindented line. The text is redacted, then cut.
+// failed. Otherwise the first line that mentions an error. A thrown error followed by a stack line keeps every line up to
+// that stack line, blank lines left out. Otherwise the lines that belong to the head come with it: the indented ones, up
+// to a blank line or the next unindented line. The text is redacted, then cut.
 function errorLineOf(output: string): string | undefined {
   const lines = output.replace(COLOUR_CODE, '').split(/\r?\n/);
   const thrown = lines.findIndex((line) => THROWN_ERROR.test(line.trim()));
@@ -385,6 +398,12 @@ function errorLineOf(output: string): string | undefined {
     thrown === -1 ? lines.findIndex((line) => /\berror\b/i.test(line)) : thrown;
   if (head === -1) return undefined;
   const block = [(lines[head] ?? '').trim()];
+  const stack = thrown === head ? stackLineAfter(lines, head) : -1;
+  if (stack !== -1) {
+    for (const line of lines.slice(head + 1, stack))
+      if (line.trim() !== '') block.push(line.trim());
+    return cutOf(redact(block.join('\n')));
+  }
   // One line more than the kept ones is read, so that a cut is seen.
   for (const line of lines.slice(head + 1, head + 1 + ERROR_LINES)) {
     if (line.trim() === '' || STACK_LINE.test(line.trim())) break;
