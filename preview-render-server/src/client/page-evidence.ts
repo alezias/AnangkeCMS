@@ -32,9 +32,16 @@ function textFinder(doc: Document): (text: string) => readonly Element[] {
       for (const element of elements)
         texts.set(element, fold(element.textContent));
       for (const element of elements) {
-        const own = texts.get(element) as string;
-        if (!Array.from(element.children).some((one) => texts.get(one) === own))
-          index.set(own, [...(index.get(own) ?? []), element]);
+        const own = texts.get(element);
+        // Most elements of a page can have no text, and none is looked for by that.
+        if (
+          !own ||
+          Array.from(element.children).some((one) => texts.get(one) === own)
+        )
+          continue;
+        const same = index.get(own);
+        if (same) same.push(element);
+        else index.set(own, [element]);
       }
     }
     return index.get(text) ?? [];
