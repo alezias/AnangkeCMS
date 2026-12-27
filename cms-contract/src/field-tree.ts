@@ -67,6 +67,8 @@ interface FieldBase {
   readonly nullable?: true;
   /** The schema requires the field: the form marks it when it is empty. */
   readonly required?: true;
+  /** The schema's `default`: what the site takes when the key is not in the file. Absent when the schema declares none. */
+  readonly default?: unknown;
   /** The node was inferred from the document's value, since the document has no schema entry. */
   readonly inferred?: true;
 }
@@ -88,6 +90,9 @@ export type FieldNode = FieldBase &
     | { readonly kind: 'image' | 'boolean' }
     | {
         readonly kind: 'number';
+        /** The schema takes whole numbers only. */
+        readonly integer?: true;
+        readonly multipleOf?: number;
         readonly minimum?: number;
         readonly maximum?: number;
         readonly exclusiveMinimum?: number;
@@ -486,6 +491,7 @@ function nodeOf(
         ? ui.label
         : (keywordOf(target, ctx.root, 'title') ?? slot.label),
     ...descriptionField(keywordOf(target, ctx.root, 'description')),
+    ...(Object.hasOwn(target, 'default') ? { default: target.default } : {}),
     hidden: ui.hidden === true,
   };
   return shape(
@@ -545,7 +551,9 @@ function shapeOfType(
       return {
         ...base,
         kind: 'number',
+        ...(type === 'integer' ? { integer: true } : {}),
         ...limitsOf(target, [
+          'multipleOf',
           'minimum',
           'maximum',
           'exclusiveMinimum',

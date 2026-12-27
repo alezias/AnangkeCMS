@@ -127,6 +127,8 @@ function sessionOf(store: DraftStore, open?: string) {
     listed: async () => false,
     usersOf: async () => undefined,
     savedAt: () => undefined,
+    heldText: () => undefined,
+    holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
     discarded: vi.fn(),
     resolved: vi.fn(),

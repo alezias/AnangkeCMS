@@ -220,10 +220,12 @@ describe('DocumentForm: a data document with no schema entry', () => {
 
   it('writes a number of config.json as a number and the first boolean as a boolean', async () => {
     const { root, session, original } = await formOf('config.json');
-    const number = root.querySelector<HTMLInputElement>('input[type="number"]');
+    const number = root.querySelector<HTMLInputElement>(
+      'input[inputmode="decimal"]',
+    );
     if (number === null) throw new Error('number missing');
     number.value = '6';
-    number.dispatchEvent(new Event('change'));
+    number.dispatchEvent(new Event('input'));
     const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
     if (box === null) throw new Error('checkbox missing');
     box.checked = true;
@@ -246,12 +248,12 @@ describe('DocumentForm: data documents', () => {
       sizes: [1, 2],
     });
     const inputs = [
-      ...root.querySelectorAll<HTMLInputElement>('input[type="number"]'),
+      ...root.querySelectorAll<HTMLInputElement>('input[inputmode="decimal"]'),
     ];
     expect(inputs).toHaveLength(3);
     for (const input of inputs) {
       input.value = '';
-      input.dispatchEvent(new Event('change'));
+      input.dispatchEvent(new Event('input'));
     }
     await settled();
     expect(session.value.value).toStrictEqual({
@@ -261,7 +263,7 @@ describe('DocumentForm: data documents', () => {
     const first = inputs[0];
     if (first === undefined) throw new Error('input missing');
     first.value = '7';
-    first.dispatchEvent(new Event('change'));
+    first.dispatchEvent(new Event('input'));
     await settled();
     expect((session.value.value as { pagination: unknown }).pagination).toBe(7);
   });

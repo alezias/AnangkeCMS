@@ -264,6 +264,8 @@ function sessionStub(open?: OpenDocument) {
     listed: async () => false,
     usersOf: async () => undefined,
     savedAt: () => undefined,
+    heldText: () => undefined,
+    holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
   };
   return session;

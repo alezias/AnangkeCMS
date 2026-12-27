@@ -300,7 +300,23 @@ describe('fieldTree: what the schema asks of a value', () => {
         minimum: Number.MIN_SAFE_INTEGER,
         maximum: Number.MAX_SAFE_INTEGER,
       }),
-    ).toStrictEqual({ ...base, kind: 'number' });
+    ).toStrictEqual({ ...base, kind: 'number', integer: true });
+  });
+
+  it('keeps a number step, and the default a schema declares, on the field', () => {
+    const [step] = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            x: { type: 'number', multipleOf: 0.5, default: 0 },
+          },
+        },
+      },
+    }).fields;
+    expect(step).toMatchObject({ multipleOf: 0.5, default: 0 });
+    expect(step).not.toHaveProperty('integer');
   });
 
   it('leaves out a limit of another type than its keyword takes', () => {

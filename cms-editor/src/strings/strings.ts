@@ -396,6 +396,12 @@ export interface Strings {
   readonly wrongAddress: string;
   readonly wrongEmail: string;
   readonly wrongFormat: string;
+  /** A number box's text that is no number. */
+  readonly notANumber: string;
+  /** The question under a number that reads two ways; the two numbers follow it. */
+  readonly whichNumber: string;
+  /** The sign between a number's whole part and its decimals. */
+  readonly decimalSign: string;
   readonly notAccepted: string;
   /** The tooltip of a resting Add button: the list holds its maximum. */
   readonly listFull: (max: number) => string;

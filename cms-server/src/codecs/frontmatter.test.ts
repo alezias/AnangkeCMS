@@ -515,3 +515,15 @@ describe('markdownCodec: a key the value no longer has', () => {
     ).toBe('---\ntitle: Post A\ndraft: false\n---\nBody A\n');
   });
 });
+
+describe('markdownCodec.write: the order of the keys', () => {
+  it('keeps the place of a changed key that the new value holds last, as one removed and typed again is', () => {
+    const text = '---\ntitle: A\ndraft: false\n---\nText\n';
+    expect(
+      markdownCodec.write(text, {
+        data: { draft: false, title: 'B' },
+        body: 'Text\n',
+      }),
+    ).toBe('---\ntitle: B\ndraft: false\n---\nText\n');
+  });
+});

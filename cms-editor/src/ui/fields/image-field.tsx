@@ -3,10 +3,7 @@
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ApiFailure } from '../../api/api.ts';
-import {
-  canClearImage,
-  clearedImageValueOf,
-} from '../../model/field-values.ts';
+import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
 import type { Strings } from '../../strings/strings.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
@@ -37,7 +34,7 @@ export function ImageField(props: FieldProps) {
   // effect, so the message is gone before the change is drawn.
   useLayoutEffect(() => setFailure(undefined), [props.value]);
   const text = typeof props.value === 'string' ? props.value : '';
-  const cleared = clearedImageValueOf(props);
+  const cleared = clearedValueOf(props);
   const picker = useRef<HTMLInputElement>(null);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
   // A staging address means nothing to the user, so it is never shown. The text says that the image is not saved only

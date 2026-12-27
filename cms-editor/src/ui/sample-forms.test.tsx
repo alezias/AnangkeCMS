@@ -211,7 +211,7 @@ function controlOf(node: FieldNode): string {
     case 'reference':
       return 'select';
     case 'number':
-      return 'input[type="number"]';
+      return 'input[inputmode="decimal"], input[inputmode="numeric"]';
     case 'boolean':
       return 'input[type="checkbox"]';
     case 'date':

@@ -18,7 +18,7 @@ import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App, type AppProps } from './app.tsx';
 import type { FieldProps, FieldServices } from './fields/field-props.ts';
-import { DateField, NumberField } from './fields/scalar-fields.tsx';
+import { DateField } from './fields/scalar-fields.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -106,6 +106,8 @@ function sessionStub(): DocumentSession {
     listed: async () => false,
     usersOf: async () => undefined,
     savedAt: () => undefined,
+    heldText: () => undefined,
+    holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
   };
 }
@@ -290,14 +292,6 @@ describe('Ctrl or Command with S', () => {
 
 describe('Ctrl or Command with S from a box that writes on blur', () => {
   it.each([
-    {
-      kind: 'a cleared number',
-      type: 'number',
-      widget: (props: FieldProps) => <NumberField {...props} />,
-      field: { value: 3 },
-      typed: '',
-      written: '',
-    },
     {
       kind: 'a date',
       type: 'date',

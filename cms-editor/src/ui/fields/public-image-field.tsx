@@ -3,10 +3,7 @@
 // web address (`https://` only), or clear it. A local path is never typed. An external address shows its host, a badge
 // and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.
 import { useState } from 'preact/hooks';
-import {
-  canClearImage,
-  clearedImageValueOf,
-} from '../../model/field-values.ts';
+import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { hostOf, kindOf, webAddressOf } from '../../model/public-images.ts';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -26,7 +23,7 @@ async function copied(text: string): Promise<boolean> {
 export function PublicImageField(props: FieldProps) {
   const { strings } = props;
   const text = typeof props.value === 'string' ? props.value : '';
-  const cleared = clearedImageValueOf(props);
+  const cleared = clearedValueOf(props);
   const kind = kindOf(text);
   // Only a local path of the site is drawn; an external address never is, whatever the props say.
   const thumbnail = kind === 'local' ? props.thumbnail : undefined;

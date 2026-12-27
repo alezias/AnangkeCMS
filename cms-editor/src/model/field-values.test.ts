@@ -1,12 +1,14 @@
+import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
   canClearImage,
-  clearedImageValueOf,
+  clearedValueOf,
   dataOf,
   fieldPathOf,
   isEmptyValue,
   isMarkdown,
   isMissingRequired,
+  isRemovable,
   jsonTextOf,
   otherKeysOf,
   parseJsonText,
@@ -140,7 +142,7 @@ describe('isMissingRequired: null is a value in a nullable field', () => {
   });
 });
 
-describe('clearedImageValueOf and canClearImage: the Clear button of an image field', () => {
+describe('clearedValueOf and canClearImage: the Clear button of an image field', () => {
   it.each<[boolean, boolean | undefined, null | '' | undefined]>([
     [true, true, null],
     [true, false, null],
@@ -150,9 +152,82 @@ describe('clearedImageValueOf and canClearImage: the Clear button of an image fi
   ])(
     'for nullable %s and removable %s writes %j',
     (nullable, removable, cleared) => {
-      expect(clearedImageValueOf({ nullable, removable })).toBe(cleared);
+      expect(clearedValueOf({ nullable, removable })).toBe(cleared);
     },
   );
+
+  it('keeps the empty text of a field that was saved with it', () => {
+    const field = { nullable: false, removable: true };
+    expect(clearedValueOf({ ...field, saved: '' })).toBe('');
+    expect(clearedValueOf({ ...field, saved: 4 })).toBeUndefined();
+    expect(clearedValueOf({ nullable: true, removable: true, saved: '' })).toBe(
+      null,
+    );
+  });
+
+  const optional = { path: 'x', label: 'X', hidden: false, key: 'x' } as const;
+
+  it.each<[string, FieldNode, boolean]>([
+    ['an optional number', { ...optional, kind: 'number' }, true],
+    [
+      'a number with a default',
+      { ...optional, kind: 'number', default: 0 },
+      true,
+    ],
+    ['an optional text', { ...optional, kind: 'string' }, true],
+    [
+      'a text with a default',
+      { ...optional, kind: 'string', default: '' },
+      false,
+    ],
+    [
+      'a long text with a default',
+      { ...optional, kind: 'text', default: 'a' },
+      false,
+    ],
+    [
+      'a Markdown field with a default',
+      { ...optional, kind: 'markdown', default: 'a' },
+      true,
+    ],
+    [
+      'a link with a default',
+      { ...optional, kind: 'string', format: 'uri', default: '' },
+      true,
+    ],
+    [
+      'a patterned text with a default',
+      { ...optional, kind: 'string', pattern: true, default: 'a' },
+      true,
+    ],
+    [
+      'a text of a least length with a default',
+      { ...optional, kind: 'string', minLength: 1, default: 'a' },
+      true,
+    ],
+    [
+      'a public image with a default',
+      { ...optional, kind: 'string', publicImage: true, default: '/a.png' },
+      true,
+    ],
+    [
+      'a required field',
+      { ...optional, kind: 'number', required: true },
+      false,
+    ],
+    [
+      'an inferred field',
+      { ...optional, kind: 'number', inferred: true },
+      false,
+    ],
+    [
+      'a field with no key',
+      { path: '', label: 'X', hidden: false, kind: 'markdown' },
+      false,
+    ],
+  ])('says whether %s can be taken out', (_name, node, removable) => {
+    expect(isRemovable(node)).toBe(removable);
+  });
 
   it.each<[unknown, null | '' | undefined, boolean]>([
     ['/a.png', '', true],

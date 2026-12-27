@@ -9,7 +9,9 @@ import { AlsoLine } from '../also-line.tsx';
 import { Icon } from '../icons.tsx';
 import type { FieldProps } from './field-props.ts';
 
-export interface FieldFrameProps extends FieldProps {
+export interface FieldFrameProps extends Omit<FieldProps, 'error'> {
+  /** The text under the field, or a text with its own buttons. */
+  readonly error?: ComponentChildren;
   readonly children: ComponentChildren;
   /** A fact about the field's value, shown under it, that does not block saving. */
   readonly hint?: string | undefined;

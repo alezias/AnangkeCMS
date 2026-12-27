@@ -737,7 +737,7 @@ describe('DocumentForm: edits go to the draft', () => {
 
   it('writes a number, a boolean and an enum option', async () => {
     const { root, session } = await formOf('blog/a');
-    typeInto(controlOf(root, 'Count'), '7', 'change');
+    typeInto(controlOf(root, 'Count'), '7');
     controlOf(root, 'Flag').dispatchEvent(new Event('change'));
     (controlOf(root, 'Flag') as HTMLInputElement).checked = false;
     controlOf(root, 'Flag').dispatchEvent(new Event('change'));
@@ -768,17 +768,17 @@ describe('DocumentForm: edits go to the draft', () => {
     expect(session.value.value).toMatchObject({ extra: 2, title: 'Hello' });
   });
 
-  it('writes an empty value for a cleared non-nullable count', async () => {
+  it('takes the key of a cleared optional count out of the document', async () => {
     const { root, session } = await formOf('blog/a');
-    typeInto(controlOf(root, 'Count'), '', 'change');
-    expect(session.value.value).toMatchObject({ count: '' });
+    typeInto(controlOf(root, 'Count'), '');
+    expect(session.value.value).not.toHaveProperty('count');
   });
 
   it('writes null for cleared nullable number and date fields', async () => {
     const { root, session } = await formOf('blog/a');
-    typeInto(controlOf(root, 'Optional count'), '3', 'change');
+    typeInto(controlOf(root, 'Optional count'), '3');
     typeInto(controlOf(root, 'Optional date'), '2025-04-04', 'change');
-    typeInto(controlOf(root, 'Optional count'), '', 'change');
+    typeInto(controlOf(root, 'Optional count'), '');
     typeInto(controlOf(root, 'Optional date'), '', 'change');
     expect(session.value.value).toMatchObject({
       optionalCount: null,
@@ -1413,11 +1413,12 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(session.value.value).toMatchObject({ title: '' });
   });
 
-  it('offers a clear choice only for a nullable select, and writes null for it', async () => {
+  it('offers a clear choice for an optional or nullable select, and writes what clearing means for each', async () => {
     const { root, session } = await formOf('blog/a');
     const kind = controlOf(root, 'Kind') as HTMLSelectElement;
     const mood = controlOf(root, 'Mood') as HTMLSelectElement;
     expect([...kind.options].map((option) => option.value)).toStrictEqual([
+      '',
       'a',
       'b',
     ]);
@@ -1429,6 +1430,8 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     typeInto(mood, 'b', 'change');
     typeInto(mood, '', 'change');
     expect(session.value.value).toMatchObject({ mood: null });
+    typeInto(kind, '', 'change');
+    expect(session.value.value).not.toHaveProperty('kind');
   });
 
   it('shows an absent value empty or unchecked, and marks no absent optional field', async () => {
@@ -1448,10 +1451,10 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect((controlOf(root, 'Day') as HTMLInputElement).type).toBe('date');
   });
 
-  it('writes an empty value for a cleared non-nullable date', async () => {
+  it('takes the key of a cleared optional date out of the document', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Date'), '', 'change');
-    expect(session.value.value).toMatchObject({ date: '' });
+    expect(session.value.value).not.toHaveProperty('date');
   });
 
   it('writes nothing for a number it cannot read', async () => {

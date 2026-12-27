@@ -2257,6 +2257,19 @@ footer select:hover {
   content: "✕ " / "";
 }
 
+/* The two readings of a number: text buttons drawn as links, in the line of the question. */
+.field .error button.number-choice {
+  min-height: 1.5rem;
+  padding: 0 0.125rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .field .image-row {
   display: flex;
   gap: 0.75rem;

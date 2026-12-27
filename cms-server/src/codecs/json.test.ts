@@ -205,6 +205,17 @@ describe('jsonCodec.write', () => {
     ).toBe(text);
   });
 
+  it('keeps the place of a changed key that the new value holds last, as one removed and typed again is', () => {
+    const text = '{\n  "title": "A",\n  "b": 2\n}\n';
+    const value = Object.fromEntries([
+      ['b', 2],
+      ['title', 'B'],
+    ]);
+    expect(jsonCodec.write(text, value)).toBe(
+      '{\n  "title": "B",\n  "b": 2\n}\n',
+    );
+  });
+
   it('returns the original text for an unchanged root scalar', () => {
     expect(jsonCodec.write('5\n', 5)).toBe('5\n');
   });
