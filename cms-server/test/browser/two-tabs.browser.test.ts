@@ -94,9 +94,33 @@ describe('two tabs on one document', () => {
         await first.getByText('Saved.', { exact: true }).waitFor();
         await field(second, /^Title/).fill('Second title');
         await field(second, /^Description/).fill('Second description');
+        // The second tab is scrolled down, as a long form is while it is edited, when its save is refused.
+        await second.locator('.pane-scroll').evaluate((pane) => {
+          pane.scrollTop = pane.scrollHeight;
+        });
+        expect(
+          await second
+            .locator('.pane-scroll')
+            .evaluate((pane) => pane.scrollTop),
+        ).toBeGreaterThan(0);
         await saveOf(second).click();
         const notice = second.locator('.pane-scroll > .conflict');
         await browserExpect(notice.locator('li button')).toHaveText(['Title']);
+        // The notice sits at the top of the area, and it is brought into view when it arrives: its top is inside the area.
+        const place = await second.evaluate(() => {
+          const pane = document.querySelector('.pane-scroll');
+          const shown = document.querySelector('.pane-scroll > .conflict');
+          if (pane === null || shown === null)
+            throw new Error('no scroll area or conflict notice');
+          const paneBox = pane.getBoundingClientRect();
+          return {
+            paneTop: paneBox.top,
+            paneBottom: paneBox.bottom,
+            noticeTop: shown.getBoundingClientRect().top,
+          };
+        });
+        expect(place.noticeTop).toBeGreaterThanOrEqual(place.paneTop);
+        expect(place.noticeTop).toBeLessThan(place.paneBottom);
         // What the first tab saved shows under the name, cut to one line that does not widen the panel.
         await browserExpect(notice.locator('li p')).toHaveText(
           `Other version: ${LONG_TITLE}`,
