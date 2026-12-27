@@ -1,0 +1,502 @@
+{
+ "own": {
+  "document": "docs/writing-content"
+ },
+ "references": [],
+ "tokens": {
+  "xcms1x": {
+   "document": "pages/index",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms9x": {
+   "document": "docs/changelog",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsax": {
+   "document": "docs/changelog",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsbx": {
+   "document": "docs/config-api",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmscx": {
+   "document": "docs/config-api",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsdx": {
+   "document": "docs/configuration",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsex": {
+   "document": "docs/configuration",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsfx": {
+   "document": "docs/copy-page",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsgx": {
+   "document": "docs/copy-page",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmshx": {
+   "document": "docs/feedback-and-forms",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsix": {
+   "document": "docs/feedback-and-forms",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsmx": {
+   "document": "docs/going-live",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsnx": {
+   "document": "docs/going-live",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsox": {
+   "document": "docs/installation",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmspx": {
+   "document": "docs/installation",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsqx": {
+   "document": "docs/introduction",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsrx": {
+   "document": "docs/introduction",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmssx": {
+   "document": "docs/media-and-components",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmstx": {
+   "document": "docs/media-and-components",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsux": {
+   "document": "docs/page-builder",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsvx": {
+   "document": "docs/page-builder",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmswx": {
+   "document": "docs/print-and-pdf",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsxx": {
+   "document": "docs/print-and-pdf",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmsyx": {
+   "document": "docs/search",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcmszx": {
+   "document": "docs/search",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms10x": {
+   "document": "docs/theming",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms11x": {
+   "document": "docs/theming",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms12x": {
+   "document": "docs/theming/token-reference",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms13x": {
+   "document": "docs/writing-content",
+   "path": [
+    "data",
+    "title"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms14x": {
+   "document": "docs/writing-content",
+   "path": [
+    "data",
+    "description"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms15x": {
+   "document": "docs/writing-content",
+   "path": [
+    "data",
+    "group"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms16x": {
+   "document": "docs/writing-content",
+   "path": [
+    "body"
+   ],
+   "kind": "markdown"
+  },
+  "xcms17x": {
+   "document": "data:src/data/sidebar.json",
+   "path": [
+    "homeLabel"
+   ],
+   "kind": "string"
+  },
+  "xcms18x": {
+   "document": "data:src/data/pageTools.json",
+   "path": [
+    "editPageLabel"
+   ],
+   "kind": "string"
+  },
+  "xcms19x": {
+   "document": "data:src/data/pageTools.json",
+   "path": [
+    "copyPage",
+    "label"
+   ],
+   "kind": "string"
+  },
+  "xcms1ax": {
+   "document": "data:src/data/pageTools.json",
+   "path": [
+    "feedback",
+    "prompt"
+   ],
+   "kind": "string"
+  },
+  "xcms1bx": {
+   "document": "data:src/data/pageTools.json",
+   "path": [
+    "feedback",
+    "inboxKey"
+   ],
+   "kind": "string"
+  },
+  "xcms1cx": {
+   "document": "data:src/data/pageTools.json",
+   "path": [
+    "feedback",
+    "successMessage"
+   ],
+   "kind": "string"
+  },
+  "xcms1vx": {
+   "document": "changelog/100",
+   "path": [
+    "data",
+    "version"
+   ],
+   "kind": "string",
+   "frontmatter": true
+  },
+  "xcms1wx": {
+   "document": "data:src/data/theme.json",
+   "path": [
+    "defaultTheme"
+   ],
+   "kind": "string"
+  },
+  "xcms1xx": {
+   "document": "data:src/data/announcementBar.json",
+   "path": [
+    "text"
+   ],
+   "kind": "string"
+  },
+  "xcms1yx": {
+   "document": "data:src/data/header.json",
+   "path": [
+    "logoAlt"
+   ],
+   "kind": "string"
+  },
+  "xcms1zx": {
+   "document": "data:src/data/header.json",
+   "path": [
+    "searchPlaceholder"
+   ],
+   "kind": "string"
+  },
+  "xcms20x": {
+   "document": "data:src/data/header.json",
+   "path": [
+    "topbarLinks",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms21x": {
+   "document": "data:src/data/header.json",
+   "path": [
+    "topbarLinks",
+    0,
+    "path"
+   ],
+   "kind": "link"
+  },
+  "xcms22x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    0,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms23x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    0,
+    "path"
+   ],
+   "kind": "link"
+  },
+  "xcms24x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    1,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms25x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    1,
+    "path"
+   ],
+   "kind": "link"
+  },
+  "xcms26x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    2,
+    "name"
+   ],
+   "kind": "string"
+  },
+  "xcms27x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "links",
+    2,
+    "path"
+   ],
+   "kind": "link"
+  },
+  "xcms28x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "socials",
+    0,
+    "icon"
+   ],
+   "kind": "string"
+  },
+  "xcms29x": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "socials",
+    0,
+    "link"
+   ],
+   "kind": "link"
+  },
+  "xcms2ax": {
+   "document": "data:src/data/footer.json",
+   "path": [
+    "footerText"
+   ],
+   "kind": "string"
+  },
+  "xcms2bx": {
+   "document": "data:src/data/seo.json",
+   "path": [
+    "siteName"
+   ],
+   "kind": "string"
+  },
+  "xcms2dx": {
+   "document": "data:src/data/seo.json",
+   "path": [
+    "description"
+   ],
+   "kind": "string"
+  },
+  "xcms2ex": {
+   "document": "data:src/data/seo.json",
+   "path": [
+    "titleFormat"
+   ],
+   "kind": "string"
+  },
+  "xcms2fx": {
+   "document": "data:src/data/breadcrumbs.json",
+   "path": [
+    "homeLabel"
+   ],
+   "kind": "string"
+  }
+ }
+}
