@@ -54,9 +54,23 @@ async function withPost(
         location.assign(next);
       }, `/${POST}`);
       await renderedAt(page, `/${POST}`).waitFor({ state: 'attached' });
+      // Opening the post renders the page once more, which would take back what is changed in it before that.
+      const rendered = page.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            window.addEventListener('message', ({ data }) => {
+              if (data?.type === 'preview:rendered') done();
+            });
+          }),
+      );
       await page.locator(`aside li[data-key="${POST}"] > button`).click();
+      await rendered;
       const title = page.locator('section.form .field:has(#field-title)');
       await title.locator('.preview-icon').waitFor();
+      // The post's picture has the title as its text for readers, and a place that is seen comes before one that is not.
+      await frame.evaluate(() =>
+        document.querySelector('article img')?.removeAttribute('alt'),
+      );
       await hide(frame);
       await check({
         page,
@@ -109,7 +123,9 @@ describe('a field that shows only at another screen size', () => {
         await expect(outline).not.toHaveCSS('outline-style', 'dashed');
 
         // The size stays where the search left it. Back at the first one, the link knows the size.
+        await size.focus();
         await size.selectOption('desktop');
+        await expect(frame.locator('article h1')).toBeHidden();
         await page.locator('#field-title').focus();
         await title.getByRole('button', { name: 'See it in Mobile' }).click();
         await expect(size).toHaveValue('mobile');
