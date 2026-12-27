@@ -16,6 +16,17 @@ The list's groups come in this order. **This page** holds the page's own documen
 
 A row of a document whose switch is off (its collection's `visibility` in the site config, see [CMS server](cms-server.md)) carries a quiet **Hidden** tag (**Oculto** in Spanish), in muted text, inside a thin light line, with no fill and no hover. In **By page** the tag sits on the key's line, right after the key, so the name keeps its full width; the unsaved dot stays before the name. In **All site content** the tag sits at the end of the row, outside the part of the label that is cut, so only the name and the key shorten. A row reads as its name, its key, then the tag. The tag follows an unsaved change to the switch at once; otherwise it is the server's saved value. A site with no such switch shows no tag.
 
+## The side panel
+
+The side panel is the editor's left side. Its list has two tabs:
+
+- **By page** starts with the page picker, a button named after the previewed page (**Home**, for example). Below it are the documents that page reads, in the groups **This page**, **Shared across the site** and **In the page's information**. The rules of each group are in [What it is](#what-it-is).
+- **All site content** lists every collection and document of the site.
+
+A document opens its form in the same panel. The save bar and its two drawers stay at the bottom of the panel.
+
+Press **Hide panel** in the preview toolbar, or Ctrl or Command with a backslash, to hide the panel. **Show panel** brings it back. Drag the line between the panel and the preview, or move it with the arrow keys. The panel's width is kept per browser.
+
 ## Choosing a page
 
 The button with the page's name opens the page picker: the site's fixed pages (the routes with no parameter, from `GET /api/schema`), **Home** first and the current page marked, and under them **Or type an address**, with **Show**. The home page is listed even when the site builds it from a route with a parameter. The arrow keys, Home and End move in the list, Escape closes the picker. A path with no leading slash is read from the site's root, and an address may be typed with or without the site's `base`; a full address of the live site (the origin of the Astro config's `site`) may be pasted and its path is used, and an address of any other origin is refused. The listed pages and permalinks are written without the `base`, which the editor always adds to them: with base `/docs`, the page `/docs` is at `/docs/docs`, while the typed address `/docs` is the home page. A chosen page shows that page's list, and does not change **Edit | Browse**.
@@ -127,9 +138,47 @@ Discarding a document from the **Unsaved changes** drawer drops all of its unsav
 | Shell shortcuts | `src/model/shortcuts.ts`, `panel-visibility.ts` | Ctrl or Command with S saves when Save is enabled (the browser's save dialog never opens); with a backslash it hides or shows the editing panel, a choice kept in `localStorage`. Both also work with the focus in the preview: the bridge forwards them as `preview:key`, and one rule, `shortcutOf` in `preview-protocol`, decides for both. The backslash shortcut is not triggered with AltGr, so on layouts where backslash needs AltGr (Spanish, for one) the panel toggle button is the way to hide the panel. The status bar shows the product version, written into the bundle by the build. |
 | Strings | `src/strings/` | Every text the editor shows. |
 
+## The preview map
+
+The preview map decides which place on the page stands for each field. The outline, the tag and the **Show in preview** icon follow it. How the preview builds it is in [the page map](preview-render-server.md#the-page-map).
+
+At a glance:
+
+- **Solid orange line:** the element that shows the field, with no tag. When the page does not show the field itself, the card, group or section around it gets a solid line and a tag.
+- **Broken orange line:** the page has the field, but nobody sees its element now, as in a closed accordion, a tab that is not open or another width. The tag ends with **· hidden**.
+- **Tag alone in the top left corner of the view:** the field has no place on the page, or its place is not sure. No line is drawn.
+- **Tag:** the label and the value, such as **Text: Hello**. A switch shows yes or no, and a reference shows the name of its document. A value longer than 40 characters is cut to 40 and ends with an ellipsis. The label is never cut.
+
+Notes under a field:
+
+| Note | Shown when |
+| --- | --- |
+| **Not shown on this page** | the page does not show the field (see **Marks of a field row** in [filling in a form](#filling-in-a-form)) |
+| **In the page's information, not visible** | the page uses the field only in its head |
+| **Not visible at this screen size.** with **Try another size** | the page shows the field at another width. The link tries the other widths one after the other and stays at the first one that shows it; then it reads **See it in Mobile**, or the name of that width |
+| **hidden on this page** | the page has the field, but no width shows it |
+| **not found on this page** | the preview looked for the field, and the page has no place for it |
+| **Go to this page** | a text field whose whole value is an address of a page of this site (see [filling in a form](#filling-in-a-form)) |
+
+The **Show in preview** icon, at the end of a field's label line, scrolls the preview to the field. It is shown only when the page has an element for the field, or a part of the page stands for it. It is faint until the field is hovered or has focus.
+
+The rules in detail:
+
 While a form field has focus, the preview outlines the element of the page that shows it, and the outline flashes once when a change to it begins (see [preview render server](preview-render-server.md#message-protocol)). A field the page does not show, such as a section's anchor, outlines the whole list item, group or section it is in, not the nearest text. A field that the page has and nobody can see now, in a closed accordion or at another screen size, has a broken line round the nearest thing that shows, and its tag ends with **· hidden** (**· oculto**). An outline that is not of the field itself carries a small tag on its top left corner, with its label and value as the form shows them (a switch as yes or no, a reference by its document's name): "Ancla: por-que", "Oculta: no", or the label alone for an empty value. A field with no place on the page and no section to outline, or one whose place is not sure, such as a meta title or a switch the page never shows, has its tag alone on the top left corner of the view instead: it stays there while the page scrolls, and a new field's tag appears only once the page has answered for the current render; a tag that shows keeps its place through a change of its value. A value longer than 40 characters is cut to 40 and ends with an ellipsis; the label is never cut. The tag follows the value as it is typed, and sits inside the corner when there is no room above the outline. A reference field holds a code that the page does not show, so the preview goes by the chosen document: it outlines where the page shows that document, in the field's own list item or group when it is there (see [preview render server](preview-render-server.md#message-protocol)), and **Show in preview** goes there. After another choice the outline moves to the new one, and the page scrolls only when it is out of view. A chosen document that the page does not show there outlines the list item or group, with the tag: the preview does not go to another item of the list to find it. A field in no list item or group, such as a post's author, is outlined in its own document's card. The **Show in preview** icon at the end of a field's label line scrolls the preview to the field being edited. It is faint until the field is hovered or focused, and a field has one exactly when its focus outlines something. The preview also comes back to that field: after you scroll the preview away, a press in the field or the first change of a run of typing (none in the 1.5 s before) scrolls to it, but only when no part of what is outlined is in view. Opening a list item or a group in the form, by a press or a key, shows the whole part of the page it is on and outlines it; closing it, or a row opened by a click in the page, an undo or a jump to a field, moves nothing. A list item or group with no part of the page of its own (one shown in the header and the footer, say) moves nothing and gets no outline.
 
 A field that the page hides at the size the preview has says **Not visible at this screen size.** (**No se ve en este tamaño de pantalla.**) under it, with the link **Try another size** (**Ver en otro tamaño**). The link, and **Show in preview** by itself, try the other sizes of the preview one after the other and stop at the first that shows the field; the preview stays at that size, as if it had been chosen in the size menu (`src/preview/size-search.ts`). When no size shows it, the preview goes back to the size it had and the field says **hidden on this page**. What was found is kept until the page changes: the link then names the size (**See it in Mobile**, **Ver en móvil**), or is not offered again. Entering a field, typing, Undo and a click in the preview never change the size, and any of them ends a search that runs: the preview goes back to the size that was chosen, and the sizes tried are never saved. A field in a closed accordion (also one that a script folds to no height or width) or under a `hidden` attribute gets no link, since no size opens it.
+
+## Click to edit
+
+At a glance:
+
+- **Edit | Browse** is the switch in the preview toolbar. **Edit** is the default. Its screen-reader name is **Clicks on the page**. The choice is kept per browser.
+- **Edit:** a click on a text or an image opens its field. A click on empty space in a section, block, card, group, list or row opens that part at its heading row. No field is chosen, and the preview outlines the part without moving.
+- **Hover** (mouse only, in **Edit**): a pointer that rests on the page draws a teal box round what a click there would open, with its name, such as **Section: Our boats**. The field being edited has no teal box. Touch and pen get no box, and nothing shows in **Browse**.
+- **Not editable:** a click that matches no field shows this note beside the click. It goes after 4 seconds, or at the next click.
+- **Browse:** the preview works as the live site does. Links open, and a click does nothing in the editor.
+
+The rules in detail:
 
 The **Edit | Browse** switch sets what a click in the preview does. In **Edit**, the default on a first visit, a click jumps to the field that shows that text (see the next paragraph), the preview has a colored edge around the frame, drawn in the room beside it so it never covers the page, and the pointer is a crosshair over the page: a link, a button, an input or a paragraph shows it whatever the site sets for it, except where a site rule is marked `!important` (see the known limits). In **Browse**, the page works as it does on the site: its links navigate, a click does nothing in the editor, and the site's own pointers are back at once. The choice is remembered per browser; a page change, a save or a reload does not change it. Both ask the bridge through the protocol described in [preview render server](preview-render-server.md#message-protocol).
 
