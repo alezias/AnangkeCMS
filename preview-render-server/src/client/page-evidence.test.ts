@@ -387,6 +387,14 @@ describe('isInClosedPanel', () => {
     expect(inside(width, height, style, boxes)).toBe(answer);
   });
 
+  it('says nothing of a flat box around an element that has none, as one hidden at this width', () => {
+    inside(9, 0, 'overflow:hidden');
+    const leaf = byId('leaf') as Element;
+    expect(isInClosedPanel(leaf)).toBe(true);
+    leaf.getClientRects = () => [] as unknown as DOMRectList;
+    expect(isInClosedPanel(leaf)).toBe(false);
+  });
+
   it.each([
     ['<details><p id="leaf">x</p></details>', true],
     ['<details open><p id="leaf">x</p></details>', false],

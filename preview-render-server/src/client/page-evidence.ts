@@ -144,9 +144,10 @@ export function isUnseen(element: Element): boolean {
 }
 
 /** Whether an element is in a panel that something on the page opens: a closed `<details>`, one with `hidden`, or one that a
- *  script has folded to no height or width. */
+ *  script has folded to no height or width. What has no box of its own can leave the element around it flat, so a flat one
+ *  then says nothing. */
 export function isInClosedPanel(element: Element): boolean {
-  let node: Element | null = element;
+  let node = element.getClientRects().length ? element : null;
   while (node && !isFolded(node)) node = node.parentElement;
   return !!(node ?? element.closest('details:not([open]), [hidden]'));
 }

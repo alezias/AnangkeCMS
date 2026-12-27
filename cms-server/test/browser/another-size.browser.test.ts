@@ -167,6 +167,24 @@ describe('a field that shows only at another screen size', () => {
     );
   }, 180_000);
 
+  it('is found in a wrapper that cuts off its overflow and is left with no height', async () => {
+    await withPost(
+      async (frame) => {
+        await inPanel('<div style="overflow: hidden"></div>')(frame);
+        await addRule(
+          '@media (min-width: 900px) { article h1 { display: none } }',
+        )(frame);
+      },
+      async ({ page, title, size }) => {
+        await page.locator('#field-title').focus();
+        await expect(title.getByText(NOTE)).toBeVisible();
+        await title.getByRole('button', { name: 'Try another size' }).click();
+        await expect(size).toHaveValue('mobile');
+        await expect(title.getByText(NOTE)).toHaveCount(0);
+      },
+    );
+  }, 180_000);
+
   it('is found when a script of the page follows the width, a little later than its styles', async () => {
     await withPost(
       (frame) =>
