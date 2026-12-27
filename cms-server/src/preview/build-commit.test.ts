@@ -445,8 +445,7 @@ describe('createBuilder', () => {
       firstError: {
         file: null,
         message:
-          'Error: documents.json not written: ENOENT: no such file or directory' +
-          '\nat astro:build:done (integration.ts:267:17)',
+          'Error: documents.json not written: ENOENT: no such file or directory',
       },
     });
   });
@@ -480,13 +479,14 @@ describe('createBuilder', () => {
     );
   });
 
-  it('keeps the stack lines of a thrown error that are not indented', async () => {
-    const output = 'Error: loader check failed\nat check (entries.ts:4:9)\n';
+  it('ends a thrown error before its stack lines, indented or not', async () => {
+    const output =
+      'Error: loader check failed\n  - entries/a.md: title is missing\nat check (entries.ts:4:9)\n  at run (entries.ts:9:1)\n';
     const build = builderWith({
       spawn: fakeSpawn({ code: 1, signal: null, output }),
     });
     expect((await build(JOB)).firstError?.message).toBe(
-      'Error: loader check failed\nat check (entries.ts:4:9)',
+      'Error: loader check failed\n- entries/a.md: title is missing',
     );
   });
 

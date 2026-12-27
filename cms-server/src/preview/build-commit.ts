@@ -367,7 +367,7 @@ function firstErrorOf(
 // A thrown error as the runtime prints it: `Error: message`, `TypeError: message` or `Error [CODE]: message`.
 const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z0-9_]+\])?: /;
 
-// A stack line of a thrown error, `at …`.
+// A stack line, `at …`: the error ends before it, indented or not.
 const STACK_LINE = /^at /;
 
 // What a build error keeps of the output: a site's own check can print a long list under its error.
@@ -387,8 +387,8 @@ function errorLineOf(output: string): string | undefined {
   const block = [(lines[head] ?? '').trim()];
   // One line more than the kept ones is read, so that a cut is seen.
   for (const line of lines.slice(head + 1, head + 1 + ERROR_LINES)) {
-    if (line.trim() === '') break;
-    if (!/^\s/.test(line) && !STACK_LINE.test(line.trim())) break;
+    if (line.trim() === '' || STACK_LINE.test(line.trim())) break;
+    if (!/^\s/.test(line)) break;
     block.push(line.trim());
   }
   return cutOf(redact(block.join('\n')));
