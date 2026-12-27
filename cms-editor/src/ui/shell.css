@@ -1955,13 +1955,19 @@ footer select:hover {
 
 /* What Save refused: a heading, then each document with its Discard and its lines. The bar grows to show them, and
    scrolls past that. */
-.bar-messages:has(.refused) {
+.bar-messages:has(.refused),
+.bar-messages:has(.several-lines) {
   max-height: 14rem;
 }
 
 .refused-heading {
   font-weight: 600;
   color: var(--danger);
+}
+
+/* A line keeps the line breaks of its text: a failed build's error is several lines, as the site printed them. */
+.save-message {
+  white-space: pre-line;
 }
 
 .refused .drawer-ask {

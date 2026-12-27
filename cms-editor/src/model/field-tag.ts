@@ -1,6 +1,7 @@
 // The text of the tag that the preview draws on the outline of a field with no position of its own (`preview:highlight`):
 // the field's label and its value as the form shows them, the value cut at 40 characters.
 import type { FieldNode } from 'cms-contract';
+import { schemaDefaultOf } from './field-values.ts';
 import { formTextOf } from './form-text.ts';
 
 /** Whether a field's tag may stand alone on the corner of the preview, for a field with no place on the page: not an
@@ -23,7 +24,13 @@ export function tagTextOf(
   words: { readonly yes: string; readonly no: string },
   nameOf?: (key: string) => string | undefined,
 ): string {
-  const shown = shownOf(node, value, words, nameOf);
+  // A key the document leaves out shows what its widget shows: the schema's default, for a switch or a choice that has one.
+  const shown = shownOf(
+    node,
+    value === undefined ? schemaDefaultOf(node) : value,
+    words,
+    nameOf,
+  );
   if (shown === '') return node.label;
   const characters = [...shown];
   const cut =

@@ -34,8 +34,8 @@ import type { AppDeps } from './http/app.ts';
 import type { Logger } from './log.ts';
 import type { BuildCommitOptions, Builder } from './preview/build-commit.ts';
 import type { BuildJob, BuildResult } from './preview/build-runner.ts';
-import { missingPackages } from './preview/missing-packages.ts';
 import { codeHashOf } from './preview/code-hash.ts';
+import { missingPackages } from './preview/missing-packages.ts';
 import { encodeState } from './preview/state.ts';
 import type { Supervisor, SupervisorOptions } from './preview/supervisor.ts';
 import type { SweepOptions } from './preview/sweep.ts';
@@ -1650,8 +1650,7 @@ describe('run: sync and publish on a real clone', () => {
         status: 424,
         body: {
           error: 'build-failed',
-          message:
-            'The candidate did not build, so nothing was published: no build in this test',
+          message: 'The candidate did not build, so nothing was published.',
           firstError: 'no build in this test',
         },
       });
