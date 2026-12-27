@@ -25,4 +25,25 @@ describe('what an element is for', () => {
     expect(at('p')).toEqual(['p/a#price', 'p/a#lead']);
     expect(at('q')).toEqual(['p/a#seats', undefined]);
   });
+
+  it.each([
+    [
+      'a field that stands in it twice',
+      '<main><h1>{p/a#title}</h1><div id="x"><b>{p/a#lead}</b><i>{p/a#lead}</i></div></main>',
+      'p/a#lead',
+    ],
+    [
+      'the one text beside a body in it',
+      '<main><h1>{p/a#data.title}</h1><div id="x"><p>{p/a#body:markdown}</p><b>{p/a#data.lead}</b></div></main>',
+      'p/a#data.lead',
+    ],
+    [
+      'neither of two texts in it',
+      '<main><h1>{p/a#title}</h1><div id="x"><b>{p/a#lead}</b><i>{p/a#price}</i></div></main>',
+      undefined,
+    ],
+  ])('is, for an element that is no part, %s', (_, html, address) => {
+    const hit = page(html).at(byId('x'));
+    expect(hit && addressOf(hit.node)).toBe(address);
+  });
 });

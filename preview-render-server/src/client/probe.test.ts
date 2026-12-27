@@ -8719,20 +8719,24 @@ describe('startProbe: a click that the page map answers', () => {
 
   it('reads a mark that a script changed since the last click', async () => {
     const h = await mapped();
+    const mark = 'blog/a#rows[1]';
     const row = document.querySelector<HTMLElement>('#one b')!;
+    const label = document.querySelector<HTMLElement>('#one u')!;
     row.click();
-    row.setAttribute('data-cms', 'blog/a#rows[1]');
+    label.click();
+    row.setAttribute('data-cms', mark);
+    label.setAttribute('data-cms', mark);
     // The observer hears of it before the click.
     await Promise.resolve();
     row.click();
+    // Nothing else is on this element: only the mark can say that it is not of the row around it.
+    label.click();
+    const title = ['rows', 0, 'title'];
     expect(h.sent.map(said)).toEqual([
-      { document: 'blog/a', path: ['rows', 0, 'title'], target: 'text' },
-      {
-        document: 'blog/a',
-        path: ['rows', 0, 'title'],
-        target: 'text',
-        mark: 'blog/a#rows[1]',
-      },
+      { document: 'blog/a', path: title, target: 'text' },
+      { document: 'blog/a', path: ['rows', 0], target: 'text' },
+      { document: 'blog/a', path: title, target: 'text', mark },
+      { document: 'blog/a', path: ['rows', 1], target: 'text', mark },
     ]);
   });
 

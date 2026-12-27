@@ -89,18 +89,50 @@ describe('a click on the empty space of a section', () => {
           )
           .toBe('Highlight: Why teams switch');
 
+        // The wash on the heading row goes away after a moment, so each one is written down as it comes.
+        await page.evaluate(() => {
+          const washed: (string | null | undefined)[] = [];
+          Object.assign(window, { washed });
+          new MutationObserver((records) => {
+            for (const { target } of records)
+              if (target instanceof Element && target.matches('[data-arrival]'))
+                washed.push(
+                  target.matches('.row-head')
+                    ? target.parentElement?.getAttribute('data-path')
+                    : target.className,
+                );
+          }).observe(document, {
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-arrival'],
+          });
+        });
+
         const before = await frame.evaluate(() => scrollY);
         await page.mouse.click(space.x, space.y);
         await page
           .locator(`section.form[data-document="${LANDING}"]`)
           .waitFor();
-        const row = page.locator('[data-arrival]');
+        const row = page.locator(
+          '.list-row[data-path=\'["blocks",1]\'] > .row-head',
+        );
         await browserExpect(row).toHaveText(/Why teams switch/);
-        await browserExpect(row).toHaveClass(/row-head/);
         // The heading of the section has the focus, and no field.
-        expect(
-          await row.evaluate((head) => head.contains(document.activeElement)),
-        ).toBe(true);
+        await expect
+          .poll(
+            () => row.evaluate((head) => head.contains(document.activeElement)),
+            { timeout: 10_000 },
+          )
+          .toBe(true);
+        await expect
+          .poll(
+            () =>
+              page.evaluate(
+                () => (window as unknown as { washed: unknown[] }).washed,
+              ),
+            { timeout: 10_000 },
+          )
+          .toEqual(['["blocks",1]']);
         expect(
           await page.evaluate(() =>
             document.activeElement?.matches('input, textarea, select'),
