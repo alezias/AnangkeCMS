@@ -1,5 +1,6 @@
 import { type FieldNode, type FieldTree, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
+import { noteAdd, storeAdds } from './add-numbers.ts';
 import { asItem, missingFields, missingIn, savedRowsOf } from './missing.ts';
 
 /** The tree of a YAML document whose collection's root is a union on `kind`, with the document's value. */
@@ -560,5 +561,40 @@ describe('a saved row that was edited, and a row made by Add', () => {
     expect(
       savedRowsOf([blocks[0], { type: 'quote', words: '' }], blocks, list.item),
     ).toStrictEqual([blocks[0], undefined]);
+  });
+});
+
+describe('a row that Add made and no save has stored', () => {
+  const a = { name: 'A' };
+  const b = { name: 'B' };
+  const c = { name: 'C' };
+  /** The rows with one more that Add made. */
+  const withAdded = (rows: readonly unknown[], row: unknown) => {
+    const next = [...rows, row];
+    noteAdd(rows, next);
+    return next;
+  };
+
+  it('is not paired, even with a saved row that equals it, until it is saved', () => {
+    const rows = withAdded([a], { name: 'B' });
+    expect(savedRowsOf(rows, [a, b, c])).toStrictEqual([a, undefined]);
+    storeAdds(rows);
+    expect(savedRowsOf(rows, [a, b, c])).toStrictEqual([a, b]);
+  });
+
+  it('is the saved one when the whole list is the saved list', () => {
+    expect(savedRowsOf(withAdded([a], { name: 'B' }), [a, b])).toStrictEqual([
+      a,
+      b,
+    ]);
+  });
+
+  it('does not count in whether the list became shorter', () => {
+    const blank = { name: '' };
+    // As many rows as were saved, but one is new: a saved one was removed, so the cleared row is a saved one.
+    const item = groupOf({ name: { type: 'string' } });
+    expect(
+      savedRowsOf(withAdded([b, blank], blank), [a, b, c], item),
+    ).toStrictEqual([b, a, undefined]);
   });
 });

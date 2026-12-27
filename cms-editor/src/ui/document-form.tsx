@@ -22,6 +22,7 @@ import {
   useState,
 } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
+import { carryAdds, noteAdd } from '../model/add-numbers.ts';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { ClickTarget } from '../model/click-to-edit.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
@@ -1197,11 +1198,11 @@ function FieldView({
     ): boolean => {
       if (refused) return false;
       // The state of each row follows the row to its new place, and a removed row's is dropped.
-      const before = registry.keysOf(arrayOf(readStored()));
-      expand.moveRows(
-        path,
-        nextKeys.map((rowKey) => before.indexOf(rowKey)),
-      );
+      const rows = arrayOf(readStored());
+      const before = registry.keysOf(rows);
+      const from = nextKeys.map((rowKey) => before.indexOf(rowKey));
+      expand.moveRows(path, from);
+      carryAdds(rows, next, from);
       registry.record(next, nextKeys);
       onChange(next);
       return true;
@@ -1223,10 +1224,12 @@ function FieldView({
     // The row that is added opens, so its fields can be filled in.
     const addRow = (row: unknown) => {
       const rows = arrayOf(readStored());
-      const written = writeRows(
-        [...rows, row],
-        [...registry.keysOf(rows), registry.fresh()],
-      );
+      const next = [...rows, row];
+      noteAdd(rows, next);
+      const written = writeRows(next, [
+        ...registry.keysOf(rows),
+        registry.fresh(),
+      ]);
       if (written) {
         expand.set([...path, rows.length], true);
         fieldMap.added([...path, rows.length]);

@@ -9,6 +9,7 @@ import {
   type Signal,
   signal,
 } from '@preact/signals';
+import { storeAdds } from './add-numbers.ts';
 import {
   dropEmptiedCreated,
   type FieldPath,
@@ -367,6 +368,8 @@ export function createDraftStore(): DraftStore {
 
     saved(documentKey, revision, value) {
       const current = openedDocument(documentKey).entry.peek().value;
+      // Before the base moves, so that what is drawn then reads these rows as saved.
+      storeAdds(value);
       rebase(documentKey, revision, value, current);
     },
 
