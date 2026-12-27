@@ -333,6 +333,13 @@ export interface Strings {
   readonly goToPage: string;
   readonly hiddenOnPage: string;
   readonly notFoundOnPage: string;
+  /** The word that ends the tag of a field's outline in the page, when nobody sees the field now. */
+  readonly hiddenWord: string;
+  /** The note of a field that the page hides at the preview's size, and its link: before a size that shows the field is
+   *  known, and after. `size` is the name of the size as the preview's menu has it, without its width. */
+  readonly notAtThisSize: string;
+  readonly tryAnotherSize: string;
+  readonly seeAtSize: (size: string) => string;
   /** The button that opens a help text longer than two lines, and the one that folds it again. */
   readonly showMore: string;
   readonly showLess: string;

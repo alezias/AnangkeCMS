@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { en } from '../strings/en.ts';
 import type { SettingStorage } from './click-to-edit.ts';
 import {
+  createPreviewControl,
   DEFAULT_PREVIEW_SETTINGS,
   PREVIEW_FIT_KEY,
   PREVIEW_PIXELS,
@@ -8,6 +10,7 @@ import {
   PREVIEW_WIDTH_KEY,
   previewSizeOf,
   readPreviewSettings,
+  sizeNameOf,
   writePreviewSettings,
 } from './preview-width.ts';
 
@@ -124,5 +127,32 @@ describe('the preview width setting', () => {
     expect(() =>
       writePreviewSettings(null, { size: 'tablet', fit: false }),
     ).not.toThrow();
+  });
+});
+
+describe('the control of the preview settings', () => {
+  it('starts at the settings it is given, and keeps each new choice', () => {
+    const keep = vi.fn();
+    const control = createPreviewControl({ size: 'tablet', fit: false }, keep);
+    expect(control.settings.value).toEqual({ size: 'tablet', fit: false });
+    expect(keep).not.toHaveBeenCalled();
+    control.change({ size: 'mobile', fit: true });
+    expect(control.settings.value).toEqual({ size: 'mobile', fit: true });
+    expect(keep).toHaveBeenCalledExactlyOnceWith({ size: 'mobile', fit: true });
+  });
+
+  it('starts at the defaults, and changes with nothing to keep a choice', () => {
+    const control = createPreviewControl();
+    expect(control.settings.value).toBe(DEFAULT_PREVIEW_SETTINGS);
+    control.change({ size: 'mobile', fit: true });
+    expect(control.settings.value.size).toBe('mobile');
+  });
+
+  it('names each size as the menu does', () => {
+    expect(PREVIEW_SIZES.map((size) => sizeNameOf(size, en))).toEqual([
+      'Desktop (1024 px)',
+      'Tablet (768 px)',
+      'Mobile (390 px)',
+    ]);
   });
 });

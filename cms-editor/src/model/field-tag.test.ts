@@ -1,6 +1,6 @@
 import type { FieldNode } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
-import { standsAloneOf, tagTextOf } from './field-tag.ts';
+import { tagTextOf } from './field-tag.ts';
 
 /** A field node of the given kind, with the flags the test sets. */
 function node(part: Record<string, unknown> & { kind: FieldNode['kind'] }) {
@@ -103,73 +103,5 @@ describe('the value of a tag', () => {
     const reference = node({ kind: 'reference', collection: 'pages' });
     expect(tagTextOf(reference, '', WORDS, () => 'x')).toBe('Ancla');
     expect(tagTextOf(reference, null, WORDS, () => 'x')).toBe('Ancla');
-  });
-});
-
-describe('standsAloneOf', () => {
-  it.each([
-    'string',
-    'text',
-    'number',
-    'boolean',
-    'date',
-    'enum',
-    'reference',
-    'json',
-  ] as const)(
-    'lets a %s field stand alone on the corner of the preview',
-    (kind) => {
-      expect(standsAloneOf(node({ kind }))).toBe(true);
-    },
-  );
-
-  it('keeps an image, a body and a public image off the corner, and a plain string on it', () => {
-    expect(standsAloneOf(node({ kind: 'image' }))).toBe(false);
-    expect(standsAloneOf(node({ kind: 'markdown' }))).toBe(false);
-    expect(standsAloneOf(node({ kind: 'string', publicImage: true }))).toBe(
-      false,
-    );
-    expect(standsAloneOf(node({ kind: 'string', publicImage: false }))).toBe(
-      true,
-    );
-    expect(standsAloneOf(node({ kind: 'string' }))).toBe(true);
-  });
-});
-
-describe('tagTextOf: a key the document leaves out shows what its widget shows', () => {
-  it.each<[string, FieldNode, string]>([
-    [
-      'a switch with a true default',
-      node({ kind: 'boolean', default: true }),
-      'Ancla: sí',
-    ],
-    [
-      'a switch with a false default',
-      node({ kind: 'boolean', default: false }),
-      'Ancla: no',
-    ],
-    ['a switch with no default', node({ kind: 'boolean' }), 'Ancla: no'],
-    [
-      'a nullable switch with a true default',
-      node({ kind: 'boolean', nullable: true, default: true }),
-      'Ancla: sí',
-    ],
-    [
-      'a nullable switch with no default',
-      node({ kind: 'boolean', nullable: true }),
-      'Ancla',
-    ],
-    [
-      'a choice with an option as its default',
-      node({ kind: 'enum', options: ['wide', 'narrow'], default: 'narrow' }),
-      'Ancla: narrow',
-    ],
-    [
-      'a choice with no default',
-      node({ kind: 'enum', options: ['wide'] }),
-      'Ancla',
-    ],
-  ])('shows the tag for %s', (_name, field, text) => {
-    expect(tagTextOf(field, undefined, WORDS)).toBe(text);
   });
 });

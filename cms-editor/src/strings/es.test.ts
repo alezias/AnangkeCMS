@@ -40,6 +40,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   newTag: { args: ['tag-probe'] },
   newLine: { args: ['line-probe', 61] },
   listRange: { args: [52, 53] },
+  seeAtSize: { args: ['size-probe'] },
   exactly: { args: [54] },
   atLeast: { args: [55] },
   atMost: { args: [56] },
@@ -420,6 +421,13 @@ describe('es', () => {
     expect(es.referencedBySave('blog/a', ['blog/b', 'blog/c'])).toBe(
       'blog/a se usa en blog/b, blog/c. Quita esas referencias y vuelve a guardar.',
     );
+  });
+
+  it('has the texts of a field that shows only at another screen size', () => {
+    expect(es.hiddenWord).toBe('oculto');
+    expect(es.notAtThisSize).toBe('No se ve en este tamaño de pantalla.');
+    expect(es.tryAnotherSize).toBe('Ver en otro tamaño');
+    expect(es.seeAtSize('Móvil')).toBe('Ver en móvil');
   });
 
   it('has the texts of the preview toolbar', () => {

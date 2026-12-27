@@ -44,14 +44,12 @@ import {
   idOfRow,
 } from '../model/field-ids.ts';
 import {
-  canShow,
+  answerOf,
   fieldMarkOf,
-  hasBodyLocator,
-  locatorsOf,
   type PreviewPath,
   type ShownFields,
 } from '../model/field-map.ts';
-import { standsAloneOf, tagTextOf } from '../model/field-tag.ts';
+import { tagTextOf } from '../model/field-tag.ts';
 import {
   clearedValueOf,
   dataOf,
@@ -82,6 +80,11 @@ import {
   isEmptyGroup,
   setPath,
 } from '../model/paths.ts';
+import {
+  type PreviewControl,
+  type PreviewSize,
+  sizeNameOf,
+} from '../model/preview-width.ts';
 import { referenceIdOf } from '../model/reference-choices.ts';
 import { refusalWords } from '../model/refusal.ts';
 import {
@@ -95,6 +98,7 @@ import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import { createPlaceCheck, createRedoSlot } from '../model/undo-button.ts';
 import { usageButtonsOf } from '../model/usage-places.ts';
 import type { ScrollAsk, ScrollOutcome } from '../preview/controller.ts';
+import { createSizeSearch } from '../preview/size-search.ts';
 import type { Strings } from '../strings/strings.ts';
 import { cardOf, pulseArrival } from './arrival-pulse.ts';
 import { BodyGate } from './body-gate.tsx';
@@ -156,14 +160,16 @@ export interface DocumentFormProps {
     path: PreviewPath,
     ask?: ScrollAsk,
   ) => Promise<ScrollOutcome>;
-  /** Outlines the field with the focus in the page; with no path, clears the outline. `tag` is the text of the outline's tag,
-   *  for a field with no position in the body; `chosen` the document that a reference field names. */
+  /** Outlines the field with the focus in the page; with no path, clears the outline. `tag` is the text of the outline's tag;
+   *  `chosen` the document that a reference field names. */
   readonly onHighlight?: (
     document: string,
     path?: PreviewPath,
     tag?: string,
     chosen?: string,
   ) => void;
+  /** The size of the preview, for a field that shows only at another one. Without it the form offers no other size. */
+  readonly preview?: PreviewControl;
   /** Tells the page that a list item of the document moved. */
   readonly onMoved?: (
     document: string,
@@ -197,7 +203,10 @@ interface FieldMapProps extends RowSource, UndoSource {
   readonly root: number;
   readonly goToPage: DocumentFormProps['goToPage'];
   readonly resultOf: (previewPathKey: string) => ScrollOutcome | undefined;
-  readonly onScroll: (path: PreviewPath, chosen?: string) => void;
+  /** The words of the link to a size that shows the field. */
+  readonly sizeLinkOf: (previewPathKey: string) => string;
+  /** Shows the field in the preview, at another size when only that shows it. */
+  readonly onShow: (path: PreviewPath) => void;
   /** A field's control, Undo or Redo wrote a change. `tag` is the field's outline tag with the new value, when the field
    *  has one, and `chosen` the document a reference field names now. With `still` the preview does not move. */
   readonly edited: (
@@ -220,6 +229,12 @@ interface ScrollState {
   readonly results: ReadonlyMap<string, ScrollOutcome>;
 }
 
+/** The sizes found on one page, by preview path key: the size that shows a field, or null when none does. */
+interface FoundSizes {
+  readonly page: string | undefined;
+  readonly sizes: ReadonlyMap<string, PreviewSize | null>;
+}
+
 const NO_OPTIONS: readonly string[] = [];
 const BODY_PREVIEW_PATH: PreviewPath = ['body'];
 
@@ -235,6 +250,7 @@ export function DocumentForm({
   shown,
   onScrollTo,
   onHighlight,
+  preview,
   onMoved,
   onAdded,
   otherTab,
@@ -325,6 +341,31 @@ export function DocumentForm({
     generation: undefined,
     results: new Map(),
   });
+  const [foundSizes, setFoundSizes] = useState<FoundSizes>({
+    page: undefined,
+    sizes: new Map(),
+  });
+  const search = useMemo(
+    () =>
+      preview &&
+      createSizeSearch({
+        now: () => preview.settings.peek().size,
+        set: (size) => preview.change({ ...preview.settings.peek(), size }),
+      }),
+    [preview],
+  );
+  // A new answer of the page, and another document, end a search.
+  useLayoutEffect(() => () => search?.end(), [search, shown, openKey]);
+  const size = preview?.settings.value.size;
+  // What the page answered holds for the size it had.
+  useLayoutEffect(() => {
+    if (!search?.running())
+      setScrollState((previous) =>
+        previous.results.size
+          ? { generation: undefined, results: new Map() }
+          : previous,
+      );
+  }, [size, search]);
   const redo = useMemo(() => createRedoSlot(redoHeld), []);
   useLayoutEffect(() => () => redo.end(), [redo]);
   useLayoutEffect(() => {
@@ -392,25 +433,62 @@ export function DocumentForm({
     scrollState.generation === open.generation
       ? scrollState.results
       : new Map();
-  /** Asks the page to scroll to a field the body shows, and keeps its answer for the field row. */
+  const { key: documentKey, generation } = open;
+  /** The page's answer for a field of the document. */
+  const stepAt = (path: PreviewPath) =>
+    answerOf(shown, documentKey, path, root);
+  const sizes: FoundSizes['sizes'] =
+    foundSizes.page === shown?.path ? foundSizes.sizes : new Map();
+  const answered = (previewPathKey: string, result: ScrollOutcome): void =>
+    setScrollState((previous) => {
+      const same = previous.generation === generation;
+      // An answer that shows nothing new draws no form again: this runs while the user types.
+      if (same && previous.results.get(previewPathKey) === result)
+        return previous;
+      const results = new Map(same ? previous.results : []);
+      results.set(previewPathKey, result);
+      return { generation, results };
+    });
+  /** Looks for a size that shows the field, and keeps what it finds until the page changes. */
+  const searchSize = async (
+    previewPathKey: string,
+    request: () => Promise<ScrollOutcome>,
+  ): Promise<void> => {
+    const found = await search?.run(request, sizes.get(previewPathKey));
+    if (found === undefined) return;
+    setFoundSizes({
+      page: shown?.path,
+      sizes: new Map(sizes).set(previewPathKey, found),
+    });
+    // The link goes with the answer: the focus stays in its field.
+    const link = document.activeElement;
+    if (link?.getAttribute('data-preview-action') === 'size')
+      link
+        .closest('.field')
+        ?.querySelector('label')
+        ?.control?.focus({ preventScroll: true });
+    answered(previewPathKey, found ? 'yes' : 'hidden');
+  };
+  /** Asks the page to scroll to a field that has a place there, and keeps its answer for the field row. With `anySize` the
+   *  preview takes another size when only that shows the field. */
   const scrollPreview = (
-    documentKey: string,
     previewPath: PreviewPath,
-    generation: number,
-    chosen?: string,
     ask?: ScrollAsk,
+    anySize = false,
   ): void => {
     const previewPathKey = pathKeyOf(previewPath);
-    const request = onScrollTo;
-    if (
-      request === undefined ||
-      !canShow(shown, documentKey, previewPath, chosen, root)
-    )
-      return;
+    const step = stepAt(previewPath);
+    // The answers for a document that just opened come after its first focus: the page then decides.
+    const found = shown?.documents.get(documentKey);
+    const asks =
+      step === 'own' || step === 'near' || (found && found.own === undefined);
+    if (onScrollTo === undefined || !asks) return;
+    const request = () => onScrollTo(documentKey, previewPath, ask);
     setScrollState((previous) => {
       // Asked again while the field is edited, the answer it has stays until another comes.
       if (
         ask ||
+        anySize ||
         previous.generation !== generation ||
         !previous.results.has(previewPathKey)
       )
@@ -419,31 +497,18 @@ export function DocumentForm({
       next.delete(previewPathKey);
       return { generation, results: next };
     });
-    void request(
-      documentKey,
-      previewPath,
-      chosen ? { ...ask, chosen } : ask,
-    ).then((result) => {
-      // The page scrolls to a relative only while the positions of its last probe still hold, so for a field with no
-      // position of its own a 'no' does not say that the page lacks the field.
-      if (result === 'no' && !locatorsOf(shown, documentKey, previewPath).body)
-        return;
-      setScrollState((previous) => {
-        const next =
-          previous.generation === generation
-            ? new Map(previous.results)
-            : new Map<string, ScrollOutcome>();
-        // An answer that shows nothing new draws no form again: this runs while the user types.
-        if (ask && (next.get(previewPathKey) ?? 'yes') === result)
-          return previous;
-        next.set(previewPathKey, result);
-        return { generation, results: next };
-      });
+    void request().then((result) => {
+      // The page scrolls to the part around a field only while its answers still hold, so for a field that nothing shows by
+      // itself a 'no' does not say that the page lacks the field.
+      if (result === 'no' && step !== 'own') return;
+      if (result === 'size' && anySize && search)
+        void searchSize(previewPathKey, request);
+      else answered(previewPathKey, result);
     });
   };
   /** Asks the page to come back to the field being edited, if the user scrolled it out of view. */
-  const comeBack = (path: PreviewPath, chosen?: string): void =>
-    scrollPreview(open.key, path, open.generation, chosen, { ifAway: true });
+  const comeBack = (path: PreviewPath): void =>
+    scrollPreview(path, { ifAway: true });
   const fieldMap: FieldMapProps = {
     draft: session.value,
     saved: session.savedValue(open.key),
@@ -465,10 +530,22 @@ export function DocumentForm({
     changedAt: (path) => session.changedAt(open.key, path),
     titleAt: (path, item) =>
       computed(() => rowTitleOf(item, getPath(session.value.value, path))),
-    resultOf: (previewPathKey) => results.get(previewPathKey),
-    onScroll: (previewPath, chosen) =>
-      scrollPreview(open.key, previewPath, open.generation, chosen),
+    resultOf: (previewPathKey) => {
+      const result = results.get(previewPathKey);
+      return result === 'size' &&
+        (!search || sizes.get(previewPathKey) === null)
+        ? 'hidden'
+        : result;
+    },
+    sizeLinkOf: (previewPathKey) => {
+      const found = sizes.get(previewPathKey);
+      return found
+        ? strings.seeAtSize(sizeNameOf(found, strings).split(' (')[0] ?? '')
+        : strings.tryAnotherSize;
+    },
+    onShow: (previewPath) => scrollPreview(previewPath, undefined, true),
     edited: (previewPath, previewPathKey, tag, chosen, still) => {
+      search?.end();
       // An upload can end after the focus went elsewhere: the preview stays with the user.
       const row = document.activeElement?.closest('.field');
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
@@ -476,7 +553,7 @@ export function DocumentForm({
       if (tag !== undefined) highlightField(previewPath, tag, chosen);
       if (still) return;
       const at = performance.now();
-      if (at - changedAt.current >= 1500) comeBack(previewPath, chosen);
+      if (at - changedAt.current >= 1500) comeBack(previewPath);
       changedAt.current = at;
     },
     nameOf,
@@ -512,8 +589,11 @@ export function DocumentForm({
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
     const path = focusedPath(event.target);
-    const chosen = ofFocus(event.target, 'data-chosen');
-    highlightField(path, ofFocus(event.target, 'data-preview-tag'), chosen);
+    highlightField(
+      path,
+      ofFocus(event.target, 'data-preview-tag'),
+      ofFocus(event.target, 'data-chosen'),
+    );
     changedAt.current = -Infinity;
     if (
       path === undefined ||
@@ -521,10 +601,11 @@ export function DocumentForm({
       (event.target as Element).closest('[data-preview-action]') !== null
     )
       return;
-    scrollPreview(open.key, path, open.generation, chosen);
+    scrollPreview(path);
   };
   /** A press in the field that has the focus already brings no focus event. */
   const onPointerDown = (event: PointerEvent): void => {
+    search?.end();
     const target = event.target as HTMLElement;
     const path = focusedPath(target);
     // Show in preview asks for its own scroll.
@@ -533,10 +614,10 @@ export function DocumentForm({
       !target.dataset.previewAction &&
       target.closest('.field')?.contains(document.activeElement)
     )
-      comeBack(path, ofFocus(target, 'data-chosen'));
+      comeBack(path);
   };
-  /** A press or a key that opens a list item or a group shows the whole of it in the page, when the page shows a field
-   *  of it. Read before the toggle acts, so it is still closed. */
+  /** A press or a key that opens a list item or a group shows the whole of it in the page, when the page has a place
+   *  for it. Read before the toggle acts, so it is still closed. */
   const onToggleOpen = (event: Event): void => {
     const toggle = (event.target as Element).closest(
       'details[data-path]:not([open])>summary,.row-toggle[aria-expanded=false]',
@@ -544,12 +625,9 @@ export function DocumentForm({
     const path = previewPathOf(
       toggle?.closest('[data-path]')?.getAttribute('data-path') ?? null,
     );
-    const inside = shown?.documents
-      .get(open.key)
-      ?.body.some((item) => path?.every((part, i) => item[i] === part));
-    if (!path || !inside) return;
+    if (!path || stepAt(path) !== 'own') return;
     onHighlight?.(open.key, path);
-    void onScrollTo?.(open.key, path, { relative: false });
+    void onScrollTo?.(open.key, path);
   };
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
@@ -599,7 +677,10 @@ export function DocumentForm({
       data-document={open.key}
       ref={formEl}
       onFocusIn={onFocusIn}
-      onFocusOut={() => onHighlight?.(open.key)}
+      onFocusOut={() => {
+        search?.end();
+        onHighlight?.(open.key);
+      }}
       onPointerDown={onPointerDown}
       onClickCapture={onToggleOpen}
     >
@@ -1558,33 +1639,21 @@ function FieldView({
     return id ? `${collection}/${id}` : undefined;
   };
   const picked = chosenOf(value);
-  const hasBody = canShow(
+  const answer = answerOf(
     fieldMap.shown,
     fieldMap.documentKey,
     previewPath,
-    picked,
     fieldMap.root,
   );
-  /** The text of the field's outline tag for a value: none for a field with a position of its own in the body. A field
-   *  that a nearby field stands for still gets one: the page draws it only when it found the field through that relative. */
-  const ownBody = locatorsOf(
-    fieldMap.shown,
-    fieldMap.documentKey,
-    previewPath,
-  ).body;
-  /** An image or a body with no such relative gets no tag, since the page may show it where the preview does not know.
-   *  Any other field with no place gets one, which the page may show alone on the corner of the view. */
-  const tagWith = (next: unknown): string | undefined =>
-    ownBody ||
-    (!standsAloneOf(node) &&
-      !hasBodyLocator(fieldMap.shown, fieldMap.documentKey, previewPath))
-      ? undefined
-      : tagTextOf(node, next, strings, fieldMap.nameOf);
+  /** The text of the field's outline tag for a value. The page draws it only when no element that is seen shows the field. */
+  const tagWith = (next: unknown): string =>
+    tagTextOf(node, next, strings, fieldMap.nameOf);
   const preview: FieldPreview = {
-    mark: fieldMarkOf(fieldMap.shown, fieldMap.documentKey, previewPath, node),
-    hasBody,
+    mark: fieldMarkOf(answer, fieldMap.shown?.complete === true, node),
+    hasBody: answer === 'own' || answer === 'near',
     result: fieldMap.resultOf(previewPathKey),
-    onShow: () => fieldMap.onScroll(previewPath, picked),
+    sizeLink: fieldMap.sizeLinkOf(previewPathKey),
+    onShow: () => fieldMap.onShow(previewPath),
     tag: tagWith(value),
     chosen: picked,
   };

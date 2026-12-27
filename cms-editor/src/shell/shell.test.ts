@@ -7,7 +7,7 @@ import { STATUS_POLL_MS } from '../api/status.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { splitDocuments } from '../model/document-split.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
-import { fieldMarkOf, hasBodyLocator } from '../model/field-map.ts';
+import { answerOf, fieldMarkOf, type ShownFields } from '../model/field-map.ts';
 import {
   createPreviewCopies,
   type PreviewCopies,
@@ -260,11 +260,29 @@ function shownOf(
   return {
     type: 'preview:shown',
     path,
-    documents,
+    documents: Object.fromEntries(
+      Object.entries(documents).map(([key, found]) => [
+        key,
+        { ...found, own: found.body },
+      ]),
+    ),
     complete,
     ...(draftId === undefined ? {} : { draftId }),
   };
 }
+
+/** The mark of a field's row for what the page answered. */
+const markOf = (
+  shown: ShownFields | undefined,
+  document: string,
+  path: string[],
+  node: FieldNode,
+) =>
+  fieldMarkOf(
+    answerOf(shown, document, path, 0),
+    shown?.complete === true,
+    node,
+  );
 
 /** Sends the drafts the shell holds now, as the editor's pause before a send does. */
 function sendDraft(h: Harness): void {
@@ -1476,7 +1494,9 @@ describe('the shell and the node', () => {
       body: [['title']],
       head: [['meta']],
       allocated: [['title']],
-      relative: [],
+      own: [['title']],
+      parts: [],
+      unsure: [],
       skipped: [],
       places: [],
     });
@@ -2292,7 +2312,7 @@ describe('the shell and the node', () => {
       splitDocuments(['blog/a', 'blog/c'], h.shell.evidence.value, new Set())
         .notShown,
     ).toStrictEqual(['blog/a']);
-    expect(fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE)).toBe(
+    expect(markOf(h.shell.shown.value, 'blog/a', ['title'], TITLE)).toBe(
       'not-shown',
     );
     // Draft 2 (key B) renders non-current and ends the run; draft 3 (key B) renders current and opens the run from 2.
@@ -2316,10 +2336,10 @@ describe('the shell and the node', () => {
         .listed,
     ).toStrictEqual(['blog/a', 'blog/c']);
     expect(
-      fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
+      markOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
     ).toBeUndefined();
     // "Show in preview" keeps the body locator of key A's shown field: the bridge answers that request itself.
-    expect(hasBodyLocator(h.shell.shown.value, 'blog/c', ['title'])).toBe(true);
+    expect(answerOf(h.shell.shown.value, 'blog/c', ['title'], 0)).toBe('own');
     expect(h.shell.shown.value?.documents.has('blog/b')).toBe(false);
     // The bridge probed key B once, for draft 2: its answer lies in the run [2, 3] and is the evidence of key B.
     h.deliver({
@@ -2335,7 +2355,7 @@ describe('the shell and the node', () => {
     expect(
       splitDocuments(['blog/b'], h.shell.evidence.value, new Set()).notShown,
     ).toStrictEqual(['blog/b']);
-    expect(fieldMarkOf(h.shell.shown.value, 'blog/b', ['title'], TITLE)).toBe(
+    expect(markOf(h.shell.shown.value, 'blog/b', ['title'], TITLE)).toBe(
       'not-shown',
     );
   });
@@ -2376,7 +2396,7 @@ describe('the shell and the node', () => {
     const claims = (h: Harness) => ({
       notShown: splitDocuments(['blog/b'], h.shell.evidence.value, new Set())
         .notShown,
-      mark: fieldMarkOf(h.shell.shown.value, 'blog/b', ['title'], TITLE),
+      mark: markOf(h.shell.shown.value, 'blog/b', ['title'], TITLE),
     });
     const NONE = { notShown: [], mark: undefined };
     const TAKEN = { notShown: ['blog/b'], mark: 'not-shown' };
@@ -2623,7 +2643,7 @@ describe('the shell and the node', () => {
     });
     expect(h.shell.evidence.value).toBeUndefined();
     expect(
-      fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
+      markOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
     ).toBeUndefined();
   });
 
@@ -2694,7 +2714,7 @@ describe('the shell and the node', () => {
     // Between the render and its probe answer, the page has no split and no negative mark.
     expect(h.shell.evidence.value).toBeUndefined();
     expect(
-      fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
+      markOf(h.shell.shown.value, 'blog/a', ['title'], TITLE),
     ).toBeUndefined();
     h.deliver({
       source: h.frame,
@@ -2709,7 +2729,7 @@ describe('the shell and the node', () => {
     expect(
       splitDocuments(['blog/a'], h.shell.evidence.value, new Set()).notShown,
     ).toStrictEqual(['blog/a']);
-    expect(fieldMarkOf(h.shell.shown.value, 'blog/a', ['title'], TITLE)).toBe(
+    expect(markOf(h.shell.shown.value, 'blog/a', ['title'], TITLE)).toBe(
       'not-shown',
     );
   });
@@ -3075,7 +3095,6 @@ describe('the shell and the node', () => {
         requestId: 1,
         document: 'blog/a',
         path: ['title'],
-        relative: true,
       },
       ORIGIN,
     );
@@ -5847,11 +5866,24 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       document: KEY,
       path: ['rows', 0, 'name'],
     });
+    shell.highlight(KEY, ['rows', 1, 'name'], 'Name: Old');
+    expect(held.posted('preview:highlight').at(-1)).toStrictEqual({
+      type: 'preview:highlight',
+      kind: 'editing',
+      document: KEY,
+      path: ['rows', 0, 'name'],
+      tag: 'Name: Old',
+      hidden: en.hiddenWord,
+    });
     shell.highlight(KEY, ['rows', 0, 'name']);
     expect(held.posted('preview:highlight').at(-1)).toStrictEqual({
       type: 'preview:highlight',
       kind: 'none',
     });
+    shell.showFields(KEY);
+    expect(held.posted('preview:fields')).toStrictEqual([
+      { type: 'preview:fields', document: KEY },
+    ]);
 
     const place = { text: 'Old', tag: 'p', x: 1, y: 1, target: 'text' };
     held.page({
@@ -5896,12 +5928,24 @@ describe('what the site refuses of a draft is held back from the preview', () =>
           body: [['rows', 0, 'name']],
           head: [['title']],
           landmarks: { main: [['rows', 0, 'name']] },
+          own: [
+            ['rows', 0],
+            ['rows', 0, 'name'],
+          ],
+          parts: [['rows', 0]],
+          unsure: [['rows', 0, 'code']],
         },
       },
       complete: true,
       draftId: held.posted('preview:draft').at(-1)?.draftId,
     });
     const shown = shell.shown.value?.documents.get(KEY);
+    expect(shown?.own).toStrictEqual([
+      ['rows', 1],
+      ['rows', 1, 'name'],
+    ]);
+    expect(shown?.parts).toStrictEqual([['rows', 1]]);
+    expect(shown?.unsure).toStrictEqual([['rows', 1, 'code']]);
     expect(shown?.body).toStrictEqual([['rows', 1, 'name']]);
     expect(shown?.head).toStrictEqual([['title']]);
     expect(shown?.places).toStrictEqual(['main']);

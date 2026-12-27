@@ -1,6 +1,7 @@
 // What must hold for the page map of every page, whatever its site: right or wrong, with no threshold. Each check answers
 // with the lines that break it, so an empty list is a pass. What a page shows is read from the evidence the map was built
 // from, not from the map: a map that takes it in wrongly must not hide its own fault.
+import { type FieldPath, stepOf } from 'preview-protocol';
 import type { PageMap } from '../../src/client/page-map.ts';
 import {
   type Evidence,
@@ -65,12 +66,22 @@ export function roundTrip(
 }
 
 /** Every field has one answer. `own` and `near` come with an element that has a box, `later` with one that nobody sees now,
- *  and the others with none. */
+ *  and the others with none. The form's icon follows the lists that the editor is sent: they say the same as the answer. */
 export function oneAnswer(
   map: PageMap,
   fields: Iterable<Field>,
   hidden: (element: Element) => boolean,
 ): string[] {
+  const sent = new Map<string, ReturnType<PageMap['fieldsOf']>>();
+  const iconOf = (document: string, path: FieldPath): boolean => {
+    const lists = sent.get(document) ?? map.fieldsOf(document);
+    sent.set(document, lists);
+    const head = nodesOf(map).flatMap((node) =>
+      node.head && node.document === document ? [node.path] : [],
+    );
+    const step = stepOf({ body: [], head, ...lists }, path);
+    return step === 'own' || step === 'near';
+  };
   return [...fields].flatMap((field) => {
     const {
       step,
@@ -84,7 +95,10 @@ export function oneAnswer(
       page: () => !element,
       none: () => !element,
     }[step]();
-    return isRight && (!element || element !== element.ownerDocument.body)
+    const isShown = iconOf(field.document, field.path) === !!element;
+    return isRight &&
+      isShown &&
+      (!element || element !== element.ownerDocument.body)
       ? []
       : [`${addressOf(field)}: ${step} at ${nameOf(element)}`];
   });

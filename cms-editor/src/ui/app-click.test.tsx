@@ -249,6 +249,7 @@ function mount(
       return () => undefined;
     },
     highlight: vi.fn(),
+    showFields: vi.fn(),
     moved: vi.fn(),
     noteOpened,
     start: () => () => undefined,
@@ -653,6 +654,7 @@ describe('App click-to-field', () => {
       expect(document.activeElement?.id).toBe('field-shared'),
     );
     expect(session.current.value?.key).toBe('pages/one');
+    expect(shell.showFields).toHaveBeenLastCalledWith('pages/one');
     await vi.waitFor(() =>
       expect(alsoOf(root)).toStrictEqual({
         names: ['Two › Shared'],
@@ -674,6 +676,7 @@ describe('App click-to-field', () => {
       expect(document.activeElement?.id).toBe('field-shared'),
     );
     expect(document.activeElement?.closest('[data-arrival]')).not.toBeNull();
+    expect(shell.showFields).toHaveBeenLastCalledWith('pages/two');
     // The field it came from is now the one offered.
     await vi.waitFor(() =>
       expect(alsoOf(root).names).toStrictEqual(['One › Shared']),

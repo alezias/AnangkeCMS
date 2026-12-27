@@ -1,6 +1,8 @@
 // The preview's width and Fit settings, kept in localStorage on the editor origin so they survive a reload. A missing,
 // unreadable or malformed value reads as the default (Desktop, Fit on), and a storage failure on write leaves the choice in
 // memory for this page.
+import { type ReadonlySignal, signal } from '@preact/signals';
+import type { Strings } from '../strings/strings.ts';
 import type { SettingStorage } from './click-to-edit.ts';
 
 /** The localStorage keys of the preview's width and Fit settings. */
@@ -29,6 +31,42 @@ export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
   size: 'desktop',
   fit: true,
 };
+
+/** The preview's width and Fit settings that the toolbar shows, and their one way to change. */
+export interface PreviewControl {
+  readonly settings: ReadonlySignal<PreviewSettings>;
+  readonly change: (settings: PreviewSettings) => void;
+}
+
+/** The control that starts at `initial` and gives each new choice to `keep`. */
+export function createPreviewControl(
+  initial: PreviewSettings = DEFAULT_PREVIEW_SETTINGS,
+  keep?: (settings: PreviewSettings) => void,
+): PreviewControl {
+  const settings = signal(initial);
+  return {
+    settings,
+    change(next) {
+      settings.value = next;
+      keep?.(next);
+    },
+  };
+}
+
+/** The name of a size, as the toolbar's menu has it. */
+export function sizeNameOf(
+  size: PreviewSize,
+  strings: Pick<
+    Strings,
+    'previewWidthDesktop' | 'previewWidthTablet' | 'previewWidthMobile'
+  >,
+): string {
+  return {
+    desktop: strings.previewWidthDesktop,
+    tablet: strings.previewWidthTablet,
+    mobile: strings.previewWidthMobile,
+  }[size];
+}
 
 /** The size a stored or chosen text names, or undefined for any other text. A list search, so a key such as `constructor` is no size. */
 export function previewSizeOf(text: string | null): PreviewSize | undefined {

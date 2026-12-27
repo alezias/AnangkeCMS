@@ -26,15 +26,17 @@ export interface FieldServices {
   ) => Promise<ApiResult<DocumentListBody>>;
 }
 
-/** What the preview map says about one field row: its mark, whether the page body has a locator for it, and the answer to
- *  the last scroll request. */
+/** What the preview map says about one field row: its mark, whether the page has a place for it, and the answer to the
+ *  last scroll request. */
 export interface FieldPreview {
   readonly mark: FieldMark | undefined;
   readonly hasBody: boolean;
   readonly result: ScrollOutcome | undefined;
+  /** Shows the field in the preview, at another size when only that shows it. */
   readonly onShow: () => void;
-  /** The text of the tag the page draws on the field's outline, for a field with no position in the body; undefined for
-   *  the others. */
+  /** The link beside the answer `size`. */
+  readonly sizeLink?: string | undefined;
+  /** The text of the tag of the field's outline. The page draws it when no element that is seen shows the field. */
   readonly tag?: string | undefined;
   /** The key of the document that a reference field names, for the page to show; undefined for the other fields. */
   readonly chosen?: string | undefined;

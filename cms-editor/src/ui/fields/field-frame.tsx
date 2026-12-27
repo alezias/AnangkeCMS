@@ -183,6 +183,19 @@ export function FieldFrame({
           {strings.hiddenOnPage}
         </p>
       )}
+      {preview?.hasBody === true && preview.result === 'size' && (
+        <p class="note">
+          <span role="status">{strings.notAtThisSize}</span>
+          <button
+            type="button"
+            class="field-description-toggle"
+            data-preview-action="size"
+            onClick={preview.onShow}
+          >
+            {preview.sizeLink}
+          </button>
+        </p>
+      )}
       {preview?.hasBody === true && preview.result === 'no' && (
         <p class="note" role="status">
           {strings.notFoundOnPage}

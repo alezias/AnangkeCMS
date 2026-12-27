@@ -251,6 +251,8 @@ export interface Shell {
   ): Promise<ScrollOutcome>;
   /** Outlines the field being edited in the page, or with no path clears the outline. */
   highlight: PreviewController['highlight'];
+  /** Asks the page what it answers for the fields of the open document: the form's icons and marks follow it. */
+  showFields: PreviewController['showFields'];
   moved: PreviewController['moved'];
   /** The save's 422 names fields: they are marked on the form, as a refused draft's are. */
   saveRefused(errors: readonly FieldError[]): void;
@@ -306,7 +308,7 @@ const LIFT_PAUSE_MS = 1000;
 
 /** A message with its field paths as the page has them: an element that is held back has no place there. */
 function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
-  if (!('document' in message)) return message;
+  if (!('path' in message)) return message;
   const { document } = message;
   const moved =
     message.type === 'preview:highlight' && message.kind === 'moved';
@@ -593,6 +595,7 @@ export function createShell(deps: ShellDeps): Shell {
         : DRAFT_PAUSE_MS,
     editClicks: deps.clickToField ?? true,
     bundleId: () => frameBundleId,
+    hiddenWord: () => strings().hiddenWord,
   });
 
   /** A render the node did not answer waits here while its draft is sent again. */
@@ -1336,6 +1339,7 @@ export function createShell(deps: ShellDeps): Shell {
       });
     },
     highlight: controller.highlight,
+    showFields: controller.showFields,
     moved: controller.moved,
     noteOpened(key) {
       openedFromPage.add(key);

@@ -33,7 +33,7 @@ const body = (
 `;
 
 const LIVE = body('A title', 'A lead', 'https://social.example/a');
-const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'xcms3x', 'xcms4x A banner')}</body></html>`;
+const PROBE_HTML = `<!DOCTYPE html><html><head><title>p</title></head><body>${body('xcms1x A title', 'xcms2x A lead', 'https://social.example/a#xcms3x', 'xcms4x A banner')}</body></html>`;
 const html = (live: string) =>
   `<!DOCTYPE html><html><head><title>p</title></head><body>${live}</body></html>`;
 

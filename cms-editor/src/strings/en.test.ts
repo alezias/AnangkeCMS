@@ -93,6 +93,10 @@ describe('en', () => {
     expect(en.goToPage).toBe('Go to this page');
     expect(en.hiddenOnPage).toBe('hidden on this page');
     expect(en.notFoundOnPage).toBe('not found on this page');
+    expect(en.hiddenWord).toBe('hidden');
+    expect(en.notAtThisSize).toBe('Not visible at this screen size.');
+    expect(en.tryAnotherSize).toBe('Try another size');
+    expect(en.seeAtSize('Mobile')).toBe('See it in Mobile');
     expect(en.alsoLabel).toBe('Also:');
     expect(en.addressName).toBe('Address');
     expect(en.nothingToEdit).toBe('Not editable');

@@ -119,6 +119,20 @@ describe('the checks find a map that', () => {
     expect(broken({ step: 'none', element: at('t') })).toHaveLength(1);
   });
 
+  it('sends the editor lists that leave out a field with a place, or name one without', () => {
+    const { map } = page();
+    const fields = [fieldOf('p/a#title')];
+    const none = { own: [], parts: [], unsure: [] };
+    expect(
+      oneAnswer({ ...map, fieldsOf: () => none }, fields, hidden),
+    ).toHaveLength(1);
+    const absent = { ...map, resolve: (): Answer => ({ step: 'page' }) };
+    expect(oneAnswer(absent, fields, hidden)).toHaveLength(1);
+    expect(
+      oneAnswer({ ...absent, fieldsOf: () => none }, fields, hidden),
+    ).toEqual([]);
+  });
+
   it('puts a field outside the part it is in, or the items of a list in unlike elements', () => {
     const { map } = page();
     const moved = (address: string, to: string) => ({

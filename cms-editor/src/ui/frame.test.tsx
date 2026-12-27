@@ -6,15 +6,14 @@ import type { ClickMessage } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShownFields } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
-import type { PreviewSettings } from '../model/preview-width.ts';
+import {
+  createPreviewControl,
+  type PreviewControl,
+  type PreviewSettings,
+} from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import {
-  type ClickPoint,
-  Frame,
-  type OpenDocumentControl,
-  type PreviewControl,
-} from './frame.tsx';
+import { type ClickPoint, Frame, type OpenDocumentControl } from './frame.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -50,6 +49,7 @@ function mount(
     note?: ClickPoint;
   } = {},
 ) {
+  const preview = panel.preview ?? createPreviewControl();
   const shell: Shell = {
     view: signal(view),
     imageState: signal(NO_IMAGE_STATE),
@@ -71,6 +71,7 @@ function mount(
     onShortcut: () => () => undefined,
     onHover: () => () => undefined,
     highlight: vi.fn(),
+    showFields: vi.fn(),
     moved: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
@@ -100,7 +101,7 @@ function mount(
         shell={shell}
         strings={en}
         panel={panelProps}
-        {...(panel.preview === undefined ? {} : { preview: panel.preview })}
+        preview={preview}
         {...(control === undefined ? {} : { openDocument: control })}
         note={panel.note}
         firstBuild={next.firstBuild}
@@ -371,7 +372,7 @@ function buttonNamed(root: HTMLElement, name: string): HTMLButtonElement {
 
 function control(initial: PreviewSettings) {
   const onChange = vi.fn();
-  return { preview: { initial, onChange }, onChange };
+  return { preview: createPreviewControl(initial, onChange), onChange };
 }
 
 describe('the preview toolbar', () => {
