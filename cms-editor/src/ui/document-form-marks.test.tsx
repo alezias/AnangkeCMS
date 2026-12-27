@@ -245,11 +245,7 @@ describe('the mark of a changed field', () => {
   it('keeps the dot of another changed field when one is typed back', async () => {
     const { root } = await formOf();
     await typeInto(fieldOf(root, 'Title').querySelector('input'), 'Hello!');
-    await typeInto(
-      fieldOf(root, 'Count').querySelector('input'),
-      '3',
-      'change',
-    );
+    await typeInto(fieldOf(root, 'Count').querySelector('input'), '3');
     await typeInto(fieldOf(root, 'Title').querySelector('input'), 'Hello');
     expect(dotsIn(fieldOf(root, 'Title'))).toHaveLength(0);
     expect(dotsIn(fieldOf(root, 'Count'))).toHaveLength(1);
@@ -386,11 +382,7 @@ describe('what draws a mark', () => {
     const { root, draws } = await formOf();
     await typeInto(fieldOf(root, 'Title').querySelector('input'), 'T');
     draws.marks = 0;
-    await typeInto(
-      fieldOf(root, 'Count').querySelector('input'),
-      '5',
-      'change',
-    );
+    await typeInto(fieldOf(root, 'Count').querySelector('input'), '5');
     // Count's own mark flips. Title's and every container's answer is the same.
     expect(draws.marks).toBe(1);
   });

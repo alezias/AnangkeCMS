@@ -1120,6 +1120,72 @@ describe('save workflow: required fields', () => {
     ]);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
+  it('does not save a document with a text that is not written, and says which field and why', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { price: 1 } });
+    store.set('blog/a', ['price'], 2);
+    store.holdText('blog/a', ['price'], '1.250');
+    const fetchImpl = vi.fn<FetchLike>();
+    const requiredEmpty = vi.fn(async () => [['price']]);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      requiredEmpty,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(requiredEmpty).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      {
+        level: 'error',
+        field: 'blog/a',
+        text: 'Which one? 1250 · 1.25',
+      },
+    ]);
+    expect(store.dirtyKeys()).toEqual(['blog/a']);
+  });
+  it('names the field of a text that is not written', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { price: 1 } });
+    store.set('blog/a', ['price'], 2);
+    store.holdText('blog/a', ['price'], 'abc');
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(),
+      treeOf: async () => ({
+        format: 'json' as const,
+        unreadable: false,
+        tree: {
+          fields: [
+            {
+              kind: 'number' as const,
+              path: 'price',
+              key: 'price',
+              label: 'Price',
+              hidden: false,
+              maximum: 0,
+            },
+          ],
+        },
+      }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(workflow.messages.value).toEqual([
+      {
+        level: 'error',
+        field: 'blog/a',
+        path: ['price'],
+        name: 'Price',
+        text: 'Price: not a number',
+      },
+    ]);
+  });
   it('sends nothing and says why when the only dirty document leaves a required field empty', async () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: 1 });

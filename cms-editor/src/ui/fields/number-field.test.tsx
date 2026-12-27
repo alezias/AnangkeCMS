@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
+import { es } from '../../strings/es.ts';
 import type { FieldProps } from './field-props.ts';
 import { NumberField } from './scalar-fields.tsx';
 
@@ -52,6 +53,44 @@ function input(root: HTMLElement): HTMLInputElement {
   return found;
 }
 
+function rootOf(): HTMLElement {
+  const root = document.createElement('div');
+  mounted.push(root);
+  document.body.append(root);
+  return root;
+}
+
+function unreadOf({
+  scope = '1/a',
+  text,
+}: {
+  scope?: string;
+  text?: string;
+} = {}) {
+  return { scope, text, hold: vi.fn() };
+}
+
+async function type(box: HTMLInputElement, text: string): Promise<void> {
+  await act(() => {
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+  });
+}
+
+function messageOf(box: HTMLInputElement): string | undefined {
+  return (
+    box.closest('.field')?.querySelector('.error')?.textContent ?? undefined
+  );
+}
+
+function choicesIn(box: HTMLInputElement): HTMLButtonElement[] {
+  return [
+    ...(box
+      .closest('.field')
+      ?.querySelectorAll<HTMLButtonElement>('button.number-choice') ?? []),
+  ];
+}
+
 afterEach(async () => {
   for (const root of mounted.splice(0)) {
     await act(() => {
@@ -68,46 +107,188 @@ describe('NumberField', () => {
     expect((await mount(propsOf({ value: 'x' }))).value).toBe('');
   });
 
-  it('writes a number on change, and the empty text or null for a cleared box', async () => {
-    const onChange = vi.fn();
-    const box = await mount(propsOf({ onChange }));
-    box.value = '4.5';
-    box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenLastCalledWith(4.5);
-    box.value = '';
-    box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenLastCalledWith('');
+  it('is a text box with the keyboard of its kind of number', async () => {
+    const decimal = await mount(propsOf());
+    expect([decimal.type, decimal.inputMode]).toEqual(['text', 'decimal']);
+    const whole = await mount(propsOf({ integer: true }));
+    expect(whole.inputMode).toBe('numeric');
   });
 
-  it('writes a complete number as it is typed, before the change event', async () => {
-    const onChange = vi.fn();
-    const box = await mount(propsOf({ onChange }));
-    box.value = '4.5';
-    box.dispatchEvent(new Event('input'));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith(4.5);
+  it('shows a number with the decimal sign of the editor, and asks nothing about it', async () => {
+    const box = await mount(propsOf({ value: 1.125, strings: es }));
+    expect(box.value).toBe('1,125');
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    expect((await mount(propsOf({ value: 1.125 }))).value).toBe('1.125');
   });
 
-  it('waits for the change event for an empty or half-typed text', async () => {
+  it.each<[string, number]>([
+    ['4.5', 4.5],
+    ['12,50', 12.5],
+    ['1.250,00', 1250],
+    ['-3', -3],
+  ])('writes %s as it is typed', async (text, number) => {
     const onChange = vi.fn();
     const box = await mount(propsOf({ onChange }));
-    for (const text of ['', '-', '1e', '1e400']) {
-      box.value = text;
-      box.dispatchEvent(new Event('input'));
-    }
+    await type(box, text);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(number);
+  });
+
+  it('says an emptied box is empty at once', async () => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange }));
+    await type(box, '');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('');
+  });
+
+  it.each(['-', '1e'])(
+    'waits for the box to be left before it says %s is no number',
+    async (text) => {
+      const onChange = vi.fn();
+      const unread = unreadOf();
+      const box = await mount(propsOf({ onChange, unread }));
+      await type(box, text);
+      expect(messageOf(box)).toBeUndefined();
+      expect(unread.hold).toHaveBeenLastCalledWith(text);
+      await act(() => {
+        box.dispatchEvent(new Event('change'));
+      });
+      expect(messageOf(box)).toBe(en.notANumber);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says at once that a text is no number, and lets it go when a number is typed', async () => {
+    const onChange = vi.fn();
+    const unread = unreadOf();
+    const box = await mount(propsOf({ onChange, unread }));
+    await type(box, '1.2.3');
+    expect(messageOf(box)).toBe(en.notANumber);
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(box.value).toBe('1.2.3');
+    await type(box, '1.2');
+    expect(messageOf(box)).toBeUndefined();
+    expect(unread.hold).toHaveBeenLastCalledWith(undefined);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(1.2);
+  });
+
+  it.each<[number, string, number]>([
+    [0, '1250', 1250],
+    [1, '1,25', 1.25],
+  ])(
+    'asks which number a text is that reads two ways, and writes choice %s',
+    async (index, label, number) => {
+      const onChange = vi.fn();
+      const unread = unreadOf();
+      const root = rootOf();
+      const props = propsOf({ onChange, unread, strings: es });
+      await draw(root, props);
+      const box = input(root);
+      await type(box, '1.250');
+      expect(messageOf(box)).toBe('¿Cuál es? 1250 · 1,25');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(unread.hold).toHaveBeenLastCalledWith('1.250');
+      const choice = choicesIn(box)[index];
+      expect(choice?.textContent).toBe(label);
+      await act(() => {
+        choice?.click();
+      });
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(number);
+      expect(unread.hold).toHaveBeenLastCalledWith(undefined);
+      await draw(root, { ...props, value: number });
+      expect(box.value).toBe(label);
+      expect(messageOf(box)).toBeUndefined();
+      expect(document.activeElement).toBe(box);
+    },
+  );
+
+  it('asks nothing of a whole number', async () => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange, integer: true }));
+    await type(box, '1.250');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(1250);
+    expect(messageOf(box)).toBeUndefined();
+  });
+
+  it('asks again when the form is drawn anew over a held text', async () => {
+    const unread = unreadOf({ text: '1.250' });
+    const box = await mount(propsOf({ unread }));
+    expect(box.value).toBe('1.250');
+    expect(choicesIn(box)).toHaveLength(2);
+    expect(unread.hold).toHaveBeenLastCalledWith('1.250');
+  });
+
+  it('says a held partial text is no number when it is drawn anew', async () => {
+    const box = await mount(propsOf({ unread: unreadOf({ text: '-' }) }));
+    expect(messageOf(box)).toBe(en.notANumber);
+  });
+
+  it('takes the held text of the document the box is drawn for', async () => {
+    const root = rootOf();
+    await draw(root, propsOf({ unread: unreadOf({ text: '1.250' }) }));
+    await draw(root, propsOf({ unread: unreadOf({ scope: '2/b' }) }));
+    expect(input(root).value).toBe('3');
+    expect(messageOf(input(root))).toBeUndefined();
+  });
+
+  it('lets a number that changes elsewhere win over a held text', async () => {
+    const root = rootOf();
+    const unread = unreadOf();
+    await draw(root, propsOf({ unread }));
+    await type(input(root), 'abc');
+    await draw(root, propsOf({ unread, value: 8 }));
+    expect(input(root).value).toBe('8');
+    expect(messageOf(input(root))).toBeUndefined();
+  });
+
+  it('lets a value that was put back win over a held text', async () => {
+    const root = rootOf();
+    const unread = unreadOf();
+    await draw(root, propsOf({ unread, putBack: 0 }));
+    await type(input(root), '1.250');
+    await draw(root, propsOf({ unread, putBack: 1 }));
+    expect(input(root).value).toBe('3');
+    expect(unread.hold).toHaveBeenLastCalledWith(undefined);
+    expect(messageOf(input(root))).toBeUndefined();
+  });
+
+  it('keeps a held text of a box that is first drawn after a value was put back', async () => {
+    const unread = unreadOf({ text: '1.250' });
+    const box = await mount(propsOf({ unread, putBack: 2 }));
+    expect(box.value).toBe('1.250');
+  });
+
+  it.each<[string, Partial<FieldProps>, number]>([
+    ['ArrowUp', {}, 4],
+    ['ArrowDown', {}, 2],
+    ['ArrowUp', { step: 0.1, value: 0.2 }, 0.3],
+    ['ArrowDown', { value: undefined }, -1],
+  ])('changes the number with %s by the step', async (key, over, next) => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange, ...over }));
+    const event = new KeyboardEvent('keydown', { key, cancelable: true });
+    await act(() => {
+      box.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(next);
+    expect(box.value).toBe(String(next));
+  });
+
+  it.each<[string, KeyboardEventInit, Partial<FieldProps>]>([
+    ['another key', { key: 'ArrowLeft' }, {}],
+    ['a key with Shift', { key: 'ArrowUp', shiftKey: true }, {}],
+    ['a key with Ctrl', { key: 'ArrowUp', ctrlKey: true }, {}],
+    ['a key with Alt', { key: 'ArrowUp', altKey: true }, {}],
+    ['a key with Command', { key: 'ArrowUp', metaKey: true }, {}],
+    ['a disabled box', { key: 'ArrowUp' }, { disabled: true }],
+    ['a held text', { key: 'ArrowUp' }, { unread: unreadOf({ text: '-' }) }],
+  ])('writes nothing for %s', async (_name, press, over) => {
+    const onChange = vi.fn();
+    const box = await mount(propsOf({ onChange, ...over }));
+    await act(() => {
+      box.dispatchEvent(new KeyboardEvent('keydown', press));
+    });
     expect(onChange).not.toHaveBeenCalled();
-    box.value = '';
-    box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith('');
-  });
-
-  it('writes null for a cleared box of a nullable field', async () => {
-    const onChange = vi.fn();
-    const box = await mount(propsOf({ onChange, nullable: true }));
-    box.value = '';
-    box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
   it('keeps the text typed since the last change when the form is drawn again with the draft number', async () => {
@@ -136,19 +317,6 @@ describe('NumberField', () => {
     await draw(root, propsOf({ value: 1.5 }));
     expect(input(root)).toBe(box);
     expect(input(root).value).toBe('1.50');
-  });
-
-  it('keeps an empty box that waits for the change event when the form is drawn again with the number it stood for', async () => {
-    const root = document.createElement('div');
-    mounted.push(root);
-    document.body.append(root);
-    await draw(root, propsOf({ value: 3 }));
-    const box = input(root);
-    box.value = '';
-    box.dispatchEvent(new Event('input'));
-    await draw(root, propsOf({ value: 3 }));
-    expect(input(root)).toBe(box);
-    expect(input(root).value).toBe('');
   });
 
   it('puts the draft number in the box again once the text is committed, and when the draft changes elsewhere', async () => {
@@ -189,21 +357,6 @@ describe('NumberField', () => {
     box.dispatchEvent(new Event('input'));
     await draw(root, propsOf({ value: -0.5 }));
     expect(input(root).value).toBe('-0.5');
-  });
-
-  it('keeps the number a half-typed text stood for, when two inputs come before the form is drawn', async () => {
-    const root = document.createElement('div');
-    mounted.push(root);
-    document.body.append(root);
-    await draw(root, propsOf({ value: 0 }));
-    const box = input(root);
-    box.value = '5';
-    box.dispatchEvent(new Event('input'));
-    box.value = '';
-    box.dispatchEvent(new Event('input'));
-    await draw(root, propsOf({ value: 5 }));
-    expect(input(root)).toBe(box);
-    expect(input(root).value).toBe('');
   });
 
   it('shows a number that changes from outside while the box holds typed text, and keeps typing from there', async () => {

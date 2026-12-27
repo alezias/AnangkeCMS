@@ -35,6 +35,7 @@ import {
 } from './document-actions.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
+import { sameFieldPath } from './field-map.ts';
 import type { SearchableDocument } from './field-text-match.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
@@ -131,6 +132,9 @@ export interface DocumentSession {
   changedAt(key: string, path: FieldPath): ReadonlySignal<boolean>;
   /** The value at a path of an open document as it was saved (not the draft); undefined for a document that is not open. */
   savedAt(key: string, path: FieldPath): unknown;
+  /** The text held at a path of an open document that is not written (see `DraftStore.holdText`). */
+  heldText(key: string, path: FieldPath): string | undefined;
+  holdText(key: string, path: FieldPath, text: string | undefined): void;
   /** The whole saved value of an open document, as a signal that follows a save (see `DraftStore.savedValue`). */
   savedValue(key: string): ReadonlySignal<unknown>;
   /** Opens a document, and reads the schema the first time. */
@@ -305,6 +309,9 @@ export function createDocumentSession(
     changedAt: (key, path) =>
       store.entry(key) === undefined ? NEVER_CHANGED : store.changed(key, path),
     savedAt: (key, path) => store.savedAt(key, path),
+    heldText: (key, path) =>
+      store.heldTexts(key).find((held) => sameFieldPath(held.path, path))?.text,
+    holdText: (key, path, text) => store.holdText(key, path, text),
     savedValue: (key) => store.savedValue(key),
     openCount() {
       return openStarts;

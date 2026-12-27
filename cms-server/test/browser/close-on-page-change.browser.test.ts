@@ -167,13 +167,15 @@ describe('the panel when the frame moves to another page', () => {
     });
   }, 180_000);
 
-  it('writes a number that was typed and not yet committed before it closes the form', async () => {
+  it('keeps a number that was typed when a page change closes the form', async () => {
     await withEditor(async (page, previewOrigin) => {
       await openFromList(page, CONFIG);
-      const pagination = page.locator('section.form input[type="number"]');
+      const pagination = page.locator(
+        'section.form input[inputmode="decimal"]',
+      );
       await pagination.first().click();
       await page.keyboard.press('Control+a');
-      // Typed key by key, the box sends no change event until it loses the focus.
+      // Typed key by key, with no change event: the box writes as it is typed.
       await page.keyboard.type('7');
       await goTo(page, previewOrigin, '/faq');
 

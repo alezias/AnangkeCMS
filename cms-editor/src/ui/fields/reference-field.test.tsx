@@ -141,7 +141,7 @@ describe('ReferenceField: the reference widget', () => {
     expect(onChange).toHaveBeenLastCalledWith('lena-fischer');
   });
 
-  it('offers a clear choice for a nullable reference, which writes null', async () => {
+  it('offers a clear choice for a nullable reference, which says the field is empty', async () => {
     const onChange = vi.fn();
     const root = mount(
       propsOf({
@@ -154,10 +154,10 @@ describe('ReferenceField: the reference widget', () => {
     expect(selectOf(root).labels[0]).toBe(en.clearChoice);
     await vi.waitFor(() => expect(selectOf(root).labels).toHaveLength(3));
     choose(selectOf(root).select, '');
-    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onChange).toHaveBeenLastCalledWith('');
   });
 
-  it('offers a way back to none for an optional reference, which takes the key out', async () => {
+  it('offers a way back to none for an optional reference', async () => {
     const onChange = vi.fn();
     const root = mount(
       propsOf({
@@ -170,7 +170,7 @@ describe('ReferenceField: the reference widget', () => {
     expect(selectOf(root).labels[0]).toBe(en.clearChoice);
     await vi.waitFor(() => expect(selectOf(root).labels).toHaveLength(3));
     choose(selectOf(root).select, '');
-    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(onChange).toHaveBeenLastCalledWith('');
   });
 
   it('shows a blank choice for an empty reference that is not nullable, so the select matches the draft', async () => {

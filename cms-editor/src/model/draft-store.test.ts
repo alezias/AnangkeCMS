@@ -693,3 +693,59 @@ describe('createDraftStore: what a draft started from', () => {
     expect(store.startedFrom('a')).toBe(5);
   });
 });
+
+describe('createDraftStore: held texts', () => {
+  const open = () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { x: 1, list: [1, 2] } });
+    return store;
+  };
+
+  it('keeps a text at its path, replaces it and lets it go', () => {
+    const store = open();
+    store.holdText('a', ['x'], '-');
+    store.holdText('a', ['x'], '1.250');
+    expect(store.heldTexts('a')).toEqual([{ path: ['x'], text: '1.250' }]);
+    store.holdText('a', ['x'], undefined);
+    expect(store.heldTexts('a')).toEqual([]);
+  });
+
+  it('holds nothing of a document that is not open', () => {
+    const store = open();
+    store.holdText('b', ['x'], '-');
+    expect(store.heldTexts('b')).toEqual([]);
+  });
+
+  it.each([
+    [['x'], []],
+    [['list'], [{ path: ['x'], text: '-' }]],
+    [['list', 1], [{ path: ['x'], text: '-' }]],
+    [[], []],
+  ])('lets go the texts at and under a written path %j', (path, left) => {
+    const store = open();
+    store.holdText('a', ['x'], '-');
+    store.set('a', path, store.entry('a')?.peek().value && 1);
+    expect(store.heldTexts('a')).toEqual(left);
+  });
+
+  it('lets go a text under a list that is written', () => {
+    const store = open();
+    store.holdText('a', ['list', 0], '-');
+    store.set('a', ['list'], [2, 1]);
+    expect(store.heldTexts('a')).toEqual([]);
+  });
+
+  it('drops a text once a saved change moved its value', () => {
+    const store = open();
+    store.holdText('a', ['x'], '-');
+    store.rebase('a', 'r2', { x: 7 }, { x: 7 });
+    expect(store.heldTexts('a')).toEqual([]);
+  });
+
+  it('lets every text go on a discard', () => {
+    const store = open();
+    store.holdText('a', ['x'], '-');
+    store.discard('a');
+    expect(store.heldTexts('a')).toEqual([]);
+  });
+});

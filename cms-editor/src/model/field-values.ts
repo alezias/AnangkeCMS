@@ -2,6 +2,7 @@
 // the schema does not name ("Other fields"), the empty check of a required field and the text of a json field. Pure. Keys
 // come from the site's content, so they are hostile: lookups go through Map.
 
+import type { FieldNode } from 'cms-contract';
 import type { FieldPath } from './paths.ts';
 
 /** A Markdown or MDX document: its value is `{ data, body }`, and its fields are in `data`. */
@@ -48,14 +49,34 @@ export function isMissingRequired(
   return value === null && node.nullable === true ? false : isEmptyValue(value);
 }
 
-/** What clearing an image field writes: null when its schema allows null; else undefined, which removes the key,
- *  for a field that can be absent; else the empty text, which Save refuses in a required field. */
-export function clearedImageValueOf(field: {
+/** Whether clearing a field may take its key out: an optional field the schema names under a key. A plain text with a
+ *  default keeps its empty text, so that it can be left blank: a missing key would bring the default back. */
+export function isRemovable(node: FieldNode): boolean {
+  if (
+    node.key === undefined ||
+    node.required === true ||
+    node.inferred === true
+  )
+    return false;
+  return node.default === undefined || !isPlainText(node);
+}
+
+/** A text the schema accepts empty as far as the form knows: no format, pattern or shortest length. */
+function isPlainText(node: FieldNode): boolean {
+  if (node.kind !== 'text' && (node.kind !== 'string' || node.publicImage))
+    return false;
+  return !(node.format || node.pattern || node.minLength);
+}
+
+/** What clearing a field writes: null when its schema allows null; else undefined, which removes the key, for a field
+ *  that can be absent and was not saved as the empty text; else the empty text, which Save refuses in a required field. */
+export function clearedValueOf(field: {
   readonly nullable: boolean;
   readonly removable?: boolean | undefined;
+  readonly saved?: unknown;
 }): null | '' | undefined {
   if (field.nullable) return null;
-  return field.removable === true ? undefined : '';
+  return field.removable === true && field.saved !== '' ? undefined : '';
 }
 
 /** Whether an image field has something to clear: a text that clearing would change. An empty text left by an

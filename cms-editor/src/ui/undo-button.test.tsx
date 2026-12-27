@@ -280,7 +280,7 @@ describe('the Undo of a field', () => {
     ['title', 'New', 'input'],
     ['about', 'New', 'input'],
     ['notes', 'New', 'input'],
-    ['count', '7', 'change'],
+    ['count', '7', 'input'],
     ['day', '2026-03-04', 'change'],
     ['kind', 'b', 'change'],
     ['author', 'bob', 'change'],
@@ -704,7 +704,7 @@ describe('where the focus goes', () => {
     const before = buttonIn(field(root, 'count'));
     before?.focus();
     await press(before);
-    expect(control(root, 'count').type).toBe('number');
+    expect(control(root, 'count').inputMode).toBe('decimal');
     const after = buttonIn(field(root, 'count'));
     expect(after).not.toBe(before);
     expect(after?.getAttribute('aria-label')).toBe('Redo: Count');

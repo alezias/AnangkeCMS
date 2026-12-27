@@ -43,6 +43,7 @@ import { pathKeyOf } from './expand-state.ts';
 import { isMarkdown } from './field-values.ts';
 import { discriminatorsOf } from './layout-kept.ts';
 import { mergeValues } from './merge.ts';
+import { heldWords } from './number-text.ts';
 import type { FieldPath } from './paths.ts';
 import { refusalLine } from './refusal.ts';
 
@@ -437,6 +438,8 @@ export function createSaveWorkflow(deps: {
     refused: readonly {
       readonly path: FieldPath;
       readonly message?: string;
+      /** Said as they are, whatever the draft holds. */
+      readonly words?: string;
       /** The path is one of the schema's, which for a Markdown document names a field of its front matter. */
       readonly ofSchema?: boolean;
     }[],
@@ -446,7 +449,7 @@ export function createSaveWorkflow(deps: {
     const described = await deps.treeOf?.(key, value);
     // With no field to name, the lines of several fields would read the same: one says it.
     if (described === undefined) return [otherwise(refused[0]?.message)];
-    return refused.map(({ path: given, message, ofSchema }) => {
+    return refused.map(({ path: given, message, words, ofSchema }) => {
       // The value holds the front matter under `data`. A property can have that name too, so the path's own first name
       // does not say which of the two it starts from.
       const path =
@@ -457,7 +460,7 @@ export function createSaveWorkflow(deps: {
         level: 'error' as const,
         field: key,
         path,
-        ...refusalLine(described, value, path, message, strings()),
+        ...refusalLine(described, value, path, message, strings(), words),
       };
     });
   }
@@ -569,8 +572,31 @@ export function createSaveWorkflow(deps: {
       .map(([document]) =>
         marked(ofValue, renderFailedMessage(document, strings())),
       );
+    // A document with a text a field has not written is not saved: its draft holds the value from before that text.
+    const unwritten = new Set<string>();
+    for (const [document, entry] of dirty) {
+      const held = deps.store.heldTexts(document);
+      if (held.length === 0 || failed.has(document)) continue;
+      unwritten.add(document);
+      const lines = await refusedLines(
+        document,
+        entry.value,
+        held.map(({ path, text }) => ({
+          path,
+          words: heldWords(text, strings()),
+        })),
+        (): Message => ({
+          level: 'error',
+          field: document,
+          text: heldWords(held[0]?.text ?? '', strings()),
+        }),
+      );
+      for (const line of lines) refusals.push(marked(ofValue, line));
+    }
     // A document that leaves a required field empty is not saved: the site's check accepts an empty text.
-    const candidates = dirty.filter(([document]) => !failed.has(document));
+    const candidates = dirty.filter(
+      ([document]) => !failed.has(document) && !unwritten.has(document),
+    );
     // Without a check there is nothing to wait for, so the request starts at once.
     const verdicts =
       deps.requiredEmpty === undefined
@@ -609,6 +635,7 @@ export function createSaveWorkflow(deps: {
     const sent = dirty.filter(
       ([document]) =>
         !failed.has(document) &&
+        !unwritten.has(document) &&
         !empty.includes(document) &&
         !unchecked.includes(document),
     );

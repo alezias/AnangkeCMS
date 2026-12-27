@@ -1,11 +1,24 @@
 // The widgets of the scalar kinds: one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean and a date in the form its value has (the public image widget has its own file). Each writes through `onChange`.
 // An empty value is null for a nullable field and the empty text for the others.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { type ComponentChildren, Fragment } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
+import {
+  numberText,
+  readNumber,
+  steppedNumber,
+  valueRead,
+} from '../../model/number-text.ts';
 import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { GrowingArea, textOf, textValue } from './growing-area.tsx';
+
+/** The way an arrow key moves a number. */
+const ARROWS: ReadonlyMap<string, number> = new Map([
+  ['ArrowUp', 1],
+  ['ArrowDown', -1],
+]);
 
 /** A string field: an input, or, when its saved value is long or has line breaks, a growing text area (`textShape`). */
 export function TextLineField(props: FieldProps) {
@@ -62,9 +75,11 @@ export function MarkdownField(props: FieldProps) {
 
 export function SelectField(props: FieldProps) {
   const chosen = textOf(props.value);
+  // An optional choice can be cleared as a nullable one can.
+  const clearable = props.nullable || props.removable === true;
   // With no choice made and no empty choice to stand for it, the select would show its first option as if it were chosen.
   // The placeholder is not a value: it cannot be picked, and showing it writes nothing.
-  const unchosen = !props.nullable && chosen === '';
+  const unchosen = !clearable && chosen === '';
   return (
     <FieldFrame {...props}>
       <select
@@ -78,9 +93,7 @@ export function SelectField(props: FieldProps) {
           props.onChange(textValue(text, props.nullable));
         }}
       >
-        {props.nullable && (
-          <option value="">{props.strings.clearChoice}</option>
-        )}
+        {clearable && <option value="">{props.strings.clearChoice}</option>}
         {unchosen && (
           <option value="" disabled>
             {props.strings.chooseOption}
@@ -96,62 +109,150 @@ export function SelectField(props: FieldProps) {
   );
 }
 
-/** The number a typed text is, or undefined for the empty text and for a text that is no finite number. */
-function numberOf(text: string): number | undefined {
-  if (text === '') return undefined;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : undefined;
+/** A number box's text that is not written, over the number the draft had when it was typed. */
+interface Held {
+  readonly text: string;
+  readonly draft: unknown;
+  /** The box was left, or the text was there when the form was drawn: a partly typed text no longer waits. */
+  readonly settled: boolean;
 }
 
+/** A number, as a text box that reads a comma and a point (`readNumber`). A number is written as it is typed. A text that
+ *  reads two ways or is no number is held: the draft keeps its number, and Save is refused at the field. */
 export function NumberField(props: FieldProps) {
+  const { strings, unread, integer = false } = props;
   const input = useRef<HTMLInputElement>(null);
-  // The box holds text typed since its last change event. A complete number is written as it is typed, and a partly typed one
-  // ("-", "1.", "1e") waits for the change event, so the draft keeps the number it had. The held text stands for the draft's
-  // number as the last typing left it. Another draw of the form, caused by a change elsewhere, must not put the draft's number
-  // over it, so the text it holds is the text it is given again. When that number moves from outside the box (a restore,
-  // another tab's choice), the new number wins and the held text is let go.
-  const typing = useRef<{ readonly draft: unknown } | undefined>(undefined);
-  // `!==` rather than Object.is: negative zero and zero are the same number to the draft, so a zero that reads back after a
-  // negative zero was written is not an outside change.
-  if (typing.current !== undefined && typing.current.draft !== props.value)
-    typing.current = undefined;
-  const shown = typeof props.value === 'number' ? String(props.value) : '';
-  // A value that was put back shows, also over typed text that is no number: the box reports that as empty.
+  const held = useRef<Held | undefined>(undefined);
+  const loaded = useRef<string | undefined>(undefined);
+  // The number the draft has: the form may not have been drawn since the last write, so its value can be stale.
+  const draft = useRef(props.value);
+  draft.current = props.value;
+  const [, setTurn] = useState(0);
+  const redraw = (): void => setTurn((turn) => turn + 1);
+  if (loaded.current !== (unread?.scope ?? '')) {
+    loaded.current = unread?.scope ?? '';
+    held.current =
+      unread?.text === undefined
+        ? undefined
+        : { text: unread.text, draft: props.value, settled: true };
+  } else if (
+    // `!==` rather than Object.is: negative zero and zero are the same number to the draft.
+    held.current !== undefined &&
+    held.current.draft !== props.value
+  )
+    held.current = undefined;
+  const numberShown =
+    typeof props.value === 'number'
+      ? numberText(props.value, strings.decimalSign)
+      : '';
+  // The box keeps what was typed while it reads as the draft's number (`12,50` for 12.5).
+  const typed = input.current?.value;
+  const kept =
+    typed !== undefined &&
+    typeof props.value === 'number' &&
+    valueRead(typed, integer) === props.value;
+  const shown = held.current?.text ?? (kept ? typed : numberShown);
+  const release = (): void => {
+    if (held.current === undefined) return;
+    held.current = undefined;
+    unread?.hold(undefined);
+    redraw();
+  };
+  const write = (value: unknown): void => {
+    release();
+    draft.current = value;
+    props.onChange(value);
+  };
+  // The store lets a text go when a list above is written; a row that moved holds it again at its new path.
   useLayoutEffect(() => {
-    if (!props.putBack || input.current === null) return;
-    typing.current = undefined;
-    input.current.value = shown;
+    if (held.current !== undefined) unread?.hold(held.current.text);
+  });
+  // A value that was put back shows, also over a held text.
+  const putBack = useRef(props.putBack);
+  useLayoutEffect(() => {
+    if (putBack.current === props.putBack || input.current === null) return;
+    putBack.current = props.putBack;
+    release();
+    input.current.value = numberShown;
   }, [props.putBack]);
+  const take = (text: string): void => {
+    const reading = readNumber(text, integer);
+    if (reading.kind === 'number') write(reading.value);
+    // An emptied box acts at once.
+    else if (reading.kind === 'empty') write('');
+    else {
+      held.current = {
+        text,
+        draft: draft.current,
+        settled: reading.kind !== 'partial',
+      };
+      unread?.hold(text);
+      redraw();
+    }
+  };
+  const reading =
+    held.current === undefined
+      ? undefined
+      : readNumber(held.current.text, integer);
+  const choose = (value: number): void => {
+    const box = input.current;
+    if (box === null) return;
+    box.value = numberText(value, strings.decimalSign);
+    // The buttons go with the question: the focus stays in the field.
+    box.focus();
+    write(value);
+  };
+  let error: ComponentChildren = props.error;
+  if (reading?.kind === 'two')
+    error = (
+      <>
+        {strings.whichNumber}{' '}
+        {reading.choices.map((choice, index) => (
+          <Fragment key={choice}>
+            {index > 0 && ' · '}
+            <button
+              type="button"
+              class="number-choice"
+              disabled={props.disabled}
+              onClick={() => choose(choice)}
+            >
+              {numberText(choice, strings.decimalSign)}
+            </button>
+          </Fragment>
+        ))}
+      </>
+    );
+  else if (held.current?.settled === true) error = strings.notANumber;
   return (
-    <FieldFrame {...props}>
+    <FieldFrame {...props} error={error}>
       <input
         ref={input}
         id={props.id}
-        type="number"
+        type="text"
+        inputMode={integer ? 'numeric' : 'decimal'}
+        autoComplete="off"
         aria-required={requiredAttr(props.required)}
         aria-describedby={describedByOf(props)}
-        value={
-          typing.current !== undefined && input.current !== null
-            ? input.current.value
-            : shown
-        }
+        value={shown}
         disabled={props.disabled}
-        aria-invalid={props.error === undefined ? undefined : 'true'}
-        onInput={(event) => {
-          const number = numberOf(event.currentTarget.value);
-          // A text that is no number yet keeps the number the typing before it held: the form may not have been drawn since that
-          // write, so its value is stale. The value the form drew is the fallback when nothing is held.
-          const held = typing.current;
-          typing.current = {
-            draft: number ?? (held !== undefined ? held.draft : props.value),
-          };
-          if (number !== undefined) props.onChange(number);
+        aria-invalid={error === undefined ? undefined : 'true'}
+        onInput={(event) => take(event.currentTarget.value)}
+        onChange={() => {
+          if (held.current === undefined) return;
+          held.current = { ...held.current, settled: true };
+          redraw();
         }}
-        onChange={(event) => {
-          typing.current = undefined;
-          const text = event.currentTarget.value;
-          if (text === '') props.onChange(props.nullable ? null : '');
-          else if (Number.isFinite(Number(text))) props.onChange(Number(text));
+        onKeyDown={(event) => {
+          const way = ARROWS.get(event.key);
+          if (way === undefined || props.disabled) return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+            return;
+          event.preventDefault();
+          if (held.current !== undefined) return;
+          const from = typeof draft.current === 'number' ? draft.current : 0;
+          const next = steppedNumber(from, way * (props.step ?? 1));
+          event.currentTarget.value = numberText(next, strings.decimalSign);
+          write(next);
         }}
       />
     </FieldFrame>

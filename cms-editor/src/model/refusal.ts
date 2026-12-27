@@ -83,6 +83,8 @@ export function refusalLine(
   path: FieldPath,
   message: string | undefined,
   strings: Strings,
+  /** Words that stand whatever the draft's value is: the value they speak of is not in the draft. */
+  own?: string,
 ): { readonly name: string; readonly text: string } {
   const { tree, format } = described;
   const { crumbs } = conflictFieldOf(tree, format, value, path);
@@ -101,9 +103,9 @@ export function refusalLine(
   const empty =
     message === undefined ||
     (node?.required === true && isMissingRequired(node, at));
-  const words = empty
-    ? strings.emptyValue
-    : refusalWords(message, node, at, strings);
+  const words =
+    own ??
+    (empty ? strings.emptyValue : refusalWords(message, node, at, strings));
   // A row is named as the form names it: by its own words, else by its position.
   const name = strings.fieldPathLabel(
     crumbs.map((step, depth) => {

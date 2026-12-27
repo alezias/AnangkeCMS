@@ -14,13 +14,14 @@ function focused(html: string): HTMLElement {
 }
 
 describe('blurCommitOf', () => {
-  it.each(['number', 'date', 'datetime-local'])('names a %s box', (type) => {
+  it.each(['date', 'datetime-local'])('names a %s box', (type) => {
     const box = focused(`<input type="${type}">`);
     expect(blurCommitOf(box)).toBe(box);
   });
 
   it.each([
     '<input type="text">',
+    '<input type="text" inputmode="decimal">',
     '<textarea></textarea>',
     '<button></button>',
   ])('names no %s', (html) => {
@@ -33,8 +34,8 @@ describe('blurCommitOf', () => {
 });
 
 describe('commitFocusedBox', () => {
-  it('takes the focus off a number box, so it writes its value', () => {
-    const box = focused('<input type="number">');
+  it('takes the focus off a date box, so it writes its value', () => {
+    const box = focused('<input type="date">');
     const blurred = vi.fn();
     box.addEventListener('blur', blurred);
     commitFocusedBox();

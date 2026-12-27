@@ -52,11 +52,13 @@ import {
 } from '../model/field-map.ts';
 import { standsAloneOf, tagTextOf } from '../model/field-tag.ts';
 import {
+  clearedValueOf,
   dataOf,
   fieldPathOf,
   isEmptyValue,
   isMarkdown,
   isMissingRequired,
+  isRemovable,
   otherKeysOf,
 } from '../model/field-values.ts';
 import {
@@ -179,6 +181,9 @@ interface FieldMapProps extends RowSource, UndoSource {
   readonly file: string | undefined;
   /** The value at a path of the open document as it was saved, for the choices made when a field first appears. */
   readonly savedAt: (path: FieldPath) => unknown;
+  /** A field's text that is not written, and how to keep it or let it go. */
+  readonly heldText: (path: FieldPath) => string | undefined;
+  readonly holdText: (path: FieldPath, text: string | undefined) => void;
   /** Whether the saved document holds an upload's file anywhere (see `holdsUpload`). */
   readonly savedHolds: (address: string) => boolean;
   readonly shown: ShownFields | undefined;
@@ -436,6 +441,8 @@ export function DocumentForm({
     redo,
     undone: () => setUndone((count) => count + 1),
     savedAt: (path) => session.savedAt(open.key, path),
+    heldText: (path) => session.heldText(open.key, path),
+    holdText: (path, text) => session.holdText(open.key, path, text),
     savedHolds: (address) =>
       holdsUpload(session.savedValue(open.key).value, address),
     shown,
@@ -1587,7 +1594,18 @@ function FieldView({
       true,
     );
   };
-  const edit = (next: unknown): void => {
+  const removable = isRemovable(node) && typeof path.at(-1) === 'string';
+  const edit = (given: unknown): void => {
+    // A widget that empties its field sends the empty text or null; one rule says what that writes. A json box writes
+    // what its text says.
+    const next =
+      widget !== 'json' && (given === '' || given === null)
+        ? clearedValueOf({
+            nullable: node.nullable === true,
+            removable,
+            saved: before,
+          })
+        : given;
     change(next);
     fieldMap.edited(previewPath, previewPathKey, tagWith(next), chosenOf(next));
   };
@@ -1613,7 +1631,18 @@ function FieldView({
         : chosen.shape,
     nullable: node.nullable === true,
     // An item of a list ends its path with its index: it is emptied, never taken away.
-    removable: node.required !== true && typeof path.at(-1) === 'string',
+    removable,
+    ...(node.kind === 'number'
+      ? {
+          integer: node.integer === true,
+          step: node.multipleOf,
+          unread: {
+            scope: `${fieldMap.generation}/${fieldMap.documentKey}`,
+            text: fieldMap.heldText(path),
+            hold: (text: string | undefined) => fieldMap.holdText(path, text),
+          },
+        }
+      : {}),
     savedHolds: node.kind === 'image' ? fieldMap.savedHolds : undefined,
     onGoToPage:
       typeof value === 'string' &&

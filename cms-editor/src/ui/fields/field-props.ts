@@ -74,8 +74,20 @@ export interface FieldProps {
   readonly textShape?: TextShape;
   /** The schema allows null: clearing the field writes null. */
   readonly nullable: boolean;
-  /** The field is an optional key of an object: clearing an image takes the key away. */
+  /** The field is an optional key of an object: clearing it takes the key away. */
   readonly removable?: boolean;
+  /** A number field that takes whole numbers only. */
+  readonly integer?: boolean;
+  /** What an arrow key changes a number by, when the schema names it. */
+  readonly step?: number | undefined;
+  /** A number box's text that is not written. `scope` names the open of the document the text belongs to. */
+  readonly unread?:
+    | {
+        readonly scope: string;
+        readonly text: string | undefined;
+        readonly hold: (text: string | undefined) => void;
+      }
+    | undefined;
   /** Whether the saved document holds an upload's file anywhere, so the upload is saved whatever its place. Only an image()
    *  field is given it; without it an upload counts as not saved. */
   readonly savedHolds?: ((address: string) => boolean) | undefined;
