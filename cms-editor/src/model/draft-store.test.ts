@@ -749,3 +749,58 @@ describe('createDraftStore: held texts', () => {
     expect(store.heldTexts('a')).toEqual([]);
   });
 });
+
+describe('createDraftStore: a held text is unsaved work', () => {
+  const open = (revision: string | null = 'r1') => {
+    const store = createDraftStore();
+    store.open('a', { revision, value: { x: 1 } });
+    return store;
+  };
+
+  it('counts the document as dirty, and says so to who watches', () => {
+    const store = open();
+    const keys = store.dirtyKeysChanged();
+    const seen: (readonly string[])[] = [];
+    const stop = effect(() => {
+      seen.push(keys.value);
+    });
+    store.holdText('a', ['x'], '-');
+    store.holdText('a', ['x'], '-');
+    expect(store.dirtyKeys()).toEqual(['a']);
+    store.holdText('a', ['x'], undefined);
+    expect(store.dirtyKeys()).toEqual([]);
+    expect(seen).toEqual([[], ['a'], []]);
+    expect(store.entry('a')?.peek().dirty).toBe(false);
+    stop();
+  });
+
+  it('counts no longer once a saved change moved the value', () => {
+    const store = open();
+    store.holdText('a', ['x'], '-');
+    expect(store.dirtyKeysChanged().value).toEqual(['a']);
+    store.rebase('a', 'r2', { x: 7 }, { x: 7 });
+    expect(store.dirtyKeysChanged().value).toEqual([]);
+  });
+
+  it.each(['r1', null])(
+    'is dropped by a discard and comes back with its undo (revision %s)',
+    (revision) => {
+      const store = open(revision);
+      store.holdText('a', ['x'], 'abc');
+      const discarded = store.discard('a');
+      expect(store.dirtyKeys()).toEqual([]);
+      expect(store.reinstate(discarded)).toBe(true);
+      expect(store.heldTexts('a')).toEqual([{ path: ['x'], text: 'abc' }]);
+      expect(store.dirtyKeys()).toEqual(['a']);
+    },
+  );
+
+  it('is not overwritten by the undo of an earlier discard', () => {
+    const store = open();
+    store.set('a', ['x'], 2);
+    const discarded = store.discard('a');
+    store.holdText('a', ['x'], 'abc');
+    expect(store.reinstate(discarded)).toBe(false);
+    expect(store.heldTexts('a')).toEqual([{ path: ['x'], text: 'abc' }]);
+  });
+});

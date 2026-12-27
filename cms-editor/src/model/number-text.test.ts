@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import {
+  arrowNumber,
   heldWords,
   numberText,
   readNumber,
@@ -123,9 +124,38 @@ describe('numberText and steppedNumber', () => {
     expect(numberText(1250.5, '.')).toBe('1250.5');
   });
 
-  it('adds a step without the noise of binary fractions', () => {
-    expect(steppedNumber(0.1, 0.2)).toBe(0.3);
-    expect(steppedNumber(2, -1)).toBe(1);
+  it.each<[number, number, number]>([
+    [0.1, 0.2, 0.3],
+    [0.3, -0.1, 0.2],
+    [2, -1, 1],
+    [1.25, 1, 2.25],
+    [1234567890123456, 1, 1234567890123457],
+    [1000000000000000, 1, 1000000000000001],
+    [1e-7, 1e-7, 2e-7],
+    [1.5e-7, 1, 1.00000015],
+    [1e21, 1, 1e21],
+  ])('moves %d by %d to %d', (value, by, next) => {
+    expect(steppedNumber(value, by)).toBe(next);
+  });
+});
+
+describe('arrowNumber', () => {
+  it.each<[number, number, object, number | undefined]>([
+    [5, 1, {}, 6],
+    [9, 1, { maximum: 10 }, 10],
+    [9.5, 1, { maximum: 10 }, 10],
+    [10, 1, { maximum: 10 }, undefined],
+    [12, 1, { maximum: 10 }, undefined],
+    [12, -1, { maximum: 10 }, 10],
+    [1, -1, { minimum: 1 }, undefined],
+    [1.5, -1, { minimum: 1 }, 1],
+    [0, 1, { minimum: 5 }, 5],
+    [1, -1, { exclusiveMinimum: 0 }, undefined],
+    [2, -1, { exclusiveMinimum: 0 }, 1],
+    [9, 1, { exclusiveMaximum: 10 }, undefined],
+    [8, 1, { exclusiveMaximum: 10 }, 9],
+  ])('from %d by %d within %j gives %s', (value, by, limits, next) => {
+    expect(arrowNumber(value, by, limits)).toBe(next);
   });
 });
 

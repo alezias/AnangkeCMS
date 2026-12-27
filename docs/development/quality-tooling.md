@@ -133,10 +133,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 137184 B, budget 137484 B), because the browser downloads the
-    editor on every visit. The publish failure sentences, in both languages, moved
-    the measured size by about 480 B; the budget is the measured size plus 300 B.
-    The budget was 101600 B when the test was added (the
+    budget (measured 137382 B, budget 137682 B), because the browser downloads the
+    editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
     the room left is for the bar and panel changes planned next; it is lowered
@@ -341,17 +339,19 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     waits for the preview: the wait and its limits, the resend of the same
     request, and the status bar's line in both languages: 425 B on top of the
     134736 B before it.
-    It was raised to 137007 B, the measured size plus 300 B, for numbers as
+    It was raised to 137218 B, the measured size plus 300 B, for numbers as
     people type them (the text box that reads a comma and a point, the question
     and its two buttons, the held text that Save refuses, and the words in both
-    languages) and for the rule that takes the key of a cleared optional field
-    out: 1546 B on top of the 135161 B before it.
-    It was raised to 137167 B, the measured size plus 300 B, for the lines of a
+    languages), for a held text counting as unsaved work, for arrow keys that
+    stop at the schema's limits, and for the rule that takes the key of a cleared
+    optional field out: 1757 B on top of the 135161 B before it.
+    It was raised to 137682 B, the measured size plus 300 B, for the lines of a
     failed build (the publish message names the error once, and the strip keeps
     the line breaks of a line as text, in a bar that grows for several lines), a
     checkbox or a choice that shows its schema default while the key is missing,
-    and the new-document form naming collections by their labels: 160 B on top of
-    the 136707 B before it.
+    the new-document form naming collections by their labels, and the sentences
+    of a failed publish in both languages: 464 B on top of the 136918 B before
+    it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

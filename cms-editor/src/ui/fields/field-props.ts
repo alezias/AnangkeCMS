@@ -10,6 +10,7 @@ import type { ComponentChildren } from 'preact';
 import type { ApiResult } from '../../api/api.ts';
 import type { FieldMark } from '../../model/field-map.ts';
 import type { TextShape } from '../../model/long-text.ts';
+import type { NumberLimits } from '../../model/number-text.ts';
 import type { ScrollOutcome } from '../../preview/controller.ts';
 import type { Strings } from '../../strings/strings.ts';
 
@@ -83,6 +84,8 @@ export interface FieldProps {
   readonly integer?: boolean;
   /** What an arrow key changes a number by, when the schema names it. */
   readonly step?: number | undefined;
+  /** Where the arrow keys stop. Typing is not held to them: Save refuses a number past one. */
+  readonly limits?: NumberLimits | undefined;
   /** A number box's text that is not written. `scope` names the open of the document the text belongs to. */
   readonly unread?:
     | {

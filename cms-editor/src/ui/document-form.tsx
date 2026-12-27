@@ -1638,6 +1638,7 @@ function FieldView({
       ? {
           integer: node.integer === true,
           step: node.multipleOf,
+          limits: node,
           unread: {
             scope: `${fieldMap.generation}/${fieldMap.documentKey}`,
             text: fieldMap.heldText(path),

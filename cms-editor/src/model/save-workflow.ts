@@ -550,7 +550,7 @@ export function createSaveWorkflow(deps: {
       (deps.restored?.value ?? true) &&
       !busy.value &&
       conflicts.value.length === 0 &&
-      deps.store.dirtyKeys().length > 0
+      deps.store.dirtyKeysChanged().value.length > 0
     );
   });
   const publishBlock = computed((): PublishBlock | undefined => {
@@ -558,7 +558,7 @@ export function createSaveWorkflow(deps: {
     if (!(deps.restored?.value ?? true)) return 'restoring';
     if (busy.value) return 'busy';
     if (conflicts.value.length > 0) return 'conflict';
-    if (deps.store.dirtyKeys().length > 0) return 'unsaved';
+    if (deps.store.dirtyKeysChanged().value.length > 0) return 'unsaved';
     if (changesState.value === 'known' && changes.value.length === 0)
       return 'nothing';
     return undefined;
@@ -607,7 +607,10 @@ export function createSaveWorkflow(deps: {
    *  again; `first` is false for that second try, which does not ask for a third. */
   async function send(first: boolean): Promise<boolean> {
     const failed = new Set(deps.renderFailed?.peek() ?? []);
-    const dirty = [...deps.store.entries()].filter(([, entry]) => entry.dirty);
+    const pending = new Set(deps.store.dirtyKeys());
+    const dirty = [...deps.store.entries()].filter(([document]) =>
+      pending.has(document),
+    );
     // A document of a page whose newest render failed is not saved: the preview has no render of its value.
     const refusals = dirty
       .filter(([document]) => failed.has(document))

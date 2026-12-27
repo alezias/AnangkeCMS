@@ -47,11 +47,16 @@ export interface StoredDraft {
  *  started", with "keep mine" and "discard mine"). */
 type OpenOutcome = 'fresh' | 'restored' | 'restored-changed';
 
+/** A held text with the draft value it was held over. */
+type Hold = HeldText & { readonly over: unknown };
+
 /** What a discard dropped: the draft as it was, and the server's copy it was measured against. */
 export interface DiscardedDraft {
   readonly documentKey: string;
   readonly draft: StoredDraft;
   readonly base: ServerDocument;
+  /** The texts that were held, which come back with the draft. */
+  readonly holds?: readonly (readonly [string, Hold])[];
 }
 
 export interface DraftStore {
@@ -75,7 +80,8 @@ export interface DraftStore {
    *  (see `dropEmptiedCreated`). Throws when the document is not open. */
   set(documentKey: string, path: FieldPath, value: unknown): void;
   /** Keeps the text a field holds that it has not written as its value, or lets it go (undefined). Save is refused at
-   *  that field while the text stands. A write at the path, or above it, lets it go. */
+   *  that field while the text stands, and the document counts as dirty, also when its value is the saved one. A write at
+   *  the path, or above it, lets it go. */
   holdText(
     documentKey: string,
     path: FieldPath,
@@ -110,7 +116,7 @@ export interface DraftStore {
   startedFrom(documentKey: string): unknown;
   /** Every open document's entry, dirty or not. */
   entries(): ReadonlyMap<string, DraftEntry>;
-  /** The keys of the documents that differ from their base. */
+  /** The keys of the documents with unsaved work: they differ from their base, or hold a text. */
   dirtyKeys(): string[];
   /** The dirty keys as a signal. It notifies only when the set of dirty documents changes, so a component that reads it
    *  does not re-render on each keystroke. */
@@ -123,8 +129,20 @@ interface OpenDocument {
   readonly entry: Signal<DraftEntry>;
   /** The value of the draft's base revision: the server's, unless a restored draft is older than it. */
   started: unknown;
-  /** The held texts by their paths, each with the draft value it was held over. */
-  readonly holds: Map<string, HeldText & { readonly over: unknown }>;
+  /** The held texts by their paths. */
+  readonly holds: Map<string, Hold>;
+}
+
+/** The held texts that still stand over a value. */
+function standing(doc: OpenDocument, value: unknown): Hold[] {
+  return [...doc.holds.values()].filter(({ path, over }) =>
+    Object.is(getPath(value, path), over),
+  );
+}
+
+/** Whether a document has work that is not saved: a value of its own, or a text a field has not written. */
+function isPending(doc: OpenDocument, { dirty, value }: DraftEntry): boolean {
+  return dirty || standing(doc, value).length > 0;
 }
 
 /** The saved value of a document that is not open: none, and it does not change. */
@@ -134,12 +152,18 @@ export function createDraftStore(): DraftStore {
   const documents = new Map<string, OpenDocument>();
   // Bumped when a document opens, so the dirty list is recomputed for it.
   const membership = signal(0);
+  // Bumped when a held text comes or goes, which changes no entry.
+  const held = signal(0);
+  const holdsChanged = (): void => {
+    held.value = held.peek() + 1;
+  };
   let dirtyNow: readonly string[] = [];
   // The same array comes back while the dirty keys are unchanged, so subscribers are not notified on each write.
   const dirtySet = computed(() => {
     membership.value;
+    held.value;
     const keys = [...documents]
-      .filter(([, doc]) => doc.entry.value.dirty)
+      .filter(([, doc]) => isPending(doc, doc.entry.value))
       .map(([key]) => key);
     if (!sameKeys(keys, dirtyNow)) dirtyNow = keys;
     return dirtyNow;
@@ -247,15 +271,16 @@ export function createDraftStore(): DraftStore {
           text,
           over: getPath(doc.entry.peek().value, path),
         });
+      holdsChanged();
     },
 
     heldTexts(documentKey) {
       const doc = documents.get(documentKey);
       if (doc === undefined) return [];
-      const { value } = doc.entry.peek();
-      return [...doc.holds.values()]
-        .filter(({ path, over }) => Object.is(getPath(value, path), over))
-        .map(({ path, text }) => ({ path, text }));
+      return standing(doc, doc.entry.peek().value).map(({ path, text }) => ({
+        path,
+        text,
+      }));
     },
 
     set(documentKey, path, value) {
@@ -309,6 +334,7 @@ export function createDraftStore(): DraftStore {
         documentKey,
         draft: { baseRevision, value },
         base,
+        ...(doc.holds.size > 0 && { holds: [...doc.holds] }),
       };
       if (base.revision === null) {
         forgetDocument(documentKey);
@@ -324,13 +350,16 @@ export function createDraftStore(): DraftStore {
       return discarded;
     },
 
-    reinstate({ documentKey, draft, base }) {
+    reinstate({ documentKey, draft, base, holds = [] }) {
       const doc = documents.get(documentKey);
-      if (doc?.entry.peek().dirty === true) return false;
+      if (doc !== undefined && isPending(doc, doc.entry.peek())) return false;
       // A saved document whose entry is gone was deleted since the discard: its draft has nothing to be a draft of. Only a
       // document that was never saved, whose discard forgot it, comes back this way.
       if (doc === undefined && base.revision !== null) return false;
       put(documentKey, doc?.base.peek() ?? base, draft);
+      for (const [at, hold] of holds)
+        openedDocument(documentKey).holds.set(at, hold);
+      holdsChanged();
       return true;
     },
 
@@ -356,7 +385,7 @@ export function createDraftStore(): DraftStore {
 
     dirtyKeys() {
       return [...documents]
-        .filter(([, doc]) => doc.entry.peek().dirty)
+        .filter(([, doc]) => isPending(doc, doc.entry.peek()))
         .map(([key]) => key);
     },
   };

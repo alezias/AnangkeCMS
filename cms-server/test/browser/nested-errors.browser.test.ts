@@ -1,8 +1,9 @@
 // Browser. Chromium opens the shell at /editor/ on cms.localhost and the product landing page.
-// The yearly price of a plan is optional, so clearing it sends the empty text, which the preview refuses: its render answers 422
-// with the path of that field, inside a plan (a list item) of the pricing block. The message shows under that field, once, and not on
-// the plans list or the block. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
-// cms-editor (a cms-server test never does).
+// The yearly price of a plan is optional, so clearing it in the form removes its key and nothing is refused. A draft stored by
+// an earlier editor can still hold the empty text there, which the preview refuses: its render answers 422 with the path of
+// that field, inside a plan (a list item) of the pricing block. The message shows under that field, once, and not on the plans
+// list or the block. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a
+// cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
@@ -79,29 +80,48 @@ describe('a 422 on a field of a list item at /editor/ on the CMS origin', () => 
           state: 'attached',
         });
 
-        // The frame goes to the page, and the editor opens its form from the side panel.
-        await goTo(page, previewOrigin, PATH);
-        await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-        await renderedAt(page, '/landing/product').waitFor({
-          state: 'attached',
-        });
-        await page
-          .locator('aside li', { hasText: PAGE })
-          .getByRole('button')
-          .click();
-        await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
-
-        // The yearly price of the first plan of the pricing block is cleared, and the preview refuses the draft.
-        // The pricing block and its first plan are closed rows: each opens from its toggle.
+        // The frame goes to the page, and the editor opens its form from the side panel. The pricing block and its first
+        // plan are closed rows: each opens from its toggle.
         const form = page.locator('section.form');
-        for (const row of ['["blocks",2]', '["blocks",2,"plans",0]'])
-          await form
-            .locator(`.list-row[data-path='${row}'] > .row-head > .row-toggle`)
+        const openPlan = async (): Promise<void> => {
+          await goTo(page, previewOrigin, PATH);
+          await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
+          await renderedAt(page, '/landing/product').waitFor({
+            state: 'attached',
+          });
+          await page
+            .locator('aside li', { hasText: PAGE })
+            .getByRole('button')
             .click();
-        const yearly = fieldIn(form, 'price_yearly');
-        await yearly.fill('');
-        // A number commits on its change event, which the blur sends.
-        await yearly.blur();
+          await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
+          // The editor keeps which rows were open over a reload, so only a closed one is clicked.
+          for (const row of ['["blocks",2]', '["blocks",2,"plans",0]']) {
+            const toggle = form.locator(
+              `.list-row[data-path='${row}'] > .row-head > .row-toggle`,
+            );
+            if ((await toggle.getAttribute('aria-expanded')) === 'false')
+              await toggle.click();
+          }
+        };
+        await openPlan();
+
+        // The stored draft gets the empty text where a number was typed, and the editor is loaded again with it.
+        await fieldIn(form, 'price_yearly').fill('500');
+        await page.waitForFunction(() =>
+          Object.values(localStorage).some((value) =>
+            value.includes('"price_yearly":500'),
+          ),
+        );
+        await page.evaluate(() => {
+          for (const [key, value] of Object.entries(localStorage))
+            localStorage.setItem(
+              key,
+              value.replace('"price_yearly":500', '"price_yearly":""'),
+            );
+        });
+        await page.reload();
+        await renderedAt(page, '/').waitFor({ state: 'attached' });
+        await openPlan();
         const field = form
           .locator('.field')
           .filter({ has: page.locator('.label', { hasText: /^Yearly price/ }) })

@@ -5,9 +5,9 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import {
+  arrowNumber,
   numberText,
   readNumber,
-  steppedNumber,
   valueRead,
 } from '../../model/number-text.ts';
 import { describedByOf, FieldFrame, requiredAttr } from './field-frame.tsx';
@@ -258,7 +258,9 @@ export function NumberField(props: FieldProps) {
           event.preventDefault();
           if (held.current !== undefined) return;
           const from = typeof draft.current === 'number' ? draft.current : 0;
-          const next = steppedNumber(from, way * (props.step ?? 1));
+          const by = way * (props.step ?? 1);
+          const next = arrowNumber(from, by, props.limits ?? {});
+          if (next === undefined) return;
           event.currentTarget.value = numberText(next, strings.decimalSign);
           write(next);
         }}
