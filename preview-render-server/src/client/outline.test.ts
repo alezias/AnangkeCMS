@@ -42,7 +42,7 @@ describe('outlineBox', () => {
     );
   });
 
-  it('keeps the dark edge inside the sides of the view, and not inside its top and bottom', () => {
+  it('keeps the box inside the sides of the view, and not inside its top and bottom', () => {
     expect(outlineBox(box(0, 0, 800, 40), [], 800)).toStrictEqual(
       box(3, -7, 797, 47),
     );
@@ -153,11 +153,11 @@ describe('createOutline', () => {
     expect(document.querySelectorAll('avc-outline')).toHaveLength(1);
   });
 
-  it('draws a 3 px orange line with a dark edge of 3 px, and 4 px between the element and the line', () => {
+  it('draws a 3 px orange line with a dark edge of 1 px, and 4 px between the element and the line', () => {
     const { title, show, drawn } = made();
     show(title, 'field');
     expect(drawn()?.style.cssText).toContain('3px solid');
-    expect(drawn()?.style.cssText).toContain('0 0 0 3px');
+    expect(drawn()?.style.cssText).toContain('0 0 0 1px');
     // The element starts at 20: the line is 3 px wide and 4 px from it.
     expect(drawn()?.style.left).toBe('13px');
   });
@@ -255,6 +255,7 @@ describe('createOutline', () => {
     show(title, 'field', 'Ancla', true);
     expect(drawn()?.style.outline).toContain('dashed 3px');
     expect(drawn()?.style.outlineOffset).toBe('-3px');
+    expect(drawn()?.style.borderColor).toBe('transparent');
     expect(drawn()?.style.display).toBe('block');
     show(title);
     expect(drawn()?.style.outline).toBe('');

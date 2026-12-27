@@ -15,15 +15,18 @@ export interface Box {
 
 /** From the element to the outer side of the line. */
 const GAP = 7;
-/** The width of the dark edge, which stays in the view. */
+/** The room the box keeps from the sides of the view, so that its dark edge stays in sight. */
 const EDGE = 3;
+/** The width of the dark edge round the line: thin, so that the orange is the main colour. */
+const LINE_EDGE_WIDTH = 1;
 /** The palette, named once: the bright orange (#f28c28, as channels so that the tint and the flash can be translucent) and
  *  the dark (#1f2a2c) of the edges and of the tag's text. Each box takes its colours from its own constants below. */
 const ORANGE = '242 140 40';
 const INK = '#1f2a2c';
-/** The line of the field being edited, and its edge. */
+/** The line of the field being edited, its edge, and the gaps of a broken line, which are see-through. */
 const LINE_COLOR = `rgb(${ORANGE})`;
 const LINE_EDGE = INK;
+const LINE_GAP = 'transparent';
 /** The tint of a moved block, and the flash of a change. */
 const TINT_COLOR = `rgb(${ORANGE}/.4)`;
 const FLASH_COLOR = `rgb(${ORANGE}/.45)`;
@@ -45,8 +48,8 @@ const HOVER_TAG_EDGE = '#fff';
 const REST_MS = 100;
 const LAYER =
   'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
-const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${EDGE}px ${LINE_EDGE}`;
-const BROKEN = `;border-color:${LINE_EDGE};outline:3px dashed ${LINE_COLOR};outline-offset:-3px`;
+const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${LINE_EDGE_WIDTH}px ${LINE_EDGE}`;
+const BROKEN = `;border-color:${LINE_GAP};outline:3px dashed ${LINE_COLOR};outline-offset:-3px`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
 const TINT_STYLE = `${LAYER}border-radius:5px;background:${TINT_COLOR};place-items:center`;
@@ -568,7 +571,7 @@ export function createOutline(
       element = next && boxOf(next, true);
       tagText = text;
       tagEl.textContent = text ?? '';
-      // The line is drawn broken over its own dark ground.
+      // The line is drawn broken: its gaps are see-through, and only its thin edge is dark.
       box.style.cssText = STYLE + (broken ? BROKEN : '');
       if (element !== undefined) {
         cutters = cuttersOf(element);
