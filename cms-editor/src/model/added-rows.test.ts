@@ -126,3 +126,36 @@ describe('the rows added since the last save', () => {
     ).toStrictEqual([['data', 'seo', 'links', 0]]);
   });
 });
+
+describe('a row added after the last one was removed', () => {
+  it('is added, with what it misses and its tag, though it starts with the value the removed one had', () => {
+    const text = { type: 'string' };
+    const card = {
+      type: 'object',
+      properties: {
+        name: text,
+        tone: { ...text, enum: ['dark', 'light'] },
+      },
+      required: ['name', 'tone'],
+    };
+    const { fields } = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { cards: { type: 'array', items: card } },
+        },
+      },
+    });
+    const saved = {
+      cards: [
+        { name: 'A', tone: 'dark' },
+        { name: 'B', tone: 'dark' },
+      ],
+    };
+    const value = { cards: [saved.cards[0], { name: '', tone: 'dark' }] };
+    expect(addedRowsOf(fields, value, saved, [])).toMatchObject([
+      { at: ['cards', 1], missing: 1, plain: false },
+    ]);
+  });
+});

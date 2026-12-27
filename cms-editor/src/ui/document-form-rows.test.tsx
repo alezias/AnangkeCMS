@@ -1000,3 +1000,35 @@ describe('an add', () => {
     ]);
   });
 });
+
+describe('a row added after the last one was removed', () => {
+  it('says what it misses, though it starts with the value the removed one had', async () => {
+    const text = { type: 'string' };
+    const card = {
+      type: 'object',
+      properties: { name: text, tone: { ...text, enum: ['dark', 'light'] } },
+      required: ['name', 'tone'],
+    };
+    const { root } = await formOf({
+      schema: {
+        type: 'object',
+        properties: { cards: { type: 'array', items: card } },
+      },
+      value: {
+        cards: [
+          { name: 'A', tone: 'dark' },
+          { name: 'B', tone: 'dark' },
+        ],
+      },
+    });
+    const cards = listOf(root, 'Cards');
+    const remove = [
+      ...cards.querySelectorAll<HTMLButtonElement>('.row-remove'),
+    ];
+    await act(() => remove.at(-1)?.click());
+    await act(() =>
+      cards.querySelector<HTMLButtonElement>(':scope > button')?.click(),
+    );
+    expect(cards.textContent).toContain(en.toFillIn(1));
+  });
+});

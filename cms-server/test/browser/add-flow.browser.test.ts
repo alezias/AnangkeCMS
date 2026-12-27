@@ -4,6 +4,7 @@
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { chooseClicks } from './clicks-choice.ts';
 import {
   add,
   control,
@@ -79,6 +80,10 @@ describe('a section added to a page', () => {
           await control(page, 'sections', 2, 'tone').selectOption('light');
           await control(page, 'sections', 2, 'anchor').fill('nueva');
           await browserExpect(added).toBeInViewport();
+          // The tint shows as the item takes the place of its line, and fades.
+          const tint = frame.locator('avc-moved');
+          await browserExpect(tint).toHaveCount(1);
+          await browserExpect(tint).toHaveCount(0);
           await browserExpect(tag).toHaveText(words.open);
 
           await control(page, 'sections', 2, 'note').fill(
@@ -93,4 +98,33 @@ describe('a section added to a page', () => {
       );
     }, 180_000);
   }
+
+  it('has no mark while the preview is in Browse, and is gone to all the same', async () => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    await withEditor(browser, async ({ page, previewOrigin }) => {
+      const frame = await opened(page, previewOrigin);
+      const tag = frame.locator('avc-new avc-tag, :root > avc-tag');
+      const marked = frame.locator('avc-new avc-tag');
+      const scrolled = () => frame.evaluate(() => window.scrollY);
+
+      await chooseClicks(page, 'Browse');
+      await frame.evaluate(() => window.scrollTo(0, 0));
+      // The new section is left out: the preview goes to where it would be.
+      await add(page, ['sections']);
+      await browserExpect.poll(scrolled).toBeGreaterThan(0);
+      await browserExpect(marked).toHaveCount(1);
+      await browserExpect(tag.first()).toBeHidden();
+
+      await control(page, 'sections', 2, 'anchor').fill('nueva');
+      await browserExpect(frame.locator('section#seccion-3')).toBeInViewport();
+      await browserExpect(marked).toHaveText('New · 2 to fill in');
+      await browserExpect(marked).toBeHidden();
+      await browserExpect(frame.locator('avc-moved')).toHaveCount(0);
+
+      await chooseClicks(page, 'Edit');
+      await browserExpect(marked).toBeVisible();
+      await chooseClicks(page, 'Browse');
+      await browserExpect(marked).toBeHidden();
+    });
+  }, 180_000);
 });

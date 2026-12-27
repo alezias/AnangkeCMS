@@ -1048,7 +1048,7 @@ describe('the marks of the added items', () => {
     frames.length = 0;
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-    for (const layer of document.querySelectorAll('avc-new,avc-tag'))
+    for (const layer of document.querySelectorAll('avc-new,avc-tag,avc-moved'))
       layer.remove();
   });
 
@@ -1056,7 +1056,7 @@ describe('the marks of the added items', () => {
   const FIRST = [[0, 0]];
   const SECOND = [[0, 1]];
 
-  function made() {
+  function made(editing?: boolean) {
     withLayout();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
       frames.push(frame),
@@ -1077,6 +1077,7 @@ describe('the marks of the added items', () => {
       window as Window & typeof globalThis,
       boxOf,
       reveal,
+      editing,
     );
     const layers = (): HTMLElement[] => [
       ...document.querySelectorAll<HTMLElement>('avc-new'),
@@ -1086,6 +1087,8 @@ describe('the marks of the added items', () => {
   }
 
   const spot = (more: Partial<Spot> = {}): Spot => ({
+    document: 'pages/one',
+    path: ['cards', 1],
     own: SECOND,
     other: FIRST,
     under: false,
@@ -1098,13 +1101,38 @@ describe('the marks of the added items', () => {
     style.height,
   ];
 
-  it('draws the line, the tint and the tag over an item with something to fill in', () => {
+  it('draws no mark outside Edit, still goes to the new item, and draws them again in Edit', () => {
+    const { outline, layers, reveal } = made(false);
+    const lone = spot({ own: [], other: [], mark: 'line', tag: 'New: C' });
+    outline.added([spot({ mark: 'open', go: 1 }), lone]);
+    const shown = (): string[] => [
+      ...[...document.querySelectorAll<HTMLElement>('avc-new')].map(
+        (layer) => layer.style.display,
+      ),
+      ...[...document.querySelectorAll<HTMLElement>('avc-tag')].map(
+        (tag) => tag.style.display,
+      ),
+    ];
+    expect(shown()).toStrictEqual(['none', 'none', 'none']);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(layers()).toHaveLength(1);
+    outline.hear({ type: 'preview:edit-clicks', on: true });
+    frames.at(-1)?.(0);
+    expect(shown()).toStrictEqual(['block', 'block', 'block']);
+    outline.hear({ type: 'preview:edit-clicks', on: false });
+    frames.at(-1)?.(0);
+    expect(shown()).toStrictEqual(['none', 'none', 'none']);
+  });
+
+  it('draws the outline and the tag over an item with something to fill in, and no tint', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'open' })]);
     const [layer] = layers();
     expect(geometry(layer!)).toStrictEqual(['193px', '64px']);
     expect(layer!.getAttribute('style')).toContain('3px solid rgb(242 140 40)');
     expect(layer!.textContent).toBe('New · 2 to fill in');
+    expect(layer!.style.background).toBe('');
+    expect(document.querySelector('avc-moved')).toBeNull();
   });
 
   it('draws the tag alone over an item with nothing to fill in', () => {
@@ -1198,5 +1226,56 @@ describe('the marks of the added items', () => {
     const { outline, scrolled } = made();
     outline.added([spot({ mark: 'line', go: 1 })]);
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  const tints = (): HTMLElement[] => [
+    ...document.querySelectorAll<HTMLElement>('avc-moved'),
+  ];
+  /** Takes away the tint that shows, so that a new one can be told from it. */
+  const drop = (): void => {
+    for (const tint of tints()) tint.remove();
+  };
+
+  it('tints an item as the page goes to it, once, with no arrow', () => {
+    const { outline } = made();
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    expect(tints()).toHaveLength(1);
+    expect(tints()[0]!.childElementCount).toBe(0);
+    expect(geometry(tints()[0]!)).toStrictEqual(['200px', '50px']);
+    drop();
+    // Typing, new positions and a return from Browse draw the marks again.
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    outline.added([]);
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    outline.hear({ type: 'preview:edit-clicks', on: false });
+    outline.hear({ type: 'preview:edit-clicks', on: true });
+    outline.added([spot()]);
+    expect(tints()).toHaveLength(0);
+  });
+
+  it('tints an item as it takes the place of its line, once, and not the line', () => {
+    const { outline } = made();
+    const line = spot({ mark: 'line', go: 1 });
+    outline.added([line]);
+    expect(tints()).toHaveLength(0);
+    outline.added([]);
+    outline.added([spot({ mark: 'open' })]);
+    expect(tints()).toHaveLength(1);
+    drop();
+    outline.added([spot()]);
+    expect(tints()).toHaveLength(0);
+  });
+
+  it('tints nothing in Browse, then or on return, nor after the page went', () => {
+    const { outline } = made(false);
+    outline.added([spot({ mark: 'line' })]);
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    outline.hear({ type: 'preview:edit-clicks', on: true });
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    expect(tints()).toHaveLength(0);
+    outline.added([spot({ mark: 'line' })]);
+    outline.end();
+    outline.added([spot({ mark: 'open' })]);
+    expect(tints()).toHaveLength(0);
   });
 });

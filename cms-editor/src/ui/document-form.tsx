@@ -1262,7 +1262,7 @@ function FieldView({
     // a frame (a list of lists) has them drawn by its row, and its own help text by the list it is.
     const framed = hasFieldFrame(node.item);
     const itemNode = asItem(node.item);
-    const savedRows = savedRowsOf(items, before, unionItem?.discriminator);
+    const savedRows = savedRowsOf(items, before, node.item);
     const { minItems = 0, maxItems } = node;
     const full = maxItems !== undefined && items.length >= maxItems;
     // A list of one length is added to only while it is shorter and removed from only while it is longer, so that an entry

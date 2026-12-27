@@ -353,7 +353,76 @@ describe('what a list still misses', () => {
   });
 });
 
+const union = (): FieldNode => ({
+  kind: 'union',
+  path: 'r[]',
+  label: 'R',
+  hidden: false,
+  discriminator: 'type',
+  branches: [],
+});
+
+/** A list's item: a required group of these required fields. */
+function groupOf(properties: Record<string, unknown>): FieldNode {
+  const item = {
+    type: 'object',
+    properties,
+    required: Object.keys(properties),
+  };
+  const [list] = fieldTree({
+    document: { format: 'json' },
+    entry: {
+      schema: {
+        type: 'object',
+        properties: { rows: { type: 'array', items: item } },
+      },
+    },
+  }).fields;
+  if (list?.kind !== 'list') throw new Error('no list');
+  return list.item;
+}
+
 describe('the saved row of each row', () => {
+  const text = { type: 'string' };
+
+  it('reads a row just added, after the last one was removed, as new: it holds only what Add gave it', () => {
+    const item = groupOf({
+      title: text,
+      tone: { ...text, enum: ['dark', 'light'] },
+    });
+    const saved = [
+      { title: 'One', tone: 'dark' },
+      { title: 'Two', tone: 'dark' },
+    ];
+    const added = { title: '', tone: 'dark' };
+    expect(savedRowsOf([saved[0], added], saved, item)).toStrictEqual([
+      saved[0],
+      undefined,
+    ]);
+  });
+
+  it('keeps a link whose two values both changed as the saved one', () => {
+    const item = groupOf({ label: text, href: text });
+    const saved = [{ label: 'A', href: '/a' }];
+    expect(
+      savedRowsOf([{ label: 'B', href: '/b' }], saved, item),
+    ).toStrictEqual([saved[0]]);
+  });
+
+  it('keeps an edited row that only shares what Add gives, where another was removed', () => {
+    const item = groupOf({
+      title: text,
+      tone: { ...text, enum: ['dark', 'light'] },
+    });
+    const saved = [
+      { title: 'One', tone: 'dark' },
+      { title: 'Two', tone: 'dark' },
+    ];
+    expect(
+      savedRowsOf([{ title: 'Dos', tone: 'dark' }], saved, item),
+    ).toStrictEqual([saved[0]]);
+  });
+
   it('pairs a row by equality, then by a value it kept, and leaves a new row unpaired', () => {
     const saved = [{ title: 'One', note: '' }, { title: 'Two' }];
     expect(
@@ -367,7 +436,7 @@ describe('the saved row of each row', () => {
   it('does not pair blocks of two types', () => {
     const saved = [{ type: 'a', title: 'One' }];
     expect(
-      savedRowsOf([{ type: 'b', title: 'One' }], saved, 'type'),
+      savedRowsOf([{ type: 'b', title: 'One' }], saved, union()),
     ).toStrictEqual([undefined]);
   });
 
@@ -391,7 +460,7 @@ describe('the saved row of each row', () => {
       savedRowsOf(
         [{ type: 'b', title: 'N' }],
         [{ type: 'a', title: 'One' }],
-        'type',
+        union(),
       ),
     ).toStrictEqual([undefined]);
     const saved = [{ title: 'One' }];

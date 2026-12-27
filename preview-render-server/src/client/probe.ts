@@ -1236,33 +1236,30 @@ export function startProbe(deps: {
     const known =
       located !== undefined && lastProbedKey === currentKey && !probeDue();
     outline?.added(
-      (known ? added : []).flatMap(
-        ({ document, path, mark: kind, tag, go }) => {
-          if (!pageReads.includes(document)) return [];
-          const row = Number(path.at(-1));
-          const at = (index: number): number[][] =>
-            placesOf(document, [...path.slice(0, -1), index]);
-          // A line for a left-out item goes under the item above it, or with none over the one that has its place.
-          const under = kind === 'line' && at(row - 1).length > 0;
-          const mine = under ? row - 1 : row;
-          const before = at(mine - 1);
-          return {
-            own: at(mine),
-            other: before.length > 0 ? before : at(mine + 1),
-            under,
-            tag,
-            mark: kind,
-            go,
-          };
-        },
-      ),
+      (known ? added : []).flatMap((item) => {
+        const { document, path, mark: kind } = item;
+        if (!pageReads.includes(document)) return [];
+        const row = Number(path.at(-1));
+        const at = (index: number): number[][] =>
+          placesOf(document, [...path.slice(0, -1), index]);
+        // A line for a left-out item goes under the item above it, or with none over the one that has its place.
+        const under = kind === 'line' && at(row - 1).length > 0;
+        const mine = under ? row - 1 : row;
+        const before = at(mine - 1);
+        return {
+          ...item,
+          own: at(mine),
+          other: before.length > 0 ? before : at(mine + 1),
+          under,
+        };
+      }),
     );
   };
 
   const loadOutline = (): Promise<void> => {
     loading ??= deps.loadOutline().then(
       (module) => {
-        outline = module.createOutline(win, boxOf, revealElement);
+        outline = module.createOutline(win, boxOf, revealElement, editClicks);
       },
       () => {
         loading = undefined; // the next mark asks again

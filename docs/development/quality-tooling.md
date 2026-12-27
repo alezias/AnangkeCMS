@@ -121,7 +121,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 8710 B gzipped (measured 8706 B;
+    first page that takes them, stays under 8710 B gzipped (measured 8704 B;
     raised from 8420 for the question a resting mouse pointer asks, and from
     8550 for where each item added since the last save is, or would be, on the
     page).
@@ -129,14 +129,14 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    3050 B gzipped (measured 3023 B, with the field's tag and the tag that
+    3150 B gzipped (measured 3133 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
-    the pointer, and from 2600 for the tint, tag and line of added items).
+    the pointer, and from 2600 for the outline, fading tint, tag and line of added items).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 137713 B, budget 138013 B), because the browser downloads the
+    budget (measured 137759 B, budget 138059 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -348,11 +348,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     languages), for a held text counting as unsaved work, for arrow keys that
     stop at the schema's limits, and for the rule that takes the key of a cleared
     optional field out: 1757 B on top of the 135161 B before it.
-    It was raised to 138013 B, the measured size plus 300 B, for the items added
+    It was raised to 138059 B, the measured size plus 300 B, for the items added
     since the last save: which rows they are and where the page has them, the
     words of their tag and line in both languages, the request that the preview
-    go to a new one, and Add and Remove in a list of one fixed length: 795 B on
-    top of the 136918 B before it, the 800 B allowed.
+    go to a new one, Add and Remove in a list of one fixed length, and telling a
+    row just added from a saved one that was edited: 841 B on top of the
+    136918 B before it, within the 850 B allowed.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

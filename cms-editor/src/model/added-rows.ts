@@ -72,11 +72,7 @@ function inNode(
   if (fields) return inFields(fields, value, saved, path, nested);
   if (node.kind !== 'list' || !Array.isArray(value)) return [];
   const { item } = node;
-  const before = savedRowsOf(
-    value,
-    saved,
-    item.kind === 'union' ? item.discriminator : undefined,
-  );
+  const before = savedRowsOf(value, saved, item);
   return value.flatMap((row, index) => {
     const at = [...path, index];
     const added = before[index] === undefined;

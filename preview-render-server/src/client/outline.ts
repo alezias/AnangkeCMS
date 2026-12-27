@@ -4,6 +4,7 @@
 // site's elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws, or
 // on the first movement of a mouse in Edit.
 
+import type { AddedItem } from 'preview-protocol';
 /** The edges of a box in the viewport. */
 export interface Box {
   readonly left: number;
@@ -61,7 +62,7 @@ const FLASH: Keyframe[] = [
   { backgroundColor: FLASH_COLOR, offset: 0.35 },
   { backgroundColor: 'transparent' },
 ];
-/** A list item added since the last save: the tag alone; with something to fill in, the line and tint; left out, a line
+/** A list item added since the last save: the tag alone; with something to fill in, the outline too; left out, a line
  *  where it would go. */
 const NEW_BORDER = 'border:3px solid transparent';
 const LINE_HEIGHT = 5;
@@ -69,7 +70,7 @@ const LINE_HEIGHT = 5;
 const TAG_STYLE = `all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:${TAG_GROUND};color:${TAG_TEXT};font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid ${TAG_EDGE};border-bottom:0;border-radius:5px 5px 0 0`;
 const ADDED_STYLES = {
   none: `${LAYER}${NEW_BORDER}`,
-  open: `${STYLE};background:${TINT_COLOR}`,
+  open: STYLE,
   line: `${LAYER}background:${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 1px ${LINE_EDGE}`,
 };
 const HOVER_STYLE = `${LAYER}border:2px solid ${HOVER_LINE};border-radius:3px;box-shadow:0 0 0 1px ${HOVER_EDGE}`;
@@ -128,13 +129,10 @@ export type HoverAsk = (
 /** What the page shows for a list item added since the last save. `own` and `other` are the places of its fields and of
  *  those of an item beside it, as `itemOf` takes them. For a line they are of the item beside the one that is left out:
  *  the one above it when `under`. */
-export interface Spot {
+export interface Spot extends AddedItem {
   readonly own: number[][];
   readonly other: number[][];
   readonly under: boolean;
-  readonly tag?: string | undefined;
-  readonly mark?: 'open' | 'line' | undefined;
-  readonly go?: number | undefined;
 }
 
 export interface Outline {
@@ -169,7 +167,7 @@ export interface Outline {
    *  still runs. Without `up`, a tint that still runs moves to `place`. The tint stays with the place, not with the
    *  element: a site that draws a list again can move the elements between places. Returns the element there now, when a
    *  tint is on it: for one with no box, the one inside it that has. With no such single one, nothing is tinted. */
-  tint(place: readonly number[], up?: boolean): Element | undefined;
+  tint(place: readonly number[], up?: boolean | null): Element | undefined;
   /** Removes a tint that still runs: its place is one of the page that goes. */
   end(): void;
   /** Shows `text` alone on the top left corner of the view, where it stays while the page scrolls: for a field with no
@@ -216,6 +214,8 @@ export function createOutline(
   boxOf: (element: Element, climb?: boolean) => Element | undefined,
   /** Scrolls an element into view. */
   reveal: (element: Element, win: Window & typeof globalThis) => void,
+  /** Whether the page is in Edit now; `hear` says when that changes. The marks of added items show only then. */
+  editing = true,
 ): Outline {
   const doc = win.document;
   const box = doc.createElement('avc-outline');
@@ -260,6 +260,8 @@ export function createOutline(
   }[] = [];
   /** The highest number of an add the page went to. */
   let went = 0;
+  /** The items that had a line: each is tinted when it takes the line's place. */
+  const waiting = new Set<string>();
   /** The place that waits for its name, and the element of the place whose box shows. */
   let asked: HoverPlace | undefined;
   let named: Element | undefined;
@@ -358,8 +360,12 @@ export function createOutline(
 
   const putMarks = (): void => {
     for (const { layer, tagEl, target, cutters, spot } of marks) {
-      if (!target) continue;
-      let at = put(layer, target, cutters);
+      if (!target) {
+        // A tag alone on the corner of the view.
+        layer.style.display = editing ? 'block' : 'none';
+        continue;
+      }
+      let at = put(layer, editing ? target : undefined, cutters);
       const line = spot.mark === 'line';
       if (at && line) {
         const top = (spot.under ? at.bottom : at.top) - LINE_HEIGHT / 2;
@@ -448,7 +454,6 @@ export function createOutline(
           if (tag) layer.append(tagEl);
         } else {
           tagEl = layer = tagOf(doc, CORNER_STYLE);
-          tagEl.style.display = 'block';
         }
         tagEl.textContent = tag ?? '';
         doc.documentElement.append(layer);
@@ -459,6 +464,11 @@ export function createOutline(
           cutters: target ? cuttersOf(target) : [],
           spot,
         });
+        // An item is tinted as the page goes to it, and as it takes its line's place; not in Browse.
+        const key = `${spot.document} ${spot.path}`;
+        if (line) waiting.add(key);
+        else if ((waiting.delete(key) || (go as number) > went) && editing)
+          this.tint(place as number[], null);
         if (!target || !go || go <= went) continue;
         went = go;
         if (!line) {
@@ -497,13 +507,17 @@ export function createOutline(
       }, REST_MS);
     },
     hear(data) {
-      const { type, document, path, name } = (data ?? {}) as {
+      const { type, document, path, name, on } = (data ?? {}) as {
+        on?: unknown;
         type?: unknown;
         document?: unknown;
         path?: unknown;
         name?: unknown;
       };
-      if (type === 'preview:edit-clicks') return forget();
+      if (type === 'preview:edit-clicks') {
+        editing = !!on;
+        return forget();
+      }
       // An answer for another place than the one that waits draws nothing.
       if (
         type !== 'preview:hover-name' ||
@@ -576,10 +590,13 @@ export function createOutline(
         endTint();
         const layer = doc.createElement('avc-moved');
         layer.style.cssText = TINT_STYLE;
-        layer.innerHTML = ARROW_SVG;
-        if (!up)
-          (layer.firstElementChild as SVGElement).style.transform =
-            'rotate(180deg)';
+        // With null, for an item that arrives, there is no arrow.
+        if (up !== null) {
+          layer.innerHTML = ARROW_SVG;
+          if (!up)
+            (layer.firstElementChild as SVGElement).style.transform =
+              'rotate(180deg)';
+        }
         doc.documentElement.append(layer);
         // For a visitor who prefers reduced motion it stays as it is, and goes at once.
         layer.animate?.(
@@ -605,6 +622,7 @@ export function createOutline(
       return tint.block;
     },
     end() {
+      waiting.clear();
       endTint();
       unmark();
       forget();

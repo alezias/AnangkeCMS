@@ -7761,21 +7761,14 @@ describe('startProbe: the highlight', () => {
       await vi.waitFor(() =>
         expect(outlined.added.at(-1)).toStrictEqual([
           {
+            ...item(1),
             own: SECOND,
             other: FIRST,
             under: false,
-            tag: 'New · Save to keep',
             mark: 'open',
             go: 4,
           },
-          {
-            own: FIRST,
-            other: SECOND,
-            under: false,
-            tag: 'New · Save to keep',
-            mark: undefined,
-            go: undefined,
-          },
+          { ...item(0), own: FIRST, other: SECOND, under: false },
         ]),
       );
     });
@@ -7796,14 +7789,7 @@ describe('startProbe: the highlight', () => {
         await probedWith([item(index, { mark: 'line' })]);
         await vi.waitFor(() =>
           expect(outlined.added.at(-1)).toStrictEqual([
-            {
-              own,
-              other,
-              under,
-              tag: 'New · Save to keep',
-              mark: 'line',
-              go: undefined,
-            },
+            { ...item(index, { mark: 'line' }), own, other, under },
           ]),
         );
       },
