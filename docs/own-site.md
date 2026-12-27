@@ -306,7 +306,7 @@ npm run site:report -- --draft "../my-site"  # also draft anangke.json
 npm run site:report -- --strict              # fail on a name that matches nothing
 ```
 
-It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a render worker of its own, at the lowest priority: it never makes an editor's render wait in line, but it uses the memory of one more render worker. The worker runs in the site's working copy, the folder the CMS runs its preview in, so a page that reads a file by a relative path finds it as the preview does. Without `--bundle` that is the working copy `cms.config.ts` names, which the CMS makes when it starts. With `--bundle` the workers use it when the config is there and the folder with it; otherwise they run in the folder the command is run from, and one line on stderr says so. It stops after 3 jobs in a row with no answer, and says what is then not known.
+It renders up to three pages of each route, and more where only a render can tell which document a page is about. It does this in a render worker of its own, at the lowest priority: it never makes an editor's render wait in line, but it uses the memory of one more render worker. The worker runs in the site's working copy, the folder the CMS runs its preview in, so a page that reads a file by a relative path finds it as the preview does. Without `--bundle` that is the working copy `cms.config.ts` names, which the CMS makes when it starts. With `--bundle` the workers use it when the config is there and the folder with it; otherwise they run in the folder the command is run from, and one line on stderr says so. It stops after 3 jobs in a row with no answer, and says what is then not known. The sampled pages are then rendered again to count their fields: twice as they are, and once with a marker in each value. A site that keeps its content in a module gets a new worker for each page with markers, so there the report takes some seconds more for each page.
 
 Each collection gets a level:
 
@@ -316,7 +316,7 @@ Each collection gets a level:
 | tier 2, described | the file has a label for the collection, and names nothing of it that is missing |
 | tier 1, built for it; its texts on the pages were not checked | tier 2, and every field has a title, and no text field looks like a link written without `reference()` |
 
-The report does not check that every text on a page can be found or is marked, so click through your pages too. A field looks like a link when it is named as another collection is (`author` and `authors`). The report takes only the last bundle from `cms.config.ts`, not its collection settings, so a permalink set there can make the editor pair a fixed page with a different document than the report does.
+The report does not check that every text on a page can be found or is marked, so click through your pages too. [The count of the fields](#the-fields-of-the-sampled-pages) says how many have a place. A field looks like a link when it is named as another collection is (`author` and `authors`). The report takes only the last bundle from `cms.config.ts`, not its collection settings, so a permalink set there can make the editor pair a fixed page with a different document than the report does.
 
 It also lists:
 
@@ -327,6 +327,24 @@ It also lists:
 - sets that look like lists: an object with three or more objects in it that share a text field. It is a note, never a failure;
 - [`data-cms`](#marks-for-what-a-click-cannot-find-data-cms) marks on the sampled pages that name no document or no field. A mark that a script writes is not seen, and since the bundle holds no values, a list item is taken as there when its list is;
 - guesses, for you to decide: among them the address form of entries that were found by a route parameter alone, which is never written to the file.
+
+### The fields of the sampled pages
+
+For each route, the report counts the fields of the documents its sampled pages read, by what the page answers for each. The answers are those of [the page map](preview-render-server.md#the-page-map), which the preview uses for its outlines, its tags and its clicks:
+
+| Answer | The page |
+| --- | --- |
+| `own` | has an element that shows the field |
+| `near` | has no element for it; the part it is in (an item, a group, the card of its document) stands for it |
+| `unsure` | has one element that could show it or its part, and that element may be another field's, so nothing is marked |
+| `page` | shows other fields of the document and has no place for this one |
+| `none` | shows nothing of the document, as a list that reads a whole collection and shows some of it |
+
+The five are not a score. A switch or an order number has no element of its own on any page, so `near` and `page` are never 0 on a real site, and a field that goes from `page` to `near`, or to an `own` that is wrong, is not a gain. Use the count to find the page to look at: a route with many fields in `page`, or any in `unsure`. A document that several pages read is counted on each.
+
+The count reads the HTML without its styles and its scripts. A field that a style hides counts as `own`, and what a script writes, moves or removes is not seen. The report has no values to compare with, so when the markers put a list in another order, a text is taken as found where its marker stood, unless the words around it differ. `Not counted` names a page that does not answer with markers in its values, as one whose address is made from a tag. A route whose pages read no document has no line.
+
+### `--draft` and `--strict`
 
 **`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 

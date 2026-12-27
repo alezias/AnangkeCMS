@@ -67,11 +67,14 @@ function observedOf(
   };
 }
 
+const NONE_COUNTED = { coverage: new Map(), uncounted: [] };
+
 const report = (
   facts: BundleFacts,
   observed: Observed,
   pairs: Parameters<typeof siteReport>[2] = new Map(),
-) => siteReport(facts, observed, pairs);
+  counted: Parameters<typeof siteReport>[3] = NONE_COUNTED,
+) => siteReport(facts, observed, pairs, counted);
 
 const collectionOf = (facts: BundleFacts, observed = observedOf()) =>
   report(facts, observed).collections[0];
@@ -467,5 +470,39 @@ describe('siteReport: sets', () => {
       observedOf(),
     );
     expect(made.sets).toStrictEqual([note(where)]);
+  });
+});
+
+describe('siteReport: fields', () => {
+  it('adds up the counted pages of each route, and leaves out a route with no page or no field', () => {
+    const page = { own: 1, near: 2, unsure: 3, page: 4, none: 5 };
+    const sample = (path: string) => ({ path, named: [] });
+    const made = report(
+      factsOf({}),
+      observedOf({
+        routes: [
+          { route: '/[id]', pages: 9, samples: ['/a', '/b', '/c'].map(sample) },
+          { route: '/tags/[tag]', pages: 1, samples: [sample('/tags/x')] },
+          { route: '/set', pages: 1, samples: [sample('/set')] },
+        ],
+      }),
+      undefined,
+      {
+        coverage: new Map([
+          ['/a', page],
+          ['/b', page],
+          ['/set', { own: 0, near: 0, unsure: 0, page: 0, none: 0 }],
+        ]),
+        uncounted: ['/c', '/tags/x'],
+      },
+    );
+    expect(made.coverage).toStrictEqual([
+      {
+        route: '/[id]',
+        pages: 2,
+        fields: { own: 2, near: 4, unsure: 6, page: 8, none: 10 },
+      },
+    ]);
+    expect(made.uncounted).toStrictEqual(['/c', '/tags/x']);
   });
 });

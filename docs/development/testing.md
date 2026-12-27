@@ -18,6 +18,7 @@ A good test fails when the code changes. Line coverage only shows that the code 
 - `not.toThrow(/x/)` can pass for the wrong reason (another error was thrown). Assert what *does* happen.
 - For character-scanning loops, assert the whole output string.
 - To check how something was written (an attribute instead of a property), spy on the method, for example `setAttribute`.
+- The end-to-end tests of the site report hold the count of the fields that each route of the sample site shows (and of AstroWind, when it is named). A change that moves a figure fails them. Look at the page before you write the new one: more fields with an element is not better by itself ([the fields of the sampled pages](../own-site.md#the-fields-of-the-sampled-pages)).
 
 ## 3. Make the behaviour observable
 

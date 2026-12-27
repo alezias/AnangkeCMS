@@ -5,7 +5,6 @@
 // click stands for is click.ts's part, loaded when edit-clicks turns on. Loaded
 // lazily from bridge.ts, so its locate code (locate.ts) stays out of the bridge
 // entry's size budget.
-import { parseMark } from 'cms-contract/mark';
 import {
   type AddedItem,
   type EditorMessage,
@@ -61,6 +60,7 @@ import {
   type MapInput,
   type PageMap,
 } from './page-map.ts';
+import { fieldOfMark } from './page-marks.ts';
 import type { Field } from './page-nodes.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
@@ -98,14 +98,6 @@ interface ProbeAnswer {
   own: string | undefined;
   capped: boolean;
 }
-
-/** The documents with a frontmatter, whose fields are under `data`. */
-const markdownOf = (tokens: Record<string, ProbeToken> = {}): Set<string> =>
-  new Set(
-    Object.values(tokens).flatMap(({ document, frontmatter }) =>
-      frontmatter ? [document] : [],
-    ),
-  );
 
 /** What `preview:shown` says of each document. */
 type Shown = Extract<PageMessage, { type: 'preview:shown' }>['documents'];
@@ -912,32 +904,9 @@ export function startProbe(deps: {
   /** What the page's fields show now is lost, and a probe is on its way to say it. */
   const isLost = (): boolean => invalidated && probeDue();
 
-  /** The field that a `data-cms` mark names. The probe says which list item has an id. */
-  const markedField = (mark: string): Field | undefined => {
-    const named = parseMark(mark);
-    if (!named) return undefined;
-    const { document, steps } = named;
-    const path: FieldPath =
-      markdownOf(tokens).has(document) && steps.length && steps[0] !== 'body'
-        ? ['data']
-        : [];
-    for (const step of steps) {
-      const key =
-        typeof step === 'object'
-          ? items
-              .find(
-                (item) =>
-                  item.document === document &&
-                  item.id === step.id &&
-                  samePath(item.path.slice(0, -1), path),
-              )
-              ?.path.at(-1)
-          : step;
-      if (key === undefined) return undefined;
-      path.push(key);
-    }
-    return { document, path };
-  };
+  /** The field that a `data-cms` mark names. */
+  const markedField = (mark: string): Field | undefined =>
+    fieldOfMark(mark, tokens, items);
 
   /** The records of what the page changed, without those of the elements the outline draws, which it writes in at each
    *  mark and each frame. */

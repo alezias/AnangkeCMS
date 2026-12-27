@@ -1,6 +1,7 @@
 // One run of the site report over a built bundle: read it, observe it, print, and draft the settings file when asked.
 import type { WorkerHandle } from '../pool/pool.ts';
 import { readBundle } from './bundle.ts';
+import { countFields } from './coverage.ts';
 import { draftSettings, writeDraft } from './draft.ts';
 import { type OwnDocumentRule, pairFixedPages } from './fixed-pages.ts';
 import { formatReport } from './format.ts';
@@ -37,7 +38,16 @@ export async function runReport({
     createWorker,
   });
   const pairs = pairFixedPages(facts, observed, ownDocument);
-  const report = siteReport(facts, observed, pairs);
+  const counted = await countFields({
+    // After a run that stopped, no page is asked for again.
+    paths: observed.stopped
+      ? []
+      : observed.book.routes
+          .flatMap(({ samples }) => samples.map(({ path }) => path))
+          .filter((path) => observed.renders.has(path)),
+    createWorker,
+  });
+  const report = siteReport(facts, observed, pairs, counted);
   const lines = formatReport(report);
   const draft = draftSettings(facts, observed, pairs);
   if (draft.guesses.length > 0)

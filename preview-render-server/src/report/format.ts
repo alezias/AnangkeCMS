@@ -55,6 +55,16 @@ function pageLines({ pages }: SiteReport): string[] {
   ];
 }
 
+function coverageLines({ coverage, uncounted }: SiteReport): string[] {
+  return [
+    ...coverage.map(
+      ({ route, pages, fields: { own, near, unsure, page, none } }) =>
+        `${route} (${pages} ${pages === 1 ? 'page' : 'pages'}): own ${own}, near ${near}, unsure ${unsure}, page ${page}, none ${none}`,
+    ),
+    ...uncounted.map((path) => `Not counted: ${path}.`),
+  ];
+}
+
 export function formatReport(report: SiteReport): string[] {
   const { commit, id } = report.bundle;
   return [
@@ -83,6 +93,10 @@ export function formatReport(report: SiteReport): string[] {
       report.marks.map(
         ({ path, mark }) => `${path}: data-cms=${JSON.stringify(mark)}`,
       ),
+    ),
+    ...section(
+      "Fields on the sampled pages, by what the page answers for each (own: an element shows it; near: its part does; unsure: the element may be another field's; page: no place; none: nothing of its document)",
+      coverageLines(report),
     ),
     '',
     'Not checked: whether every text on a page can be found or is marked. Click through your pages to see it.',
