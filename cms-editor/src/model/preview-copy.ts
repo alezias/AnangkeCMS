@@ -295,7 +295,7 @@ export function createPreviewCopies(deps: {
     }
   }
 
-  const holding = () => [...held.values()].some((holds) => holds.length > 0);
+  const holding = () => [...held.values()].flat().length > 0;
 
   return {
     async make(drafts) {
@@ -382,9 +382,9 @@ export function createPreviewCopies(deps: {
       return back !== undefined;
     },
     marks: () =>
-      [...sent.values()].flatMap(({ holds }) =>
-        holds.flatMap(({ error }) => error ?? []),
-      ),
+      [...sent.values()]
+        .flatMap(({ holds }) => holds)
+        .flatMap(({ error }) => error ?? []),
     toPage: (document, path, next) =>
       pagePathOf((next ? made : sent).get(document), path),
     toDraft: (document, path) => draftPathOf(sent.get(document), path),

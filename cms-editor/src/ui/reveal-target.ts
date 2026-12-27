@@ -9,6 +9,10 @@ import { type Extent, fitsBand, landingShift } from '../model/landing.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
+/** What is not a field's own control: its Undo, and the button that opens a folded help text. The focus is never put on one of
+ *  them, since what is typed next would be lost. */
+export const NOT_A_FIELD_CONTROL = '.undo, .field-description-toggle';
+
 /** The element in `root` with this id (a form is looked up in its own tree, not in the page). */
 function byId(root: HTMLElement, id: string): HTMLElement | undefined {
   return [...root.querySelectorAll<HTMLElement>('[id]')].find(
@@ -36,12 +40,13 @@ function isReachable(control: HTMLElement, container: HTMLElement): boolean {
   return true;
 }
 
-/** The first control of a container that can take the focus, not counting the toggle and the buttons of a list row, nor the
- *  field's Undo, which a press of Enter would use; else its own summary, legend or row toggle, which takes it by script. */
+/** The first control of a container that can take the focus, not counting the buttons of a list row, nor the field's Undo or
+ *  the toggle of its help text, which a press of Enter would use; else its own summary, legend or row toggle, which takes it
+ *  by script. */
 function firstControlOf(container: HTMLElement): HTMLElement | undefined {
   const found = [...container.querySelectorAll<HTMLElement>(CONTROLS)].find(
     (control) =>
-      control.closest('.row-head, .undo') === null &&
+      control.closest(`.row-head, ${NOT_A_FIELD_CONTROL}`) === null &&
       (control.parentElement !== container || control.tagName !== 'SUMMARY')
         ? isReachable(control, container)
         : false,
@@ -111,7 +116,9 @@ export function targetOf(
   if (row !== undefined) {
     const control = row.matches(CONTROLS)
       ? row
-      : row.querySelector<HTMLElement>(`:is(${CONTROLS}):not(.undo)`);
+      : row.querySelector<HTMLElement>(
+          `:is(${CONTROLS}):not(${NOT_A_FIELD_CONTROL})`,
+        );
     if (control !== null) return answerOf(root, control);
   }
   const jsonControls = [

@@ -4,12 +4,16 @@
 // e2e and browser configs stay separate and are not listed here.
 // Vitest reads coverage options only from the root config, so the renderer's
 // include, exclusions and floors (formerly in its own vitest.config.ts) live here.
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import { UNIT_PROJECTS } from './vitest.projects.ts';
 
 export default defineConfig({
   test: {
     projects: UNIT_PROJECTS,
+    // At most five workers, so several test runs at once on one machine do not
+    // run out of memory. On smaller machines one core is left free.
+    maxWorkers: Math.max(1, Math.min(5, availableParallelism() - 1)),
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

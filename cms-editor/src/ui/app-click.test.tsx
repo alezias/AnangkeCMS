@@ -22,6 +22,8 @@ const VIEW: ShellView = {
   frameSrc: undefined,
   frameLoads: 0,
   frameText: undefined,
+  frameWaits: true,
+  firstBuild: false,
   unanswered: false,
   loading: false,
   path: '/blog',

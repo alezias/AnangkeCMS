@@ -536,10 +536,11 @@ button.drawer-open {
   animation: progress-turn 1.4s linear infinite;
 }
 
-/* The line along the top edge of the bar while Save or Publish is busy: a 3 px accent line passes once in 2.4 s, from the left
-   edge to the right, and starts 300 ms after the work, so a quick save shows none. Its ends are faded, so the start and the
-   wrap are never seen. It takes no room, and a screen reader does not read it. */
-.bar-body:has(> .save-actions > button[aria-busy="true"])::before {
+/* The line along the top edge of the bar while Save or Publish is busy, and of the preview's wait: a 3 px accent line passes once
+   in 2.4 s, from the left edge to the right, and starts 300 ms after the work, so a quick save shows none. Its ends are faded, so
+   the start and the wrap are never seen. It takes no room, and a screen reader does not read it. */
+.bar-body:has(> .save-actions > button[aria-busy="true"])::before,
+.preview-starting::before {
   content: "";
   position: absolute;
   top: 0;
@@ -557,7 +558,8 @@ button.drawer-open {
     animation: progress-fade 1.8s ease-in-out infinite;
   }
 
-  .bar-body:has(> .save-actions > button[aria-busy="true"])::before {
+  .bar-body:has(> .save-actions > button[aria-busy="true"])::before,
+  .preview-starting::before {
     width: 100%;
     animation: progress-line-fade 1.8s ease-in-out 300ms infinite backwards;
   }
@@ -846,8 +848,10 @@ button > svg {
   outline-offset: 0;
 }
 
-/* While the cover shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight. */
-.preview-box[data-clicks="edit"]:has(.preview-cover)::after {
+/* While the cover or the wait shows, the edge is hidden: the cover's rounded corners would leave the outline's corners in sight,
+   and nothing can be clicked yet. */
+.preview-box[data-clicks="edit"]:has(.preview-cover)::after,
+.preview-box[data-clicks="edit"]:has(.preview-starting)::after {
   display: none;
 }
 
@@ -883,6 +887,117 @@ button > svg {
 /* The cover's buttons are 44 px high on any pointer, the size of a touch target. */
 .preview-cover .cover-action {
   min-height: 2.75rem;
+}
+
+/* The wait while the site opens: the shape of a page, its blocks pulsing slowly, the moving line of the status bar on top, and
+   a pill that says what is waited for. The pill sits at the top, where a narrow window still shows it. The wait covers the frame
+   until the page is drawn, then fades out. Under reduced motion the blocks stay still, and the line behaves as the bar's. */
+.preview-starting {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.preview-starting.leaving {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* The blocks dip to half strength, not to the progress bar's quarter, so their edges stay clear at the lowest point of the pulse. */
+@keyframes starting-fade {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .preview-starting {
+    transition:
+      opacity 0.25s,
+      visibility 0.25s;
+  }
+
+  .starting-shape i {
+    animation: starting-fade 1.8s ease-in-out infinite;
+  }
+}
+
+.starting-shape {
+  position: absolute;
+  top: 5rem;
+  right: 1.5rem;
+  left: 1.5rem;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 1.25rem;
+  opacity: 0.5;
+}
+
+.starting-shape i {
+  display: block;
+  border-radius: 6px;
+  background: var(--ink-muted);
+}
+
+.starting-menu {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.starting-menu i {
+  width: 5rem;
+  height: 1rem;
+}
+
+.starting-title {
+  width: 60%;
+  height: 1.5rem;
+}
+
+.starting-text {
+  width: 44%;
+  height: 0.75rem;
+}
+
+.starting-button {
+  width: 6.5rem;
+  height: 1.75rem;
+  border-radius: 99px;
+}
+
+.starting-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.starting-cards i {
+  height: 4.5rem;
+}
+
+.starting-pill {
+  position: absolute;
+  left: 50%;
+  top: 0.75rem;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.3rem 0.9rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
 }
 
 .preview-stage iframe {
@@ -1838,6 +1953,10 @@ footer select:hover {
 .refused-heading {
   font-weight: 600;
   color: var(--danger);
+}
+
+.refused .drawer-ask {
+  padding-inline: 0;
 }
 
 .refused-document {

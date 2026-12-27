@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { getViteConfig } from 'astro/config';
 
@@ -26,6 +27,9 @@ export default getViteConfig(
     },
     test: {
       include: ['src/**/*.test.ts'],
+      // The root unit run (vitest.config.ts) sets the same cap. Vitest refuses a run whose projects differ in
+      // maxWorkers, and this project does not inherit the root setting.
+      maxWorkers: Math.max(1, Math.min(5, availableParallelism() - 1)),
       restoreMocks: true,
       environmentOptions: {
         happyDOM: {

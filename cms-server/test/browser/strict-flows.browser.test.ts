@@ -121,7 +121,14 @@ describe('flows on a document of a strict schema', () => {
         'true',
       );
 
-      await said.locator('.refused-document button').click();
+      // Discard asks first: Cancel keeps the draft and gives the focus back.
+      const discard = said.locator('.refused-document button');
+      await discard.click();
+      await said.locator('.drawer-ask .drawer-cancel').click();
+      await browserExpect(discard).toBeFocused();
+      await discard.click();
+      await said.locator('.drawer-ask .btn-danger-filled').click();
+      await browserExpect(saveButton(page)).toBeFocused();
       await browserExpect(messages(page)).toHaveCount(0);
       await browserExpect(publishButton(page)).not.toHaveAttribute(
         'aria-disabled',
