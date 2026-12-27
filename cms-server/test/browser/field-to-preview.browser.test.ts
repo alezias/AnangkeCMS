@@ -417,6 +417,23 @@ describe('click-to-field and show in preview in the editor', () => {
               window as unknown as { __PREVIEW_BRIDGE_DEBUG__?: boolean }
             ).__PREVIEW_BRIDGE_DEBUG__ = true;
           });
+          // The editor's own page records each probe answer that reaches it, so the test can wait for one.
+          await context.addInitScript(() => {
+            if (window.parent !== window) return;
+            const answers: { path: unknown; complete: unknown }[] = [];
+            (
+              window as unknown as { probeAnswers: typeof answers }
+            ).probeAnswers = answers;
+            window.addEventListener('message', (event) => {
+              const data = event.data as {
+                type?: unknown;
+                path?: unknown;
+                complete?: unknown;
+              } | null;
+              if (data?.type === 'preview:shown')
+                answers.push({ path: data.path, complete: data.complete });
+            });
+          });
           const page = await context.newPage();
           const keys: string[] = [];
           page.on('console', (message) => {
@@ -464,6 +481,20 @@ describe('click-to-field and show in preview in the editor', () => {
             (window as unknown as { __swapMarker?: string }).__swapMarker =
               'old';
           });
+          // The swap stops the node at once, so a probe still in flight is refused, and the old page probes again when
+          // its next render lands. The swap therefore waits for the answer of the probe it counts.
+          await page.waitForFunction(
+            (path) =>
+              (
+                window as unknown as {
+                  probeAnswers: { path: unknown; complete: unknown }[];
+                }
+              ).probeAnswers.some(
+                (answer) => answer.path === path && answer.complete === true,
+              ),
+            `/${POST}`,
+            { timeout: 30_000 },
+          );
 
           expect(
             await running.supervisor.swap({
@@ -509,7 +540,27 @@ describe('click-to-field and show in preview in the editor', () => {
             () => expect(probes).toHaveLength(probesBefore + 1),
             { timeout: 30_000 },
           );
-          await page.waitForLoadState('networkidle');
+          // The new page's probe has answered. A probe the bridge queued behind that answer starts in its idle work, and
+          // idle callbacks with the same timeout run in the order they were made: a callback made here, with the bridge's
+          // timeout, runs after it. The timeout lets it run on a busy page, as the bridge's own idle callbacks do.
+          await page.waitForFunction(
+            (path) =>
+              (
+                window as unknown as {
+                  probeAnswers: { path: unknown; complete: unknown }[];
+                }
+              ).probeAnswers.filter(
+                (answer) => answer.path === path && answer.complete === true,
+              ).length >= 2,
+            `/${POST}`,
+            { timeout: 30_000 },
+          );
+          await frame.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                window.requestIdleCallback(() => resolve(), { timeout: 100 });
+              }),
+          );
           expect(probes).toHaveLength(probesBefore + 1);
         } finally {
           await context.close();
