@@ -533,8 +533,11 @@ export function createShell(deps: ShellDeps): Shell {
   let liftDue = false;
   let cancelLift: (() => void) | undefined;
 
-  /** The add the preview is still to go to. Adds are numbered so that the page goes to each one once. */
-  let goal: { document: string; at: FieldPath; sent?: boolean } | undefined;
+  /** The add the preview is still to go to, and the first draft that carried it to the page. Adds are numbered so that
+   *  the page goes to each one once. */
+  let goal:
+    | { document: string; at: FieldPath; draftId?: number | undefined }
+    | undefined;
   let adds = 0;
   /** What the page is to show for the rows added since the last save. */
   function addedItems(made: PreviewCopies): AddedItem[] {
@@ -564,14 +567,18 @@ export function createShell(deps: ShellDeps): Shell {
         go: goes ? adds : undefined,
       };
     });
-    if (goal) goal.sent = true;
     return items.filter((item) => item.tag || item.go);
   }
 
   const controller = createPreviewController({
     post(message) {
       const target = frameWindow();
-      if (message.type === 'preview:draft') copies?.posted();
+      if (message.type === 'preview:draft') {
+        copies?.posted();
+        // Only the pending add has the newest number: one built into a draft before it does not count.
+        if (goal && message.added?.some((item) => item.go === adds))
+          goal.draftId ??= message.draftId;
+      }
       if (target !== undefined && previewOrigin !== undefined)
         target.postMessage(
           copies === undefined ? message : forPage(message, copies),
@@ -687,6 +694,9 @@ export function createShell(deps: ShellDeps): Shell {
         heldAnswer = event;
       return;
     }
+    // These are the positions of the draft that carried the add, or of a later one: the page has gone there.
+    if ((event.draftId ?? 0) >= (goal?.draftId ?? Number.POSITIVE_INFINITY))
+      goal = undefined;
     const next = shownFieldsOf(event.path, event.documents, event.complete);
     shown.value = next;
     evidence.value = event.complete ? next : undefined;
@@ -776,8 +786,6 @@ export function createShell(deps: ShellDeps): Shell {
         });
         return;
       case 'shown':
-        // The page has its positions, so it has gone where the last add was.
-        if (goal?.sent) goal = undefined;
         acceptShown(event);
         return;
       case 'click': {
