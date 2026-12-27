@@ -46,6 +46,24 @@ type NamesByCollection = ReadonlyMap<
   ReadonlyMap<string, DocumentListItem>
 >;
 
+/** The name a message shows for a document, as its form does, and never its key: the list's name, else one from the
+ *  draft's own fields (a new document is in no list), else one from its id. A Markdown draft holds its fields in `data`. */
+export function shownName(
+  key: string,
+  listed: string | undefined,
+  draft: unknown,
+): string {
+  if (listed !== undefined) return listed;
+  const markdown =
+    typeof draft === 'object' &&
+    draft !== null &&
+    'data' in draft &&
+    'body' in draft &&
+    typeof draft.body === 'string' &&
+    Object.keys(draft).length === 2;
+  return documentName(key, markdown ? draft.data : draft);
+}
+
 export function createDocumentNames(read: CollectionReader): DocumentNames {
   const names = signal<NamesByCollection>(new Map());
   const itemOf = (key: string): DocumentListItem | undefined => {

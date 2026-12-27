@@ -145,7 +145,7 @@ describe('save workflow', () => {
     });
     await workflow.publish();
     const english = workflow.messages.value.map((message) => message.text);
-    expect(english).toStrictEqual([en.publishOverwrote('blog/a', 'abcdef0')]);
+    expect(english).toStrictEqual([en.publishOverwrote('A', 'abcdef0')]);
     texts = es;
     expect(
       workflow.messages.value.map((message) => message.text),
@@ -153,7 +153,7 @@ describe('save workflow', () => {
     await workflow.publish();
     expect(
       workflow.messages.value.map((message) => message.text),
-    ).toStrictEqual([es.publishOverwrote('blog/a', 'abcdef0')]);
+    ).toStrictEqual([es.publishOverwrote('A', 'abcdef0')]);
   });
   it('refuses a document of a page whose newest render failed, and saves the other dirty documents', async () => {
     const store = createDraftStore();
@@ -185,7 +185,7 @@ describe('save workflow', () => {
       }),
     );
     expect(workflow.messages.value).toEqual([
-      { level: 'ok', text: en.savedToo(['blog/a']) },
+      { level: 'ok', text: en.savedToo(['A']) },
       renderFailedMessage('landing/product'),
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
@@ -1125,7 +1125,7 @@ describe('save workflow: required fields', () => {
     );
     // What was saved is said first, so the refusal does not read as if nothing had been.
     expect(workflow.messages.value).toEqual([
-      { level: 'ok', text: en.savedToo(['blog/b']) },
+      { level: 'ok', text: en.savedToo(['B']) },
       requiredEmptyMessage('blog/a'),
     ]);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
@@ -1221,7 +1221,7 @@ describe('save workflow: required fields', () => {
       }),
     );
     expect(workflow.messages.value).toEqual([
-      { level: 'ok', text: en.savedToo(['blog/b']) },
+      { level: 'ok', text: en.savedToo(['B']) },
       { level: 'error', field: 'blog/a', text: 'Which one? 1250 · 1.25' },
     ]);
     expect(workflow.canSave.value).toBe(true);
@@ -1962,7 +1962,42 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     expect(removed).toHaveBeenCalledWith('blog/a');
     expect(refresh).toHaveBeenCalled();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'ok', text: 'Deleted blog/a.' },
+      { level: 'ok', text: 'Deleted B.' },
+    ]);
+  });
+
+  it('reads the lists of the referrers before it names them', async () => {
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r2', value: { name: 'Ana Draft' } });
+    const fetchImpl = serverAnswering(
+      Response.json(
+        {
+          error: 'referenced-by',
+          document: 'authors/ana',
+          referrers: ['blog/blog-1'],
+        },
+        { status: 409 },
+      ),
+    );
+    const listed = new Map([['authors/ana', 'Ana Torres']]);
+    const readNames = vi.fn(async (keys: readonly string[]) => {
+      for (const key of keys) listed.set(key, 'First post');
+    });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      nameOf: (key) => listed.get(key),
+      readNames,
+    });
+    await workflow.remove('authors/ana');
+    expect(readNames.mock.calls).toStrictEqual([[['blog/blog-1']]]);
+    expect(
+      workflow.messages.value.map((message) => message.text),
+    ).toStrictEqual([
+      'Ana Torres is used by First post. Remove those references, then delete again.',
     ]);
   });
 
@@ -1994,7 +2029,7 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     expect(workflow.messages.value).toStrictEqual([
       {
         level: 'error',
-        text: 'authors/ana is used by blog/blog-1, blog/blog-2. Remove those references, then delete again.',
+        text: 'Ana is used by Blog 1, Blog 2. Remove those references, then delete again.',
         field: 'authors/ana',
       },
     ]);
@@ -2051,7 +2086,7 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     });
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+      { level: 'error', text: existsText('New'), field: 'blog/new' },
     ]);
     expect(store.entry('blog/new')?.peek().dirty).toBe(true);
   });
@@ -2078,7 +2113,7 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     });
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+      { level: 'error', text: existsText('New'), field: 'blog/new' },
     ]);
     expect(workflow.conflicts.value).toStrictEqual([]);
   });
@@ -2661,7 +2696,7 @@ describe('save workflow: undo of saved changes', () => {
     expect(workflow.messages.value).toStrictEqual([
       {
         level: 'error',
-        text: 'blog/a is used by blog/c. Remove those references, then undo again.',
+        text: 'A is used by C. Remove those references, then undo again.',
       },
     ]);
   });

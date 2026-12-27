@@ -957,3 +957,67 @@ describe('undoFailureMessages', () => {
     ]);
   });
 });
+
+describe('the name of a document in a message', () => {
+  const nameOf = (key: string) => `“${key.toUpperCase()}”`;
+  const referred = (code: 'save' | 'delete' | 'publish') => ({
+    status: 409,
+    code: 'referenced-by' as const,
+    body: {
+      error: 'referenced-by' as const,
+      document: 'a/one',
+      referrers: ['b/two'],
+    },
+    kind: 'http' as const,
+    text: code,
+  });
+
+  it('names both documents of a refusal for a document in use', () => {
+    const names = ['“A/ONE”', ['“B/TWO”']] as const;
+    expect(
+      saveFailureMessages(referred('save'), new Set(), en, nameOf)[0]?.text,
+    ).toBe(en.referencedBySave(...names));
+    expect(deleteFailureMessages(referred('delete'), en, nameOf)[0]?.text).toBe(
+      en.referencedByDelete(...names),
+    );
+    expect(
+      publishFailureMessages(referred('publish'), en, nameOf)[0]?.text,
+    ).toBe(en.referencedByPublish(...names));
+  });
+
+  it('names the documents a publish overwrote or found renamed, and leaves the file paths', () => {
+    expect(
+      publishWarnings(
+        {
+          commit: 'c',
+          overwritten: [{ key: 'a/one', commit: 'abcdef0123' }],
+          renamed: [{ key: 'b/two', from: 'x.md', to: 'y.md' }],
+        },
+        en,
+        nameOf,
+      ).map((message) => message.text),
+    ).toStrictEqual([
+      en.publishOverwrote('“A/ONE”', 'abcdef0'),
+      en.publishRenamed('“B/TWO”', 'x.md', 'y.md'),
+    ]);
+  });
+
+  it('names the document of each line of a publish that found it invalid', () => {
+    expect(
+      publishFailureMessages(
+        {
+          status: 422,
+          code: 'invalid',
+          body: {
+            error: 'invalid',
+            errors: [{ key: 'a/one', path: ['title'], message: 'Required' }],
+          },
+          kind: 'http',
+          text: '',
+        },
+        en,
+        nameOf,
+      )[0]?.text,
+    ).toBe('“A/ONE”: title: Required');
+  });
+});

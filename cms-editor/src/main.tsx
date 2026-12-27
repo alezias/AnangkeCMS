@@ -2,6 +2,7 @@
 // into data-site (cms-server/src/editor/dist.ts). The editor's language is resolved and loaded before the first render.
 // Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
+import { collectionOfKey } from 'cms-contract';
 import { render } from 'preact';
 import { getCollection, getPublicImages, getSchema } from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
@@ -163,6 +164,13 @@ if (root) {
     },
     discarded: (key) => session.discarded?.(key),
     nameOf: (key) => names.nameOf(key),
+    readNames: (keys) =>
+      Promise.all(
+        keys.map((key) => {
+          const collection = collectionOfKey(key);
+          return collection === undefined ? [] : names.known(collection);
+        }),
+      ),
     reverted: (key) => {
       session.discarded?.(key);
       restoration.discard(key);
