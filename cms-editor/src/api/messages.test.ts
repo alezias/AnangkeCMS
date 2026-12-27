@@ -509,6 +509,23 @@ describe('publishFailureMessages', () => {
     ]);
   });
 
+  it('says a multi-line first error after the message, with its line breaks', async () => {
+    expect(
+      publishFailureMessages(
+        await publishRefusedWith(424, {
+          error: 'build-failed',
+          message: 'The candidate did not build, so nothing was published.',
+          firstError: 'Error: check failed\n- entries/a.md: title is missing',
+        }),
+      ),
+    ).toEqual([
+      {
+        level: 'error',
+        text: 'The candidate did not build, so nothing was published. First error: Error: check failed\n- entries/a.md: title is missing',
+      },
+    ]);
+  });
+
   it('shows the message of a 424 build-failed alone when it has no first error', async () => {
     expect(
       publishFailureMessages(

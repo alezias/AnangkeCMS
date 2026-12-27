@@ -1964,6 +1964,11 @@ footer select:hover {
   color: var(--danger);
 }
 
+/* A line keeps the line breaks of its text: a failed build's error is several lines, as the site printed them. */
+.save-message {
+  white-space: pre-line;
+}
+
 .refused .drawer-ask {
   padding-inline: 0;
 }

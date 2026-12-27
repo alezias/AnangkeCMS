@@ -375,7 +375,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `publish-failed` | 500 | `message` | An unexpected error inside a publish, or `cms/work` moved during the push (the commit is then on the remote and the save stays on `cms/work`) |
 | `publish-in-progress` | 409 | `message` | A publish is running: a save or a second publish is refused, nothing written |
 | `remote-moved` | 409 | `message` | The remote moved while a candidate built; publish again |
-| `build-failed` | 424 | `message`, `firstError` | The candidate did not build; nothing was pushed |
+| `build-failed` | 424 | `message`, `firstError` | The candidate did not build; nothing was pushed. `message` is the sentence; `firstError` is the error, with the lines under it (at most 10 lines and 1,000 characters, redacted) |
 | `media-type` | 415 | `message` | An upload whose type is not PNG, JPEG, WebP, AVIF or GIF |
 | `media-size` | 413 | `message` | An upload over 10 MB |
 | `media-unreadable` | 415 | `message` | Bytes that are not an image the CMS can read: also an empty body, SVG, TIFF and a decompression bomb |

@@ -516,9 +516,10 @@ export function createPublish({
   async function buildAndPush(plan: Squashed): Promise<PublishAnswer> {
     const built = await builds.buildCandidate(plan.commit);
     if (built.kind === 'failed')
+      // The error is the first error, which the answer carries apart from the message: the message does not repeat it.
       throw new PublishFailure(
         'build-failed',
-        `The candidate did not build, so nothing was published: ${built.error}`,
+        'The candidate did not build, so nothing was published.',
         built.error,
       );
     const { candidate } = built;

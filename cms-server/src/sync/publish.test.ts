@@ -1645,8 +1645,7 @@ describe('createPublish: the candidate build', () => {
   });
 
   it('a failed build answers 424 with its first error, marks the status failed, and pushes nothing', async () => {
-    const message =
-      'The candidate did not build, so nothing was published: src/pages/a.astro: Unexpected token';
+    const message = 'The candidate did not build, so nothing was published.';
     const { publish, events, status, trigger, builds } = rig({
       buildCheck: 'always',
       build: () => ({

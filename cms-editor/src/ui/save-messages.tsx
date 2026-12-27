@@ -35,6 +35,7 @@ export function SaveMessages(props: SaveMessagesProps) {
       {others.map((message, index) => (
         <p
           key={`${index}:${message.text}`}
+          class="save-message"
           role={message.level === 'error' ? 'alert' : 'status'}
           title={message.title}
         >

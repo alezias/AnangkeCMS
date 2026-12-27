@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { GitError } from '../git/exec.ts';
+import { GitError, redact } from '../git/exec.ts';
 import type { RepoTx } from '../git/ops.ts';
 import { type Logger, logger } from '../log.ts';
 import type {
@@ -367,15 +367,41 @@ function firstErrorOf(
 // A thrown error as the runtime prints it: `Error: message`, `TypeError: message` or `Error [CODE]: message`.
 const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z0-9_]+\])?: /;
 
-// The line that names the reason, for a build that failed without a located error: a thrown error first, because it
-// carries the cause (`documents.json not written: ...`) and a line like `An unhandled error occurred` only says that
-// something failed. Otherwise the first line that mentions an error.
+// A stack line of a thrown error, `at …`.
+const STACK_LINE = /^at /;
+
+// What a build error keeps of the output: a site's own check can print a long list under its error.
+const ERROR_LINES = 10;
+const ERROR_CHARACTERS = 1000;
+
+// The reason a build printed, for a build that failed without a located error: a thrown error first, because it carries
+// the cause (`documents.json not written: ...`) and a line like `An unhandled error occurred` only says that something
+// failed. Otherwise the first line that mentions an error. The lines that belong to that line come with it: the indented
+// ones and the stack lines, up to a blank line or the next unindented line. The text is redacted, then cut.
 function errorLineOf(output: string): string | undefined {
-  const lines = cleanLines(output);
-  return (
-    lines.find((line) => THROWN_ERROR.test(line)) ??
-    lines.find((line) => /\berror\b/i.test(line))
-  );
+  const lines = output.replace(COLOUR_CODE, '').split(/\r?\n/);
+  const thrown = lines.findIndex((line) => THROWN_ERROR.test(line.trim()));
+  const head =
+    thrown === -1 ? lines.findIndex((line) => /\berror\b/i.test(line)) : thrown;
+  if (head === -1) return undefined;
+  const block = [(lines[head] ?? '').trim()];
+  // One line more than the kept ones is read, so that a cut is seen.
+  for (const line of lines.slice(head + 1, head + 1 + ERROR_LINES)) {
+    if (line.trim() === '') break;
+    if (!/^\s/.test(line) && !STACK_LINE.test(line.trim())) break;
+    block.push(line.trim());
+  }
+  return cutOf(redact(block.join('\n')));
+}
+
+// The text cut to ERROR_LINES lines and ERROR_CHARACTERS characters, with "…" at the end where it is cut. Redacted before
+// this, so a cut cannot leave the start of a secret.
+function cutOf(text: string): string {
+  const lines = text.split('\n');
+  const characters = [...lines.slice(0, ERROR_LINES).join('\n')];
+  if (lines.length <= ERROR_LINES && characters.length <= ERROR_CHARACTERS)
+    return text;
+  return `${characters.slice(0, ERROR_CHARACTERS - 1).join('')}…`;
 }
 
 function exitMessage({ code, signal }: BuildExit): string {
@@ -389,9 +415,9 @@ function logOf({ commit, bundleId }: BuildJob, outcome: Outcome): string {
 
 function describeError(error: BuildError | null): string {
   if (error === null) return 'The build failed';
-  return error.file === null
-    ? error.message
-    : `${error.file}: ${error.message}`;
+  // The log's line is one line: a multi-line error is named by its first line.
+  const message = error.message.split('\n', 1)[0] ?? '';
+  return error.file === null ? message : `${error.file}: ${message}`;
 }
 
 function messageOf(error: unknown): string {
