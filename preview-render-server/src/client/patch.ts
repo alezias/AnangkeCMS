@@ -253,15 +253,16 @@ function syncIslandAttributes(live: Element, next: Element): void {
  *  child has only `data-uniqueclass`. Two renders of the same page would never be equal with it, so the name is cut
  *  from the `class` and `data-uniqueclass` attributes of each such element (the component writes it nowhere else).
  *  The attribute API is used because an svg element has a read-only `className`. Other attributes, text, links inside
- *  the element and other elements are not touched, and a class a site chose itself (`uniqueClass`) is not in that
- *  form and still counts as a change. */
+ *  the element and other elements are not touched. A site's own class of that form, not followed by a hyphen (a
+ *  `uniqueClass` such as `astro-swiper-home`), is cut too, so a change of that name alone is not seen: the cut only
+ *  serves the comparison, and any other change of the page still counts. */
 function cutGeneratedClass(element: Element): void {
   for (const name of ['class', 'data-uniqueclass']) {
     const value = element.getAttribute(name);
     if (value)
       element.setAttribute(
         name,
-        value.replace(/astro-swiper-[\da-z]{1,9}\b/g, ''),
+        value.replace(/astro-swiper-[\da-z]{1,9}(?![\w-])/g, ''),
       );
   }
 }

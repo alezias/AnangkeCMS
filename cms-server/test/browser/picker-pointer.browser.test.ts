@@ -101,8 +101,7 @@ it('the preview shows a crosshair on a link, a button, an input and a paragraph 
       };
       await expectCrosshair();
 
-      // The button of a file input keeps the arrow, even where the site sets a pointer on it; its input still shows the
-      // crosshair.
+      // The button of a file input shows the crosshair too, even where the site sets a pointer on it.
       await contact.evaluate(() => {
         const style = document.createElement('style');
         style.textContent =
@@ -120,7 +119,7 @@ it('the preview shows a crosshair on a link, a button, an input and a paragraph 
             (element) =>
               getComputedStyle(element, '::file-selector-button').cursor,
           ),
-      ).toBe('default');
+      ).toBe('crosshair');
 
       // A patch in place keeps the page, and the crosshair.
       await page

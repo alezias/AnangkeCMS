@@ -111,7 +111,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   a limit:
   - *Bridge size* (`src/client/bridge-size.test.ts`, a unit test): the bridge
     is bundled and gzipped; it must stay under its byte budget (measured
-    6644 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
+    6649 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
@@ -121,7 +121,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the other copies of its document; raised from 1650).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 8710 B gzipped (measured 8704 B;
+    first page that takes them, stays under 8710 B gzipped (measured 8720 B;
     raised from 8420 for the question a resting mouse pointer asks, and from
     8550 for where each item added since the last save is, or would be, on the
     page).

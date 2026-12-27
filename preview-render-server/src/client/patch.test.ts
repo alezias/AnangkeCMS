@@ -283,6 +283,18 @@ describe('outside the regions', () => {
     expect(patcher.patch(render('hero-slider')).changed).toEqual(['body']);
   });
 
+  it('does not cut a site class whose name runs on past the generated form with a hyphen', () => {
+    const render = (name: string) =>
+      page(
+        '<title>t</title>',
+        `<div class="swiper ${name}">slides</div>${region('a', '<p>x</p>')}`,
+      );
+    patcher.patch(render('astro-swiper-red-card'));
+    expect(patcher.patch(render('astro-swiper-blue-card')).changed).toEqual([
+      'body',
+    ]);
+  });
+
   it('cuts a generated carousel class of four characters as it cuts one of nine', () => {
     const render = (id: string, text: string) =>
       page(
