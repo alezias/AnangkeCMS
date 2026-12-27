@@ -247,20 +247,21 @@ function syncIslandAttributes(live: Element, next: Element): void {
   }
 }
 
-/** The `astro-swiper` component names its carousel with a new class on every render, `astro-swiper-` and nine
- *  characters of `[0-9a-z]`: on the carousel element, with a copy in `data-uniqueclass`, and on the wrapper `div` of
- *  its variant without a custom element, where the carousel child has only `data-uniqueclass`. Two renders of the
- *  same page would never be equal with it, so the name is cut from the `class` and `data-uniqueclass` attributes of
- *  each such element (the component writes it nowhere else). The attribute API is used because an svg element has a
- *  read-only `className`. Other attributes, text, links inside the element and other elements are not touched, and
- *  a class a site chose itself (`uniqueClass`) is not in that form and still counts as a change. */
+/** The `astro-swiper` component names its carousel with a new class on every render: `astro-swiper-` and one to nine
+ *  characters of `[0-9a-z]`, the random part being `toString(36)` cut at nine. It sits on the carousel element, with a
+ *  copy in `data-uniqueclass`, and on the wrapper `div` of its variant without a custom element, where the carousel
+ *  child has only `data-uniqueclass`. Two renders of the same page would never be equal with it, so the name is cut
+ *  from the `class` and `data-uniqueclass` attributes of each such element (the component writes it nowhere else).
+ *  The attribute API is used because an svg element has a read-only `className`. Other attributes, text, links inside
+ *  the element and other elements are not touched, and a class a site chose itself (`uniqueClass`) is not in that
+ *  form and still counts as a change. */
 function cutGeneratedClass(element: Element): void {
   for (const name of ['class', 'data-uniqueclass']) {
     const value = element.getAttribute(name);
     if (value)
       element.setAttribute(
         name,
-        value.replace(/astro-swiper-[\da-z]{9}\b/g, ''),
+        value.replace(/astro-swiper-[\da-z]{1,9}\b/g, ''),
       );
   }
 }
