@@ -412,6 +412,7 @@ document.addEventListener('cms:updated', formatPrices);
 - **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
+- **A client directive of the site's own** (such as `client:interaction`, added by an integration) is not supported: a page that uses one fails to render in the preview.
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload. A script of your own can run again after an edit: see [`cms:updated`](#scripts-that-run-again-after-an-edit-cmsupdated).
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.
 - **Chrome, Edge and Brave show the preview.** Safari does not. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it.

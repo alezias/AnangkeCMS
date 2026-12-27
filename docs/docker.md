@@ -50,6 +50,7 @@ The image has the packages of `sample-site`. A site's image adds the others with
 
 Known limits:
 
+- `npm run site:report` does not run in the image: run it in a checkout of this repository.
 - The versions come from the ranges in `package.json`, not from the site's lockfile.
 - A package the image already has keeps the image's version, whatever range the site names.
 - A package at a local path (`file:`, `link:`, `workspace:`, a folder) is refused.
