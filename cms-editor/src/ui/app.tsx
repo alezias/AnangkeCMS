@@ -1187,6 +1187,7 @@ export function App({
             }
             noPage={view.noPage === true}
             renderFailure={view.renderFailure}
+            rendered={view.renderedPath !== undefined || view.lastValid}
             onHomePage={() => shell.openPage(withBase(base?.value, '/'))}
             strings={strings}
             nameOf={nameOf}
@@ -1448,6 +1449,7 @@ export function App({
           toggleRef: panelToggle,
         }}
         {...(preview === undefined ? {} : { preview })}
+        firstBuild={view.firstBuild}
         note={note}
         question={
           question === undefined
