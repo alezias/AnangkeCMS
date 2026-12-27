@@ -185,7 +185,7 @@ export function FieldFrame({
       )}
       {preview?.hasBody === true && preview.result === 'size' && (
         <p class="note">
-          <span role="status">{strings.notAtThisSize}</span>
+          <span role="status">{strings.notAtThisSize}</span>{' '}
           <button
             type="button"
             class="field-description-toggle"

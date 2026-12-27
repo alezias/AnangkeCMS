@@ -2075,6 +2075,10 @@ footer select:hover {
   color: inherit;
 }
 
+.note > .field-description-toggle {
+  padding: 0;
+}
+
 .field-description.is-folded > .field-description-toggle {
   position: absolute;
   right: 0;
