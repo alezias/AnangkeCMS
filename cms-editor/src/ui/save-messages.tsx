@@ -43,7 +43,7 @@ export function SaveMessages(props: SaveMessagesProps) {
           role={message.level === 'error' ? 'alert' : 'status'}
           title={message.title}
         >
-          {message.field === undefined
+          {message.field === undefined || message.named
             ? message.text
             : `${props.nameOf?.(message.field) ?? message.field}: ${message.text}`}
         </p>

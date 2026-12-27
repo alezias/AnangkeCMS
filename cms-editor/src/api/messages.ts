@@ -14,6 +14,8 @@ export interface Message {
   readonly text: string;
   /** The key of the document whose form the message belongs next to. */
   readonly field?: string;
+  /** `text` itself names that document, so no name goes in front of it. */
+  readonly named?: true;
   /** The field of that document a refusal is about, by its path in the value. */
   readonly path?: readonly (string | number)[];
   /** The words of that field's name, which `text` starts with: the link to it. */
@@ -24,6 +26,11 @@ export interface Message {
 
 function at(level: MessageLevel, text: string, field?: string): Message {
   return field === undefined ? { level, text } : { level, text, field };
+}
+
+/** An error of one document whose sentence names it. */
+function naming(text: string, field: string): Message {
+  return { level: 'error', text, field, named: true };
 }
 
 /** How a message names a document. The caller gives the form's name; the default, the key, is for a caller with none. */
@@ -106,7 +113,7 @@ export function saveFailureMessages(
     return failureMessages(failure, strings, nameOf);
   return failure.body.documents
     .filter((doc) => created.has(doc.key))
-    .map((doc) => at('error', existsText(nameOf(doc.key), strings), doc.key));
+    .map((doc) => naming(existsText(nameOf(doc.key), strings), doc.key));
 }
 
 /** The messages of a failed request. */
@@ -148,16 +155,11 @@ function codedMessages(
       );
     case 'exists':
       return [
-        at(
-          'error',
-          existsText(nameOf(failure.body.key), strings),
-          failure.body.key,
-        ),
+        naming(existsText(nameOf(failure.body.key), strings), failure.body.key),
       ];
     case 'fixed-collection':
       return [
-        at(
-          'error',
+        naming(
           strings.saveFixedCollection(nameOf(failure.body.key)),
           failure.body.key,
         ),
@@ -172,8 +174,7 @@ function codedMessages(
       return [at('error', failure.body.message, failure.body.key)];
     case 'referenced-by':
       return [
-        at(
-          'error',
+        naming(
           referrersText(failure.body, 'save', strings, nameOf),
           failure.body.document,
         ),
@@ -222,8 +223,7 @@ export function deleteFailureMessages(
 ): Message[] {
   if (failure.code === 'referenced-by')
     return [
-      at(
-        'error',
+      naming(
         referrersText(failure.body, 'delete', strings, nameOf),
         failure.body.document,
       ),

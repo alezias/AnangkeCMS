@@ -2031,6 +2031,7 @@ describe('save workflow: delete, and a create whose id is taken', () => {
         level: 'error',
         text: 'Ana is used by Blog 1, Blog 2. Remove those references, then delete again.',
         field: 'authors/ana',
+        named: true,
       },
     ]);
   });
@@ -2086,7 +2087,12 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     });
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: existsText('New'), field: 'blog/new' },
+      {
+        level: 'error',
+        text: existsText('New'),
+        field: 'blog/new',
+        named: true,
+      },
     ]);
     expect(store.entry('blog/new')?.peek().dirty).toBe(true);
   });
@@ -2113,7 +2119,12 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     });
     await workflow.save();
     expect(workflow.messages.value).toStrictEqual([
-      { level: 'error', text: existsText('New'), field: 'blog/new' },
+      {
+        level: 'error',
+        text: existsText('New'),
+        field: 'blog/new',
+        named: true,
+      },
     ]);
     expect(workflow.conflicts.value).toStrictEqual([]);
   });

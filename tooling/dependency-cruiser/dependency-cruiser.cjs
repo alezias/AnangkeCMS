@@ -174,6 +174,8 @@ module.exports = {
           `${SRC}client/bridge\\.ts$`,
           `${SRC}overlay/(content-shim|image-service|data-proxy)\\.ts$`,
           `${SRC}start\\.ts$`,
+          // the page head's script: scripts/build.ts minifies it by path
+          '^cms-editor/src/theme-boot\\.js$',
           // the browser entry: scripts/build.ts bundles it by path
           '^cms-editor/src/main\\.tsx$',
           '^preview-render-server/sites/[^/]+\\.config\\.ts$',

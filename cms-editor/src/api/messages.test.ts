@@ -243,6 +243,7 @@ describe('failureMessages', () => {
         level: 'error',
         text: en.saveFixedCollection('pages/new'),
         field: 'pages/new',
+        named: true,
       },
     ]);
     expect(en.saveFixedCollection('pages/new')).toContain('"pages/new"');
@@ -259,6 +260,7 @@ describe('failureMessages', () => {
         level: 'error',
         text: 'authors/ana is used by blog/a, blog/b. Remove those references, then save again.',
         field: 'authors/ana',
+        named: true,
       },
     ]);
   });
@@ -275,6 +277,7 @@ describe('failureMessages', () => {
         level: 'error',
         text: 'authors/ana is used by blog/a. A developer has to change those first.',
         field: 'authors/ana',
+        named: true,
       },
     ]);
   });
@@ -743,7 +746,12 @@ describe('the texts of a new document and of a delete', () => {
       message: 'The file "src/content/blog/a.md" already exists',
     });
     expect(failureMessages(failure)).toStrictEqual([
-      { level: 'error', text: existsText('blog/a'), field: 'blog/a' },
+      {
+        level: 'error',
+        text: existsText('blog/a'),
+        field: 'blog/a',
+        named: true,
+      },
     ]);
   });
 
@@ -756,7 +764,12 @@ describe('the texts of a new document and of a delete', () => {
       ],
     });
     expect(saveFailureMessages(failure, new Set(['blog/new']))).toStrictEqual([
-      { level: 'error', text: existsText('blog/new'), field: 'blog/new' },
+      {
+        level: 'error',
+        text: existsText('blog/new'),
+        field: 'blog/new',
+        named: true,
+      },
     ]);
   });
 
@@ -789,6 +802,7 @@ describe('the texts of a new document and of a delete', () => {
         level: 'error',
         text: 'authors/ana is used by blog/a, blog/b. Remove those references, then delete again.',
         field: 'authors/ana',
+        named: true,
       },
     ]);
   });
@@ -1082,5 +1096,77 @@ describe('the name of a document in a message', () => {
         nameOf,
       )[0]?.text,
     ).toBe('“A/ONE”: title: Required');
+  });
+});
+
+describe('a message whose sentence names its document', () => {
+  const coded = (code: string, body: object) =>
+    ({
+      status: 409,
+      kind: 'http',
+      text: '',
+      code,
+      body: { error: code, ...body },
+    }) as ApiFailure;
+  const used = coded('referenced-by', {
+    document: 'blog/save',
+    referrers: ['blog/b'],
+  });
+  const conflict = coded('conflict', {
+    documents: [{ key: 'blog/save', revision: 'r' }],
+  });
+
+  it.each([
+    [
+      'a save of an id that is taken',
+      () => failureMessages(coded('exists', { key: 'blog/save' })),
+    ],
+    [
+      'a create answered with a conflict',
+      () => saveFailureMessages(conflict, new Set(['blog/save'])),
+    ],
+    [
+      'a save in a fixed collection',
+      () => failureMessages(coded('fixed-collection', { key: 'blog/save' })),
+    ],
+    [
+      'a save refused for a document in use',
+      () => saveFailureMessages(used, new Set()),
+    ],
+    [
+      'a delete refused for a document in use',
+      () => deleteFailureMessages(used),
+    ],
+  ])('says so for %s', (_what, messages) => {
+    expect(messages().map(({ field, named }) => [field, named])).toStrictEqual([
+      ['blog/save', true],
+    ]);
+  });
+
+  it.each([
+    [
+      'a delete of a document that changed',
+      () => deleteFailureMessages(conflict),
+    ],
+    [
+      'a refusal the server worded',
+      () =>
+        failureMessages(
+          coded('read-only', { key: 'blog/save', message: 'Cannot be edited' }),
+        ),
+    ],
+    [
+      'a warning of a save',
+      () =>
+        saveMessages({
+          revisions: {},
+          rebuild: false,
+          warnings: [{ key: 'blog/save', path: [], code: 'x' }],
+        }),
+    ],
+  ])('does not say so for %s', (_what, messages) => {
+    expect(messages().map(({ field, named }) => [field, named])).toStrictEqual([
+      ['blog/save', undefined],
+    ]);
   });
 });

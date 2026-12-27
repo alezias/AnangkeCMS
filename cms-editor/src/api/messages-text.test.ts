@@ -101,6 +101,7 @@ describe('save messages', () => {
         level: 'error',
         text: 'blog/a is used by x, y. Remove those references, then delete again.',
         field: 'blog/a',
+        named: true,
       },
     ]);
     expect(deleteFailureMessages(plain('network', 0))).toEqual([
@@ -127,6 +128,7 @@ describe('save messages', () => {
         level: 'error',
         text: '"blog/b" already exists. Pick another title.',
         field: 'blog/b',
+        named: true,
       },
     ]);
     expect(saveFailureMessages(plain('shape', 200), new Set())).toEqual([
@@ -202,6 +204,7 @@ describe('save messages', () => {
         level: 'error',
         text: '"blog/a" already exists. Pick another title.',
         field: 'blog/a',
+        named: true,
       },
     ]);
     expect(
@@ -217,6 +220,7 @@ describe('save messages', () => {
         level: 'error',
         text: 'blog/a is used by x. A developer has to change those first.',
         field: 'blog/a',
+        named: true,
       },
     ]);
     expect(
@@ -228,6 +232,7 @@ describe('save messages', () => {
         level: 'error',
         text: 'blog/a is used by x, y. Remove those references, then save again.',
         field: 'blog/a',
+        named: true,
       },
     ]);
     expect(failureMessages(coded('invalid', { errors: [] }))).toEqual([

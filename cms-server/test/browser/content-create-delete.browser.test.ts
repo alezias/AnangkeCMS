@@ -288,7 +288,10 @@ describe('creating and deleting a document in the content tree, on the sample si
           page.getByRole('alert').filter({
             hasText: 'Ana Torres is used by',
           }),
-        ).toContainText('What you need to know about Photography');
+          // The sentence names the document, so no name goes in front of it.
+        ).toHaveText(
+          /^Ana Torres is used by What you need to know about Photography/,
+        );
 
         // The refused delete changed no document: the saved changes list stays empty.
         await browserExpect(

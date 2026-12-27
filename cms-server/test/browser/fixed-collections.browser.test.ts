@@ -208,10 +208,13 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         await page.reload();
         await page.locator(`#list-panel-page li[data-key="${HOME}"]`).waitFor();
         await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        // The whole line: the sentence names the document, so its name is not in front of it too.
         await browserExpect(
-          page.locator('section[aria-label="Save and publish"]'),
-        ).toContainText(
-          '"homepage/extra" is in a collection with a fixed set of documents, so it cannot be created, deleted or moved, and its type cannot change.',
+          page
+            .locator('section[aria-label="Save and publish"] [role="alert"]')
+            .filter({ hasText: 'fixed set of documents' }),
+        ).toHaveText(
+          '"Extra" is in a collection with a fixed set of documents, so it cannot be created, deleted or moved, and its type cannot change.',
         );
         expect(pageErrors).toEqual([]);
       } finally {

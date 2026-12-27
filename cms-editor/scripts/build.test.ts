@@ -132,8 +132,13 @@ describe('buildEditor', () => {
       await readFile(path.join(dir, 'manifest.json'), 'utf8'),
     ) as EditorManifest;
     const script = await readFile(path.join(dir, manifest.boot ?? ''), 'utf8');
+    const source = await readFile(
+      new URL('../src/theme-boot.js', import.meta.url),
+      'utf8',
+    );
     const hash = createHash('sha256').update(script).digest('hex').slice(0, 8);
     expect(manifest.boot).toBe(`theme-boot-${hash}.js`);
+    expect(script.length).toBeLessThan(source.length);
     expect(script).not.toContain('//');
     expect(script).not.toContain('/*');
     // What it does is unchanged: a classic script that sets the kept theme on the root element.
