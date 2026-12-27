@@ -59,7 +59,8 @@ interface Family {
 
 export const isMark = ({ source }: Evidence): boolean => source === 'mark';
 
-export const LANDMARKS = 'header, nav, footer, aside';
+const LANDMARKS = 'header, nav, footer, aside';
+export const PICTURES = 'img, picture, svg, video';
 
 export function buildPageMap(input: MapInput) {
   const { body, own: ownDocument, hidden = () => false } = input;
@@ -525,11 +526,34 @@ export function buildPageMap(input: MapInput) {
 
   // From a field to its element.
 
+  /** Whether an element is all that the page shows in its main part. */
+  const isAllOfMain = once((place: Element): boolean => {
+    const main = body.querySelector('main') ?? body;
+    if (place.contains(main)) return true;
+    if (!main.contains(place)) return false;
+    for (let node = place; node !== main; node = node.parentElement as Element)
+      for (const other of Array.from(node.parentElement?.children ?? []))
+        if (
+          other !== node &&
+          !other.matches(`${LANDMARKS}, script, style, template`) &&
+          (other.textContent?.trim() ||
+            other.matches(PICTURES) ||
+            other.querySelector(PICTURES))
+        )
+          return false;
+    return true;
+  });
+  /** Whether a place is the page's own document as a whole, which says nothing of a field and answers no click. A part of the
+   *  document keeps its place, also when it is all that the page shows. */
+  const isWholePage = (node: MapNode, place: Element): boolean =>
+    !node.parent && isOwn(node) && isAllOfMain(place);
+
   /** Whether the place of a part can stand for a field in it that has none, and answer a click. The whole page cannot, nor
    *  can the scattered texts of a shared document, nor a document of which the page shows one text. */
   const standsIn = (node: MapNode): boolean => {
     const [place] = placesOf(node);
-    if (!place || nodes.isFrontmatter(node)) return false;
+    if (!place || nodes.isFrontmatter(node) || isWholePage(node, place))
+      return false;
     if (node.evidence.some(isMark)) return true;
     // A list that shows one of its items stands where that item is, and for no other.
     if (
@@ -627,6 +651,7 @@ export function buildPageMap(input: MapInput) {
     isOwn,
     isInOther,
     isUnsure,
+    isWholePage,
     standsIn,
   };
 }

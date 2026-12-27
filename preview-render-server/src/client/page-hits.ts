@@ -1,6 +1,6 @@
 // The page map read from the page: what a click on an element is for. It is the other direction of page-map.ts, from the
 // same evidence and the same places.
-import { isMark, LANDMARKS, type MapInput, type PageMap } from './page-map.ts';
+import { isMark, type MapInput, type PageMap, PICTURES } from './page-map.ts';
 import { isGroup, type MapNode } from './page-nodes.ts';
 
 /** What a click is for, and the element that shows it. */
@@ -9,31 +9,11 @@ export interface Hit {
   element: Element;
 }
 
-const PICTURES = 'img, picture, svg, video';
-
 export function hitsOf(
   input: MapInput,
   map: PageMap,
 ): (element: Element) => Hit | undefined {
   const { body } = input;
-
-  /** Whether an element is all that the page shows in its main part. */
-  const isWholePage = (place: Element): boolean => {
-    const main = body.querySelector('main') ?? body;
-    if (place.contains(main)) return true;
-    if (!main.contains(place)) return false;
-    for (let node = place; node !== main; node = node.parentElement as Element)
-      for (const other of Array.from(node.parentElement?.children ?? []))
-        if (
-          other !== node &&
-          !other.matches(`${LANDMARKS}, script, style, template`) &&
-          (other.textContent?.trim() ||
-            other.matches(PICTURES) ||
-            other.querySelector(PICTURES))
-        )
-          return false;
-    return true;
-  };
 
   /** By element, the nodes that a click on it can be for, the best first. */
   let answers: Map<Element, MapNode[]> | undefined;
@@ -42,7 +22,7 @@ export function hitsOf(
     const ranked = new Map<Element, { node: MapNode; rank: number }[]>();
     const add = (element: Element, node: MapNode, rank: number): void => {
       // The page's own document at the whole page says nothing of what was clicked.
-      if (!node.parent && map.isOwn(node) && isWholePage(element)) return;
+      if (map.isWholePage(node, element)) return;
       const list = ranked.get(element);
       if (list) list.push({ node, rank });
       else ranked.set(element, [{ node, rank }]);

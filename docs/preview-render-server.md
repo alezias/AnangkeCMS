@@ -336,7 +336,7 @@ It is a pure function of the page and of one probe render, and it is built from 
 
 An answer that is not sure is `page`, never a box. An item's element is not sure when it also holds a position that was a sibling's and now shows something else. It is sure again when a known field stands at that same position, or when that sibling stands beside the item.
 
-A click is for the innermost place that holds the clicked element. The page's own document never answers one where its place is all of the main part, because that says nothing of what was clicked. **The one exception to the map** is a click in a Markdown body: the body has one position, at its first block, and the click rule for the blocks after it stays beside the map.
+A click is for the innermost place that holds the clicked element. The page's own document as a whole has no place in either direction where that place is all of the main part, with or without a wrapper element: a field with no place of its own answers `page`, and a click there is for nothing. A section, group or item keeps its box, also when it is all that the page shows. **The one exception to the map** is a click in a Markdown body: the body has one position, at its first block, and the click rule for the blocks after it stays beside the map.
 
 Limits:
 
