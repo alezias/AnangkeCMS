@@ -39,6 +39,7 @@ const STATUS: StatusBody = {
   syncError: `fetch of https://user:${TOKEN}@host failed`,
   renamed: [],
   changesetSize: null,
+  overwrittenSize: null,
   publish: { state: 'idle', error: null },
   renderMode: 'shared',
   renderSpares: null,

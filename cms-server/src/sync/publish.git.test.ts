@@ -138,6 +138,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   const bundles = createBundleStore(source);
   const guard = createDeleteGuard();
   const status = createStatus({
+    overwrittenSince: async () => new Map(),
     builder: 'on',
     renderMode: () => 'shared',
     renderSpares: () => null,

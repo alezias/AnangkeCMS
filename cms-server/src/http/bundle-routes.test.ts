@@ -102,6 +102,7 @@ describe('GET /api/status with the preview status', () => {
     syncError: null,
     renamed: [],
     changesetSize: 3,
+    overwrittenSize: 0,
     publish: { state: 'idle', error: null },
     renderMode: 'shared',
     renderSpares: null,

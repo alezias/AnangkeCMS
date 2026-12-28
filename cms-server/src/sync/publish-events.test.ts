@@ -306,6 +306,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
     readonly status: Status;
   } {
     const status = createStatus({
+      overwrittenSince: async () => new Map(),
       builder: 'on',
       renderMode: () => 'shared',
       renderSpares: () => null,

@@ -895,6 +895,7 @@ describe('PUT /api/changes', () => {
 describe('PUT /api/changes: the publish gate', () => {
   it('answers 409 publish-in-progress and writes nothing while a publish holds the gate, and saves again once it answers', async () => {
     const status = createStatus({
+      overwrittenSince: async () => new Map(),
       builder: 'off',
       renderMode: () => 'shared',
       renderSpares: () => null,

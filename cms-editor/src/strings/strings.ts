@@ -31,6 +31,8 @@ export interface Strings {
   readonly nothingToPublish: string;
   readonly lookingForSaved: string;
   readonly savedNotRead: string;
+  /** The line under a saved change that replaced a change made elsewhere, when a sync brought that change in. */
+  readonly overwrittenLine: string;
   readonly restoringUnsaved: string;
   readonly unsavedNotRestored: string;
   readonly discardAll: string;

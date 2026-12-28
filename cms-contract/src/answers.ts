@@ -131,6 +131,9 @@ export const statusBodySchema = z.object({
   syncError: z.string().nullable(),
   renamed: z.array(renamedDocumentSchema).readonly(),
   changesetSize: z.number().nullable(),
+  // The documents of the changeset whose saved change replaced an upstream change (their `CMS-Overwrote` trailers). A sync
+  // can set one without changing the size, so the editor compares this count too.
+  overwrittenSize: z.number().nullable(),
   publish: z.object({
     state: publishStateSchema,
     error: z.string().nullable(),

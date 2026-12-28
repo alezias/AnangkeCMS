@@ -128,7 +128,10 @@ function harness(
     saveClickToField?: (on: boolean) => void;
     holdOverlay?: boolean;
     strings?: () => Strings;
-    changesetCounted?: (size: number | null) => void;
+    changesetCounted?: (
+      size: number | null,
+      overwritten: number | null,
+    ) => void;
     base?: () => string | undefined;
   } = {},
 ): Harness {
@@ -593,19 +596,25 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
   });
 
-  it('passes on the count of changed files of each status answer', async () => {
+  it('passes on the counts of changed files and of overwritten documents of each status answer', async () => {
     const changesetCounted = vi.fn();
     const h = harness({
-      status: statusBody('starting', { changesetSize: 2 }),
+      status: statusBody('starting', {
+        changesetSize: 2,
+        overwrittenSize: 1,
+      }),
       changesetCounted,
     });
     h.shell.start();
     await settle();
-    expect(changesetCounted.mock.calls).toStrictEqual([[2]]);
+    expect(changesetCounted.mock.calls).toStrictEqual([[2, 1]]);
     h.setStatus(statusBody('starting', { changesetSize: null }));
     h.fireTimers();
     await settle();
-    expect(changesetCounted.mock.calls).toStrictEqual([[2], [null]]);
+    expect(changesetCounted.mock.calls).toStrictEqual([
+      [2, 1],
+      [null, null],
+    ]);
   });
 
   it('shows the status bar texts of each answer', async () => {

@@ -28,6 +28,8 @@ export const en: Strings = {
   nothingToPublish: 'Nothing waiting to publish',
   lookingForSaved: 'Looking for saved changes…',
   savedNotRead: 'The saved changes could not be read.',
+  overwrittenLine:
+    'It also changed elsewhere. When you publish, your version will replace that change.',
   restoringUnsaved: 'Restoring your unsaved changes…',
   unsavedNotRestored: 'Your unsaved changes could not be restored.',
   discardAll: 'Discard all',

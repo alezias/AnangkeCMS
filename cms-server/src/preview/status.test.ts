@@ -18,6 +18,7 @@ const READY: ReturnType<Supervisor['status']> = {
 /** The options of a holder: a builder that is on, a ready node, and a changeset of two paths. */
 function optionsOf(overrides: Partial<StatusOptions> = {}): StatusOptions {
   return {
+    overwrittenSince: async () => new Map(),
     builder: 'on',
     node: () => READY,
     renderMode: () => 'shared',
@@ -38,6 +39,7 @@ describe('the status snapshot', () => {
       syncError: null,
       renamed: [],
       changesetSize: 2,
+      overwrittenSize: 0,
       publish: { state: 'idle', error: null },
       renderMode: 'shared',
       renderSpares: null,
@@ -148,6 +150,47 @@ describe('the changeset size, counted once until an event', () => {
     expect(calls).toBe(2);
   });
 
+  it('the overwritten count is the number of documents with a CMS-Overwrote trailer, read once until an event', async () => {
+    const overwrittenSince = vi.fn(() =>
+      Promise.resolve(
+        new Map([
+          ['blog/a', 'a'.repeat(40)],
+          ['blog/b', 'b'.repeat(40)],
+        ]),
+      ),
+    );
+    const status = createStatus(optionsOf({ overwrittenSince }));
+    expect((await status.snapshot()).overwrittenSize).toBe(2);
+    expect((await status.snapshot()).overwrittenSize).toBe(2);
+    expect(overwrittenSince).toHaveBeenCalledTimes(1);
+  });
+
+  it('after invalidateChangeset the overwritten count is read again, and a failed read is null', async () => {
+    let trailers = new Map([['blog/a', 'a'.repeat(40)]]);
+    let fail = false;
+    const overwrittenSince = vi.fn(() =>
+      fail
+        ? Promise.reject(new Error('git failed'))
+        : Promise.resolve(trailers),
+    );
+    const status = createStatus(optionsOf({ overwrittenSince }));
+    expect((await status.snapshot()).overwrittenSize).toBe(1);
+    // A sync can replace an upstream change without changing the changed paths: the count is read again after the event.
+    trailers = new Map([['blog/a', 'c'.repeat(40)]]);
+    status.invalidateChangeset();
+    expect(await status.snapshot()).toMatchObject({
+      changesetSize: 2,
+      overwrittenSize: 1,
+    });
+    fail = true;
+    status.invalidateChangeset();
+    expect(await status.snapshot()).toMatchObject({
+      changesetSize: 2,
+      overwrittenSize: null,
+    });
+    expect(overwrittenSince).toHaveBeenCalledTimes(3);
+  });
+
   it('a count that git fails on is null for that read, and the next read counts again', async () => {
     let calls = 0;
     let fail = true;
@@ -193,6 +236,7 @@ describe('the setters', () => {
       syncError: 'fetch failed',
       renamed: [],
       changesetSize: 2,
+      overwrittenSize: 0,
       publish: { state: 'failed', error: 'The remote refused the push' },
       renderMode: 'shared',
       renderSpares: null,

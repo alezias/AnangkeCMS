@@ -1,7 +1,7 @@
 // The status of cms-server's preview: what GET /api/status reports beyond the bundle.
 // The lifecycle sets the build, swap and protocol fields. The sync, upstream and publish fields are set through
-// the setters. The node state is read from the supervisor on each snapshot. The changeset size is read
-// from the repo once, then kept until an event that can change it calls `invalidateChangeset`.
+// the setters. The node state is read from the supervisor on each snapshot. The changeset size and its overwritten
+// count are read from the repo once, then kept until an event that can change them calls `invalidateChangeset`.
 import type { StatusBody } from 'cms-contract';
 import type { RenamedDocument } from '../documents/reapply.ts';
 import type { RenderModeName } from './render-mode.ts';
@@ -77,6 +77,36 @@ export interface StatusOptions {
   /** The warm spares the node keeps (render-mode.ts), or null before it has answered. */
   readonly renderSpares: () => number | null;
   readonly changedPaths: () => Promise<readonly unknown[]>;
+  /** The `CMS-Overwrote` trailers of the saves on `cms/work`, by document key: its size is the overwritten count. */
+  readonly overwrittenSince: () => Promise<ReadonlyMap<string, string>>;
+}
+
+/** A count read from the repo once and kept, as its promise, until `forget`. A failed count is not kept, and it answers null. */
+interface KeptCount {
+  read(): Promise<number | null>;
+  forget(): void;
+}
+
+function keptCount(count: () => Promise<number>): KeptCount {
+  let pending: Promise<number | null> | undefined;
+  return {
+    read() {
+      if (pending === undefined) {
+        const current: Promise<number | null> = count().then(
+          (value) => value,
+          () => {
+            if (pending === current) pending = undefined;
+            return null;
+          },
+        );
+        pending = current;
+      }
+      return pending;
+    },
+    forget() {
+      pending = undefined;
+    },
+  };
 }
 
 // The values the setters write. Each field starts as the first start has it.
@@ -95,7 +125,14 @@ interface Values {
 
 /** Makes the status holder. Its fields start empty, and the builder's state is `off` when the builder is off. */
 export function createStatus(options: StatusOptions): Status {
-  const { builder, node, renderMode, renderSpares, changedPaths } = options;
+  const {
+    builder,
+    node,
+    renderMode,
+    renderSpares,
+    changedPaths,
+    overwrittenSince,
+  } = options;
   const values: Values = {
     buildState: builder === 'off' ? 'off' : 'idle',
     buildError: null,
@@ -108,23 +145,11 @@ export function createStatus(options: StatusOptions): Status {
     upstreamBuildFailed: null,
     publish: { state: 'idle', error: null },
   };
-  // The changeset size: the paths `cms/work` changes from origin, or null when git cannot count them. It is counted once and
-  // kept, as the promise, so a read that starts while one is in flight shares it. A failed count is not kept.
-  let changeset: Promise<number | null> | undefined;
-  const countChangeset = (): Promise<number | null> => {
-    const count: Promise<number | null> = changedPaths().then(
-      (paths) => paths.length,
-      () => {
-        if (changeset === count) changeset = undefined;
-        return null;
-      },
-    );
-    return count;
-  };
-  const changesetSize = (): Promise<number | null> => {
-    changeset ??= countChangeset();
-    return changeset;
-  };
+  // The changeset size: the paths `cms/work` changes from origin, and the overwritten count: the documents among them whose
+  // saved change replaced an upstream one. Each is null when git cannot count it, and is counted once until
+  // `invalidateChangeset`.
+  const changeset = keptCount(async () => (await changedPaths()).length);
+  const overwritten = keptCount(async () => (await overwrittenSince()).size);
   return {
     setBuildState(state) {
       values.buildState = state;
@@ -163,7 +188,8 @@ export function createStatus(options: StatusOptions): Status {
       return values.renamed;
     },
     invalidateChangeset() {
-      changeset = undefined;
+      changeset.forget();
+      overwritten.forget();
     },
     async snapshot() {
       const current = node();
@@ -184,7 +210,8 @@ export function createStatus(options: StatusOptions): Status {
         renamed: values.renamed,
         renderMode: renderMode(),
         renderSpares: renderSpares(),
-        changesetSize: await changesetSize(),
+        changesetSize: await changeset.read(),
+        overwrittenSize: await overwritten.read(),
         publish: values.publish,
         errors: {
           protocolMismatch: values.protocolMismatch,

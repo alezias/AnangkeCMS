@@ -79,6 +79,7 @@ describe('createApp', () => {
         secrets: [],
         bundle: { current: async () => null },
         status: createStatus({
+          overwrittenSince: async () => new Map(),
           builder: 'off',
           renderMode: () => 'shared',
           renderSpares: () => null,

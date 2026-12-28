@@ -2503,15 +2503,40 @@ describe('the list of saved changes', () => {
     const first = workflow.refreshChanges();
     reads[0]?.(listed([change]));
     await first;
-    for (const size of [null, 2, null, 2]) workflow.changesetCounted(size);
+    for (const size of [null, 2, null, 2]) workflow.changesetCounted(size, 0);
     expect(reads).toHaveLength(1);
-    workflow.changesetCounted(3);
+    workflow.changesetCounted(3, 0);
     expect(reads).toHaveLength(2);
-    workflow.changesetCounted(3);
+    workflow.changesetCounted(3, 0);
     expect(reads).toHaveLength(2);
     // The count is of files: it can stay above the number of documents, and going back is a change too.
-    workflow.changesetCounted(2);
+    workflow.changesetCounted(2, 0);
     expect(reads).toHaveLength(3);
+  });
+
+  it('reads again when only the overwritten count changed, the count of files staying the same', async () => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([change]));
+    await first;
+    workflow.changesetCounted(1, 0);
+    expect(reads).toHaveLength(1);
+    // A sync replaced the upstream change of the saved document: the file is still changed, so only the overwritten count moves.
+    workflow.changesetCounted(1, 1);
+    expect(reads).toHaveLength(2);
+    workflow.changesetCounted(1, 1);
+    expect(reads).toHaveLength(2);
+  });
+
+  it('reads once when the first overwritten count is above zero and the list is empty', async () => {
+    const { reads, fetchImpl } = heldServer();
+    const workflow = workflowOf(fetchImpl);
+    const first = workflow.refreshChanges();
+    reads[0]?.(listed([]));
+    await first;
+    workflow.changesetCounted(0, 1);
+    expect(reads).toHaveLength(2);
   });
 
   it.each([
@@ -2534,7 +2559,7 @@ describe('the list of saved changes', () => {
     const first = workflow.refreshChanges();
     reads[0]?.(listed([...documents]));
     await first;
-    for (const size of sizes) workflow.changesetCounted(size);
+    for (const size of sizes) workflow.changesetCounted(size, 0);
     expect(reads).toHaveLength(count);
   });
 
@@ -2549,11 +2574,11 @@ describe('the list of saved changes', () => {
       // Publish is refused with an unsaved change.
       const store = action === 'publish' ? createDraftStore() : dirtyStore();
       const workflow = workflowOf(fetchImpl, store);
-      workflow.changesetCounted(0);
+      workflow.changesetCounted(0, 0);
       const running =
         action === 'remove' ? workflow.remove('blog/a') : workflow[action]();
       await settle();
-      workflow.changesetCounted(1);
+      workflow.changesetCounted(1, 0);
       expect(reads).toHaveLength(0);
       // Refused, so the request itself reads nothing.
       writes[0]?.(new Response('no', { status: 503 }));
@@ -2626,7 +2651,7 @@ describe('the list of saved changes', () => {
     await publishing;
     const last = workflow.messages.value;
     expect(last).not.toStrictEqual([]);
-    workflow.changesetCounted(1);
+    workflow.changesetCounted(1, 0);
     reads[0]?.(new Response('offline', { status: 502 }));
     await settle();
     expect(workflow.changesState.value).toBe('failed');
@@ -3015,11 +3040,11 @@ describe('save workflow: the count after an own publish, and a superseded read',
       refresh: vi.fn(async () => undefined),
     });
     await workflow.refreshChanges();
-    workflow.changesetCounted(1);
+    workflow.changesetCounted(1, 0);
     await workflow.publish();
     expect(workflow.changes.value).toStrictEqual([]);
     listing = [change];
-    workflow.changesetCounted(1);
+    workflow.changesetCounted(1, 0);
     await settle();
     expect(workflow.changes.value).toStrictEqual([change]);
     expect(workflow.canPublish.value).toBe(true);
@@ -3035,7 +3060,7 @@ describe('save workflow: the count after an own publish, and a superseded read',
       refresh: vi.fn(async () => undefined),
     });
     const first = workflow.refreshChanges();
-    workflow.changesetCounted(1);
+    workflow.changesetCounted(1, 0);
     reads[0]?.(listed([change]));
     reads[1]?.(new Response('not json', { status: 500 }));
     await first;

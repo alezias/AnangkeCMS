@@ -29,6 +29,8 @@ export const es: Strings = {
   nothingToPublish: 'No hay nada por publicar',
   lookingForSaved: 'Buscando cambios guardados…',
   savedNotRead: 'No se pudieron leer los cambios guardados.',
+  overwrittenLine:
+    'También cambió en otra parte. Al publicar, tu versión reemplazará ese cambio.',
   restoringUnsaved: 'Recuperando tus cambios sin guardar…',
   unsavedNotRestored: 'No se pudieron recuperar tus cambios sin guardar.',
   discardAll: 'Descartar todo',

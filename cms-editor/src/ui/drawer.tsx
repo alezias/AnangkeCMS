@@ -13,6 +13,8 @@ interface DrawerRow {
   readonly tag?: string | undefined;
   /** False for a document that cannot be opened (a deleted one): its name is plain text. */
   readonly openable: boolean;
+  /** A line under the name, such as the warning that a saved change replaced one made elsewhere. */
+  readonly note?: string | undefined;
 }
 
 /** The link each row has, such as "Discard" or "Undo". */
@@ -136,7 +138,7 @@ export function Drawer({
         )}
         {shown && question === undefined && (
           <ul>
-            {rows.map(({ key, tag, openable }) => {
+            {rows.map(({ key, tag, openable, note }) => {
               const known = nameOf?.(key);
               const name = known ?? key;
               const label = (
@@ -154,11 +156,13 @@ export function Drawer({
                 <li
                   key={key}
                   data-key={key}
-                  class={
-                    key === openDocument
-                      ? 'drawer-row is-current'
-                      : 'drawer-row'
-                  }
+                  class={[
+                    'drawer-row',
+                    key === openDocument ? 'is-current' : '',
+                    note === undefined ? '' : 'has-note',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 >
                   {openable ? (
                     <button
@@ -173,6 +177,9 @@ export function Drawer({
                     <span class="drawer-open">{label}</span>
                   )}
                   {tag !== undefined && <span class="drawer-tag">{tag}</span>}
+                  {note !== undefined && (
+                    <span class="drawer-row-note">{note}</span>
+                  )}
                   {action !== undefined && (
                     <button
                       type="button"
