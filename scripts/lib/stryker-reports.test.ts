@@ -9,6 +9,8 @@ import {
   partFolder,
   readParts,
   readPlan,
+  shardFailures,
+  shardFolder,
   writePlan,
 } from './stryker-reports.ts';
 
@@ -160,5 +162,59 @@ describe('a run in parts', () => {
     expect(readParts(file)).toBeUndefined();
     writeFileSync(file, JSON.stringify(parts));
     expect(readParts(file)).toEqual(parts);
+  });
+});
+
+describe('a split group of a full run', () => {
+  const group = 'cms-editor-app';
+  const files = ['a.ts', 'b.ts', 'c.ts'];
+
+  // What one shard leaves: the files it was given, and its report.
+  function writeShard(shard: number, given: string[], report = true): void {
+    const folder = shardFolder(root, group, shard);
+    writePlan(folder, {
+      base: 'origin/main',
+      mergeBase: undefined,
+      groups: { [group]: given },
+      dropped: [],
+    });
+    if (!report) return;
+    mkdirSync(path.join(folder, group, 'mutation'), { recursive: true });
+    writeFileSync(
+      path.join(folder, group, 'mutation', `triage-${group}.json`),
+      JSON.stringify({ files: {} }),
+    );
+  }
+
+  it('passes when every shard reported and each file is in one', () => {
+    writeShard(1, ['a.ts', 'c.ts']);
+    writeShard(2, ['b.ts']);
+    expect(shardFailures(root, group, 2, files)).toEqual([]);
+  });
+
+  it('fails for a shard with no report', () => {
+    writeShard(1, ['a.ts', 'c.ts']);
+    writeShard(2, ['b.ts'], false);
+    expect(shardFailures(root, group, 2, files)).toEqual([
+      'no Stryker report for group cms-editor-app of shard 2: the run did not finish',
+    ]);
+  });
+
+  it('fails for a shard that left nothing, and for its files', () => {
+    writeShard(1, ['a.ts', 'c.ts']);
+    expect(shardFailures(root, group, 2, files)).toEqual([
+      'no Stryker report for group cms-editor-app of shard 2: the run did not finish',
+      'b.ts is in 0 shards of group cms-editor-app, not in 1',
+    ]);
+  });
+
+  it('fails for a file in two shards, in none, or not of the group', () => {
+    writeShard(1, ['a.ts', 'x.ts']);
+    writeShard(2, ['a.ts', 'b.ts']);
+    expect(shardFailures(root, group, 2, files)).toEqual([
+      'a.ts is in 2 shards of group cms-editor-app, not in 1',
+      'c.ts is in 0 shards of group cms-editor-app, not in 1',
+      'x.ts is in a shard but not in group cms-editor-app',
+    ]);
   });
 });

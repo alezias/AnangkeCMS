@@ -1,6 +1,8 @@
-# Whole-repo mutation run, nightly and by hand. One shard per Stryker group; each shard runs every
-# file of its group with that group's config (scripts/lib/stryker-plan.ts). The merge job judges the whole run: it
-# fails under the overall floor of 75 and lists the files under 80. Its summary.json is the per-file baseline.
+# Whole-repo mutation run, nightly and by hand. One shard per Stryker group, and four for cms-editor-app, which does not
+# fit in one job: its files are split by size (SHARDS in scripts/lib/stryker-parts.ts). Each shard runs its files with
+# the group's config (scripts/lib/stryker-plan.ts). The merge job judges the whole run: it fails under the overall floor
+# of 75, or when a cms-editor-app shard has no report or a file of the group is not in exactly one shard, and lists the
+# files under 80. Its summary.json is the per-file baseline.
 name: mutation-full
 
 on:
@@ -44,7 +46,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   shard:
-    name: mutation ${{ matrix.group }}
+    name: mutation ${{ matrix.group }}${{ matrix.shard && format(' {0} of 4', matrix.shard) || '' }}
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -52,7 +54,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The groups of scripts/lib/stryker-plan.ts. A new group needs a line here too.
+        # The groups of scripts/lib/stryker-plan.ts. A new group needs a line here too. A split group is not in the
+        # list: it has one `include` line per shard.
         group:
           [
             serve,
@@ -69,8 +72,12 @@ jobs:
             cms-codecs,
             cms-server,
             cms-editor,
-            cms-editor-app,
           ]
+        include:
+          - { group: cms-editor-app, shard: 1 }
+          - { group: cms-editor-app, shard: 2 }
+          - { group: cms-editor-app, shard: 3 }
+          - { group: cms-editor-app, shard: 4 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -83,14 +90,14 @@ jobs:
           git config --global user.email "ci@users.noreply.github.com"
       - name: Install dependencies
         run: npm ci
-      - name: Stryker, every file of the group
-        run: node scripts/stryker-changed.ts --all --group ${{ matrix.group }} --run
-      - name: Upload the group's reports
+      - name: Stryker, every file of the group or of the shard
+        run: node scripts/stryker-changed.ts --all --group ${{ matrix.group }} ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }} --run
+      - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-${{ matrix.group }}
-          path: reports/mutation-diff/${{ matrix.group }}
+          name: mutation-${{ matrix.group }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          path: reports/mutation-diff/${{ matrix.shard && format('mutation-{0}-{1}', matrix.group, matrix.shard) || matrix.group }}
           retention-days: 90
           if-no-files-found: ignore
 

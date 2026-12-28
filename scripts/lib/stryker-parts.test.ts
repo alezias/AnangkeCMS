@@ -12,7 +12,10 @@ import {
 const KB = 1024;
 
 /** A plan and the size of each of its files, in KB. */
-function split(groups: Record<string, Record<string, number>>): Part[] {
+function split(
+  groups: Record<string, Record<string, number>>,
+  fixed?: number,
+): Part[] {
   const sizes = new Map(Object.values(groups).flatMap(Object.entries));
   return splitPlan(
     {
@@ -25,6 +28,7 @@ function split(groups: Record<string, Record<string, number>>): Part[] {
       dropped: [],
     },
     (file) => (sizes.get(file) ?? 0) * KB,
+    fixed,
   );
 }
 
@@ -67,6 +71,19 @@ describe('splitPlan', () => {
 
   it('never makes more parts than files', () => {
     expect(split({ 'cms-git': { huge: 500 } })).toHaveLength(1);
+    expect(split({ 'cms-git': { huge: 500 } }, 4)).toHaveLength(1);
+  });
+
+  it('makes the number of parts asked for, balanced by size', () => {
+    const sizes = { a: 50, b: 40, c: 30, d: 20, e: 10, f: 10 };
+    expect(
+      split({ 'cms-editor-app': sizes }, 4).map((part) => part.groups),
+    ).toEqual([
+      { 'cms-editor-app': ['a'] },
+      { 'cms-editor-app': ['b'] },
+      { 'cms-editor-app': ['c', 'f'] },
+      { 'cms-editor-app': ['d', 'e'] },
+    ]);
   });
 });
 
