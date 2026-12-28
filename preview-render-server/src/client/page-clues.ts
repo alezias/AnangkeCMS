@@ -17,9 +17,11 @@ interface Inside {
 
 /** The clues to where the clicked document stands, and those of the other places that show a field of it. The clues of one
  *  element, closest first: for each other document, what the first element around it says of that document. A `data-cms`
- *  mark that names a field or section stands before the fields. For the clicked element, one that holds a field of the
- *  clicked document twice ends the walk: nothing from there out says which of the two was clicked. The other copies only
- *  say which places the page draws, so their walk goes on. */
+ *  mark that names a field or section stands before the fields. For the clicked element, one that holds two copies of a
+ *  field of the clicked document ends the walk: nothing from there out says which of the two was clicked. A copy is a text
+ *  or a picture; a label (`alt`, `title`, `aria-label`, `placeholder`) is no copy, and it still counts for the fields the
+ *  walk starts from. Each element counts a field once, however many of its attributes or candidates carry it. The other
+ *  copies only say which places the page draws, so their walk goes on. */
 export function cluesOf(
   { body, evidence }: PageContent,
   element: Element,
@@ -42,12 +44,25 @@ export function cluesOf(
   const insideOf = once(
     (_: Element): Inside => ({ starts: new Map(), copies: [] }),
   );
-  for (const { element: at, document, path, presence, attribute } of fields)
+  // One element shows a field once, however many of its attributes or srcset candidates carry it. A picture's sources and
+  // its image stand at one element, so they are one showing as well.
+  const shownBy = new Map<Element, Set<string>>();
+  const showings = fields.filter(({ element, document, path, presence }) => {
+    const seen = shownBy.get(element) ?? new Set<string>();
+    shownBy.set(element, seen);
+    const key = JSON.stringify([document, path, presence]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  for (const { element: at, document, path, presence } of showings)
     for (const node of around(at)) {
       const { starts, copies } = insideOf(node);
-      // One field shown as a text and as an image's alt is one showing of it.
-      if (document === item)
-        copies.push(JSON.stringify([path, presence, attribute]));
+      // Two texts or two pictures of the item's field are two copies, whatever their attributes. A label is no copy: it goes
+      // with something a person sees, so it says nothing of how many copies there are. A card's link, button and image can
+      // name the item in labels alone.
+      if (document === item && presence !== 'label')
+        copies.push(JSON.stringify([path, presence]));
       const start = starts.get(document) ?? path;
       let length = 0;
       while (length < start.length && start[length] === path[length]) length++;

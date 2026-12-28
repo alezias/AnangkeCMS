@@ -255,4 +255,126 @@ describe('what stands around a click', () => {
     // A walk that rescans every field at each element makes about 16,000 comparisons here.
     expect(comparisons).toBeLessThanOrEqual(80);
   });
+
+  describe('a responsive picture', () => {
+    const NOTE = 'notes/harbour';
+    /** A picture with two srcset candidates and a src: three evidence entries at one image, as the page evidence gives them. */
+    const responsive = (id: string): [Field, string, Partial<Evidence>][] => [
+      [of(NOTE, 'cover'), id, { presence: 'picture', attribute: 'srcset' }],
+      [of(NOTE, 'cover'), id, { presence: 'picture', attribute: 'srcset' }],
+      [of(NOTE, 'cover'), id, { presence: 'picture', attribute: 'src' }],
+    ];
+
+    it('offers the clicked place first for a card that two lists hold, clicked on its title or its image', () => {
+      const page = pageOf(
+        '<main><section><h2 id="h1">Picks</h2><ul><li><article><h3 id="t1">River</h3><img id="i1"></article></li></ul></section><section><h2 id="h2">Latest</h2><ul><li><article><h3 id="t2">River</h3><img id="i2"></article></li></ul></section></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h1'],
+          [of(NOTE, 'title'), 't1'],
+          ...responsive('i1'),
+          [of(HOME, 'latest', 'title'), 'h2'],
+          [of(NOTE, 'title'), 't2'],
+          ...responsive('i2'),
+        ],
+      );
+      const first = {
+        near: [near(['picks', 'title'])],
+        others: [[near(['picks', 'title'])], [near(['latest', 'title'])]],
+      };
+      expect(clues(page, 't1', NOTE)).toEqual(first);
+      expect(clues(page, 'i1', NOTE)).toEqual(first);
+    });
+
+    it('counts a picture and its sources as one showing', () => {
+      // The sources of a picture stand at its image, as the page evidence places them (page-evidence.ts).
+      const page = pageOf(
+        '<main><h2 id="h">Picks</h2><ul><li><picture><source media="(min-width: 40em)" srcset="/river-large.jpg"><source srcset="/river-small.jpg"><img id="p" src="/river.jpg"></picture></li></ul></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h'],
+          [
+            of(NOTE, 'cover'),
+            'p',
+            { presence: 'picture', attribute: 'srcset' },
+          ],
+          [
+            of(NOTE, 'cover'),
+            'p',
+            { presence: 'picture', attribute: 'srcset' },
+          ],
+          [of(NOTE, 'cover'), 'p', { presence: 'picture', attribute: 'src' }],
+        ],
+      );
+      expect(clues(page, 'p', NOTE).near).toEqual([near(['picks', 'title'])]);
+    });
+
+    it('still stops at an element that holds two copies of the item, one of them responsive', () => {
+      const page = pageOf(
+        '<main><h2 id="h">Picks</h2><div data-cms="pages/home#pair"><img id="x" src="/river.jpg" srcset="/river-small.jpg 1x, /river-large.jpg 2x"><img id="y" src="/river.jpg"></div></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h'],
+          ...responsive('x'),
+          [of(NOTE, 'cover'), 'y', { presence: 'picture', attribute: 'src' }],
+        ],
+      );
+      expect(clues(page, 'x', NOTE)).toEqual({
+        near: undefined,
+        others: undefined,
+      });
+    });
+  });
+
+  describe('labels that name the item', () => {
+    const NOTE = 'notes/harbour';
+
+    it('offers the clicked list first for a card whose link, button and image are named in labels only', () => {
+      const page = pageOf(
+        '<main><section><h2 id="h1">Picks</h2><ul><li><article><a id="a1" href="/river">Read</a><button id="b1">Save</button><img id="i1"></article></li></ul></section><section><h2 id="h2">Latest</h2><ul><li><article><a id="a2" href="/river">Read</a><button id="b2">Save</button><img id="i2"></article></li></ul></section></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h1'],
+          [of(NOTE, 'title'), 'a1', { presence: 'label', attribute: 'title' }],
+          [
+            of(NOTE, 'title'),
+            'b1',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [of(NOTE, 'cover'), 'i1', { presence: 'label', attribute: 'alt' }],
+          [of(HOME, 'latest', 'title'), 'h2'],
+          [of(NOTE, 'title'), 'a2', { presence: 'label', attribute: 'title' }],
+          [
+            of(NOTE, 'title'),
+            'b2',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [of(NOTE, 'cover'), 'i2', { presence: 'label', attribute: 'alt' }],
+        ],
+      );
+      const first = {
+        near: [near(['picks', 'title'])],
+        others: [[near(['picks', 'title'])], [near(['latest', 'title'])]],
+      };
+      expect(clues(page, 'a1', NOTE)).toEqual(first);
+      expect(clues(page, 'b1', NOTE)).toEqual(first);
+      expect(clues(page, 'i1', NOTE)).toEqual(first);
+    });
+
+    it('walks past an element that holds two buttons, each named in a label', () => {
+      const page = pageOf(
+        '<main><h2 id="h">Picks</h2><div id="pair"><button id="x">Save</button><button id="y">Save</button></div></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h'],
+          [
+            of(NOTE, 'title'),
+            'x',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [
+            of(NOTE, 'title'),
+            'y',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+        ],
+      );
+      expect(clues(page, 'x', NOTE).near).toEqual([near(['picks', 'title'])]);
+    });
+  });
 });
