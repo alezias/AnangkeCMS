@@ -451,22 +451,33 @@ export function createOutline(
       unmark();
       for (const spot of spots) {
         const { own, other, mark, tag, go } = spot;
-        const place = itemOf(own, other) ?? itemOf(own, []);
+        let place = itemOf(own, other) ?? itemOf(own, []);
         const at = place && elementAt(doc, place);
-        const box = at && boxOf(at, true);
-        // A box round the items beside it too would mark the whole list, or the page: then the item has none. One element
-        // that shows both items is still the item's own.
-        const isAt = (places: number[][], test: (one: Element) => boolean) =>
-          places.some((one) => {
-            const found = elementAt(doc, one);
-            return found && test(found);
+        let target = at && boxOf(at, true);
+        /** The first of the places whose element is in `one`. */
+        const held = (one: Element, places: number[][]) =>
+          places.find((chain) => {
+            const found = elementAt(doc, chain);
+            return found && one.contains(found);
           });
-        const target =
-          box &&
-          isAt(other, (one) => box.contains(one)) &&
-          !isAt(own, (one) => one === box)
-            ? undefined
-            : box;
+        // A box round the items beside it too would mark the whole list, or the page. One element that shows both items is
+        // still the item's own. An item of several elements has those children of the box that show it and not the one
+        // beside it: the first is marked, or for a line under it the last. With none the item has no mark.
+        if (
+          target &&
+          held(target, other) &&
+          !own.some((chain) => elementAt(doc, chain) === target)
+        ) {
+          const child = [...target.children]
+            .filter((one) => held(one, own) && !held(one, other))
+            .at(spot.under ? -1 : 0);
+          target = child && boxOf(child);
+          // The place of the child, for the tint: as much of a place inside it as leads to it.
+          let depth = 0;
+          for (let node = child; node && node !== doc.body; depth++)
+            node = node.parentElement as Element;
+          place = child && held(child, own)?.slice(0, depth);
+        }
         const line = mark === 'line';
         // With no place, the words of a left-out item still show, alone on the corner of the view.
         if (!target && !line) continue;
