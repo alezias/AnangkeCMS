@@ -317,11 +317,19 @@ export function App({
   // scrolls, so the document's heading takes it once the panel is drawn, and a field a reveal asks for takes it from there.
   const panelIsHidden = useRef(panelHidden);
   panelIsHidden.current = panelHidden;
-  const owed = useRef<'heading' | 'top' | undefined>(undefined);
-  const showForClick = (at: 'heading' | 'top'): void => {
+  const owed = useRef<'heading' | 'top' | 'failure' | undefined>(undefined);
+  const showForClick = (at: 'heading' | 'top' | 'failure'): void => {
     if (!panelIsHidden.current) return;
     owed.current = at;
     changePanel(false);
+  };
+  /** Shows the panel for what a click's open came to: the document, or why it could not be opened. True for the document. */
+  const showOpened = (key: string, at: 'heading' | 'top'): boolean => {
+    const opened = session.current.peek()?.key === key;
+    if (opened) showForClick(at);
+    // The message is in view and no heading takes the focus: a document that is still there is another one.
+    else if (session.failure.peek() !== undefined) showForClick('failure');
+    return opened;
   };
   useLayoutEffect(() => {
     const at = owed.current;
@@ -333,6 +341,12 @@ export function App({
     const stage = document.querySelector('.preview-stage');
     if (!preview.settings.peek().fit && clicked !== undefined && stage !== null)
       keepPlaceShown(stage, clicked.x);
+    if (at === 'failure') {
+      pane
+        .querySelector('[data-open-failure]')
+        ?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     if (at === 'top') pane.scrollTop = 0;
     pane
       .querySelector<HTMLElement>('[data-document-heading]')
@@ -418,8 +432,7 @@ export function App({
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
     const open = session.current.peek();
-    if (open?.key !== documentKey) return;
-    showForClick('heading');
+    if (!showOpened(documentKey, 'heading') || open === undefined) return;
     setAlso({
       generation: open.generation,
       opened: { document: documentKey, path },
@@ -438,7 +451,7 @@ export function App({
     shell.noteOpened(documentKey);
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
-    if (session.current.peek()?.key === documentKey) showForClick('top');
+    showOpened(documentKey, 'top');
     if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
   }
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
@@ -1340,7 +1353,7 @@ export function App({
             hidden={formOpen}
           />
           {!formOpen && session.failure.value !== undefined && (
-            <p role="alert">
+            <p role="alert" data-open-failure>
               {failureSentenceOf(
                 session.failure.value,
                 (text) => strings.documentFailed(text),

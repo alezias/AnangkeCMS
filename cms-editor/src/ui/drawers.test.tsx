@@ -770,6 +770,20 @@ describe('Drawers: a question about all belongs to the documents it was asked fo
     },
   );
 
+  it('closes the question about all saved changes at the first unsaved edit of one, not at more typing', async () => {
+    const { root, update } = await mount({ unsaved: ['blog/m'] });
+    await press(root, '.drawer-saved .drawer-toggle');
+    await press(root, '.drawer-saved .drawer-all');
+    await update({ unsaved: ['blog/m'] });
+    await update({ unsaved: ['blog/m', 'blog/a'] });
+    expect(questionOf(root)).toBeDefined();
+    await update({ unsaved: ['blog/m', 'blog/a', 'blog/new'] });
+    expect(questionOf(root)).toBeUndefined();
+    expect(document.activeElement).toBe(
+      find(root, '.drawer-saved .drawer-all'),
+    );
+  });
+
   it('gives the focus to the line when the documents of the question are all gone', async () => {
     const { root, update } = await askAll('unsaved');
     await update({ unsaved: [] });

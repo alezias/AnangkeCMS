@@ -120,13 +120,16 @@ export function Drawers({
     drawer === 'unsaved' ? unsavedNote : savedNote;
   const keysOf = (drawer: DrawerId): readonly string[] =>
     drawer === 'unsaved' ? unsaved : saved.map((change) => change.key);
-  /** The documents a drawer lists, in any order; a saved one with its revision. */
+  /** The documents a drawer lists, in any order; a saved one with its revision and whether it has unsaved changes, which
+   *  an undo takes too. */
   const documentsOf = (drawer: DrawerId): string =>
     JSON.stringify(
       drawer === 'unsaved'
         ? [...unsaved].sort()
         : saved
-            .map(({ key, revision }) => JSON.stringify([key, revision]))
+            .map(({ key, revision }) =>
+              JSON.stringify([key, revision, unsaved.includes(key)]),
+            )
             .sort(),
     );
   // A question goes away when its document is no longer in its drawer's list, and one about all when the list is no longer

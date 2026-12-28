@@ -6,7 +6,7 @@ import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
@@ -1472,6 +1472,64 @@ describe('App: a click with the panel hidden', () => {
     await clickOn(click, onTitle());
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
     expect(panel()).toBe('hidden');
+  });
+
+  const read = (key: string) => () => jsonDocument(key, { title: 'Hello' });
+  const broken = () => new Response('', { status: 500 });
+
+  it.each([
+    ['a field', onTitle()],
+    ['the top of a document', onTop()],
+  ])(
+    'shows the panel with the message in view when %s cannot be read, and leaves the focus',
+    async (_name, message) => {
+      // The first read finds what the click means; the second, which opens the document, fails.
+      const { fetchImpl } = scriptedFetch({
+        'pages/one': [read('pages/one'), broken],
+        'pages/two': [read('pages/two')],
+      });
+      const onPanelHidden = vi.fn();
+      const { root, session, click } = mount(
+        {},
+        ['pages/one'],
+        fetchImpl,
+        false,
+        { panelHidden: true, onPanelHidden },
+      );
+      await act(() => session.open('pages/two'));
+      (document.activeElement as HTMLElement | null)?.blur();
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      onTestFinished(() => scrollIntoView.mockRestore());
+      await clickOn(click, message);
+      await vi.waitFor(() =>
+        expect(onPanelHidden).toHaveBeenCalledExactlyOnceWith(false),
+      );
+      expect(session.current.value?.key).toBe('pages/two');
+      const alert = root.querySelector('section.form > [role="alert"]');
+      expect(alert).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(scrollIntoView.mock.contexts).toStrictEqual([alert]),
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
+
+  it('shows the message under the list when no document is open', async () => {
+    const { fetchImpl } = scriptedFetch({
+      'pages/one': [read('pages/one'), broken],
+    });
+    const { root, click } = mount({}, ['pages/one'], fetchImpl, false, {
+      panelHidden: true,
+    });
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrollIntoView.mockRestore());
+    await clickOn(click, onTop());
+    await vi.waitFor(() =>
+      expect(scrollIntoView.mock.contexts).toStrictEqual([
+        root.querySelector('.pane-scroll > [role="alert"]'),
+      ]),
+    );
   });
 
   it.each([
