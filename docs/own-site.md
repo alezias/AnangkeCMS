@@ -377,6 +377,10 @@ A help text may name a code that the site's build fills in, such as `{threshold}
 - A code that the settings file does not declare, or a help text that names none, is shown as written. The text is text: a value is never read as HTML.
 - The build checks the key. A key of the wrong shape stops the build, with its name. A `from` whose document is not in the build, or whose field the build can read and finds missing, is a warning in the build's log and in `npm run doctor`.
 
+## Required fields and new blocks
+
+A required field with a format (a `pattern`, or a rule written in code) can keep a new block out of the preview until the field is filled ([filling in a form](cms-editor.md#filling-in-a-form)). If the block can show without that field, make the field optional (`.optional()`) or give it a default (`.default(...)`): the preview then gets no sample for it.
+
 ## If the first build fails
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.
