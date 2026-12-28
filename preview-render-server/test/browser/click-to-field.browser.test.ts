@@ -469,6 +469,31 @@ describe('click-to-field', () => {
     expect([undefined, ['entries', 0, 'title']]).toContainEqual(click.path);
   });
 
+  it.each([
+    [
+      'a tag page',
+      '/tags/design',
+      '.post h2 a',
+      /^blog\/blog-\d$/,
+      ['data', 'title'],
+    ],
+    [
+      'a post addressed by a field of its own',
+      '/fixtures/post-first-note',
+      '#post-title',
+      /^fixtures\/define-vars$/,
+      ['title'],
+    ],
+  ])('finds a field on %s', async (_name, path, selector, document, field) => {
+    preview = await openPreview(path);
+    preview.post({});
+    await firstShown(preview);
+    preview.editClicks(true);
+    const click = await clickMessage(preview, selector);
+    expect(click.document).toMatch(document);
+    expect(click.path).toEqual(field);
+  });
+
   it('keeps the fixture page order and each image locator with its card when sorted by title and rank', async () => {
     const path = '/fixtures/sorted';
     preview = await openPreview(path);

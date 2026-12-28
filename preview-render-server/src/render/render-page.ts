@@ -41,9 +41,13 @@ export interface RenderPageDeps {
 
 /** No page matches the path. */
 export class NotFoundError extends Error {
-  constructor(pathname: string) {
+  /** The values in the `params` of the paths that getStaticPaths gave the routes of this address. */
+  readonly pathValues: readonly string[];
+
+  constructor(pathname: string, pathValues: readonly string[] = []) {
     super(`No page matches "${pathname}"`);
     this.name = 'NotFoundError';
+    this.pathValues = pathValues;
   }
 }
 
@@ -89,6 +93,7 @@ export async function renderPage(
   kept?: readonly string[],
 ): Promise<RenderedPage> {
   let pathsMs = 0;
+  const unmatched: StaticPath[] = [];
   for (const { route, params } of matchRoutes(
     deps.routes,
     url.pathname,
@@ -109,7 +114,11 @@ export async function renderPage(
       const found = paths.find((path) =>
         names.every((name) => same(path.params[name], params[name])),
       );
-      if (!found) continue;
+      if (!found) {
+        // Not spread into one call: a site can have more paths than a call takes arguments.
+        for (const path of paths) unmatched.push(path);
+        continue;
+      }
       props = found.props ?? {};
     }
 
@@ -144,5 +153,10 @@ export async function renderPage(
       renderMs: performance.now() - started,
     };
   }
-  throw new NotFoundError(url.pathname);
+  throw new NotFoundError(
+    url.pathname,
+    unmatched.flatMap((path) =>
+      Object.values(path.params).map((value) => String(value ?? '')),
+    ),
+  );
 }

@@ -2,6 +2,7 @@
   "title": "define:vars fixture",
   "label": "Monthly",
   "name": "Fixture product",
+  "address": "first-note",
   "price": 1200,
   "empty": "",
   "entries": [

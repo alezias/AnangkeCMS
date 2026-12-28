@@ -184,6 +184,32 @@ describe('renderPage', () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it('a path that is not found names the values of the paths of the routes that match', async () => {
+    const pages: Record<string, PageModule> = {
+      '/t/[tag]/[...page]': {
+        default: 't',
+        getStaticPaths: () => [
+          { params: { tag: 'a', page: undefined } },
+          { params: { tag: 'b', page: 2 } },
+        ],
+      },
+      '/t/[...rest]': {
+        default: 'r',
+        getStaticPaths: () => [{ params: { rest: 'c/d' } }],
+      },
+    };
+    const { deps } = setup(pages, [
+      route('/t/[tag]/[...page]', ['tag', '...page']),
+      route('/t/[...rest]', ['...rest']),
+    ]);
+    await expect(
+      renderPage(deps, new URL('http://x/t/none')),
+    ).rejects.toMatchObject({ pathValues: ['a', '', 'b', '2', 'c/d'] });
+    await expect(
+      renderPage(deps, new URL('http://x/other')),
+    ).rejects.toMatchObject({ pathValues: [] });
+  });
+
   it('errors from the page propagate', async () => {
     const { deps, renderToString } = setup({ '/a': { default: 'a' } }, [
       route('/a'),

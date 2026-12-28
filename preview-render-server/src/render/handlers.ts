@@ -18,6 +18,7 @@ import { DraftError } from '../overlay/errors.ts';
 import {
   createProbe,
   type ProbeSetup,
+  type ProbeState,
   placeOf,
   probeResult,
 } from '../overlay/probe.ts';
@@ -26,7 +27,11 @@ import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
 import { extractHead, stripSourceScripts } from './head.ts';
-import { fieldNamedBy, keptMarkers } from './marker-error.ts';
+import {
+  fieldNamedBy,
+  fieldsInAddresses,
+  keptMarkers,
+} from './marker-error.ts';
 import { ownDocumentOf, shownBy } from './own-document.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
@@ -200,9 +205,19 @@ export async function handleRender(
   let after = 0;
   // The markers of the attempts that failed: a site may keep a value from one of them and show it.
   const earlier = new Map<string, ProbeToken>();
+  // Whether the markers found in the paths of getStaticPaths were left out: done once.
+  let leftOutOfAddresses = false;
   let context: OverlayContext;
   let page: RenderedPage;
   for (let again = 0; ; again++) {
+    const mayRetry = () =>
+      again < MAX_MARKER_RETRIES &&
+      performance.now() - started < MARKER_RETRY_WINDOW_MS;
+    // Before a retry: its markers are numbered on, and the ones of this attempt are remembered.
+    const keep = (probe: ProbeState) => {
+      after = probe.next - 1;
+      for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
+    };
     // A render shows a placeholder for an empty or unresolved image; the validate route does not.
     context = createOverlayContext({
       documents: envelope.documents,
@@ -226,8 +241,25 @@ export async function handleRender(
       );
       break;
     } catch (error) {
-      if (error instanceof NotFoundError)
-        return new Response(error.message, { status: 404 });
+      const probe = context.probeState;
+      if (error instanceof NotFoundError) {
+        const fields =
+          probe === undefined || leftOutOfAddresses || !mayRetry()
+            ? []
+            : fieldsInAddresses(error.pathValues, probe);
+        if (probe === undefined || fields.length === 0)
+          return new Response(error.message, { status: 404 });
+        leftOutOfAddresses = true;
+        keep(probe);
+        const places = new Set(
+          fields.map((field) => placeOf(field.document, field.path)),
+        );
+        for (const place of places) breaking.add(place);
+        console.warn(
+          `[preview] marker render of "${requested}" found no page, as an address is made from a value; rendering again without any marker at these places in the schema: ${[...places].join(' ')}`,
+        );
+        continue;
+      }
       const draft = findDraftError(error);
       if (draft) {
         // Give the editor every failing field, not only the first one reached.
@@ -241,16 +273,12 @@ export async function handleRender(
         );
       }
       const kind = marking === undefined ? 'render' : 'marker render';
-      const probe = context.probeState;
       const field =
-        probe === undefined ||
-        again === MAX_MARKER_RETRIES ||
-        performance.now() - started >= MARKER_RETRY_WINDOW_MS
+        probe === undefined || !mayRetry()
           ? undefined
           : fieldNamedBy(error, probe);
       if (probe !== undefined && field !== undefined) {
-        after = probe.next - 1;
-        for (const [marker, entry] of probe.entries) earlier.set(marker, entry);
+        keep(probe);
         const place = placeOf(field.document, field.path);
         const whole = again >= SINGLE_FIELD_RETRIES || failedOnce.has(place);
         console.warn(

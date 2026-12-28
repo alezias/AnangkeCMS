@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createProbe, type ProbeState } from '../overlay/probe.ts';
-import { fieldNamedBy, keptMarkers } from './marker-error.ts';
+import {
+  fieldNamedBy,
+  fieldsInAddresses,
+  keptMarkers,
+} from './marker-error.ts';
 
 const field = (name: string) => ({
   document: 'blog/a',
@@ -54,6 +58,27 @@ describe('fieldNamedBy', () => {
       field('xcms1x'),
     );
     expect(fieldNamedBy(chain(5), probeWith('xcms1x'))).toBeUndefined();
+  });
+});
+
+describe('fieldsInAddresses', () => {
+  it.each([
+    ['nothing', [], []],
+    ['values with no marker', ['design', '2', ''], []],
+    ['a slug of a value', ['my-post-xcms1x'], ['xcms1x']],
+    ['one in capitals', ['XCMS2X'], ['xcms2x']],
+    ['one split at its digits', ['post-xcms-1-x'], ['xcms1x']],
+    ['one in an escaped value', ['a%20xcms1x/b'], ['xcms1x']],
+    ['one run into the text after it', ['xcms1xindex'], ['xcms1x']],
+    ['the longer of two', ['xcms1xx'], ['xcms1xx']],
+    ['two in one value', ['xcms1x-xcms2x'], ['xcms1x', 'xcms2x']],
+    ['one in each of two values', ['xcms2x', 'xcms1x'], ['xcms2x', 'xcms1x']],
+    ['one cut short', ['my-post-xcms1'], []],
+    ['a marker of another render', ['xcms9x'], []],
+    ['a marker in two values that only join', ['xcms1', 'x'], []],
+  ])('finds in %s', (_name, values, fields) => {
+    const probe = probeWith('xcms1x', 'xcms1xx', 'xcms2x');
+    expect(fieldsInAddresses(values, probe)).toEqual(fields.map(field));
   });
 });
 

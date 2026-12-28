@@ -347,6 +347,7 @@ const fixturesCollection = defineCollection({
     title: z.string(),
     label: z.string(),
     name: z.string(),
+    address: z.string().optional(),
     price: z.number().optional(),
     empty: z.string().optional(),
     entries: z
