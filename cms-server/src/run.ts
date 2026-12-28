@@ -74,6 +74,7 @@ import {
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
 import { type PreviewSide, startServer } from './server.ts';
+import { lockServer, type ServerLock } from './server-lock.ts';
 import { readReloadPages } from './site/reload-pages.ts';
 import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
@@ -103,6 +104,8 @@ export interface RunDeps {
   loadConfig: (path: string, overrides?: ConfigOverrides) => Promise<CmsConfig>;
   /** Whether DATA_DIR can hold the state, for hosted mode. */
   checkDataDir: CheckDataDir;
+  /** Takes the lock of a data folder, for hosted mode. */
+  lockServer: (folder: string) => Promise<ServerLock>;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
@@ -129,6 +132,7 @@ export interface RunDeps {
 export const realDeps: RunDeps = {
   loadConfig,
   checkDataDir: (path) => checkDataDir(path),
+  lockServer,
   loadSecrets,
   ensureRepo,
   openEditorDist: () => openEditorDist(),
@@ -242,6 +246,26 @@ export async function run(
   env: Env,
   deps: RunDeps = realDeps,
 ): Promise<Running> {
+  let lock: ServerLock | undefined;
+  const takeLock = async (folder: string): Promise<ServerLock> => {
+    lock = await deps.lockServer(folder);
+    return lock;
+  };
+  try {
+    return await start(argv, env, deps, takeLock);
+  } catch (error) {
+    // A failed start holds nothing: a later one must get the lock.
+    lock?.release();
+    throw error;
+  }
+}
+
+async function start(
+  argv: readonly string[],
+  env: Env,
+  deps: RunDeps,
+  takeLock: (folder: string) => Promise<ServerLock>,
+): Promise<Running> {
   const args = parseArgs(argv);
   // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work.
   const editorDist = await deps.openEditorDist();
@@ -274,14 +298,21 @@ export async function run(
   const configDir = dirname(args.configPath);
   const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
+  // Before anything in the folder is read or written. It is held until the stop has finished.
+  const lock = hosted && (await takeLock(siteDir));
   const secrets = await deps.loadSecrets(siteDir, env);
   // With a credential, the clone, every fetch and every push go through it.
   const credential = hosted?.credential;
-  const git = credential && { exec: withCredential(realExec, credential) };
+  const git = credential && {
+    exec: withCredential(realExec, credential),
+    signIn: credential.variable,
+  };
   const repo = await deps.ensureRepo({
     config,
     cmsDir,
     log: deps.logger,
+    // With the lock held no other server uses the clone, so a lock file of git is from one that died.
+    removeLeftoverLocks: lock !== undefined,
     ...git,
   });
   // One set of repo operations per start, so the lock covers every save of this start.
@@ -586,7 +617,7 @@ export async function run(
     cmsPort,
     hosted && { origin: config.origins.preview, nodePort: previewPort },
   );
-  const stop = stopOnce(server, poll, supervisor, lifecycle, credential);
+  const stop = stopOnce(server, poll, supervisor, lifecycle, credential, lock);
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {
     void stop();
@@ -702,13 +733,14 @@ async function prepareBuilder(
   return createStateStore(start.stateFile, initial, deps.logger);
 }
 
-/** The stop of a running CMS: the server first, then the poll loop, the builds and the node. The first call does the work; later calls return the same promise. */
+/** The stop of a running CMS: the server first, then the poll loop, the builds and the node, and the lock last. The first call does the work; later calls return the same promise. */
 function stopOnce(
   server: Server,
   poll: PollLoop,
   supervisor: Supervisor,
   lifecycle: BundleLifecycle | undefined,
   credential: GitCredential | undefined,
+  lock: ServerLock | undefined,
 ): () => Promise<void> {
   let stopping: Promise<void> | undefined;
   return () => {
@@ -716,7 +748,8 @@ function stopOnce(
       .then(() => poll.stop())
       .then(() => lifecycle?.stop())
       .then(() => supervisor.stop())
-      .then(() => credential?.close());
+      .then(() => credential?.close())
+      .then(() => lock?.release());
     return stopping;
   };
 }

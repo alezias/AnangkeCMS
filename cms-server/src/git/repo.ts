@@ -2,9 +2,9 @@
 // start, before the server listens. It clones the repo when it is missing, checks `origin` against the config,
 // sets the commit identity, fetches, and creates `cms/work` when it is missing. Then it discards whatever an
 // unfinished save left in the working copy. It never resets `cms/work` to the remote, because that branch
-// holds the saves.
-import { mkdir, realpath, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+// holds the saves. For a caller that alone uses the clone, it first removes the lock files a crash left.
+import { mkdir, readdir, realpath, rm, stat } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import type { CmsConfig } from '../config/schema.ts';
 import {
   HIDDEN,
@@ -12,6 +12,7 @@ import {
   withoutSignIn,
 } from '../diagnostics/remote.ts';
 import { type Logger, logger } from '../log.ts';
+import type { CredentialVariable } from './credential.ts';
 import {
   assertRef,
   assertRemoteUrl,
@@ -68,6 +69,10 @@ export interface EnsureRepoOptions {
   cmsDir: string;
   exec?: ExecFn;
   log?: Logger;
+  /** The variable of the credential `exec` carries, which a failed sign-in names. */
+  signIn?: CredentialVariable;
+  /** Removes git's lock files before the first git call. Only when no other process uses the clone. */
+  removeLeftoverLocks?: boolean;
 }
 
 /** Where the clone is, the site folder inside it, and whether this start discarded an unfinished save. */
@@ -106,11 +111,47 @@ export async function ensureRepo({
   cmsDir,
   exec = realExec,
   log = logger,
+  signIn,
+  removeLeftoverLocks = false,
 }: EnsureRepoOptions): Promise<RepoState> {
   try {
+    if (removeLeftoverLocks)
+      await removeLocks(join(cmsDir, config.site, 'repo'), log);
     return await syncRepo(config, cmsDir, exec, log);
   } catch (error: unknown) {
-    if (error instanceof GitError) throw repoErrorOf(error, config.remote);
+    if (error instanceof GitError)
+      throw repoErrorOf(error, config.remote, signIn);
+    throw error;
+  }
+}
+
+// A crash in the middle of a git write leaves its lock file, and git then refuses the later writes. A file in
+// `refs` that ends in `.lock` is never a ref, since git refuses such a name.
+async function removeLocks(repoDir: string, log: Logger): Promise<void> {
+  const gitDir = join(repoDir, '.git');
+  const files = [
+    ...(await filesIn(gitDir, false)),
+    ...(await filesIn(join(gitDir, 'refs'), true)),
+  ];
+  for (const file of files) {
+    if (!file.endsWith('.lock')) continue;
+    await rm(file);
+    log.warn('Removed a git lock file that a stopped server left', {
+      file: relative(repoDir, file).split(sep).join('/'),
+    });
+  }
+}
+
+// The files of a folder, none when it is not there yet.
+async function filesIn(dir: string, recursive: boolean): Promise<string[]> {
+  try {
+    const entries = await readdir(dir, { withFileTypes: true, recursive });
+    return entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name));
+  } catch (error: unknown) {
+    const code = error instanceof Error && 'code' in error ? error.code : '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') return [];
     throw error;
   }
 }
@@ -380,7 +421,11 @@ function pathsOf(status: string): string[] {
     .map((entry) => entry.slice(3));
 }
 
-export function repoErrorOf(error: GitError, remote: string): RepoError {
+export function repoErrorOf(
+  error: GitError,
+  remote: string,
+  signIn?: CredentialVariable,
+): RepoError {
   const kind =
     error.kind === 'failed' && GITHUB_REMOTE.test(remote)
       ? classify(error.stderr)
@@ -389,7 +434,7 @@ export function repoErrorOf(error: GitError, remote: string): RepoError {
   if (kind === 'auth-failed')
     return new RepoError(
       kind,
-      `Git could not sign in to ${addressOf(remote)}. Check the machine's git credential helper or SSH key.`,
+      `Git could not sign in to ${addressOf(remote)}. Check ${signIn ?? "the machine's git credential helper or SSH key"}.`,
       stderr,
     );
   if (kind === 'remote-not-found')
