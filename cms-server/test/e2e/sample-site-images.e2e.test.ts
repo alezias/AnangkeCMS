@@ -212,6 +212,7 @@ describe('the test-only fixtures of the sample site', () => {
       '/fixtures/json-lookup',
       '/fixtures/load-failure',
       '/fixtures/meta',
+      '/fixtures/post-[address]',
       '/fixtures/post-list',
       '/fixtures/price',
       '/fixtures/sections',

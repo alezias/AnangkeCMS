@@ -1,0 +1,22 @@
+---
+import Base from "@/layouts/Base.astro";
+import { getCollection } from "astro:content";
+
+// Test-only (browser suite): one page per fixture entry, at an address made from a field of the entry.
+export async function getStaticPaths() {
+  const entries = await getCollection("fixtures");
+  return entries.flatMap((entry) =>
+    entry.data.address
+      ? [{ params: { address: entry.data.address }, props: { entry } }]
+      : [],
+  );
+}
+
+const { entry } = Astro.props;
+---
+
+<Base title={entry.data.title}>
+  <section class="container">
+    <h2 id="post-title">{entry.data.title}</h2>
+  </section>
+</Base>

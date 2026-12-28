@@ -7,7 +7,8 @@ import { addPlaceholder } from '../overlay/placeholder.ts';
 import { replaceEntry } from '../overlay/probe.ts';
 import type { HandlerDeps } from './handlers.ts';
 import { handleRender, handleValidate, MAX_BODY_BYTES } from './handlers.ts';
-import { NotFoundError } from './render-page.ts';
+import type { RenderPageDeps } from './render-page.ts';
+import { NotFoundError, renderPage } from './render-page.ts';
 
 const page = {
   html: '<html><head><title>T</title><meta name="a" content="b"></head><body>hi</body></html>',
@@ -1530,4 +1531,189 @@ describe('handleRender: the document of the address book', () => {
     );
     expect(await response.json()).not.toHaveProperty('own');
   });
+});
+
+describe('a marker render of a page whose address is made from a value', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const KEY = 'data:src/config/topics.json';
+
+  /** The route of a site's topic pages, rendered by the real renderPage: one address per topic of a data file, as `write`
+   *  makes it, for which the page shows its heading. */
+  function site(write: (topic: string) => string) {
+    const data = proxyData(KEY, {
+      page: { heading: 'Topics', topics: ['Green tea', 'Ink'] },
+    });
+    const deps: RenderPageDeps = {
+      routes: [
+        {
+          pattern: '/topics/[topic]',
+          component: 'src/pages/topics/[topic].astro',
+          type: 'page',
+          dynamic: true,
+          params: ['topic'],
+          restParams: [],
+          hasStaticPaths: true,
+        },
+      ],
+      rules: { base: '/', trailingSlash: 'ignore' },
+      loadPage: async () => ({
+        default: 'topics',
+        getStaticPaths: () =>
+          data.page.topics.map((topic) => ({
+            params: { topic: write(topic) },
+          })),
+      }),
+      renderToString: async () => `<h1>${data.page.heading}</h1>`,
+    };
+    const run = vi.fn((url: URL) => renderPage(deps, url));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return { deps: makeDeps({ renderPage: run }), run, warn };
+  }
+
+  const marked = (deps: HandlerDeps, path: string, probe: unknown = true) =>
+    handleRender(
+      post({ documents: {}, ...(probe === false ? {} : { probe }) }, { path }),
+      deps,
+    );
+
+  const slug = (topic: string) => topic.toLowerCase().replaceAll(' ', '-');
+
+  it('renders again without any marker at the places of the address, and keeps the others', async () => {
+    const { deps, run, warn } = site(slug);
+    const response = await marked(deps, '/topics/green-tea');
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    // The first attempt gave the markers 1 to 3.
+    expect(body.probe.tokens).toEqual({
+      xcms4x: { document: KEY, path: ['page', 'heading'], kind: 'string' },
+    });
+    expect(body.probe.skipped).toEqual({
+      [KEY]: [
+        ['page', 'topics', 0],
+        ['page', 'topics', 1],
+      ],
+    });
+    expect(body.html).toBe('<h1>Topics xcms4x</h1>');
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls).toEqual([
+      [
+        `[preview] marker render of "/topics/green-tea" found no page, as an address is made from a value; rendering again without any marker at these places in the schema: ["${KEY}",["page","topics",null]]`,
+      ],
+    ]);
+  });
+
+  it.each([
+    ['as it is', (topic: string) => topic],
+    ['in capitals', (topic: string) => topic.toUpperCase()],
+    ['escaped for a URL', (topic: string) => encodeURIComponent(topic)],
+    [
+      'as a slug that splits it at its digits',
+      (topic: string) => topic.replace(/\d+/g, '-$&-'),
+    ],
+  ])('finds the marker in a value written %s', async (_name, write) => {
+    const { deps, run } = site(write);
+    const path = `/topics/${encodeURIComponent(write('Ink'))}`;
+    expect((await marked(deps, path)).status).toBe(200);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [
+      'the marker is cut short',
+      (topic: string) => topic.slice(0, -1),
+      'Green tea',
+      true,
+    ],
+    ['no path holds a marker', () => 'other', 'green-tea', true],
+    ['it is a normal render', slug, 'missing', false],
+  ])(
+    'answers 404 after one render when %s',
+    async (_name, write, last, probe) => {
+      const { deps, run, warn } = site(write);
+      const response = await marked(
+        deps,
+        `/topics/${encodeURIComponent(last)}`,
+        probe,
+      );
+      expect(response.status).toBe(404);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+
+  /** A page that is never found: its paths hold the first marker of the attempt, a field of a collection of its own. The
+   *  first `failures` attempts fail on that marker before. */
+  function lost(failures = 0) {
+    const run = vi.fn(async () => {
+      const probe = currentOverlay()!.probeState!;
+      replaceEntry(probe, {
+        data: { title: 'Post' },
+        body: undefined,
+        entry: {
+          schema: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+        format: 'json',
+        document: `posts${run.mock.calls.length}/a`,
+      });
+      const marker = [...probe.entries.keys()][0] ?? 'none';
+      if (run.mock.calls.length <= failures) throw new Error(`bad ${marker}`);
+      throw new NotFoundError('/post', [marker]);
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return { deps: makeDeps({ renderPage: run }), run, warn };
+  }
+
+  it('leaves the markers of the addresses out once, and then answers 404', async () => {
+    // A site that keeps its paths with the markers of an earlier render gives them again.
+    const data = proxyData(KEY, { page: { heading: 'Topics' } });
+    let kept: string | undefined;
+    const run = vi.fn(async () => {
+      kept ??= data.page.heading;
+      throw new NotFoundError('/topics/x', [kept]);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const response = await marked(makeDeps({ renderPage: run }), '/topics/x');
+    expect(response.status).toBe(404);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    // Also when the second attempt's paths hold a marker of its own.
+    const fresh = lost();
+    expect((await marked(fresh.deps, '/post')).status).toBe(404);
+    expect(fresh.run).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [4, 6],
+    [5, 6],
+  ])(
+    'counts it among the renders run again: after %i failures on a field, %i renders in all',
+    async (failures, renders) => {
+      vi.spyOn(performance, 'now').mockReturnValue(0);
+      const { deps, run } = lost(failures);
+      expect((await marked(deps, '/post')).status).toBe(404);
+      expect(run).toHaveBeenCalledTimes(renders);
+    },
+  );
+
+  it.each([
+    [1999, 2],
+    [2000, 1],
+  ])(
+    'after a first render of %i ms makes %i renders in all',
+    async (ms, renders) => {
+      const { deps, run } = lost();
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const inner = run.getMockImplementation()!;
+      run.mockImplementation(async () => {
+        now += ms;
+        return inner();
+      });
+      expect((await marked(deps, '/post')).status).toBe(404);
+      expect(run).toHaveBeenCalledTimes(renders);
+    },
+  );
 });

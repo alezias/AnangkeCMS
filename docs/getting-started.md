@@ -77,7 +77,7 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 - **Widgets that keep state** may reset when the preview updates after an edit. **Reload preview** loads the page again.
 - **Spanish** is a first pass, and text that comes from the server (save refusals, build errors, schema messages) stays in English.
 - **Date-times** are shown in your local time zone.
-- **Pages whose address comes from a content value**, such as tag and category pages: the preview finds none of their fields, so a click on such a page finds no field.
+- **Pages whose address comes from a content value**, such as tag and category pages: a click does not find the field used in the address (the tags, on a tag page). Where the site cuts the value or replaces it to make the address, or keeps its posts or tags in a variable of a module, the preview finds no field of that page.
 
 The full list is in the [release notes](releases/v0.1.0.md#known-limitations).
 
