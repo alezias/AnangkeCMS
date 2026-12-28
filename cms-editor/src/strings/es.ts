@@ -186,7 +186,7 @@ export const es: Strings = {
     'Esta página no funciona. Revisa tu último cambio o avisa a quien desarrolla el sitio.',
   renderWarning: (path) => `${path} no funciona. Corrígela antes de publicar.`,
   requestFailed: 'No se pudo conectar con el servidor.',
-  requestAnswerFailed: (text) => `No se pudo conectar con el servidor: ${text}`,
+  requestAnswerFailed: (text) => `El servidor respondió con un error: ${text}`,
   publicImageMissingWarning:
     'Una imagen que usa este documento no está en la carpeta pública',
   warningFallback: (code) => `Aviso: ${code}`,

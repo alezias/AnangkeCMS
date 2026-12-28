@@ -276,7 +276,7 @@ describe('en', () => {
       "The site's code did not load: x is not a function",
     );
     expect(en.requestAnswerFailed('offline')).toBe(
-      'Could not reach the server: offline',
+      'The server answered with an error: offline',
     );
     expect(en.buildFailed('Error: x')).toBe('Build failed: Error: x');
     expect(en.synced('2026-12-06T10:05:09Z', 'UTC')).toBe('Synced 10:05:09');

@@ -178,7 +178,7 @@ export const en: Strings = {
     "This page is not working. Check your last change, or ask the site's developer.",
   renderWarning: (path) => `${path} is not working. Fix it before you publish.`,
   requestFailed: 'Could not reach the server.',
-  requestAnswerFailed: (text) => `Could not reach the server: ${text}`,
+  requestAnswerFailed: (text) => `The server answered with an error: ${text}`,
   publicImageMissingWarning:
     'An image this document uses is not in the public folder',
   warningFallback: (code) => `Warning: ${code}`,

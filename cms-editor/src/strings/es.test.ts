@@ -222,7 +222,7 @@ describe('the server and publish messages that were reworded, in Spanish', () =>
   it('writes them exactly', () => {
     expect(es.requestFailed).toBe('No se pudo conectar con el servidor.');
     expect(es.requestAnswerFailed('no')).toBe(
-      'No se pudo conectar con el servidor: no',
+      'El servidor respondió con un error: no',
     );
     expect(es.saveNetworkFailed).toBe(
       'No se pudo conectar con el servidor. Recarga antes de volver a guardar.',

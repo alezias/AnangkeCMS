@@ -870,13 +870,13 @@ describe('the shell and the node', () => {
     });
     await h.shell.refreshOverlay();
     expect(h.shell.view.value.message?.text).toBe(
-      'Could not reach the server: bad overlay',
+      'The server answered with an error: bad overlay',
     );
     texts = es;
     h.shell.relabel();
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'No se pudo conectar con el servidor: bad overlay',
+      text: 'El servidor respondió con un error: bad overlay',
     });
   });
 
@@ -1158,7 +1158,7 @@ describe('the shell and the node', () => {
     await newer;
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
     h.fireTimers();
     const posts = h.frame.postMessage.mock.calls.length;
@@ -1167,7 +1167,7 @@ describe('the shell and the node', () => {
     await older;
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
     h.fireTimers();
     expect(h.frame.postMessage).toHaveBeenCalledTimes(posts);
@@ -1248,7 +1248,7 @@ describe('the shell and the node', () => {
     await vi.waitFor(() =>
       expect(h.shell.view.value.message).toStrictEqual({
         level: 'error',
-        text: 'Could not reach the server: no',
+        text: 'The server answered with an error: no',
       }),
     );
     expect(h.shell.view.value.frameSrc).toBeUndefined();
@@ -1276,7 +1276,7 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
   });
 
@@ -1331,7 +1331,7 @@ describe('the shell and the node', () => {
     h.shell.start();
     await vi.waitFor(() =>
       expect(h.shell.view.value.message?.text).toBe(
-        'Could not reach the server: no',
+        'The server answered with an error: no',
       ),
     );
     h.fireTimers();
