@@ -839,8 +839,7 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.message).toBeUndefined();
   });
 
-  it('shows the plain request text, and logs the browser error, when no answer came', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('shows the plain request text when no answer came', async () => {
     const h = harness({
       status: statusBody('starting'),
       replies: (url) => {
@@ -854,11 +853,6 @@ describe('the shell and the node', () => {
       level: 'error',
       text: en.requestFailed,
     });
-    expect(log).toHaveBeenCalledWith(
-      'cms-editor: no answer from the server',
-      expect.any(TypeError),
-    );
-    log.mockRestore();
   });
 
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {

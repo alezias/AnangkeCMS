@@ -161,8 +161,6 @@ async function request<T>(
   try {
     response = init ? await fetchImpl(url, init) : await fetchImpl(url);
   } catch (error) {
-    // The page shows no text for a network failure, so the browser's own error goes to the console.
-    console.error('cms-editor: no answer from the server', error);
     return {
       ok: false,
       failure: { kind: 'network', status: 0, text: messageOf(error) },

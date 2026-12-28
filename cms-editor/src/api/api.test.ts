@@ -288,21 +288,6 @@ describe('getDocument', () => {
     });
   });
 
-  it('logs the error of a request that got no answer, and keeps the text in the failure only', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const error = new TypeError('Failed to fetch');
-    const answer = await getDocument(fetchAnswering(error), 'nope');
-    expect(log).toHaveBeenCalledWith(
-      'cms-editor: no answer from the server',
-      error,
-    );
-    expect(answer).toEqual({
-      ok: false,
-      failure: { kind: 'network', status: 0, text: 'Failed to fetch' },
-    });
-    log.mockRestore();
-  });
-
   it('is a network failure with the thrown value as text when it is not an Error', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () => {
       throw 'boom';

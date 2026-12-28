@@ -195,7 +195,7 @@ describe('ReferenceField: the reference widget', () => {
     );
     await vi.waitFor(() =>
       expect(root.querySelector('p.error')?.textContent).toBe(
-        'The choices could not be loaded: offline',
+        'The choices could not be loaded: Could not reach the server.',
       ),
     );
   });
@@ -300,7 +300,7 @@ describe('ReferenceField: the reference widget', () => {
     );
     await vi.waitFor(() =>
       expect(root.querySelector('p.error')?.textContent).toBe(
-        'The choices could not be loaded: offline',
+        'The choices could not be loaded: Could not reach the server.',
       ),
     );
     expect(selectOf(root).labels).toEqual(['ana-torres']);

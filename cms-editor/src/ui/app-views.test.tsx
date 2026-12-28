@@ -291,6 +291,21 @@ describe('the list view', () => {
     await vi.waitFor(() => expect(pageButton()).toBe('One'));
   });
 
+  it('says a failed open with no answer in the list view, with the plain request text', async () => {
+    const { root, session } = mount(en, async (url, init) => {
+      if (url.includes('gone')) throw new TypeError('Failed to fetch');
+      return fetchImpl(url, init);
+    });
+    await settle();
+    await act(async () => {
+      await session.open('pages/gone');
+      await settle();
+    });
+    expect(
+      root.querySelector('.pane-scroll > p[role="alert"]')?.textContent,
+    ).toBe('Could not open the document: Could not reach the server.');
+  });
+
   it('says a failed open in the list view, where the form is not', async () => {
     const { root, session } = mount(en, async (url, init) =>
       url.includes('gone')

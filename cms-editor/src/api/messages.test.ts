@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
 import {
   type ApiFailure,
   type FetchLike,
@@ -11,6 +12,7 @@ import {
   deletedMessage,
   deleteFailureMessages,
   existsText,
+  failureDetailOf,
   failureMessages,
   failureText,
   publishFailureMessages,
@@ -336,6 +338,33 @@ describe('failureMessages', () => {
     expect(failureMessages(failure)).toEqual([
       { level: 'error', text: 'The save did not happen (413): Too big' },
     ]);
+  });
+});
+
+describe('failureDetailOf', () => {
+  it('gives the plain request text for a failure with no answer, in the language asked', () => {
+    const network: ApiFailure = {
+      kind: 'network',
+      status: 0,
+      text: 'Failed to fetch',
+    };
+    expect(failureDetailOf(network)).toBe(en.requestFailed);
+    expect(failureDetailOf(network, es)).toBe(es.requestFailed);
+  });
+
+  it('keeps the text of any other failure', () => {
+    const http: ApiFailure = {
+      kind: 'http',
+      status: 502,
+      text: 'The site is down',
+    };
+    const shape: ApiFailure = {
+      kind: 'shape',
+      status: 200,
+      text: 'the answer has the wrong shape',
+    };
+    expect(failureDetailOf(http)).toBe('The site is down');
+    expect(failureDetailOf(shape, es)).toBe('the answer has the wrong shape');
   });
 });
 

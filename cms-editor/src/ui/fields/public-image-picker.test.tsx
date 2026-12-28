@@ -217,7 +217,7 @@ describe('PublicImagePicker: the listing', () => {
     ]);
     await settled();
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The images could not be loaded: offline',
+      'The images could not be loaded: Could not reach the server.',
     );
     expect(root.querySelector('.picker-grid')).toBeNull();
     button(root, 'Try again').click();

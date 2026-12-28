@@ -205,6 +205,16 @@ export function failureText(what: string, failure: ApiFailure): string {
     : `${what}: ${failure.text}`;
 }
 
+/** What a failed request adds to a sentence that names what failed. A request with no answer gives the plain request text, so the browser's own error is not shown; any other failure gives its text. */
+export type FailureWording = Pick<ApiFailure, 'kind' | 'text'>;
+
+export function failureDetailOf(
+  failure: FailureWording,
+  strings: Strings = en,
+): string {
+  return failure.kind === 'network' ? strings.requestFailed : failure.text;
+}
+
 /** The text of a document that is already there: the content tree's refusal of a new document, and the server's `exists`. */
 export function existsText(name: string, strings: Strings = en): string {
   return strings.documentExists(name);

@@ -4,6 +4,7 @@
 // focus returns to the button that opened it. The thumbnails are read from the preview, which the editor's CSP allows.
 import type { PublicMediaFile } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { type FailureWording, failureDetailOf } from '../../api/messages.ts';
 import {
   fileNameOf,
   matchingFiles,
@@ -17,7 +18,7 @@ import type { FieldProps } from './field-props.ts';
 /** What the picker shows while it loads the listing, and after. */
 type Listing =
   | { readonly state: 'loading' }
-  | { readonly state: 'failed'; readonly text: string }
+  | { readonly state: 'failed'; readonly failure: FailureWording }
   | {
       readonly state: 'ready';
       readonly files: readonly PublicMediaFile[];
@@ -66,7 +67,7 @@ export function PublicImagePicker({
     void services.listPublicImages().then((answer) => {
       if (!live) return;
       if (!answer.ok) {
-        setListing({ state: 'failed', text: answer.failure.text });
+        setListing({ state: 'failed', failure: answer.failure });
         return;
       }
       const { files, truncated } = answer.body;
@@ -136,7 +137,9 @@ export function PublicImagePicker({
       )}
       {listing.state === 'failed' && (
         <div class="picker-failed">
-          <p role="alert">{strings.imagesFailed(listing.text)}</p>
+          <p role="alert">
+            {strings.imagesFailed(failureDetailOf(listing.failure, strings))}
+          </p>
           <button type="button" onClick={() => setAttempt(attempt + 1)}>
             {strings.tryAgain}
           </button>

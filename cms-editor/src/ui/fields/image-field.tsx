@@ -3,6 +3,7 @@
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ApiFailure } from '../../api/api.ts';
+import { failureDetailOf } from '../../api/messages.ts';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
 import type { Strings } from '../../strings/strings.ts';
@@ -23,7 +24,7 @@ function failureTextOf(failure: ApiFailure, strings: Strings): string {
     case 'media-unreadable':
       return strings.imageUnreadable;
     default:
-      return strings.imageUploadFailed(failure.text);
+      return strings.imageUploadFailed(failureDetailOf(failure, strings));
   }
 }
 

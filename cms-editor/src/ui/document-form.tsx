@@ -22,6 +22,7 @@ import {
   useState,
 } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
+import { failureDetailOf } from '../api/messages.ts';
 import { carryAdds, noteAdd } from '../model/add-numbers.ts';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { ClickTarget } from '../model/click-also.ts';
@@ -698,7 +699,9 @@ export function DocumentForm({
       onClickCapture={onToggleOpen}
     >
       {failure !== undefined && (
-        <p role="alert">{strings.documentFailed(failure)}</p>
+        <p role="alert">
+          {strings.documentFailed(failureDetailOf(failure, strings))}
+        </p>
       )}
       <DocumentHeading
         documentKey={open.key}

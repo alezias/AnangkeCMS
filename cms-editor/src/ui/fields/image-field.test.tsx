@@ -319,7 +319,7 @@ describe('ImageField: the image widget', () => {
     choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
     await settled();
     expect(root.querySelector('p.error')?.textContent).toBe(
-      'The image was not uploaded: offline',
+      'The image was not uploaded: Could not reach the server.',
     );
   });
 
@@ -334,7 +334,7 @@ describe('ImageField: the image widget', () => {
     choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
     await settled();
     expect(root.querySelector('p.error')?.textContent).toBe(
-      'The image was not uploaded: offline',
+      'The image was not uploaded: Could not reach the server.',
     );
 
     // The same value again keeps the message: nothing changed.
@@ -344,7 +344,7 @@ describe('ImageField: the image widget', () => {
     );
     await settled();
     expect(root.querySelector('p.error')?.textContent).toBe(
-      'The image was not uploaded: offline',
+      'The image was not uploaded: Could not reach the server.',
     );
 
     // A changed value (a Clear, or an Undo that moves it) ends the message, and an Undo back to the value does not bring it back.

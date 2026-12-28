@@ -417,7 +417,7 @@ describe('createDocumentSession.open', () => {
     );
     const { session } = sessionWith(fetchImpl);
     await session.open('blog/a');
-    expect(session.failure.value).toBe('The server is busy');
+    expect(session.failure.value?.text).toBe('The server is busy');
     expect(session.current.value).toBeUndefined();
   });
 
@@ -425,7 +425,7 @@ describe('createDocumentSession.open', () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
     await session.open('blog/missing');
-    expect(session.failure.value).toBe('Unknown document');
+    expect(session.failure.value?.text).toBe('Unknown document');
     expect(session.current.value?.key).toBe('blog/a');
   });
 
@@ -1549,7 +1549,7 @@ describe('createDocumentSession.create: its guards', () => {
     );
     const { session, store } = sessionWith(fetchImpl);
     await session.create('blog/new-post', 'New post');
-    expect(session.failure.value).toBe('The schema is broken');
+    expect(session.failure.value?.text).toBe('The schema is broken');
     expect(session.current.value).toBeUndefined();
     expect(store.entries().size).toBe(0);
   });
@@ -1618,7 +1618,7 @@ describe('createDocumentSession.create: its guards', () => {
       { baseRevision: null, value: { title: 'X' } },
     );
     await session.open('nope/x');
-    expect(session.failure.value).toBe('Unknown document');
+    expect(session.failure.value?.text).toBe('Unknown document');
     expect(session.current.value).toBeUndefined();
   });
 });
