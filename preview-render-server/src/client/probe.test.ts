@@ -8000,6 +8000,38 @@ describe('startProbe: the highlight', () => {
       expect(outlined.added.at(-1)).toStrictEqual([]);
     });
 
+    it.each([
+      ['draws no box, tag or scroll for a field of a left-out item', 2, false],
+      ['draws the box of the item that stands at that place', 1, true],
+    ])('%s', async (_, index, drawn) => {
+      const h = await probedWith([item(index, { mark: 'line' })]);
+      const path = ['links', index, 'name'];
+      const before = outlined.calls.length;
+      h.probe.handle({
+        type: 'preview:highlight',
+        kind: 'editing',
+        document: 'blog/a',
+        path,
+        tag: 'Name',
+      });
+      await vi.waitFor(() =>
+        expect(outlined.calls.length).toBeGreaterThan(before),
+      );
+      expect(outlined.calls.at(-1)?.[0] !== undefined).toBe(drawn);
+      expect(outlined.corners.at(-1)).toBeUndefined();
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 7,
+        document: 'blog/a',
+        path,
+      });
+      expect(h.sent.at(-1)).toMatchObject({
+        type: 'preview:scroll-result',
+        requestId: 7,
+        found: drawn ? 'yes' : 'no',
+      });
+    });
+
     it('takes the marks off with a draft that names none', async () => {
       const h = await probedWith([item(1)]);
       await vi.waitFor(() => expect(outlined.added.at(-1)).toHaveLength(1));

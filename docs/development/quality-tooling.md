@@ -121,7 +121,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     over which field an element stands for, and what stands around it).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 14422 B gzipped (measured 14122 B;
+    first page that takes them, stays under 14422 B gzipped (measured 14222 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
@@ -136,7 +136,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    3553 B gzipped (measured 3253 B, with the field's tag and the tag that
+    3553 B gzipped (measured 3323 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
     the pointer, from 2600 for the outline, fading tint, tag and line of added items, and
     from 3150 for the broken line of a field that nobody sees now, and for a tag

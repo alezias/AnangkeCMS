@@ -80,6 +80,12 @@ describe('a section added to a page', () => {
           const added = frame.locator('section#seccion-3');
 
           await add(page, ['sections']);
+          // Focused before the site has refused the section, so the preview hears of the field.
+          await control(page, 'sections', 2, 'title').focus();
+          // The line is the only mark of a left-out section: no box for its field, and no tag of it on the corner.
+          await browserExpect(tag).toHaveText(/^(New|Nuevo): /);
+          await browserExpect(frame.locator('avc-outline')).toBeHidden();
+          await browserExpect(frame.locator(':root > avc-tag')).toBeHidden();
           await control(page, 'sections', 2, 'title').fill('Sección nueva');
           await browserExpect(tag).toHaveText(words.line);
           await browserExpect(added).toHaveCount(0);

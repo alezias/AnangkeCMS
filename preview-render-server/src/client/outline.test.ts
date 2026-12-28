@@ -1221,38 +1221,22 @@ describe('the marks of the added items', () => {
   describe('with no box that is the new item alone', () => {
     /** The page's one list, and a new item whose element has no box of its own: the nearest box is the list's. */
     const NO_BOX = '<ul><li>One</li><li style="display:contents">Two</li></ul>';
-    /** Each item is two elements of the list. */
-    const PAIRS = '<dl><dt>A</dt><dd>B</dd><dt>C</dt><dd>D</dd></dl>';
-    const pairs = {
-      own: [
-        [0, 2],
-        [0, 3],
-      ],
-      other: [
-        [0, 0],
-        [0, 1],
-      ],
-    };
-
-    it.each([
-      ['has no box', NO_BOX, {}],
-      ['has no element of its own', PAIRS, pairs],
-    ])(
-      'draws and goes to nothing when it %s and the box around it holds the item beside it',
-      (_, body, places) => {
-        const { outline, layers, reveal } = made();
-        document.body.innerHTML = body;
-        outline.added([spot({ mark: 'open', go: 1, ...places })]);
-        expect(layers()).toStrictEqual([]);
-        expect(document.querySelector('avc-moved')).toBeNull();
-        expect(reveal).not.toHaveBeenCalled();
-      },
-    );
+    it('draws and goes to nothing when it has no box and the box around it holds the item beside it', () => {
+      const { outline, layers, reveal } = made();
+      document.body.innerHTML = NO_BOX;
+      outline.added([spot({ mark: 'open', go: 1 })]);
+      expect(layers()).toStrictEqual([]);
+      expect(document.querySelector('avc-moved')).toBeNull();
+      expect(reveal).not.toHaveBeenCalled();
+    });
 
     it('shows the words of a left-out item on the corner, and no line under the whole list', () => {
       const { outline, layers } = made();
-      document.body.innerHTML = PAIRS;
-      outline.added([spot({ mark: 'line', under: true, ...pairs })]);
+      document.body.innerHTML = NO_BOX;
+      outline.added([
+        spot({ mark: 'line', under: true, own: FIRST, other: SECOND }),
+      ]);
+      outline.added([spot({ mark: 'line' })]);
       expect(layers()).toStrictEqual([]);
       expect(document.querySelector('html>avc-tag')?.textContent).toBe(
         'New · 2 to fill in',
@@ -1268,6 +1252,68 @@ describe('the marks of the added items', () => {
       document.body.innerHTML = body;
       outline.added([spot({ mark: 'open', ...places })]);
       expect(layers()).toHaveLength(1);
+    });
+  });
+
+  describe('of several elements each', () => {
+    const term = (top: number, name: string): string =>
+      `<dt data-top="${top}">${name}</dt><dd data-top="${top + 50}">About ${name}</dd>`;
+    const TERMS = `<dl>${term(100, 'Ebb')}${term(200, 'Neap')}</dl>`;
+    const EBB = [
+      [0, 0],
+      [0, 1],
+    ];
+    const NEAP = [
+      [0, 2],
+      [0, 3],
+    ];
+
+    it('marks, tints and goes to the first element of the new one', () => {
+      const { outline, layers, reveal } = made();
+      document.body.innerHTML = TERMS;
+      outline.added([spot({ mark: 'open', go: 1, own: NEAP, other: EBB })]);
+      expect(layers().map((layer) => layer.textContent)).toStrictEqual([
+        'New · 2 to fill in',
+      ]);
+      expect(geometry(layers()[0]!)).toStrictEqual(['193px', '64px']);
+      expect(reveal.mock.calls).toStrictEqual([
+        [document.querySelectorAll('dt')[1], window],
+      ]);
+      expect(geometry(document.querySelector('avc-moved')!)).toStrictEqual([
+        '200px',
+        '50px',
+      ]);
+    });
+
+    it.each([
+      ['under the last element of the one above', true, EBB, NEAP, '204.5px'],
+      ['over the first element of the one below', false, NEAP, EBB, '190.5px'],
+    ])('draws the line of a left-out one %s', (_, under, own, other, top) => {
+      const { outline, layers } = made();
+      document.body.innerHTML = TERMS;
+      outline.added([spot({ mark: 'line', under, own, other })]);
+      expect(geometry(layers()[0]!)).toStrictEqual([top, '5px']);
+    });
+
+    it('marks none when the items also show in a menu, and no part of the page is one item alone', () => {
+      const { outline, layers, reveal } = made();
+      document.body.innerHTML = `<div><nav><a>Ebb</a><a>Neap</a></nav>${TERMS}</div>`;
+      outline.added([
+        spot({
+          mark: 'open',
+          go: 1,
+          own: [
+            [0, 0, 1],
+            [0, 1, 3],
+          ],
+          other: [
+            [0, 0, 0],
+            [0, 1, 1],
+          ],
+        }),
+      ]);
+      expect(layers()).toStrictEqual([]);
+      expect(reveal).not.toHaveBeenCalled();
     });
   });
 
