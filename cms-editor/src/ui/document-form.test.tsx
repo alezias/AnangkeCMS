@@ -1147,7 +1147,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
       root,
     );
     expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
-      'Could not open the document: Could not reach the server.',
+      'Could not reach the server.',
     );
   });
 

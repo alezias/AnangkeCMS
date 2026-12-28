@@ -303,7 +303,7 @@ describe('the list view', () => {
     });
     expect(
       root.querySelector('.pane-scroll > p[role="alert"]')?.textContent,
-    ).toBe('Could not open the document: Could not reach the server.');
+    ).toBe('Could not reach the server.');
   });
 
   it('says a failed open in the list view, where the form is not', async () => {

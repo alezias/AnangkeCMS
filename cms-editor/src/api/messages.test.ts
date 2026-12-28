@@ -12,8 +12,8 @@ import {
   deletedMessage,
   deleteFailureMessages,
   existsText,
-  failureDetailOf,
   failureMessages,
+  failureSentenceOf,
   failureText,
   publishFailureMessages,
   publishWarnings,
@@ -341,18 +341,20 @@ describe('failureMessages', () => {
   });
 });
 
-describe('failureDetailOf', () => {
-  it('gives the plain request text for a failure with no answer, in the language asked', () => {
+describe('failureSentenceOf', () => {
+  const sentence = (text: string) => `Could not load: ${text}`;
+
+  it('gives the plain request text alone for a failure with no answer, in the language asked', () => {
     const network: ApiFailure = {
       kind: 'network',
       status: 0,
       text: 'Failed to fetch',
     };
-    expect(failureDetailOf(network)).toBe(en.requestFailed);
-    expect(failureDetailOf(network, es)).toBe(es.requestFailed);
+    expect(failureSentenceOf(network, sentence)).toBe(en.requestFailed);
+    expect(failureSentenceOf(network, sentence, es)).toBe(es.requestFailed);
   });
 
-  it('keeps the text of any other failure', () => {
+  it('gives the sentence with the text of any other failure', () => {
     const http: ApiFailure = {
       kind: 'http',
       status: 502,
@@ -363,8 +365,12 @@ describe('failureDetailOf', () => {
       status: 200,
       text: 'the answer has the wrong shape',
     };
-    expect(failureDetailOf(http)).toBe('The site is down');
-    expect(failureDetailOf(shape, es)).toBe('the answer has the wrong shape');
+    expect(failureSentenceOf(http, sentence)).toBe(
+      'Could not load: The site is down',
+    );
+    expect(
+      failureSentenceOf(shape, (text) => `No se pudo abrir: ${text}`, es),
+    ).toBe('No se pudo abrir: the answer has the wrong shape');
   });
 });
 

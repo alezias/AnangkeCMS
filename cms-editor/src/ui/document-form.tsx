@@ -22,7 +22,7 @@ import {
   useState,
 } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
-import { failureDetailOf } from '../api/messages.ts';
+import { failureSentenceOf } from '../api/messages.ts';
 import { carryAdds, noteAdd } from '../model/add-numbers.ts';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { ClickTarget } from '../model/click-also.ts';
@@ -700,7 +700,11 @@ export function DocumentForm({
     >
       {failure !== undefined && (
         <p role="alert">
-          {strings.documentFailed(failureDetailOf(failure, strings))}
+          {failureSentenceOf(
+            failure,
+            (text) => strings.documentFailed(text),
+            strings,
+          )}
         </p>
       )}
       <DocumentHeading

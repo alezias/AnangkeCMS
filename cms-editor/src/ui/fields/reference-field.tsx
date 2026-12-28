@@ -3,7 +3,7 @@
 // that is gone, or the choices not read yet) is still shown, by its id, so the select never shows a choice the draft does not hold.
 // The choices belong to one collection: a list of another collection, or a failed read, is never shown.
 import { useEffect, useState } from 'preact/hooks';
-import { failureDetailOf } from '../../api/messages.ts';
+import { failureSentenceOf } from '../../api/messages.ts';
 import {
   choicesOf,
   type ReferenceChoice,
@@ -38,8 +38,10 @@ export function ReferenceField(props: FieldProps) {
           : {
               collection,
               choices: [],
-              failure: strings.choicesFailed(
-                failureDetailOf(answer.failure, strings),
+              failure: failureSentenceOf(
+                answer.failure,
+                (text) => strings.choicesFailed(text),
+                strings,
               ),
             },
       );
