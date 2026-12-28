@@ -87,3 +87,14 @@ await astro.build({
 });
 
 console.log(`\nPreview build written to ${site.outDir}`);
+
+// An integration can leave a timer or a file watcher open after the output is written. Node then never exits, and the
+// server waits for its build limit. The output is complete at this point, so the process ends after a grace period.
+// A healthy build exits on its own before the timer fires. The timer is unref()ed, so it does not keep the process alive.
+const STAYED_OPEN_MS = 5_000;
+const STAYED_OPEN_LINE =
+  'Output complete: something in the build of this site stayed open, so the build process was ended.';
+const stayedOpen = setTimeout(() => {
+  process.stdout.write(`${STAYED_OPEN_LINE}\n`, () => process.exit(0));
+}, STAYED_OPEN_MS);
+stayedOpen.unref();
