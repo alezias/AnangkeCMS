@@ -356,7 +356,7 @@ Limits:
 - A mark that names no real document is a place all the same, since the page cannot know it: a click inside it reaches nothing around it. Where the marked element itself shows a field, the click carries that field too, and the editor opens it when the mark names nothing; elsewhere the editor looks for the clicked text.
 - An item made of several elements side by side (a term and its definition, a column of a table, a block that draws one section per entry) stands at the first of them.
 - A list printed as one line of text gives each of its items the whole line.
-- A field whose value the page's address is made from, such as the tags on a tag page, has no position on that page. Where the address cannot be traced to its field (the site cuts or hashes the value), the page has no probe render, and so no map.
+- A field whose value the page's address is made from, such as the tags on a tag page, has no position on that page. Where the address cannot be traced to its field (the site cuts or hashes the value, or keeps its posts or tags in a variable of a module), the page has no probe render, and so no map.
 - A field that a script of the page shows at some widths only, by adding it to the page there, has no place at the other widths: only what is on the page and hidden is offered at another size.
 - On a page that a probe render puts in another order (related posts, chosen by their tags), a text being typed is not found until the next probe render, and until then the answer for an item beside it can be the corner tag, or a box that is too small or too large when no other sibling is known.
 
