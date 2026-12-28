@@ -4,6 +4,7 @@ import { PROBE_EXCLUDE_CAP, type ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildLocators,
+  elementAt,
   elementHash,
   elementKey,
   excludeUnlocated,
@@ -291,6 +292,51 @@ describe('resolveLocator', () => {
       resolveLocator(document, { indexes: [], tagName: 'DIV' }),
     ).toBeUndefined();
   });
+
+  it.each([
+    ['script', '<script>1</script>'],
+    ['style', '<style>p{}</style>'],
+    ['link', '<link rel="stylesheet">'],
+  ])(
+    'finds an element with a %s before it in the render and after it on the page, or the other way',
+    (_, apart) => {
+      const token = (path: string): ProbeToken => ({
+        document: 'x/y',
+        path: [path],
+        kind: 'string',
+      });
+      const before = (word: string) =>
+        `<p>One</p>${apart}<p id="two">${word}Two</p>`;
+      const after = (word: string) =>
+        `<p>One</p><p id="two">${word}Two</p>${apart}`;
+      for (const [render, live] of [
+        [before, after],
+        [after, before],
+      ] as const) {
+        const [locator] =
+          buildLocators(
+            window,
+            `<body><div>${render('xcms1x ')}</div></body>`,
+            {
+              xcms1x: token('title'),
+            },
+          ).get('xcms1x')?.locators ?? [];
+        expect(locator?.indexes).toStrictEqual([0, 1]);
+        document.body.innerHTML = `<div>${live('')}</div>`;
+        expect(resolveLocator(document, locator!)?.id).toBe('two');
+      }
+    },
+  );
+
+  it('counts the scripts, styles and links after the other children, in their own order', () => {
+    document.body.innerHTML =
+      '<link id="a"><noscript id="b"></noscript><script id="c"></script><template id="d"></template><style id="e"></style><p id="f"></p>';
+    expect(
+      [0, 1, 2, 3, 4, 5, 6].map((index) => elementAt(document, [index])?.id),
+    ).toStrictEqual(['b', 'd', 'f', 'a', 'c', 'e', undefined]);
+    expect(elementAt(document, [9, 0])).toBeUndefined();
+    expect(elementAt(document, [])).toBe(document.body);
+  });
 });
 
 describe('elementHash', () => {
@@ -505,6 +551,17 @@ describe('hashPositions', () => {
       elementKey('P', [0, 0]),
       elementKey('MAIN', [1]),
     ]);
+  });
+
+  it('keeps a position whose script stands at another place beside it, and not one whose script is gone', () => {
+    const html = '<body><p>One</p><script></script><p>Two</p></body>';
+    const keys = (probe: string) => [
+      ...hashPositions(window, html, [locator('P', 1)], probe).keys(),
+    ];
+    expect(
+      keys('<body><p>One</p><p>Two</p><script></script></body>'),
+    ).toStrictEqual([elementKey('P', [1])]);
+    expect(keys('<body><p>One</p><p>Two</p></body>')).toStrictEqual([]);
   });
 
   it('leaves out a position that is missing or has another tag in the render', () => {

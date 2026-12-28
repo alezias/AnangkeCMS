@@ -1,0 +1,19 @@
+{
+  "title": "Blocks fixture",
+  "sections": [
+    {
+      "title": "Morning walk",
+      "note": "Along the river before breakfast.",
+      "anchor": "morning",
+      "hidden": false,
+      "tone": "light"
+    },
+    {
+      "title": "Evening walk",
+      "note": "Back through the old town.",
+      "anchor": "evening",
+      "hidden": false,
+      "tone": "dark"
+    }
+  ]
+}

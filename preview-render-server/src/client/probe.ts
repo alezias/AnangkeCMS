@@ -32,11 +32,13 @@ import type { aimClick, Clicked, resolveClick } from './click.ts';
 import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
+  elementAt,
   elementHash,
   elementKey,
   excludeUnlocated,
   fold,
   hashPositions,
+  isApart,
   type LocatedField,
   type Locator,
   samePath,
@@ -1191,7 +1193,8 @@ export function startProbe(deps: {
       })
     | undefined;
 
-  /** For each field of a list item, the place the last probe found it at. */
+  /** For each field of a list item, the place the last probe found it at. A script beside the item that holds the value is
+   *  no part of the item. */
   const placesOf = (document: string, item: FieldPath): number[][] =>
     Object.entries(tokens ?? {}).flatMap(([token, entry]) => {
       if (
@@ -1201,7 +1204,7 @@ export function startProbe(deps: {
         return [];
       const place = located
         ?.get(token)
-        ?.locators.find(({ attribute }) => attribute !== 'alt');
+        ?.locators.find((one) => one.attribute !== 'alt' && !isApart(one));
       return place ? [place.indexes] : [];
     });
 
@@ -1257,7 +1260,13 @@ export function startProbe(deps: {
   const loadOutline = (): Promise<void> => {
     loading ??= deps.loadOutline().then(
       (module) => {
-        outline = module.createOutline(win, boxOf, revealElement, editClicks);
+        outline = module.createOutline(
+          win,
+          boxOf,
+          revealElement,
+          elementAt,
+          editClicks,
+        );
       },
       () => {
         loading = undefined; // the next mark asks again

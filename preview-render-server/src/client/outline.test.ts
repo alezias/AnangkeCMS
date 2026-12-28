@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boxOf } from './landing.ts';
+import { elementAt } from './locate.ts';
 import {
   type Box,
   createOutline,
@@ -104,6 +105,7 @@ describe('createOutline', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     const flash = vi.fn();
     const drawn = (): HTMLElement | null =>
@@ -431,6 +433,7 @@ describe('the item of a list and its tint', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     const layers = (): HTMLElement[] => [
       ...document.querySelectorAll<HTMLElement>('avc-moved'),
@@ -596,6 +599,7 @@ describe('the corner tag', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     outline.corner('Meta título: Guía', true);
     const [tag] = corners();
@@ -614,6 +618,7 @@ describe('the corner tag', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     outline.corner('Meta título: Gu', true);
     outline.corner('Meta título: Guía', true);
@@ -632,6 +637,7 @@ describe('the corner tag', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     outline.corner('Publicada: no', true, 'positions');
     outline.corner('Publicada: Sí', false);
@@ -645,6 +651,7 @@ describe('the corner tag', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     outline.corner('Publicada: no', true, 'positions');
     outline.corner('Meta título: Guía', false, 'field');
@@ -660,6 +667,7 @@ describe('the corner tag', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     outline.corner('Meta título: Guía', false);
     expect(corners().every((tag) => tag.style.display === 'none')).toBe(true);
@@ -704,6 +712,7 @@ describe('createOutline: the box under a resting pointer', () => {
       window as Window & typeof globalThis,
       boxOf,
       () => undefined,
+      elementAt,
     );
     const place = (selector: string, path = ['title']): HoverPlace => ({
       at: get(selector),
@@ -1115,6 +1124,7 @@ describe('the marks of the added items', () => {
       window as Window & typeof globalThis,
       boxOf,
       reveal,
+      elementAt,
       editing,
     );
     const layers = (): HTMLElement[] => [
@@ -1206,6 +1216,59 @@ describe('the marks of the added items', () => {
     outline.added([spot({ own: [], other: [] }), spot({ tag: undefined })]);
     expect(layers().map((layer) => layer.textContent)).toStrictEqual(['']);
     expect(document.querySelector('avc-tag')).toBeNull();
+  });
+
+  describe('with no box that is the new item alone', () => {
+    /** The page's one list, and a new item whose element has no box of its own: the nearest box is the list's. */
+    const NO_BOX = '<ul><li>One</li><li style="display:contents">Two</li></ul>';
+    /** Each item is two elements of the list. */
+    const PAIRS = '<dl><dt>A</dt><dd>B</dd><dt>C</dt><dd>D</dd></dl>';
+    const pairs = {
+      own: [
+        [0, 2],
+        [0, 3],
+      ],
+      other: [
+        [0, 0],
+        [0, 1],
+      ],
+    };
+
+    it.each([
+      ['has no box', NO_BOX, {}],
+      ['has no element of its own', PAIRS, pairs],
+    ])(
+      'draws and goes to nothing when it %s and the box around it holds the item beside it',
+      (_, body, places) => {
+        const { outline, layers, reveal } = made();
+        document.body.innerHTML = body;
+        outline.added([spot({ mark: 'open', go: 1, ...places })]);
+        expect(layers()).toStrictEqual([]);
+        expect(document.querySelector('avc-moved')).toBeNull();
+        expect(reveal).not.toHaveBeenCalled();
+      },
+    );
+
+    it('shows the words of a left-out item on the corner, and no line under the whole list', () => {
+      const { outline, layers } = made();
+      document.body.innerHTML = PAIRS;
+      outline.added([spot({ mark: 'line', under: true, ...pairs })]);
+      expect(layers()).toStrictEqual([]);
+      expect(document.querySelector('html>avc-tag')?.textContent).toBe(
+        'New · 2 to fill in',
+      );
+    });
+
+    it.each([
+      ['the only item of its list', NO_BOX, { other: [] }],
+      ['shown by one element with the item beside it', TWO, { other: SECOND }],
+      ['beside an item that is gone', NO_BOX, { other: [[0, 7]] }],
+    ])('is marked when it is %s', (_, body, places) => {
+      const { outline, layers } = made();
+      document.body.innerHTML = body;
+      outline.added([spot({ mark: 'open', ...places })]);
+      expect(layers()).toHaveLength(1);
+    });
   });
 
   it('replaces the marks of the draft before, and takes them off at the end of the page', () => {

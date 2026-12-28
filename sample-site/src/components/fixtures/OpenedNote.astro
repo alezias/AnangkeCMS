@@ -1,0 +1,13 @@
+---
+// Test-only (browser suite): a block with a script of its own, which Astro writes right after the block's element.
+const { id, title, note } = Astro.props;
+---
+
+<section id={id} class="opened-note" style="min-height: 90vh; padding: 4rem 2rem; background: #1f2a33; color: #ffffff;">
+  <h2 style="color: inherit;">{title}</h2>
+  <p>{note}</p>
+</section>
+
+<script>
+  document.documentElement.dataset.openedNotes = String(document.querySelectorAll(".opened-note").length);
+</script>

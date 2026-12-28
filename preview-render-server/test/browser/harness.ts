@@ -3,6 +3,7 @@
 // an iframe, sends it drafts with the protocol of preview-protocol, and reads
 // what it answers. DOM reads of the preview go through the custom commands.
 import {
+  type AddedItem,
   type DraftMessage,
   type EditClicksMessage,
   type FieldPath,
@@ -37,15 +38,17 @@ export interface Preview {
   readonly messages: PageMessage[];
   /** The preview's origin (the iframe's, not the harness's). */
   readonly origin: string;
-  /** Sends the whole overlay; resolves with the answer (rendered or error). */
+  /** Sends the whole overlay, with the list items to mark as added; resolves with the answer (rendered or error). */
   draft(
     documents: Record<string, unknown>,
     media?: Record<string, MediaInfo>,
+    added?: readonly AddedItem[],
   ): Promise<PageMessage>;
   /** Sends the overlay without waiting for an answer. */
   post(
     documents: Record<string, unknown>,
     media?: Record<string, MediaInfo>,
+    added?: readonly AddedItem[],
   ): void;
   /** Turns edit-clicks on or off in the preview bridge. */
   editClicks(on: boolean): void;
@@ -93,17 +96,18 @@ export async function openPreview(
   const preview: Preview = {
     messages,
     origin,
-    async draft(documents, media = {}) {
+    async draft(documents, media, added) {
       const before = messages.length;
-      preview.post(documents, media);
+      preview.post(documents, media, added);
       return preview.answer(before);
     },
-    post(documents, media = {}) {
+    post(documents, media = {}, added) {
       const message: DraftMessage = {
         type: 'preview:draft',
         protocol: PROTOCOL_VERSION,
         documents,
         media,
+        ...(added && { added }),
       };
       iframe.contentWindow?.postMessage(message, origin);
     },
