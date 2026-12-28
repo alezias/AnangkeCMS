@@ -135,9 +135,12 @@ describe('spawnWorkerIn', () => {
     expect(code).toBe(0);
     // The temporary folder can be behind a link, so both paths are compared resolved.
     expect(
-      messages.map(({ cwd, note }) => ({ cwd: realpathSync(cwd), note })),
+      messages.map(({ cwd, note }) => ({
+        cwd: realpathSync.native(cwd),
+        note,
+      })),
     ).toStrictEqual([
-      { cwd: realpathSync(site), note: 'Read from the site folder' },
+      { cwd: realpathSync.native(site), note: 'Read from the site folder' },
     ]);
   });
 });

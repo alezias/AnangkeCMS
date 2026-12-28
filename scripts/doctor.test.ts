@@ -247,7 +247,7 @@ describe('checkMainPackagesFrom', () => {
     // The worktree's own packages are whole; main's are not, and main is what is reported.
     expect(checkMainPackagesFrom(worktree)).toStrictEqual({
       level: 'fail',
-      fix: `The main checkout's packages are damaged: the Astro binary node_modules/.bin/astro is missing; node_modules/astro is missing; node_modules/@astrojs/react is missing; node_modules/@biomejs/biome is missing; node_modules/vitest is missing. Run \`npm ci\` in the main checkout (${realpathSync(mainRoot)}), not in a worktree.`,
+      fix: `The main checkout's packages are damaged: the Astro binary node_modules/.bin/astro is missing; node_modules/astro is missing; node_modules/@astrojs/react is missing; node_modules/@biomejs/biome is missing; node_modules/vitest is missing. Run \`npm ci\` in the main checkout (${realpathSync.native(mainRoot)}), not in a worktree.`,
     });
     healthyPackages(mainRoot);
     expect(checkMainPackagesFrom(worktree)).toStrictEqual({ level: 'ok' });
