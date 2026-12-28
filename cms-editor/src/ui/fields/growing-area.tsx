@@ -142,6 +142,17 @@ export function caretBottomOf(area: HTMLTextAreaElement): number {
   );
 }
 
+/** Scrolls an area at its cap by as little as shows the whole line of its caret. */
+function showCaretIn(area: HTMLTextAreaElement): void {
+  if (area.scrollHeight <= area.clientHeight) return;
+  const top = area.getBoundingClientRect().top + area.clientTop;
+  const bottom = caretBottomOf(area);
+  const line = parseFloat(getComputedStyle(area).lineHeight);
+  const below = bottom - (top + area.clientHeight);
+  if (below > 0) area.scrollTop += below;
+  else if (bottom - line < top) area.scrollTop += bottom - line - top;
+}
+
 export interface GrowingAreaProps extends FieldProps {
   /** The value is one line: Enter is refused, and line breaks that come in are turned into spaces. */
   readonly singleLine: boolean;
@@ -153,6 +164,8 @@ export function GrowingArea(props: GrowingAreaProps) {
   const width = useRef(0);
   // The text the user typed last, until the form draws it; a fit after a typed line may move the form.
   const typed = useRef<string | null>(null);
+  // Text the field put in itself: the browser does not scroll the area to the caret for it, as it does for typed text.
+  const inserted = useRef(false);
   const frame = useRef(0);
   const text = textOf(props.value);
   useLayoutEffect(() => {
@@ -161,6 +174,8 @@ export function GrowingArea(props: GrowingAreaProps) {
     const before = el.offsetHeight;
     fitInPlace([el]);
     width.current = el.clientWidth;
+    if (inserted.current) showCaretIn(el);
+    inserted.current = false;
     const afterTyping = typed.current === text;
     typed.current = null;
     if (!afterTyping) return;
@@ -218,6 +233,7 @@ export function GrowingArea(props: GrowingAreaProps) {
           const clean = oneLine(pasted);
           if (!props.singleLine || clean === pasted) return;
           event.preventDefault();
+          inserted.current = true;
           const target = event.currentTarget;
           // The browser's own insertion keeps the undo history and fires the input event, which writes the value.
           if (document.execCommand?.('insertText', false, clean) === true)

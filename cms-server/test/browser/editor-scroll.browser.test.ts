@@ -184,4 +184,53 @@ describe('what scrolls at /editor/ on the CMS origin', () => {
       expect(await scrolled()).toBe(0);
     });
   }, 240_000);
+
+  it('keeps the caret of a text area at its cap in sight after a paste with line breaks into a field of one line', async () => {
+    await withForm({ width: 1215, height: 728 }, async (page) => {
+      await openRows(page);
+      const area = page.locator('section.form textarea.grow').first();
+      const lines = Array.from(
+        { length: 30 },
+        (_, at) => `line ${at} word word word word word word word word`,
+      );
+      const long = lines.join(' ');
+      /** How far the area is scrolled short of its end. */
+      const short = () =>
+        area.evaluate(
+          (element) =>
+            element.scrollHeight - element.clientHeight - element.scrollTop,
+        );
+      const paste = async (text: string) => {
+        await page.evaluate(
+          (copied) => navigator.clipboard.writeText(copied),
+          text,
+        );
+        await page.keyboard.press('Control+V');
+        await browserExpect(area).toHaveValue(/ last$/);
+      };
+
+      // Into an empty area, which grows to its cap.
+      await area.fill('');
+      await paste(`${lines.join('\n')}\nlast`);
+      // The caret is at the end: its line is in sight, at most the area's bottom padding short of the end.
+      await browserExpect.poll(short).toBeLessThanOrEqual(8);
+
+      // At the end of a text at its cap.
+      await area.fill(long);
+      await page.keyboard.press('Control+End');
+      await paste(`\n${lines.join('\n')}\nlast`);
+      await browserExpect.poll(short).toBeLessThanOrEqual(8);
+
+      // At its start, from a view of its end: the area comes back to the caret.
+      await area.fill(`${long} last`);
+      await area.evaluate((element: HTMLTextAreaElement) => {
+        element.setSelectionRange(0, 0);
+        element.scrollTop = element.scrollHeight;
+      });
+      await paste('one\ntwo ');
+      await browserExpect
+        .poll(() => area.evaluate((element) => element.scrollTop))
+        .toBeLessThanOrEqual(8);
+    });
+  }, 240_000);
 });
