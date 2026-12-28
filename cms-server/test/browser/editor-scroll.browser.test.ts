@@ -135,4 +135,53 @@ describe('what scrolls at /editor/ on the CMS origin', () => {
       await browserExpect(trail).toHaveText(['Blocks', 'Item 7']);
     });
   }, 240_000);
+
+  it('starts a list at its top when it takes the place of a scrolled form or of another list', async () => {
+    await withForm({ width: 1200, height: 560 }, async (page) => {
+      const pane = page.locator('.pane-scroll');
+      const scrolled = () => pane.evaluate((element) => element.scrollTop);
+      const scrollFar = () =>
+        pane.evaluate((element) => {
+          element.scrollTop = 100_000;
+        });
+      const goTo = async (path: string) => {
+        const frame = page.frames().find((item) => item !== page.mainFrame());
+        await frame?.evaluate((next) => {
+          location.assign(next);
+        }, path);
+        await renderedAt(page, path).waitFor({ state: 'attached' });
+      };
+
+      // The page changes under a scrolled form, which closes: a longer list takes its place.
+      await openRows(page);
+      await scrollFar();
+      await goTo('/blog');
+      await browserExpect(page.locator('section.form')).toHaveCount(0);
+      await browserExpect(
+        page.locator('li[data-key="authors/ana-torres"]'),
+      ).toBeVisible();
+      expect(await scrolled()).toBe(0);
+
+      // The form's own link back, from the end of a short form.
+      await page.locator('li[data-key="authors/ana-torres"] > button').click();
+      await page
+        .locator('section.form[data-document="authors/ana-torres"]')
+        .waitFor();
+      await scrollFar();
+      await page.locator('section.form .bar-back').click();
+      await browserExpect(page.locator('#list-view')).toBeVisible();
+      expect(await scrolled()).toBe(0);
+      await browserExpect(
+        page.locator('li[data-key="authors/ana-torres"] > button'),
+      ).toBeFocused();
+
+      // One page's list after another's.
+      await scrollFar();
+      await goTo(PATH);
+      await browserExpect(
+        page.locator('li[data-key="landing/long"]'),
+      ).toBeVisible();
+      expect(await scrolled()).toBe(0);
+    });
+  }, 240_000);
 });

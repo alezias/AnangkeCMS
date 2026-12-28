@@ -278,6 +278,12 @@ export function App({
   );
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
+  // A list that takes the place of a form, or of another page's list, starts at its top: the pane would keep the scroll of
+  // what was there. It comes before the effect below, whose focus scrolls to a row that is out of view.
+  useLayoutEffect(() => {
+    if (!formOpen && paneScroll.current !== null)
+      paneScroll.current.scrollTop = 0;
+  }, [formOpen, view.path]);
   // A layout effect, so the focus is on the row in the same frame the document view goes: for a frame it would sit on the body,
   // a key pressed then would be lost and a screen reader could read the document before the row.
   useLayoutEffect(() => {
