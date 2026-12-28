@@ -102,7 +102,7 @@ function sessionOf(store: DraftStore, open?: string) {
   const session: DocumentSession = {
     current,
     value: signal<unknown>(undefined),
-    failure: signal<string | undefined>(undefined),
+    failure: signal(undefined),
     expand: createExpandState(),
     offPage: signal(false),
     dirty: computed(() => {

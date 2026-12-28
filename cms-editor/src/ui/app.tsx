@@ -25,6 +25,7 @@ import {
   type Shortcut,
   shortcutOf,
 } from 'preview-protocol';
+import { failureSentenceOf } from '../api/messages.ts';
 import { actionStates, type LiveLine } from '../model/action-states.ts';
 import { pageAddressOf } from '../model/address.ts';
 import {
@@ -1290,7 +1291,13 @@ export function App({
             hidden={formOpen}
           />
           {!formOpen && session.failure.value !== undefined && (
-            <p role="alert">{strings.documentFailed(session.failure.value)}</p>
+            <p role="alert">
+              {failureSentenceOf(
+                session.failure.value,
+                (text) => strings.documentFailed(text),
+                strings,
+              )}
+            </p>
           )}
           {formOpen && (
             <AlsoContext.Provider value={alsoLine}>

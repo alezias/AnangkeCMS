@@ -839,6 +839,22 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.message).toBeUndefined();
   });
 
+  it('shows the plain request text when no answer came', async () => {
+    const h = harness({
+      status: statusBody('starting'),
+      replies: (url) => {
+        if (url.startsWith('/api/overlay'))
+          throw new TypeError('Failed to fetch');
+        return { status: 200, body: statusBody('starting') };
+      },
+    });
+    await h.shell.refreshOverlay();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: en.requestFailed,
+    });
+  });
+
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
     let texts: Strings = en;
     const state = {
@@ -854,13 +870,13 @@ describe('the shell and the node', () => {
     });
     await h.shell.refreshOverlay();
     expect(h.shell.view.value.message?.text).toBe(
-      'Could not reach the server: bad overlay',
+      'The server answered with an error: bad overlay',
     );
     texts = es;
     h.shell.relabel();
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'No se pudo conectar con el servidor: bad overlay',
+      text: 'El servidor respondió con un error: bad overlay',
     });
   });
 
@@ -1142,7 +1158,7 @@ describe('the shell and the node', () => {
     await newer;
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
     h.fireTimers();
     const posts = h.frame.postMessage.mock.calls.length;
@@ -1151,7 +1167,7 @@ describe('the shell and the node', () => {
     await older;
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
     h.fireTimers();
     expect(h.frame.postMessage).toHaveBeenCalledTimes(posts);
@@ -1232,7 +1248,7 @@ describe('the shell and the node', () => {
     await vi.waitFor(() =>
       expect(h.shell.view.value.message).toStrictEqual({
         level: 'error',
-        text: 'Could not reach the server: no',
+        text: 'The server answered with an error: no',
       }),
     );
     expect(h.shell.view.value.frameSrc).toBeUndefined();
@@ -1260,7 +1276,7 @@ describe('the shell and the node', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     expect(h.shell.view.value.message).toStrictEqual({
       level: 'error',
-      text: 'Could not reach the server: bad overlay',
+      text: 'The server answered with an error: bad overlay',
     });
   });
 
@@ -1315,7 +1331,7 @@ describe('the shell and the node', () => {
     h.shell.start();
     await vi.waitFor(() =>
       expect(h.shell.view.value.message?.text).toBe(
-        'Could not reach the server: no',
+        'The server answered with an error: no',
       ),
     );
     h.fireTimers();

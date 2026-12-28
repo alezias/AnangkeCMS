@@ -1092,7 +1092,7 @@ describe('DocumentForm: messages', () => {
       />,
       root,
     );
-    expect(session.failure.value).toBe('Unknown document');
+    expect(session.failure.value?.text).toBe('Unknown document');
     expect(root.innerHTML).toBe('');
   });
 });
@@ -1121,6 +1121,34 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     const { root } = await formOf('blog/a');
     expect(root.querySelector('p[role="note"]')).toBeNull();
     expect(root.querySelector('p[role="alert"]')).toBeNull();
+  });
+
+  it('shows a failed open with no answer above the form, with the plain request text', async () => {
+    const answer = fakeFetch();
+    const session = createDocumentSession({
+      fetchImpl: async (url) => {
+        if (url.includes('missing')) throw new TypeError('Failed to fetch');
+        return answer(url);
+      },
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    await session.open('blog/missing');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        services={servicesStub()}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      'Could not reach the server.',
+    );
   });
 
   it('shows a failed open above the form, and keeps the document that was open', async () => {

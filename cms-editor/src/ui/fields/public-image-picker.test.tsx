@@ -210,6 +210,19 @@ describe('PublicImagePicker: the listing', () => {
     expect(names(root)).toStrictEqual(['img-001.png']);
   });
 
+  it('says a listing the server refused with the text of its answer', async () => {
+    const { root } = mount([
+      {
+        ok: false,
+        failure: { kind: 'http', status: 500, text: 'The site is down' },
+      },
+    ]);
+    await settled();
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      'The images could not be loaded: The site is down',
+    );
+  });
+
   it('shows a failure, and reads the listing again on Try again', async () => {
     const { root, list } = mount([
       { ok: false, failure: { kind: 'network', status: 0, text: 'offline' } },
@@ -217,7 +230,7 @@ describe('PublicImagePicker: the listing', () => {
     ]);
     await settled();
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The images could not be loaded: offline',
+      'Could not reach the server.',
     );
     expect(root.querySelector('.picker-grid')).toBeNull();
     button(root, 'Try again').click();

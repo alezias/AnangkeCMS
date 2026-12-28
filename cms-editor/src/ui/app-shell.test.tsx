@@ -84,7 +84,7 @@ function sessionStub(): DocumentSession {
   return {
     current: signal<OpenDocument | undefined>(undefined),
     value: signal<unknown>(undefined),
-    failure: signal<string | undefined>(undefined),
+    failure: signal(undefined),
     expand: createExpandState(),
     offPage: signal(false),
     dirty: signal(false),

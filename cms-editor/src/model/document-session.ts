@@ -27,6 +27,7 @@ import {
   getDocumentUsage,
   getSchema,
 } from '../api/api.ts';
+import type { FailureWording } from '../api/messages.ts';
 import {
   createFormatOf,
   entriesOwnFiles,
@@ -93,7 +94,7 @@ export interface DocumentSession {
    *  document opens; a re-render or another open of the same document keeps it. */
   readonly expand: ExpandState;
   /** The message of the last failed open, or undefined. The open document stays as it was. */
-  readonly failure: ReadonlySignal<string | undefined>;
+  readonly failure: ReadonlySignal<FailureWording | undefined>;
   /** True while the open document's delete is waiting for its answer: its form takes no edit then. */
   readonly removing: ReadonlySignal<boolean>;
   /** The field tree Save checks a draft value against, built from the document's record and the draft it is given, whether
@@ -203,7 +204,7 @@ export function createDocumentSession(
 ): DocumentSession {
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
-  const failure = signal<string | undefined>(undefined);
+  const failure = signal<FailureWording | undefined>(undefined);
   /** The documents the newest successful render of the page read; undefined before the first one of the page. */
   const pageDocuments = signal<readonly string[] | undefined>(undefined);
   /** The key of an open still waiting for its answer, or undefined. */
@@ -273,11 +274,11 @@ export function createDocumentSession(
   /** The schema entries, read on the first call only. A failed read says why. */
   async function entriesOf(): Promise<
     | { readonly ok: true; readonly entries: ReadonlyMap<string, SchemaEntry> }
-    | { readonly ok: false; readonly text: string }
+    | { readonly ok: false; readonly failure: FailureWording }
   > {
     if (collections !== undefined) return { ok: true, entries: collections };
     const answer = await getSchema(fetchImpl);
-    if (!answer.ok) return { ok: false, text: answer.failure.text };
+    if (!answer.ok) return { ok: false, failure: answer.failure };
     collections = new Map(
       answer.body.collections.map((entry) => [entry.name, entry]),
     );
@@ -415,7 +416,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       if (!schema.ok) {
         pendingKey = undefined;
-        failure.value = schema.text;
+        failure.value = schema.failure;
         return;
       }
       const answer =
@@ -424,7 +425,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       pendingKey = undefined;
       if (!answer.ok) {
-        failure.value = answer.failure.text;
+        failure.value = answer.failure;
         return;
       }
       const doc = answer.body;
@@ -483,7 +484,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       pendingKey = undefined;
       if (!schema.ok) {
-        failure.value = schema.text;
+        failure.value = schema.failure;
         return;
       }
       const collection = key.split('/')[0] ?? '';

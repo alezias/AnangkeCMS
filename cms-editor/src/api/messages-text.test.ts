@@ -107,7 +107,7 @@ describe('save messages', () => {
     expect(deleteFailureMessages(plain('network', 0))).toEqual([
       {
         level: 'error',
-        text: 'Could not reach the server (boom). Reload before you save again.',
+        text: 'Could not reach the server. Reload before you save again.',
       },
     ]);
   });
@@ -142,7 +142,7 @@ describe('save messages', () => {
 
   it('words a failed request with no code', () => {
     expect(failureMessages(plain('network', 0))[0]?.text).toBe(
-      'Could not reach the server (boom). Reload before you save again.',
+      'Could not reach the server. Reload before you save again.',
     );
     expect(failureMessages(plain('shape', 200))[0]?.text).toBe(
       "The server's answer was not understood. Reload before you save again.",
@@ -300,7 +300,7 @@ describe('publish messages', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: 'Overwrote the upstream change to blog/a (from 1234567).',
+        text: 'Your version of blog/a replaced a change made elsewhere (1234567).',
       },
       {
         level: 'warning',
@@ -308,7 +308,7 @@ describe('publish messages', () => {
       },
       {
         level: 'warning',
-        text: 'The upstream code does not build, so the build check was skipped.',
+        text: "The site's code has an error, so this was published without checking it. Tell the site's developer.",
       },
     ]);
   });
@@ -317,7 +317,7 @@ describe('publish messages', () => {
     const text = (failure: ApiFailure) =>
       publishFailureMessages(failure)[0]?.text;
     expect(text(plain('network', 0))).toBe(
-      'Could not reach the server (boom). Reload before you publish again.',
+      'Could not reach the server. Reload before you publish again.',
     );
     expect(text(plain('shape', 200))).toBe(
       "The server's answer was not understood. Reload before you publish again.",
@@ -341,7 +341,7 @@ describe('publish messages', () => {
     [
       'upstream-changed',
       {},
-      'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
+      "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
     ],
     [
       'publish-in-progress',

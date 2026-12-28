@@ -185,7 +185,8 @@ export const es: Strings = {
   pageNotRendered:
     'Esta página no funciona. Revisa tu último cambio o avisa a quien desarrolla el sitio.',
   renderWarning: (path) => `${path} no funciona. Corrígela antes de publicar.`,
-  requestFailed: (text) => `No se pudo conectar con el servidor: ${text}`,
+  requestFailed: 'No se pudo conectar con el servidor.',
+  requestAnswerFailed: (text) => `El servidor respondió con un error: ${text}`,
   publicImageMissingWarning:
     'Una imagen que usa este documento no está en la carpeta pública',
   warningFallback: (code) => `Aviso: ${code}`,
@@ -215,8 +216,8 @@ export const es: Strings = {
     `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a publicar.`,
   referencedByDelete: (document, referrers) =>
     `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a borrar.`,
-  saveNetworkFailed: (text) =>
-    `No se pudo conectar con el servidor (${text}). Recarga antes de volver a guardar.`,
+  saveNetworkFailed:
+    'No se pudo conectar con el servidor. Recarga antes de volver a guardar.',
   saveShapeFailed:
     'No se entendió la respuesta del servidor. Recarga antes de volver a guardar.',
   saveHttpFailed: (status, text) => `No se guardó (${status}): ${text}`,
@@ -238,19 +239,19 @@ export const es: Strings = {
     `${document} se usa en ${referrers.join(', ')}. Quita esas referencias y vuelve a deshacer.`,
   referencedByDeletedUndo: (post, author) =>
     `${post} usa ${author}, que se borró. Deshaz primero ese borrado.`,
-  publishNetworkFailed: (text) =>
-    `No se pudo conectar con el servidor (${text}). Recarga antes de volver a publicar.`,
+  publishNetworkFailed:
+    'No se pudo conectar con el servidor. Recarga antes de volver a publicar.',
   publishShapeFailed:
     'No se entendió la respuesta del servidor. Recarga antes de volver a publicar.',
   publishHttpFailed: (status, text) => `No se publicó (${status}): ${text}`,
-  publishNothing: 'No hay nada que publicar. Nada difiere de upstream.',
+  publishNothing: 'No hay nada que publicar.',
   publishDone: (commit) => `Publicado: ${commit}.`,
   publishOverwrote: (key, commit) =>
-    `Se sobrescribió el cambio de upstream en ${key} (de ${commit}).`,
+    `Tu versión de ${key} reemplazó un cambio hecho en otra parte (${commit}).`,
   publishRenamed: (key, from, to) =>
     `${key} se renombró de ${from} a ${to}. Revísalo antes de volver a publicar: se enviaría un duplicado por el cambio de nombre.`,
   publishBuildCheckSkipped:
-    'El código de upstream no compila, así que se omitió la comprobación de compilación.',
+    'El código del sitio tiene un error, así que se publicó sin comprobarlo. Avisa a quien desarrolla el sitio.',
   publishInvalid: 'No se publicó: hay un documento no válido.',
   publishBuildFailed: 'No se publicó. El sitio dice:',
   publishPushFailed:
@@ -266,7 +267,7 @@ export const es: Strings = {
   publishPreviewUpdating:
     'La vista previa todavía se está actualizando, así que no se publicó nada. Inténtalo de nuevo cuando termine.',
   publishUpstreamChanged:
-    'El código de upstream cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',
+    'El código del sitio cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',
   publishInProgress:
     'Hay otra publicación en curso, así que no se publicó nada. Inténtalo de nuevo cuando termine.',
   publishRemoteMoved:

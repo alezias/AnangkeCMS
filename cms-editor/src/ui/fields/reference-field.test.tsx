@@ -182,6 +182,24 @@ describe('ReferenceField: the reference widget', () => {
     expect(selectOf(root).select.value).toBe('');
   });
 
+  it('says why the choices could not be read, with the text of the answer', async () => {
+    const root = mount(
+      propsOf({
+        services: servicesWith(() =>
+          Promise.resolve<ApiResult<DocumentListBody>>({
+            ok: false,
+            failure: { kind: 'http', status: 500, text: 'The site is down' },
+          }),
+        ),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(root.querySelector('p.error')?.textContent).toBe(
+        'The choices could not be loaded: The site is down',
+      ),
+    );
+  });
+
   it('says why the choices could not be read', async () => {
     const root = mount(
       propsOf({
@@ -195,7 +213,7 @@ describe('ReferenceField: the reference widget', () => {
     );
     await vi.waitFor(() =>
       expect(root.querySelector('p.error')?.textContent).toBe(
-        'The choices could not be loaded: offline',
+        'Could not reach the server.',
       ),
     );
   });
@@ -300,7 +318,7 @@ describe('ReferenceField: the reference widget', () => {
     );
     await vi.waitFor(() =>
       expect(root.querySelector('p.error')?.textContent).toBe(
-        'The choices could not be loaded: offline',
+        'Could not reach the server.',
       ),
     );
     expect(selectOf(root).labels).toEqual(['ana-torres']);

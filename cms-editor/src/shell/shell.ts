@@ -1156,7 +1156,9 @@ export function createShell(deps: ShellDeps): Shell {
     } else
       update({
         message: messageOf('error', (texts) =>
-          texts.requestFailed(overlay.failure.text),
+          overlay.failure.kind === 'network'
+            ? texts.requestFailed
+            : texts.requestAnswerFailed(overlay.failure.text),
         ),
       });
   }
@@ -1197,7 +1199,9 @@ export function createShell(deps: ShellDeps): Shell {
       }
       update({
         message: messageOf('error', (texts) =>
-          texts.requestFailed(answer.failure.text),
+          answer.failure.kind === 'network'
+            ? texts.requestFailed
+            : texts.requestAnswerFailed(answer.failure.text),
         ),
         loading: false,
       });

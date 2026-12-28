@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
 import {
   type ApiFailure,
   type FetchLike,
@@ -12,6 +13,7 @@ import {
   deleteFailureMessages,
   existsText,
   failureMessages,
+  failureSentenceOf,
   failureText,
   publishFailureMessages,
   publishWarnings,
@@ -115,7 +117,7 @@ describe('failureMessages', () => {
     expect(failureMessages(failure)).toEqual([
       {
         level: 'error',
-        text: 'Could not reach the server (offline). Reload before you save again.',
+        text: 'Could not reach the server. Reload before you save again.',
       },
     ]);
   });
@@ -339,6 +341,39 @@ describe('failureMessages', () => {
   });
 });
 
+describe('failureSentenceOf', () => {
+  const sentence = (text: string) => `Could not load: ${text}`;
+
+  it('gives the plain request text alone for a failure with no answer, in the language asked', () => {
+    const network: ApiFailure = {
+      kind: 'network',
+      status: 0,
+      text: 'Failed to fetch',
+    };
+    expect(failureSentenceOf(network, sentence)).toBe(en.requestFailed);
+    expect(failureSentenceOf(network, sentence, es)).toBe(es.requestFailed);
+  });
+
+  it('gives the sentence with the text of any other failure', () => {
+    const http: ApiFailure = {
+      kind: 'http',
+      status: 502,
+      text: 'The site is down',
+    };
+    const shape: ApiFailure = {
+      kind: 'shape',
+      status: 200,
+      text: 'the answer has the wrong shape',
+    };
+    expect(failureSentenceOf(http, sentence)).toBe(
+      'Could not load: The site is down',
+    );
+    expect(
+      failureSentenceOf(shape, (text) => `No se pudo abrir: ${text}`, es),
+    ).toBe('No se pudo abrir: the answer has the wrong shape');
+  });
+});
+
 describe('failureText', () => {
   it('puts the status in front of the text of an answer', () => {
     expect(
@@ -428,7 +463,7 @@ describe('publishWarnings', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: 'Overwrote the upstream change to blog/a (from abc1234).',
+        text: 'Your version of blog/a replaced a change made elsewhere (abc1234).',
       },
     ]);
   });
@@ -444,7 +479,7 @@ describe('publishWarnings', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: 'The upstream code does not build, so the build check was skipped.',
+        text: "The site's code has an error, so this was published without checking it. Tell the site's developer.",
       },
     ]);
   });
@@ -465,7 +500,7 @@ describe('publishFailureMessages', () => {
     [
       503,
       { error: 'upstream-changed', message: 'New code' },
-      'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
+      "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
     ],
     [
       503,
@@ -698,7 +733,7 @@ describe('publishFailureMessages', () => {
     expect(publishFailureMessages(failure.failure)).toEqual([
       {
         level: 'error',
-        text: 'Could not reach the server (Failed to fetch). Reload before you publish again.',
+        text: 'Could not reach the server. Reload before you publish again.',
       },
     ]);
   });

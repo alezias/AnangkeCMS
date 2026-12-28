@@ -130,7 +130,7 @@ export function failureMessages(
 function plainText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return strings.saveNetworkFailed(failure.text);
+      return strings.saveNetworkFailed;
     case 'shape':
       return strings.saveShapeFailed;
     case 'http':
@@ -203,6 +203,21 @@ export function failureText(what: string, failure: ApiFailure): string {
   return failure.kind === 'http'
     ? `${what} (${failure.status}): ${failure.text}`
     : `${what}: ${failure.text}`;
+}
+
+/** The kind and text of a failure, as the places that show it take them. */
+export type FailureWording = Pick<ApiFailure, 'kind' | 'text'>;
+
+/** The sentence that shows a failure. A request with no answer shows the plain request text alone, so the browser's own
+ *  error is not shown; any other failure shows its text in `sentence`. */
+export function failureSentenceOf(
+  failure: FailureWording,
+  sentence: (text: string) => string,
+  strings: Strings = en,
+): string {
+  return failure.kind === 'network'
+    ? strings.requestFailed
+    : sentence(failure.text);
 }
 
 /** The text of a document that is already there: the content tree's refusal of a new document, and the server's `exists`. */
@@ -338,7 +353,7 @@ export function publishFailureMessages(
 function plainPublishText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return strings.publishNetworkFailed(failure.text);
+      return strings.publishNetworkFailed;
     case 'shape':
       return strings.publishShapeFailed;
     case 'http':
