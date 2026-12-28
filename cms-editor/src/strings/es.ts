@@ -54,6 +54,7 @@ export const es: Strings = {
   undoneLine: 'Cambios guardados deshechos.',
   publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
+  sharedChip: 'También se usa en otras páginas',
   contentHeading: 'Todo el contenido',
   tabsLabel: 'Documentos',
   backToList: (tab) => `Volver a ${tab}`,

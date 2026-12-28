@@ -3104,6 +3104,32 @@ dialog.picker p {
   max-width: 40%;
 }
 
+/* The chip of a shared document stays on the line of the key: the name and the key are cut to make its room, and it goes
+   under them only in a panel too narrow for what is left of them. */
+.doc-title:has(> .doc-chip) {
+  flex-wrap: wrap;
+}
+
+.form .doc-title:has(> .doc-chip) > h2 {
+  flex: 1 1 5rem;
+  max-width: max-content;
+}
+
+.doc-title:has(> .doc-chip) > .doc-id {
+  flex: 1 1 4rem;
+  max-width: max-content;
+}
+
+.doc-chip {
+  flex: none;
+  max-width: 100%;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 999px;
+}
+
 /* In the document view the site's name and the back button share one line, under the preview toolbar's middle. */
 .editor-header.is-document {
   display: flex;

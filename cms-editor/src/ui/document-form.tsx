@@ -143,6 +143,8 @@ export interface DocumentFormProps {
   readonly back?: ComponentChildren;
   /** The switch between the page the person was on and the document's own page. */
   readonly seeOn?: ComponentChildren;
+  /** The document is one the page's list puts under "Shared across the site". */
+  readonly shared?: boolean;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
@@ -262,6 +264,7 @@ export function DocumentForm({
   hasPage = false,
   back,
   seeOn,
+  shared,
   goToPage,
   saving = false,
 }: DocumentFormProps) {
@@ -724,6 +727,7 @@ export function DocumentForm({
               )
         }
         pageSwitch={seeOn}
+        {...(shared === undefined ? {} : { shared })}
         strings={strings}
       >
         {visibility !== undefined && (

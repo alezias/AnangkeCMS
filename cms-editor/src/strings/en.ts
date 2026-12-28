@@ -53,6 +53,7 @@ export const en: Strings = {
   undoneLine: 'Saved changes undone.',
   publishWithCount: (count) => `Publish (${numberOf(count, LOCALE)})`,
   sharedDocumentNote: 'Changes here show on other pages too.',
+  sharedChip: 'Also used on other pages',
   contentHeading: 'All site content',
   tabsLabel: 'Documents',
   backToList: (tab) => `Back to ${tab}`,

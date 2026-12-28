@@ -333,6 +333,7 @@ describe('es', () => {
     expect(es.sharedDocumentNote).toBe(
       'Los cambios aquí también se ven en otras páginas.',
     );
+    expect(es.sharedChip).toBe('También se usa en otras páginas');
   });
 
   it('has the texts of the two drawers, exactly', () => {

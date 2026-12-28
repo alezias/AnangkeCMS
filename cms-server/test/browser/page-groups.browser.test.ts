@@ -185,6 +185,64 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
     });
   }, 180_000);
 
+  it('says beside the key of a shared document that other pages use it, and wraps that under the key in a narrow panel', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        viewport: { width: 1280, height: 720 },
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cmsOrigin}/editor/`);
+        await renderedAt(page, '/').waitFor({
+          state: 'attached',
+        });
+        const chip = page.locator('section.form .doc-chip');
+        const heading = page.locator('section.form .doc-title > h2');
+        /** How far below the middle of the name the middle of the chip is, in pixels. */
+        const drop = async () => {
+          const [name, mark] = await Promise.all([
+            heading.boundingBox(),
+            chip.boundingBox(),
+          ]);
+          if (name === null || mark === null) throw new Error('not drawn');
+          return mark.y + mark.height / 2 - (name.y + name.height / 2);
+        };
+        const open = async (key: string) => {
+          await page
+            .locator(`#list-panel-page li[data-key="${key}"] > button`)
+            .click();
+          await page.locator(`section.form[data-document="${key}"]`).waitFor();
+        };
+
+        await open(HOME);
+        await browserExpect(chip).toHaveCount(0);
+        await page.locator('.panel-back').click();
+
+        await open('data:src/config/menu.json');
+        await browserExpect(chip).toHaveText('Also used on other pages');
+        await browserExpect(heading).toHaveAccessibleDescription(
+          'Also used on other pages',
+        );
+        // One line with the name at the panel's own width, in the longer of the two languages too.
+        await page.locator('footer select').selectOption('es');
+        await browserExpect(chip).toHaveText('También se usa en otras páginas');
+        expect(Math.abs(await drop())).toBeLessThan(6);
+        // A narrow panel puts it under the name, and it stays within the panel.
+        await page.locator('[role="separator"]').press('Home');
+        await browserExpect.poll(drop).toBeGreaterThan(12);
+        const past = await page.evaluate(() => {
+          const right = (selector: string) =>
+            document.querySelector(selector)?.getBoundingClientRect().right ??
+            Number.NaN;
+          return right('.doc-chip') - right('section.form');
+        });
+        expect(past).toBeLessThanOrEqual(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it('reads the schema again once the site is built, after a first read that answered while it was building', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();

@@ -896,6 +896,22 @@ export function App({
     actions.line === 'waiting' ||
     actions.line === 'publishing';
   const openKey = session.current.value?.key;
+  // Whether the list puts the open document under "Shared across the site", also when the page does not read it, as one
+  // opened from All site content.
+  const openShared =
+    openKey !== undefined &&
+    pageGroupsOf({
+      documents: view.documents.includes(openKey)
+        ? view.documents
+        : [...view.documents, openKey],
+      dirtyDocuments: [],
+      evidence: shell.evidence.value,
+      openDocument: openKey,
+      own: pageKey,
+      named: view.pageNamed,
+      elsewhere,
+      sharedCollections,
+    }).shared.includes(openKey);
   /** The page the open document's permalink names, when its collection has one. */
   const namedPage =
     openKey === undefined
@@ -1321,6 +1337,7 @@ export function App({
                 // Under the page switch, which names the page, the bar's button is its arrow alone.
                 back={backButton('bar-back', seeOn !== undefined)}
                 seeOn={seeOn}
+                shared={openShared}
                 goToPage={(text) => {
                   const address = pageAddressOf(text, {
                     origin: originOf(view.frameSrc),
