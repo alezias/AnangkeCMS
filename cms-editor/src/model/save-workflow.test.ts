@@ -2866,7 +2866,9 @@ describe('save workflow: undo of saved changes', () => {
     expect(workflow.changes.value).toStrictEqual([]);
     expect(workflow.messages.value).toHaveLength(1);
     expect(workflow.messages.value[0]?.level).toBe('error');
-    expect(workflow.messages.value[0]?.text).toContain('Failed to fetch');
+    expect(workflow.messages.value[0]?.text).toBe(
+      'Could not reach the server. Reload before you save again.',
+    );
   });
 
   it('keeps the failure of an earlier read-back when a later one succeeds, and clears the older messages first', async () => {

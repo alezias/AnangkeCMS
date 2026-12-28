@@ -115,7 +115,7 @@ describe('failureMessages', () => {
     expect(failureMessages(failure)).toEqual([
       {
         level: 'error',
-        text: 'Could not reach the server (offline). Reload before you save again.',
+        text: 'Could not reach the server. Reload before you save again.',
       },
     ]);
   });
@@ -428,7 +428,7 @@ describe('publishWarnings', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: 'Overwrote the upstream change to blog/a (from abc1234).',
+        text: 'Your version of blog/a replaced a change made elsewhere (abc1234).',
       },
     ]);
   });
@@ -444,7 +444,7 @@ describe('publishWarnings', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: 'The upstream code does not build, so the build check was skipped.',
+        text: "The site's code has an error, so this was published without checking it. Tell the site's developer.",
       },
     ]);
   });
@@ -465,7 +465,7 @@ describe('publishFailureMessages', () => {
     [
       503,
       { error: 'upstream-changed', message: 'New code' },
-      'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
+      "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
     ],
     [
       503,
@@ -698,7 +698,7 @@ describe('publishFailureMessages', () => {
     expect(publishFailureMessages(failure.failure)).toEqual([
       {
         level: 'error',
-        text: 'Could not reach the server (Failed to fetch). Reload before you publish again.',
+        text: 'Could not reach the server. Reload before you publish again.',
       },
     ]);
   });

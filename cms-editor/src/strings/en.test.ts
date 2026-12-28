@@ -249,13 +249,33 @@ describe('en', () => {
     expect(en.addTitledItem('feature')).toBe('Add feature');
   });
 
+  it('words the server and publish messages that were reworded, exactly', () => {
+    expect(en.requestFailed).toBe('Could not reach the server.');
+    expect(en.saveNetworkFailed).toBe(
+      'Could not reach the server. Reload before you save again.',
+    );
+    expect(en.publishNetworkFailed).toBe(
+      'Could not reach the server. Reload before you publish again.',
+    );
+    expect(en.publishNothing).toBe('Nothing to publish.');
+    expect(en.publishOverwrote('blog/a', 'abc1234')).toBe(
+      'Your version of blog/a replaced a change made elsewhere (abc1234).',
+    );
+    expect(en.publishBuildCheckSkipped).toBe(
+      "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+    );
+    expect(en.publishUpstreamChanged).toBe(
+      "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
+    );
+  });
+
   it('builds the texts with a name, a number or a line, exactly', () => {
     expect(en.nodeFailed('boom')).toBe('The preview node failed: boom');
     expect(en.renderFailed('/blog', 'bad')).toBe('Could not render /blog: bad');
     expect(en.renderWorkerFailed('x is not a function')).toBe(
       "The site's code did not load: x is not a function",
     );
-    expect(en.requestFailed('offline')).toBe(
+    expect(en.requestAnswerFailed('offline')).toBe(
       'Could not reach the server: offline',
     );
     expect(en.buildFailed('Error: x')).toBe('Build failed: Error: x');

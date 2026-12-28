@@ -54,7 +54,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   renderFailed: { args: ['/failed-probe', 'render-text-probe'] },
   renderWarning: { args: ['/warning-probe'] },
   renderWorkerFailed: { args: ['worker-line-probe'] },
-  requestFailed: { args: ['request-text-probe'] },
+  requestAnswerFailed: { args: ['request-text-probe'] },
   publishRetryDrafts: { args: ['retry-button-probe'] },
   warningFallback: { args: ['warning-code-probe'] },
   documentExists: { args: ['blog/exists-probe'] },
@@ -65,9 +65,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   referencedBySave: { args: ['blog/save-probe', ['blog/r3', 'blog/r4']] },
   referencedByPublish: { args: ['blog/pub-probe', ['blog/r5', 'blog/r6']] },
   referencedByDelete: { args: ['blog/del-probe', ['blog/r7', 'blog/r8']] },
-  saveNetworkFailed: { args: ['save-net-probe'] },
   saveHttpFailed: { args: [418, 'save-http-probe'] },
-  publishNetworkFailed: { args: ['pub-net-probe'] },
   publishHttpFailed: { args: [419, 'pub-http-probe'] },
   publishDone: { args: ['commit-probe'] },
   publishedAt: {
@@ -217,6 +215,31 @@ describe.each([
       (strings[key] as (...args: unknown[]) => string)(...probe.args),
     );
     expect(new Set(texts).size).toBe(texts.length);
+  });
+});
+
+describe('the server and publish messages that were reworded, in Spanish', () => {
+  it('writes them exactly', () => {
+    expect(es.requestFailed).toBe('No se pudo conectar con el servidor.');
+    expect(es.requestAnswerFailed('no')).toBe(
+      'No se pudo conectar con el servidor: no',
+    );
+    expect(es.saveNetworkFailed).toBe(
+      'No se pudo conectar con el servidor. Recarga antes de volver a guardar.',
+    );
+    expect(es.publishNetworkFailed).toBe(
+      'No se pudo conectar con el servidor. Recarga antes de volver a publicar.',
+    );
+    expect(es.publishNothing).toBe('No hay nada que publicar.');
+    expect(es.publishOverwrote('blog/a', 'abc1234')).toBe(
+      'Tu versión de blog/a reemplazó un cambio hecho en otra parte (abc1234).',
+    );
+    expect(es.publishBuildCheckSkipped).toBe(
+      'El código del sitio tiene un error, así que se publicó sin comprobarlo. Avisa a quien desarrolla el sitio.',
+    );
+    expect(es.publishUpstreamChanged).toBe(
+      'El código del sitio cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',
+    );
   });
 });
 

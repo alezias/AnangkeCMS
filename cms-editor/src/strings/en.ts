@@ -177,7 +177,8 @@ export const en: Strings = {
   pageNotRendered:
     "This page is not working. Check your last change, or ask the site's developer.",
   renderWarning: (path) => `${path} is not working. Fix it before you publish.`,
-  requestFailed: (text) => `Could not reach the server: ${text}`,
+  requestFailed: 'Could not reach the server.',
+  requestAnswerFailed: (text) => `Could not reach the server: ${text}`,
   publicImageMissingWarning:
     'An image this document uses is not in the public folder',
   warningFallback: (code) => `Warning: ${code}`,
@@ -207,8 +208,8 @@ export const en: Strings = {
     `${document} is used by ${referrers.join(', ')}. Remove those references, then publish again.`,
   referencedByDelete: (document, referrers) =>
     `${document} is used by ${referrers.join(', ')}. Remove those references, then delete again.`,
-  saveNetworkFailed: (text) =>
-    `Could not reach the server (${text}). Reload before you save again.`,
+  saveNetworkFailed:
+    'Could not reach the server. Reload before you save again.',
   saveShapeFailed:
     "The server's answer was not understood. Reload before you save again.",
   saveHttpFailed: (status, text) =>
@@ -230,20 +231,20 @@ export const en: Strings = {
     `${document} is used by ${referrers.join(', ')}. Remove those references, then undo again.`,
   referencedByDeletedUndo: (post, author) =>
     `${post} uses ${author}, which was deleted. Undo that deletion first.`,
-  publishNetworkFailed: (text) =>
-    `Could not reach the server (${text}). Reload before you publish again.`,
+  publishNetworkFailed:
+    'Could not reach the server. Reload before you publish again.',
   publishShapeFailed:
     "The server's answer was not understood. Reload before you publish again.",
   publishHttpFailed: (status, text) =>
     `The publish did not happen (${status}): ${text}`,
-  publishNothing: 'Nothing to publish. Nothing differs from upstream.',
+  publishNothing: 'Nothing to publish.',
   publishDone: (commit) => `Published ${commit}.`,
   publishOverwrote: (key, commit) =>
-    `Overwrote the upstream change to ${key} (from ${commit}).`,
+    `Your version of ${key} replaced a change made elsewhere (${commit}).`,
   publishRenamed: (key, from, to) =>
     `${key} was renamed from ${from} to ${to}. Check it before you publish again: a rename duplicate would be pushed.`,
   publishBuildCheckSkipped:
-    'The upstream code does not build, so the build check was skipped.',
+    "The site's code has an error, so this was published without checking it. Tell the site's developer.",
   publishInvalid: 'The publish did not happen: a document is invalid.',
   publishBuildFailed: 'The publish did not happen. The site says:',
   publishPushFailed:
@@ -257,7 +258,7 @@ export const en: Strings = {
   publishPreviewUpdating:
     'The preview is still updating, so nothing was published. Try again once the update is done.',
   publishUpstreamChanged:
-    'The upstream code changed while the publish ran, so nothing was published. Your saves are kept. Try again.',
+    "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
   publishInProgress:
     'Another publish is running, so nothing was published. Try again when it ends.',
   publishRemoteMoved:

@@ -130,7 +130,7 @@ export function failureMessages(
 function plainText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return strings.saveNetworkFailed(failure.text);
+      return strings.saveNetworkFailed;
     case 'shape':
       return strings.saveShapeFailed;
     case 'http':
@@ -338,7 +338,7 @@ export function publishFailureMessages(
 function plainPublishText(failure: ApiFailure, strings: Strings): string {
   switch (failure.kind) {
     case 'network':
-      return strings.publishNetworkFailed(failure.text);
+      return strings.publishNetworkFailed;
     case 'shape':
       return strings.publishShapeFailed;
     case 'http':

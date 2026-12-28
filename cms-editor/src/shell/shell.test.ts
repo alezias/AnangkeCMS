@@ -839,6 +839,28 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.message).toBeUndefined();
   });
 
+  it('shows the plain request text, and logs the browser error, when no answer came', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = harness({
+      status: statusBody('starting'),
+      replies: (url) => {
+        if (url.startsWith('/api/overlay'))
+          throw new TypeError('Failed to fetch');
+        return { status: 200, body: statusBody('starting') };
+      },
+    });
+    await h.shell.refreshOverlay();
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: en.requestFailed,
+    });
+    expect(log).toHaveBeenCalledWith(
+      'cms-editor: no answer from the server',
+      expect.any(TypeError),
+    );
+    log.mockRestore();
+  });
+
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
     let texts: Strings = en;
     const state = {

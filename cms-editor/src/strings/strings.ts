@@ -202,7 +202,8 @@ export interface Strings {
   readonly renderWorkerFailed: (line: string) => string;
   readonly pageNotRendered: string;
   readonly renderWarning: (path: string) => string;
-  readonly requestFailed: (text: string) => string;
+  readonly requestFailed: string;
+  readonly requestAnswerFailed: (text: string) => string;
   /** The answers to a save, a delete and a publish (api/messages.ts). Text the server wrote (a failure's message, a validation
    *  issue's message) is passed in and stays as the server wrote it. A list of documents is an array, joined by the member. */
   readonly publicImageMissingWarning: string;
@@ -246,7 +247,7 @@ export interface Strings {
     referrers: readonly string[],
   ) => string;
   /** A failed save with no code: no answer, an answer that is not the contract's, and another answer. */
-  readonly saveNetworkFailed: (text: string) => string;
+  readonly saveNetworkFailed: string;
   readonly saveShapeFailed: string;
   readonly saveHttpFailed: (status: number, text: string) => string;
   readonly saveInvalid: string;
@@ -269,7 +270,7 @@ export interface Strings {
   readonly referencedByDeletedUndo: (post: string, author: string) => string;
   readonly undoUnconfirmed: string;
   /** A failed publish with no code, as for a save. */
-  readonly publishNetworkFailed: (text: string) => string;
+  readonly publishNetworkFailed: string;
   readonly publishShapeFailed: string;
   readonly publishHttpFailed: (status: number, text: string) => string;
   /** The answers of a publish that went through: the commit (or nothing to publish), then the warnings. */
