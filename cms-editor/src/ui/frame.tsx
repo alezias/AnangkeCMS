@@ -65,6 +65,18 @@ const FRAME_BORDER = 1;
  *  observer's size does not, so the first measure takes it out too. */
 const STAGE_ROOM = 5;
 
+/** The room kept on both sides of a place scrolled into view, so what was clicked shows and not the one point. */
+const PLACE_ROOM = 64;
+
+/** Scrolls the preview's pane sideways when a place of the page, in the frame's own pixels, is not shown well in it. A frame
+ *  that is not fitted keeps its width in a narrower pane, as when the editing panel comes back. */
+export function keepPlaceShown(stage: Element, x: number): void {
+  const at = STAGE_ROOM + FRAME_BORDER + x;
+  const shown = at - stage.scrollLeft;
+  if (shown >= PLACE_ROOM && shown <= stage.clientWidth - PLACE_ROOM) return;
+  stage.scrollLeft = at - stage.clientWidth / 2;
+}
+
 /** The wait's pill says the start is slow after this long: the site has not opened yet, which is not yet a fault. */
 const SLOW_START_MS = 20_000;
 /** How long the wait stays in the frame after the page is drawn, while it fades out (shell.css fades it over 0.25 s). */

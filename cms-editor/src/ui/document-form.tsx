@@ -705,7 +705,7 @@ export function DocumentForm({
       onClickCapture={onToggleOpen}
     >
       {failure !== undefined && (
-        <p role="alert">
+        <p role="alert" data-open-failure>
           {failureSentenceOf(
             failure,
             (text) => strings.documentFailed(text),

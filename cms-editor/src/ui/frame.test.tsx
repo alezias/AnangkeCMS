@@ -13,7 +13,12 @@ import {
 } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { type ClickPoint, Frame, type OpenDocumentControl } from './frame.tsx';
+import {
+  type ClickPoint,
+  Frame,
+  keepPlaceShown,
+  type OpenDocumentControl,
+} from './frame.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -1087,5 +1092,33 @@ describe('Frame, the wait while the site opens', () => {
     expect(
       root.querySelector('.preview-status [role="status"]')?.textContent,
     ).toBe(en.nodeStarting);
+  });
+});
+
+describe('keepPlaceShown', () => {
+  /** A pane 400 wide, scrolled to 100: it shows the stage from 100 to 500, and a place needs 64 of room on both sides. */
+  const paneAt = (x: number): number => {
+    const stage = document.createElement('div');
+    Object.defineProperty(stage, 'clientWidth', { value: 400 });
+    stage.scrollLeft = 100;
+    // The place as the stage has it: 5 of its room and 1 of the frame's border come before the page.
+    keepPlaceShown(stage, x - 6);
+    return stage.scrollLeft;
+  };
+
+  it.each([164, 300, 436])(
+    'leaves the pane alone for a place well shown at %i',
+    (at) => {
+      expect(paneAt(at)).toBe(100);
+    },
+  );
+
+  it.each([
+    [163, -37],
+    [437, 237],
+    [900, 700],
+  ])('brings the place at %i to the middle', (at, scrolled) => {
+    // A browser holds a place left of the middle at 0; this environment keeps the number as set.
+    expect(paneAt(at)).toBe(scrolled);
   });
 });

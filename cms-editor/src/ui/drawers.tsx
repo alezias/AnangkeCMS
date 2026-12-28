@@ -40,6 +40,8 @@ export interface DrawersProps {
 interface Asking {
   readonly drawer: DrawerId;
   readonly key: string | undefined;
+  /** For a question about all: the documents it was asked for. */
+  readonly documents: string;
   readonly height: number;
 }
 
@@ -118,15 +120,45 @@ export function Drawers({
     drawer === 'unsaved' ? unsavedNote : savedNote;
   const keysOf = (drawer: DrawerId): readonly string[] =>
     drawer === 'unsaved' ? unsaved : saved.map((change) => change.key);
-  // The question goes away when its document is no longer in its drawer's list.
+  /** The documents a drawer lists, in any order; a saved one with its revision and whether it has unsaved changes, which
+   *  an undo takes too. */
+  const documentsOf = (drawer: DrawerId): string =>
+    JSON.stringify(
+      drawer === 'unsaved'
+        ? [...unsaved].sort()
+        : saved
+            .map(({ key, revision }) =>
+              JSON.stringify([key, revision, unsaved.includes(key)]),
+            )
+            .sort(),
+    );
+  // A question goes away when its document is no longer in its drawer's list, and one about all when the list is no longer
+  // of the documents it was asked for: the red button never does more, or other, than what was asked.
   const asked =
     asking !== undefined &&
     noteOf(asking.drawer) === undefined &&
-    (asking.key === undefined || keysOf(asking.drawer).includes(asking.key))
+    (asking.key === undefined
+      ? asking.documents === documentsOf(asking.drawer)
+      : keysOf(asking.drawer).includes(asking.key))
       ? asking
       : undefined;
-  useEffect(() => {
-    if (asking !== undefined && asked === undefined) setAsking(undefined);
+  // Read before the draw takes the question away: only a focus that is inside it goes back to the link about all.
+  const heldByAll =
+    asking !== undefined &&
+    asking.key === undefined &&
+    asked === undefined &&
+    wrap.current
+      ?.querySelector(`.drawer-${asking.drawer} .drawer-ask`)
+      ?.contains(document.activeElement) === true;
+  useLayoutEffect(() => {
+    if (asking === undefined || asked !== undefined) return;
+    setAsking(undefined);
+    if (heldByAll)
+      setFocus([
+        linkOf(asking.drawer, undefined),
+        `.drawer-${asking.drawer} .drawer-toggle`,
+        `.drawer-${asking.drawer} .drawer-note`,
+      ]);
   }, [asking, asked]);
 
   useLayoutEffect(() => {
@@ -146,7 +178,12 @@ export function Drawers({
     const body = wrap.current?.querySelector<HTMLElement>(
       `.drawer-${drawer} .drawer-body`,
     );
-    setAsking({ drawer, key, height: body?.offsetHeight ?? 0 });
+    setAsking({
+      drawer,
+      key,
+      documents: documentsOf(drawer),
+      height: body?.offsetHeight ?? 0,
+    });
   };
   const cancel = (): void => {
     if (asked === undefined) return;
