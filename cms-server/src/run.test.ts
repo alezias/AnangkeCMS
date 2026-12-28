@@ -50,6 +50,7 @@ import {
 } from './run.ts';
 import type { DeleteGuard } from './save/context.ts';
 import { startServer as listen } from './server.ts';
+import { lockServer, type ServerLock } from './server-lock.ts';
 
 // The tests on a real clone run several git calls each, so one takes a few seconds under load.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -346,7 +347,7 @@ describe('run with the deployment variables', () => {
   });
 
   describe('and the lock of the data folder', () => {
-    it('takes it before anything in the folder is read, and frees it when the stop has finished', async () => {
+    it('takes it before anything in the folder is read, and keeps it after the stop', async () => {
       const h = harness();
       const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
       expect(h.deps.lockServer).toHaveBeenCalledExactlyOnceWith(
@@ -361,12 +362,9 @@ describe('run with the deployment variables', () => {
       expect(h.deps.ensureRepo).toHaveBeenCalledWith(
         expect.objectContaining({ removeLeftoverLocks: true }),
       );
-      expect(h.lock.release).not.toHaveBeenCalled();
       await running.stop();
-      expect(h.lock.release).toHaveBeenCalledTimes(1);
-      expect(h.lock.release).toHaveBeenCalledAfter(
-        vi.mocked(h.supervisor.stop),
-      );
+      // A request handler can still write after the stop, so only the end of the process frees it.
+      expect(h.lock.release).not.toHaveBeenCalled();
     });
 
     it('reads and writes nothing when the lock is refused', async () => {
@@ -394,6 +392,8 @@ describe('run with the deployment variables', () => {
 
     it('starts over the lock files of a crash in hosted mode, with every save, and not locally', async () => {
       const root = await makeTestRoot();
+      // The start keeps its lock, so the test frees it before it removes the folder.
+      const locks: ServerLock[] = [];
       try {
         const { config, state } = await saveRepoIn(root);
         await writeFile(join(state.siteFolder, 'saved.txt'), 'saved\n');
@@ -411,12 +411,16 @@ describe('run with the deployment variables', () => {
         const deps: RunDeps = {
           ...h.deps,
           ensureRepo: realDeps.ensureRepo,
-          lockServer: realDeps.lockServer,
+          lockServer: async (folder) => {
+            const lock = await realDeps.lockServer(folder);
+            locks.push(lock);
+            return lock;
+          },
         };
         const configPath = join(root, 'cms.config.ts');
 
         await expect(run([configPath], {}, deps)).rejects.toThrow(
-          /index\.lock[\s\S]*remove the file/,
+          /lock file \.git\/index\.lock is there[\s\S]*only when no other git runs/,
         );
         expect(existsSync(index)).toBe(true);
         expect(existsSync(branch)).toBe(true);
@@ -435,9 +439,12 @@ describe('run with the deployment variables', () => {
         } finally {
           await running.stop();
         }
-        // The stop freed the lock, so the next server gets it at once.
-        (await realDeps.lockServer(join(root, '.cms', 'demo'))).release();
+        // The process lives on, so another server is still refused.
+        await expect(
+          lockServer(join(root, '.cms', 'demo'), { waitMs: 0 }),
+        ).rejects.toThrow('Another CMS server uses');
       } finally {
+        for (const lock of locks) lock.release();
         await removeTestRoot(root);
       }
     });

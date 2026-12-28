@@ -41,6 +41,9 @@ const AUTHOR = /^(.+?)\s*<([^<>\s]+)>$/;
 const AUTH_FAILED =
   /authentication failed|could not read username|permission denied \(publickey\)/i;
 const NOT_FOUND = /repository.*not found/i;
+// The two ways git names a file it cannot lock. For the config it names the file, not the lock of it.
+const CANNOT_LOCK =
+  /Unable to create '(.+)\.lock'|could not lock config file (.+): /;
 // Said without the value: a refused remote can still hold a sign-in.
 const REFUSED_REMOTE = 'The remote in the config is not one the CMS accepts';
 
@@ -114,32 +117,55 @@ export async function ensureRepo({
   signIn,
   removeLeftoverLocks = false,
 }: EnsureRepoOptions): Promise<RepoState> {
+  const repoDir = join(cmsDir, config.site, 'repo');
   try {
-    if (removeLeftoverLocks)
-      await removeLocks(join(cmsDir, config.site, 'repo'), log);
+    if (removeLeftoverLocks) await removeLocks(repoDir, log);
     return await syncRepo(config, cmsDir, exec, log);
   } catch (error: unknown) {
-    if (error instanceof GitError)
-      throw repoErrorOf(error, config.remote, signIn);
-    throw error;
+    if (!(error instanceof GitError)) throw error;
+    const failure = repoErrorOf(error, config.remote, signIn);
+    // Said here, since git words this in more than one way and its text may be hidden.
+    const lock = await namedLock(repoDir, error.stderr);
+    if (lock === undefined) throw failure;
+    throw new RepoError(
+      'failed',
+      `Git cannot use the CMS clone ${repoDir}: its lock file ${lock} is there. Another git may be running in that clone, or one was stopped before it finished. Remove the file only when no other git runs in that clone, then start the CMS again.`,
+      failure.stderr,
+    );
   }
+}
+
+// The lock file of the clone that `stderr` names and that is there, as a path inside the clone.
+async function namedLock(
+  repoDir: string,
+  stderr: string,
+): Promise<string | undefined> {
+  const match = CANNOT_LOCK.exec(stderr);
+  if (match === null) return undefined;
+  const named = `/${match[1] ?? match[2]}.lock`.replaceAll('\\', '/');
+  const locks = await lockFilesOf(repoDir);
+  return locks.find((lock) => named.endsWith(`/${lock}`));
 }
 
 // A crash in the middle of a git write leaves its lock file, and git then refuses the later writes. A file in
 // `refs` that ends in `.lock` is never a ref, since git refuses such a name.
 async function removeLocks(repoDir: string, log: Logger): Promise<void> {
+  for (const file of await lockFilesOf(repoDir)) {
+    await rm(join(repoDir, file));
+    log.warn('Removed a git lock file that a stopped server left', { file });
+  }
+}
+
+// The lock files in `.git` and in `.git/refs`, as paths inside the clone with `/`.
+async function lockFilesOf(repoDir: string): Promise<string[]> {
   const gitDir = join(repoDir, '.git');
   const files = [
     ...(await filesIn(gitDir, false)),
     ...(await filesIn(join(gitDir, 'refs'), true)),
   ];
-  for (const file of files) {
-    if (!file.endsWith('.lock')) continue;
-    await rm(file);
-    log.warn('Removed a git lock file that a stopped server left', {
-      file: relative(repoDir, file).split(sep).join('/'),
-    });
-  }
+  return files
+    .filter((file) => file.endsWith('.lock'))
+    .map((file) => relative(repoDir, file).split(sep).join('/'));
 }
 
 // The files of a folder, none when it is not there yet.

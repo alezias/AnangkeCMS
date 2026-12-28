@@ -13,6 +13,9 @@ const RETRY_MS = 200;
 // SQLite's result code for a locked database. The higher bytes of an extended code say why.
 const SQLITE_BUSY = 5;
 const HOST_NAME = /^[\w.-]{1,255}$/;
+// The databases that hold a lock. One that nothing refers to is closed when memory is collected, which would free
+// the lock while the server runs.
+const held = new Set<DatabaseSync>();
 
 export interface ServerLockOptions {
   /** How long to wait for another server to stop. */
@@ -37,6 +40,7 @@ export async function lockServer(
   await mkdir(folder, { recursive: true });
   const database = new DatabaseSync(join(folder, 'lock.db'));
   const release = (): void => {
+    held.delete(database);
     if (database.isOpen) database.close();
   };
   const holderFile = join(folder, 'lock.json');
@@ -56,6 +60,7 @@ export async function lockServer(
     release();
     throw error;
   }
+  held.add(database);
   return { release };
 }
 

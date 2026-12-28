@@ -298,7 +298,8 @@ async function start(
   const configDir = dirname(args.configPath);
   const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
-  // Before anything in the folder is read or written. It is held until the stop has finished.
+  // Before anything in the folder is read or written. The stop does not free it, since a request handler can still
+  // be writing then: the end of the process does.
   const lock = hosted && (await takeLock(siteDir));
   const secrets = await deps.loadSecrets(siteDir, env);
   // With a credential, the clone, every fetch and every push go through it.
@@ -617,7 +618,7 @@ async function start(
     cmsPort,
     hosted && { origin: config.origins.preview, nodePort: previewPort },
   );
-  const stop = stopOnce(server, poll, supervisor, lifecycle, credential, lock);
+  const stop = stopOnce(server, poll, supervisor, lifecycle, credential);
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {
     void stop();
@@ -733,14 +734,13 @@ async function prepareBuilder(
   return createStateStore(start.stateFile, initial, deps.logger);
 }
 
-/** The stop of a running CMS: the server first, then the poll loop, the builds and the node, and the lock last. The first call does the work; later calls return the same promise. */
+/** The stop of a running CMS: the server first, then the poll loop, the builds and the node. The first call does the work; later calls return the same promise. */
 function stopOnce(
   server: Server,
   poll: PollLoop,
   supervisor: Supervisor,
   lifecycle: BundleLifecycle | undefined,
   credential: GitCredential | undefined,
-  lock: ServerLock | undefined,
 ): () => Promise<void> {
   let stopping: Promise<void> | undefined;
   return () => {
@@ -748,8 +748,7 @@ function stopOnce(
       .then(() => poll.stop())
       .then(() => lifecycle?.stop())
       .then(() => supervisor.stop())
-      .then(() => credential?.close())
-      .then(() => lock?.release());
+      .then(() => credential?.close());
     return stopping;
   };
 }

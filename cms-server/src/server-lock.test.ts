@@ -168,10 +168,16 @@ describe('lockServer', () => {
     const holder = spawn(
       process.execPath,
       [
+        '--expose-gc',
         '--input-type=module',
         '--eval',
+        // Nothing keeps the answer, and memory is collected: the lock must stay held all the same.
         `const { lockServer } = await import(${JSON.stringify(module)});
-         globalThis.lock = await lockServer(${JSON.stringify(folder)});
+         await lockServer(${JSON.stringify(folder)});
+         for (let pass = 0; pass < 3; pass++) {
+           gc();
+           await new Promise((done) => setImmediate(done));
+         }
          process.stdout.write('held');
          setInterval(() => {}, 1000);`,
       ],

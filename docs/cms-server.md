@@ -74,7 +74,7 @@ Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` 
 ## Start-up and the preview node
 
 1. Read and validate `cms.config.ts`. An unknown key is an error.
-2. In hosted mode only: lock the data folder (`.cms/<site>/lock.db`, an exclusive SQLite transaction held until the stop has finished), then remove the lock files git left in the clone ([configuration](configuration.md#deployment-variables-hosted-mode)).
+2. In hosted mode only: lock the data folder (`.cms/<site>/lock.db`, an exclusive SQLite transaction held until the process ends), then remove the lock files git left in the clone ([configuration](configuration.md#deployment-variables-hosted-mode)).
 3. Clone the remote into `.cms/<site>/repo/` (or reuse it), check out `cms/work`, and check that `astro` resolves from the clone (`dependencies-missing` otherwise: the config must be inside the workspace, see "How a site gets its packages" in [configuration](configuration.md)).
 4. Read `state.json`. If it names a bundle, check that its files are valid; a missing or invalid bundle logs a warning and asks for a build with the reason `invalid-bundle`. With no bundle at all the reason is `first-start`. A bundle that other CMS code built is built again (the upgrade check below).
 5. Start the preview node on the served bundle and wait until `GET /__preview/config` answers. `--bundle <folder>` serves a built folder instead and turns the builder off.
