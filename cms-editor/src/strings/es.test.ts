@@ -319,7 +319,9 @@ describe('es', () => {
     expect(es.noUnsaved).toBe('No hay cambios sin guardar');
     expect(es.nothingToPublish).toBe('No hay nada por publicar');
     expect(es.lookingForSaved).toBe('Buscando cambios guardados…');
-    expect(es.savedNotRead).toBe('No se pudieron leer los cambios guardados.');
+    expect(es.overwrittenLine).toBe(
+      'También cambió en otra parte. Al publicar, tu versión reemplazará ese cambio.',
+    );
     expect(es.restoringUnsaved).toBe('Recuperando tus cambios sin guardar…');
     expect(es.unsavedNotRestored).toBe(
       'No se pudieron recuperar tus cambios sin guardar.',

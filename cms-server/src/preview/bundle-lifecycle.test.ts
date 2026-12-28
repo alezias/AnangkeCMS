@@ -272,6 +272,7 @@ async function rigOf(options: RigOptions = {}) {
   });
   const store = memoryStore(options.state ?? emptyState());
   const status: Status = createStatus({
+    overwrittenSince: async () => new Map(),
     builder: 'on',
     renderMode: () => 'shared',
     renderSpares: () => null,

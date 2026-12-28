@@ -106,7 +106,8 @@ if (root) {
     },
     clickToField: readClickToEdit(storage),
     saveClickToField: (on) => writeClickToEdit(storage, on),
-    changesetCounted: (size) => workflow.changesetCounted(size),
+    changesetCounted: (size, overwritten) =>
+      workflow.changesetCounted(size, overwritten),
     base: () => schema.base.value,
   });
   const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);

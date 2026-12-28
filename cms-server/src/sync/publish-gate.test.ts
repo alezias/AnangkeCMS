@@ -6,6 +6,7 @@ import { createPublishGate, type WorkTx } from './publish-gate.ts';
 // The status of a test: its publish state is the only part the gate writes.
 function statusOf() {
   return createStatus({
+    overwrittenSince: async () => new Map(),
     builder: 'off',
     renderMode: () => 'shared',
     renderSpares: () => null,

@@ -283,10 +283,15 @@ export function Drawers({
             </button>
           )
         }
-        rows={saved.map(({ key, status }) => ({
+        rows={saved.map(({ key, status, overwritten }) => ({
           key,
           tag: status === 'modified' ? undefined : strings.changeStates[status],
           openable: status !== 'deleted',
+          // A deleted document has no line: the words speak of a saved version, and a deletion is not one.
+          note:
+            overwritten === undefined || status === 'deleted'
+              ? undefined
+              : strings.overwrittenLine,
         }))}
         open={open.saved}
         onToggle={() => toggle('saved')}

@@ -344,6 +344,7 @@ export async function run(
     },
     renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
+    overwrittenSince: () => openedRepo.overwrittenSince(),
   });
   // The publish gate: one per app, shared by the saves, the poll loop and the publish.
   const gate = createPublishGate({ status });

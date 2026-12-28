@@ -632,6 +632,7 @@ describe('saveChanges: the publish gate', () => {
 
   it('clears a failed publish status only for a save the gate admits, and leaves it for a refused one', async () => {
     const status = createStatus({
+      overwrittenSince: async () => new Map(),
       builder: 'off',
       renderMode: () => 'shared',
       renderSpares: () => null,

@@ -118,6 +118,7 @@ function rig(options: RigOptions = {}) {
   let takes = 0;
   const log = spyLog();
   const status: Status = createStatus({
+    overwrittenSince: async () => new Map(),
     builder: 'on',
     renderMode: () => 'shared',
     renderSpares: () => null,

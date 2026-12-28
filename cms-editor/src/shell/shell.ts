@@ -195,8 +195,11 @@ export interface ShellDeps {
   readonly clickToField?: boolean;
   /** Called when the user switches between Edit and Browse, so the editor can keep the choice. */
   readonly saveClickToField?: (on: boolean) => void;
-  /** Called with each status answer's count of changed files, null when the server could not count them. */
-  readonly changesetCounted?: (size: number | null) => void;
+  /** Called with each status answer's count of changed files and of overwritten documents, null when the server could not count them. */
+  readonly changesetCounted?: (
+    size: number | null,
+    overwritten: number | null,
+  ) => void;
   /** The site's `base`, once the schema answered: the preview's paths carry it. */
   readonly base?: () => string | undefined;
 }
@@ -1237,7 +1240,10 @@ export function createShell(deps: ShellDeps): Shell {
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
     if (body.build?.state !== 'building') rebuildAsked = false;
     lastStatus = body;
-    deps.changesetCounted?.(body.changesetSize ?? null);
+    deps.changesetCounted?.(
+      body.changesetSize ?? null,
+      body.overwrittenSize ?? null,
+    );
     const wait = waitOf(body);
     update({
       status: statusViewOf(body, strings(), timeZone),

@@ -305,7 +305,9 @@ describe('en', () => {
     expect(en.noUnsaved).toBe('No unsaved changes');
     expect(en.nothingToPublish).toBe('Nothing waiting to publish');
     expect(en.lookingForSaved).toBe('Looking for saved changes…');
-    expect(en.savedNotRead).toBe('The saved changes could not be read.');
+    expect(en.overwrittenLine).toBe(
+      'It also changed elsewhere. When you publish, your version will replace that change.',
+    );
     expect(en.restoringUnsaved).toBe('Restoring your unsaved changes…');
     expect(en.unsavedNotRestored).toBe(
       'Your unsaved changes could not be restored.',

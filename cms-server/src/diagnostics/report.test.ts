@@ -33,6 +33,7 @@ function statusOf(overrides: Partial<StatusBody> = {}): StatusBody {
     syncError: null,
     renamed: [],
     changesetSize: null,
+    overwrittenSize: null,
     publish: { state: 'idle', error: null },
     renderMode: 'shared',
     renderSpares: null,

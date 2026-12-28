@@ -114,9 +114,9 @@ export interface SaveWorkflow {
   /** Whether a message is Save's refusal of a document's value, which the list of what to check holds. */
   refuses(message: Message): boolean;
   refreshChanges(): Promise<void>;
-  /** The count of changed files of a status answer. A new one reads the saved changes again, since another tab or a sync
-   *  can change them. */
-  changesetCounted(size: number | null): void;
+  /** The count of changed files and of overwritten documents of a status answer. A new one reads the saved changes again,
+   *  since another tab or a sync can change them. */
+  changesetCounted(size: number | null, overwritten: number | null): void;
   addConflict(conflict: ConflictingDocument): void;
   /** `keep` and `discard` choose a side for the fields both changed, and join every other; `drop` discards the whole
    *  draft. */
@@ -235,8 +235,10 @@ export function createSaveWorkflow(deps: {
   const changesState = signal<ChangesState>('unknown');
   /** The newest read of the saved changes: the answer of an older one is dropped. */
   let newestRead = 0;
-  /** The last count of changed files the status gave. */
-  let counted: number | undefined;
+  /** The last counts the status gave: the changed files, and the documents whose save replaced an upstream change. */
+  let counted:
+    | { readonly size: number; readonly overwritten: number }
+    | undefined;
   /** The count changed while a request ran: the list is read when it ends. */
   let readOwed = false;
   /** A read the user asked for is still owed its failure alert: a background read that supersedes it must not hide it. */
@@ -389,13 +391,18 @@ export function createSaveWorkflow(deps: {
     newestRead += 1;
     if (changes.peek().length === 0) changesState.value = 'unknown';
   }
-  /** The count is of files, not documents, so it is only compared with the count before it: an image can make the two
-   *  differ for good. The first one tells something only when it has files and the list has none. */
-  function changesetCounted(size: number | null) {
-    if (size === null || size === counted) return;
+  /** The counts are only compared with the counts before them: the count of files is not the count of documents, since an
+   *  image is a file too. A sync can replace an upstream change of a saved document without changing the count of files, so
+   *  the overwritten count is compared as well. The first counts tell something only when one of them is above zero and the
+   *  list has no documents. */
+  function changesetCounted(size: number | null, overwritten: number | null) {
+    if (size === null || overwritten === null) return;
+    const before = counted;
+    counted = { size, overwritten };
+    if (before?.size === size && before.overwritten === overwritten) return;
     const news =
-      counted !== undefined || (size > 0 && changes.peek().length === 0);
-    counted = size;
+      before !== undefined ||
+      ((size > 0 || overwritten > 0) && changes.peek().length === 0);
     if (!news) return;
     if (busy.peek()) readOwed = true;
     else void readChanges(true);

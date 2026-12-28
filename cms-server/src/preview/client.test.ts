@@ -51,6 +51,7 @@ function statusOf(
   nodeError: string | null,
 ): StatusSource {
   const status = createStatus({
+    overwrittenSince: async () => new Map(),
     builder: 'on',
     renderMode: () => 'shared',
     renderSpares: () => null,

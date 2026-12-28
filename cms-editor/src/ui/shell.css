@@ -386,6 +386,22 @@ button.drawer-open {
   color: var(--ink-muted);
 }
 
+/* The line of a saved change that replaced one made elsewhere: the row wraps, and the line takes its second line, under
+   the name. The warning colour is the one of an unsaved change, the editor's amber. */
+.drawer-row.has-note {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.drawer-row-note {
+  order: 1;
+  flex: 0 0 100%;
+  padding-bottom: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--draft);
+  overflow-wrap: anywhere;
+}
+
 .drawer-ask {
   box-sizing: border-box;
   padding: 0.25rem 1rem 0.625rem;

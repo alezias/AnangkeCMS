@@ -184,6 +184,72 @@ describe('Drawers: the two lines', () => {
     ).toStrictEqual(['Undo blog/m', 'Undo blog/new', 'Undo blog/gone']);
   });
 
+  it('puts the line under a saved change that replaced one made elsewhere, and under no deleted one', async () => {
+    const { root } = await mount({
+      saved: [
+        {
+          key: 'blog/m',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'r2',
+          overwritten: 'c0ffee1',
+        },
+        {
+          key: 'blog/gone',
+          status: 'deleted',
+          baseRevision: 'r',
+          revision: null,
+          overwritten: 'c0ffee1',
+        },
+        {
+          key: 'blog/plain',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'r4',
+        },
+      ],
+    });
+    await press(root, '.drawer-saved .drawer-toggle');
+    const rows = [...root.querySelectorAll('.drawer-saved li')];
+    expect(
+      rows.map(
+        (row) => row.querySelector('.drawer-row-note')?.textContent ?? null,
+      ),
+    ).toStrictEqual([en.overwrittenLine, null, null]);
+    expect(rows.map((row) => row.classList.contains('has-note'))).toStrictEqual(
+      [true, false, false],
+    );
+  });
+
+  it('takes the line away when the list no longer says the change was replaced', async () => {
+    const { root, update } = await mount({
+      saved: [
+        {
+          key: 'blog/m',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'r2',
+          overwritten: 'c0ffee1',
+        },
+      ],
+    });
+    await press(root, '.drawer-saved .drawer-toggle');
+    expect(find(root, '.drawer-saved .drawer-row-note').textContent).toBe(
+      en.overwrittenLine,
+    );
+    await update({
+      saved: [
+        {
+          key: 'blog/m',
+          status: 'modified',
+          baseRevision: 'r',
+          revision: 'r2',
+        },
+      ],
+    });
+    expect(root.querySelector('.drawer-saved .drawer-row-note')).toBeNull();
+  });
+
   it('closes a drawer that empties, so it does not open by itself later', async () => {
     const { root, update } = await mount();
     await openUnsaved(root);
