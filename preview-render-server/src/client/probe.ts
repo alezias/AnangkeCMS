@@ -1062,7 +1062,7 @@ export function startProbe(deps: {
   /** The place of the marked field. Between two probes a text that is typed can leave its position, and what stands beside
    *  it with it: the box then stays where it is, unless the field itself is found. */
   const placeOfMarked = (why?: 'field' | 'positions'): Place | undefined => {
-    if (!marked) return undefined;
+    if (!marked || isLeftOut(marked.document, marked.path)) return undefined;
     const next = placeOf(marked.document, marked.path);
     return !why &&
       drawn?.box?.isConnected &&
@@ -1076,6 +1076,11 @@ export function startProbe(deps: {
    *  held for it. */
   const scrollTo = (request: ScrollRequest, wait: boolean): void => {
     const { requestId, document, path, ifAway } = request;
+    // The line of a left-out item is all there is to go to.
+    if (isLeftOut(document, path)) {
+      sendScroll(requestId, 'no');
+      return;
+    }
     // The choice has just changed: the next positions move the page, and these are still the old ones.
     if (ifAway && marked?.wait) {
       sendScroll(requestId, 'yes');
@@ -1138,7 +1143,7 @@ export function startProbe(deps: {
     const { box, hidden } = drawn ?? {};
     const word = hidden && marked?.hidden;
     const tag =
-      marked?.tag && drawn?.step !== 'own'
+      marked?.tag && drawn && drawn.step !== 'own'
         ? `${marked.tag}${word ? ` · ${word}` : ''}`
         : undefined;
     outline?.show(box, why, tag, hidden);
@@ -1232,6 +1237,17 @@ export function startProbe(deps: {
 
   /** The list items added since the last save, as the newest render's draft names them. */
   let added: readonly AddedItem[] = [];
+
+  /** Whether a field is of a new item that the preview leaves out, so that it has no place. With an item of the page at
+   *  that place in the list, the path is that one's. */
+  const isLeftOut = (document: string, path: FieldPath): boolean =>
+    added.some(
+      (item) =>
+        item.mark === 'line' &&
+        item.document === document &&
+        samePath(path.slice(0, item.path.length), item.path) &&
+        placesOf(document, item.path).length === 0,
+    );
 
   /** Hands the outline where the added items are, once the positions are known: before that it takes its marks off,
    *  since the old places can be other items by now. */
@@ -1387,12 +1403,13 @@ export function startProbe(deps: {
     },
     rendered(...render) {
       landed(...render);
+      // Before the box is put: a left-out item has none.
+      const items = render[2].added;
+      added = Array.isArray(items) ? items : [];
       if (marked?.wait) {
         marked.wait = 'positions';
         if (!probeDue()) place();
       } else mark();
-      const items = render[2].added;
-      added = Array.isArray(items) ? items : [];
       // The outline is loaded for the first item to mark.
       if (added.length > 0 && !outline) void loadOutline().then(markAdded);
       else markAdded();
