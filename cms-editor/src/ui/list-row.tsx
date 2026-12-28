@@ -15,6 +15,7 @@ import { sameNameOf } from '../model/row-title.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import { Icon } from './icons.tsx';
+import { holdMove } from './repeat-move.ts';
 import { scrollerOf } from './reveal-target.ts';
 
 /** What a row needs of the form besides the dot's source: the title of the item at a path, as a signal of the draft, so a
@@ -113,11 +114,13 @@ export function RowButtons({
     (next as HTMLElement).blur();
     (next as HTMLElement).focus({ preventScroll: true });
   }, [index]);
-  const move = (event: Event, delta: number) => {
-    const button = event.currentTarget as HTMLElement;
+  const move = (event: MouseEvent, delta: number) => {
+    const button = event.currentTarget as HTMLButtonElement;
     pressed.current = { button, top: button.getBoundingClientRect().top };
     // A row that did not move leaves nothing to follow at a later move from elsewhere.
     if (!onMove(delta)) pressed.current = undefined;
+    // A press with no click count is the keyboard's, whose focus is on the row already.
+    else if (event.detail > 0) holdMove(button, event);
   };
   return (
     <div class="row-actions">
