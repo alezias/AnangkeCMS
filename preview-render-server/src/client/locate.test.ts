@@ -4,6 +4,7 @@ import { PROBE_EXCLUDE_CAP, type ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildLocators,
+  childReader,
   elementAt,
   elementHash,
   elementKey,
@@ -263,6 +264,20 @@ describe('buildLocators', () => {
       { xcms1x: token(['meta']) },
     );
     expect(located.get('xcms1x')).toEqual({ locators: [], head: true });
+  });
+});
+
+describe('childReader', () => {
+  it('reads each element once, and a new reader reads the page as it is then', () => {
+    document.body.innerHTML = '<script></script><p>One</p>';
+    const childrenOf = childReader();
+    const read = childrenOf(document.body);
+    expect(read.map(({ tagName }) => tagName)).toStrictEqual(['P', 'SCRIPT']);
+    document.body.append(document.createElement('hr'));
+    expect(childrenOf(document.body)).toBe(read);
+    expect(
+      childReader()(document.body).map(({ tagName }) => tagName),
+    ).toStrictEqual(['P', 'HR', 'SCRIPT']);
   });
 });
 

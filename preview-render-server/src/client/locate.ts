@@ -1,5 +1,5 @@
 // The click-to-field locator. It parses a probe render's HTML, records where
-// each token appears (the chain of child indexes, as `childrenOf` counts them,
+// each token appears (the chain of child indexes, as `childReader` counts them,
 // from body to the element that owns the text or the attribute, plus its tag
 // name), and resolves those locators in the live DOM. Loaded as a separate chunk
 // on the first probe, so the bridge entry stays within its size budget.
@@ -13,7 +13,7 @@ import {
 } from 'preview-protocol';
 
 /** A token the bridge must locate, by the chain of child indexes (see
- *  `childrenOf`) from body to the owning element, plus that element's tag name
+ *  `childReader`) from body to the owning element, plus that element's tag name
  *  and, when the token came from an attribute, that attribute's name. */
 export interface Locator {
   indexes: number[];
@@ -228,20 +228,32 @@ export function elementKey(tagName: string, indexes: number[]): string {
 export const isApart = ({ tagName }: Pick<Element, 'tagName'>): boolean =>
   /^(script|style|link)$/i.test(tagName);
 
-/** The child elements in the order that every position counts them: the scripts, styles and links come after all the
- *  others, so that where they stand moves no other element's index. */
-function childrenOf(element: Element): Element[] {
-  const children = Array.from(element.children);
-  return [
-    ...children.filter((child) => !isApart(child)),
-    ...children.filter(isApart),
-  ];
+type ChildrenOf = (element: Element) => readonly Element[];
+
+/** Reads the child elements in the order that every position counts them: the scripts, styles and links come after all
+ *  the others, so that where they stand moves no other element's index. Each element is read once, since the positions of
+ *  a page share most of their way: a reader is for one pass over a page that does not change meanwhile. */
+export function childReader(): ChildrenOf {
+  const read = new WeakMap<Element, readonly Element[]>();
+  return (element) => {
+    let ordered = read.get(element);
+    if (!ordered) {
+      const children = Array.from(element.children);
+      ordered = [
+        ...children.filter((child) => !isApart(child)),
+        ...children.filter(isApart),
+      ];
+      read.set(element, ordered);
+    }
+    return ordered;
+  };
 }
 
 /** The element that a chain of child indexes leads to from the body. Undefined when the chain breaks. */
 export function elementAt(
   doc: Document,
   indexes: readonly number[],
+  childrenOf = childReader(),
 ): Element | undefined {
   let node: Element | undefined = doc.body;
   for (const index of indexes) node = node && childrenOf(node)[index];
@@ -250,7 +262,11 @@ export function elementAt(
 
 /** The chain of child indexes from `body` to `element`. Empty when the
  *  element is not under the body. */
-function indexesOf(body: Element, element: Element): number[] {
+function indexesOf(
+  body: Element,
+  element: Element,
+  childrenOf: ChildrenOf,
+): number[] {
   const chain: number[] = [];
   let node: Element = element;
   while (node !== body) {
@@ -284,6 +300,7 @@ export function buildLocators(
   const doc = new win.DOMParser().parseFromString(html, 'text/html');
   const located = new Map<string, LocatedField>();
   const headTokens = new Set<string>();
+  const childrenOf = childReader();
 
   const record = (token: string, owner: Element, attribute?: string): void => {
     const field: LocatedField = located.get(token) ?? {
@@ -295,7 +312,7 @@ export function buildLocators(
     const text = stripTokens(content);
     const presence = presenceOf(owner, attribute, content, tokens[token]?.kind);
     field.locators.push({
-      indexes: indexesOf(doc.body, owner),
+      indexes: indexesOf(doc.body, owner, childrenOf),
       tagName: owner.tagName,
       attribute,
       words:
@@ -351,15 +368,21 @@ export function buildLocators(
 export function resolveLocator(
   doc: Document,
   locator: Locator,
+  childrenOf?: ChildrenOf,
 ): Element | undefined {
-  const node = elementAt(doc, locator.indexes);
+  const node = elementAt(doc, locator.indexes, childrenOf);
   return node?.tagName === locator.tagName ? node : undefined;
 }
 
 /** Whether two renders have the same child elements at every level on the way to a position. When they do not, the
  *  same indexes can reach another element: a template that branches on a value renders another shape for a token. */
-function sameShape(a: Element, b: Element, indexes: number[]): boolean {
-  const tags = (children: Element[]): string =>
+function sameShape(
+  a: Element,
+  b: Element,
+  indexes: number[],
+  childrenOf: ChildrenOf,
+): boolean {
+  const tags = (children: readonly Element[]): string =>
     children.map((child) => child.tagName).join();
   let [left, right]: (Element | undefined)[] = [a, b];
   for (const index of indexes) {
@@ -385,11 +408,12 @@ export function hashPositions(
   const doc = parser.parseFromString(html, 'text/html');
   const probe = parser.parseFromString(probeHtml, 'text/html');
   const hashes = new Map<string, number>();
+  const childrenOf = childReader();
   for (const locator of locators) {
-    const element = resolveLocator(doc, locator);
+    const element = resolveLocator(doc, locator, childrenOf);
     if (
       element !== undefined &&
-      sameShape(doc.body, probe.body, locator.indexes)
+      sameShape(doc.body, probe.body, locator.indexes, childrenOf)
     )
       hashes.set(
         elementKey(locator.tagName, locator.indexes),
