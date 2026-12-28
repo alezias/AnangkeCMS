@@ -262,7 +262,7 @@ export function elementAt(
 
 /** The chain of child indexes from `body` to `element`. Empty when the
  *  element is not under the body. */
-function indexesOf(
+export function indexesOf(
   body: Element,
   element: Element,
   childrenOf: ChildrenOf,

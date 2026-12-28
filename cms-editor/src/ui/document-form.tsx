@@ -563,7 +563,7 @@ export function DocumentForm({
     edited: (previewPath, previewPathKey, tag, chosen, still) => {
       search?.end();
       // An upload can end after the focus went elsewhere: the preview stays with the user.
-      const row = document.activeElement?.closest('.field');
+      const row = fieldRowOf(document.activeElement);
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
       // The tag of the field follows its value as it is typed.
       if (tag !== undefined) highlightField(previewPath, tag, chosen);
@@ -575,19 +575,22 @@ export function DocumentForm({
     tags,
     nameOf,
   };
+  /** The field row a focus is in. The buttons of a list row are not a field's, also in the frame of a row of one value:
+   *  a press moves or removes the row, and the path the field had is another item's by then. */
+  const fieldRowOf = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element && !target.closest('.row-actions')
+      ? target.closest<HTMLElement>('.field')
+      : null;
   /** The field row a focus is in, by its preview path; undefined for anything else in the form. */
   const focusedPath = (target: EventTarget | null): PreviewPath | undefined => {
-    const row =
-      target instanceof Element ? target.closest<HTMLElement>('.field') : null;
+    const row = fieldRowOf(target);
     return row !== null && formEl.current?.contains(row) === true
       ? previewPathOf(row.getAttribute('data-preview-path'))
       : undefined;
   };
   /** The chosen document of the field row a focus is in, when it has one. */
   const chosenOfFocus = (target: EventTarget | null): string | undefined =>
-    (target instanceof Element
-      ? target.closest('.field')?.getAttribute('data-chosen')
-      : undefined) ?? undefined;
+    fieldRowOf(target)?.getAttribute('data-chosen') ?? undefined;
   /** Outlines the field at `path` in the page, with the tag and the chosen document its row has. */
   const highlightField = (
     path: PreviewPath | undefined,

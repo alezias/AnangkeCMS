@@ -100,7 +100,19 @@ const SHOP_SCHEMA = {
   },
 };
 
+const NOTES_SCHEMA = {
+  type: 'object',
+  properties: {
+    words: { type: 'array', items: { type: 'string' } },
+    people: {
+      type: 'array',
+      items: { type: 'string', cms: 'reference', collection: 'people' },
+    },
+  },
+};
+
 const VALUES: Record<string, unknown> = {
+  'notes/one': { words: ['one', 'two'], people: ['ana', 'marco'] },
   'shop/one': { heading: 'Shop', product: 'a', also: ['b'] },
   'tree/one': {
     variant: 'plain',
@@ -146,6 +158,7 @@ function pagesFetch(): FetchLike {
           { name: 'posts', schema: POSTS_SCHEMA },
           { name: 'tree', schema: TREE_SCHEMA },
           { name: 'shop', schema: SHOP_SCHEMA },
+          { name: 'notes', schema: NOTES_SCHEMA },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -548,6 +561,58 @@ describe('the preview map in the field rows', () => {
     root.querySelector<HTMLElement>('[data-document-heading]')?.focus();
     expect(onHighlight).toHaveBeenLastCalledWith('pages/one', undefined);
   });
+
+  it.each([
+    ['words', 'input, textarea'],
+    ['people', 'select'],
+  ])(
+    'takes the outline away as an arrow of a row of one value moves it, until a field takes the focus: %s',
+    async (list, control) => {
+      const onHighlight = vi.fn();
+      const services: FieldServices = {
+        ...SERVICES,
+        listCollection: async () => ({
+          ok: true,
+          status: 200,
+          body: {
+            documents: ['ana', 'marco'].map((id) => ({
+              key: `people/${id}`,
+              revision: `r-${id}`,
+              format: 'json' as const,
+              editable: true,
+              buildTime: false,
+              title: id,
+            })),
+          },
+        }),
+      };
+      const { root, draw } = await formOf('notes/one', {
+        onHighlight,
+        services,
+      });
+      const rows = () => [
+        ...root.querySelectorAll<HTMLElement>(
+          `[data-path='["${list}"]'] > .list-rows > .list-row`,
+        ),
+      ];
+      const lastPath = () => onHighlight.mock.lastCall?.[1];
+      rows()[0]?.querySelector<HTMLElement>(control)?.focus();
+      expect(lastPath()).toStrictEqual([list, 0]);
+      const down = rows()[0]?.querySelector<HTMLButtonElement>('.row-down');
+      down?.focus();
+      expect(lastPath()).toBeUndefined();
+      onHighlight.mockClear();
+      await act(() => down?.click());
+      await act(() => draw());
+      // The focus is on an arrow of the row at its new place.
+      expect(document.activeElement?.closest('.list-row')).toBe(rows()[1]);
+      expect(
+        onHighlight.mock.calls.filter(([, path]) => path !== undefined),
+      ).toStrictEqual([]);
+      rows()[1]?.querySelector<HTMLElement>(control)?.focus();
+      expect(lastPath()).toStrictEqual([list, 1]);
+    },
+  );
 
   it.each([
     ['with', [['description']]],
