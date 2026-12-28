@@ -104,7 +104,7 @@ import type { ContentReveal, ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { type ClickPoint, Frame } from './frame.tsx';
+import { type ClickPoint, Frame, keepPlaceShown } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PageSwitch } from './page-switch.tsx';
@@ -313,6 +313,31 @@ export function App({
     changePanel(!panelHidden);
     panelToggle.current?.focus();
   };
+  // What a click opens has to be seen and typed in, so it shows a hidden panel. Nothing in a hidden panel takes the focus or
+  // scrolls, so the document's heading takes it once the panel is drawn, and a field a reveal asks for takes it from there.
+  const panelIsHidden = useRef(panelHidden);
+  panelIsHidden.current = panelHidden;
+  const owed = useRef<'heading' | 'top' | undefined>(undefined);
+  const showForClick = (at: 'heading' | 'top'): void => {
+    if (!panelIsHidden.current) return;
+    owed.current = at;
+    changePanel(false);
+  };
+  useLayoutEffect(() => {
+    const at = owed.current;
+    const pane = paneScroll.current;
+    if (panelHidden || at === undefined || pane === null) return;
+    owed.current = undefined;
+    // A fitted frame is scaled to the narrower pane, so all of it stays shown.
+    const clicked = shell.click.peek();
+    const stage = document.querySelector('.preview-stage');
+    if (!preview.settings.peek().fit && clicked !== undefined && stage !== null)
+      keepPlaceShown(stage, clicked.x);
+    if (at === 'top') pane.scrollTop = 0;
+    pane
+      .querySelector<HTMLElement>('[data-document-heading]')
+      ?.focus({ preventScroll: true });
+  }, [panelHidden]);
   // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The same keys typed in the
   // preview come from the shell. The listeners are set once and read the newest actions through the ref.
   const shortcutActions = useRef<Record<Shortcut, () => void>>({
@@ -394,6 +419,7 @@ export function App({
     if (clickSeq.current !== seq) return;
     const open = session.current.peek();
     if (open?.key !== documentKey) return;
+    showForClick('heading');
     setAlso({
       generation: open.generation,
       opened: { document: documentKey, path },
@@ -412,6 +438,7 @@ export function App({
     shell.noteOpened(documentKey);
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
+    if (session.current.peek()?.key === documentKey) showForClick('top');
     if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
   }
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
