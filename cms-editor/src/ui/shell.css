@@ -78,6 +78,9 @@ main {
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+  /* It holds what is positioned inside it, such as the words read out but not shown: without it they lie past the pane and
+     make the page itself scroll. */
+  position: relative;
   /* The scrollbar's room is kept whether or not it shows, so the fields do not narrow when the form grows past the pane. */
   scrollbar-gutter: stable;
   padding: 1rem;

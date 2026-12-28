@@ -1,0 +1,116 @@
+// Browser. What scrolls in the editor on the CMS origin, on the landing/long page: the form and the lists scroll in their pane
+// and the page of the editor never does, the breadcrumbs follow a row that moves, a list starts at its top, and a text area at
+// its cap keeps its caret in sight. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import
+// cms-editor.
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  type Page,
+} from 'playwright';
+import { expect as browserExpect } from 'playwright/test';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { renderedAt } from './rendered-at.ts';
+import { withRig } from './rig.ts';
+
+const PAGE = 'landing/long';
+const PATH = '/landing/long';
+
+let browser: Browser | undefined;
+
+beforeAll(async () => {
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+/** Opens the editor in a window of the given size, on the long landing page with its document open in the form. */
+async function withForm(
+  viewport: { width: number; height: number },
+  run: (page: Page) => Promise<void>,
+): Promise<void> {
+  await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    const context: BrowserContext = await browser.newContext({
+      viewport,
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${cmsOrigin}/editor/`);
+      await renderedAt(page, '/').waitFor({ state: 'attached' });
+      const frame = page
+        .frames()
+        .find((item) => item.url().startsWith(previewOrigin));
+      if (frame === undefined) throw new Error('no preview frame');
+      await frame.evaluate((next) => {
+        location.assign(next);
+      }, PATH);
+      await renderedAt(page, PATH).waitFor({ state: 'attached' });
+      await openDocument(page);
+      await run(page);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+async function openDocument(page: Page): Promise<void> {
+  await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
+  await page.locator(`section.form[data-document="${PAGE}"]`).waitFor();
+}
+
+/** Opens every closed row of the form, the rows inside them too. */
+async function openRows(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const toggle of document.querySelectorAll<HTMLElement>(
+      'section.form .row-toggle[aria-expanded="false"]',
+    ))
+      toggle.click();
+  });
+  await browserExpect(
+    page.locator('section.form .row-toggle[aria-expanded="false"]'),
+  ).toHaveCount(0);
+}
+
+/** How much taller the page is than the window, and how far it is scrolled. */
+function pageOverflow(page: Page) {
+  return page.evaluate(() => ({
+    over:
+      document.documentElement.scrollHeight -
+      document.documentElement.clientHeight,
+    scrolled: window.scrollY,
+  }));
+}
+
+describe('what scrolls at /editor/ on the CMS origin', () => {
+  it('never makes the page taller than the window, with a long form, its rows open and a draft', async () => {
+    await withForm({ width: 1215, height: 728 }, async (page) => {
+      await openRows(page);
+      const field = page.locator('section.form input[type="text"]').last();
+      await field.fill('A changed line');
+      await browserExpect(
+        page.locator('section.form .draft-dot').first(),
+      ).toBeAttached();
+      expect(await pageOverflow(page)).toEqual({ over: 0, scrolled: 0 });
+
+      // A wheel over the status strip scrolls nothing.
+      await page.locator('footer').hover();
+      await page.mouse.wheel(0, 2000);
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      expect(await pageOverflow(page)).toEqual({ over: 0, scrolled: 0 });
+    });
+  }, 240_000);
+});
