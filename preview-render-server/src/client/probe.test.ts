@@ -7903,6 +7903,259 @@ describe('startProbe: the highlight', () => {
     });
   });
 
+  describe('an item of a list moved with its arrow', () => {
+    const START = ['Ana', 'Marco', 'Lena', 'Noor'];
+    type Kind = 'references' | 'texts' | 'images';
+
+    /** The page's list as each kind of item draws it, with the probe's tokens in place of its values when asked. */
+    const drawn = (kind: Kind, names: string[], marked = false): string =>
+      `<ul>${names
+        .map((name) => {
+          const token = `xcms${START.indexOf(name) + 1}x`;
+          return kind === 'images'
+            ? `<li><img src="${marked ? token : `/${name}.png`}"></li>`
+            : `<li><b>${marked ? `${token} ` : ''}${name}</b></li>`;
+        })
+        .join('')}</ul>`;
+
+    /** The draft value of an item: the document a reference names, a picture's address, or the text itself. */
+    const draftValue = (kind: Kind, name: string): string =>
+      ({
+        references: `people/${name}`,
+        texts: name,
+        images: `/${name}.png`,
+      })[kind];
+
+    /** What the probe answers for the list in this order. A reference has no token of its own: the documents it names
+     *  have. */
+    const answered = (kind: Kind, names: string[]): Response =>
+      Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${drawn(kind, names, true)}</body></html>`,
+        own: { document: 'blog/a' },
+        probe: {
+          tokens: Object.fromEntries(
+            names.map((name, index) => [
+              `xcms${START.indexOf(name) + 1}x`,
+              kind === 'references'
+                ? {
+                    document: `people/${name}`,
+                    path: ['name'],
+                    kind: 'string',
+                  }
+                : {
+                    document: 'blog/a',
+                    path: ['list', index],
+                    kind: kind === 'images' ? 'image' : 'string',
+                  },
+            ]),
+          ),
+          capped: false,
+          references:
+            kind === 'references'
+              ? names.map((name, index) => ({
+                  document: 'blog/a',
+                  path: ['list', index],
+                  target: `people/${name}`,
+                }))
+              : [],
+        },
+      });
+
+    const draft = (kind: Kind, names: string[], draftId: number) => ({
+      documents: {
+        'blog/a': { list: names.map((name) => draftValue(kind, name)) },
+      },
+      media: {},
+      draftId,
+    });
+    const move = (from: number, to: number, draftId: number) => ({
+      type: 'preview:highlight' as const,
+      kind: 'moved' as const,
+      document: 'blog/a',
+      path: ['list', to],
+      from: ['list', from],
+      draftId,
+    });
+    const shownCount = (h: Harness): number =>
+      h.sent.filter((message) => message.type === 'preview:shown').length;
+    /** Lets the probe that is due answer: after a change of a list it waits a moment first. */
+    const answers = (h: Harness, count: number) =>
+      vi.waitFor(
+        () => {
+          h.idle();
+          expect(shownCount(h)).toBe(count);
+        },
+        { timeout: 3000 },
+      );
+
+    async function opened(kind: Kind): Promise<Harness> {
+      outlined.tints.length = 0;
+      outlined.added.length = 0;
+      const h = setup();
+      h.fetch.mockImplementation(async () => answered(kind, START));
+      document.body.innerHTML = drawn(kind, START);
+      h.probe.rendered('/blog/a', ['blog/a'], draft(kind, START, 1));
+      await answers(h, 1);
+      return h;
+    }
+
+    /** A render with the items in this order lands. */
+    const render = (
+      h: Harness,
+      kind: Kind,
+      names: string[],
+      draftId: number,
+    ): void => {
+      document.body.innerHTML = drawn(kind, names);
+      h.probe.rendered('/blog/a', ['blog/a'], draft(kind, names, draftId));
+    };
+    const moved = (names: string[], from: number, to: number): string[] => {
+      const next = [...names];
+      next.splice(to, 0, ...next.splice(from, 1));
+      return next;
+    };
+
+    it.each(
+      (['references', 'texts', 'images'] as const).flatMap((kind) =>
+        [1, 3].flatMap((presses) => [
+          { kind, presses, way: 'down', start: 0, step: 1 },
+          { kind, presses, way: 'up', start: 3, step: -1 },
+        ]),
+      ),
+    )(
+      'tints the item that moved: $kind, $presses press(es) $way',
+      async ({ kind, presses, start, step }) => {
+        const h = await opened(kind);
+        let names = START;
+        for (let press = 0; press < presses; press++) {
+          const from = start + press * step;
+          const to = from + step;
+          names = moved(names, from, to);
+          h.probe.handle(move(from, to, press + 2));
+          render(h, kind, names, press + 2);
+          // No probe answers between the presses.
+          await vi.waitFor(() =>
+            expect(outlined.tints).toHaveLength(press + 1),
+          );
+          expect(outlined.tints.at(-1)).toStrictEqual([`0,${to}`, step < 0]);
+        }
+      },
+    );
+
+    it('waits for the probe for a reference moved while the positions are lost, and never tints another', async () => {
+      const h = await opened('references');
+      const first = moved(START, 0, 1);
+      // A change of the list that no move made, such as a removal undone.
+      render(h, 'references', first, 2);
+      const second = moved(first, 1, 2);
+      h.probe.handle(move(1, 2, 3));
+      h.fetch.mockImplementation(async () => answered('references', second));
+      render(h, 'references', second, 3);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(outlined.tints).toStrictEqual([]);
+      await answers(h, 2);
+      expect(outlined.tints).toStrictEqual([['0,2', false]]);
+    });
+
+    it('keeps the tint on the moved reference once the probe answers', async () => {
+      const h = await opened('references');
+      const names = moved(START, 0, 1);
+      h.probe.handle(move(0, 1, 2));
+      h.fetch.mockImplementation(async () => answered('references', names));
+      render(h, 'references', names, 2);
+      await answers(h, 2);
+      expect(outlined.tints).toStrictEqual([['0,1', false]]);
+    });
+
+    it('gives the outline the place of an added reference', async () => {
+      const h = await opened('references');
+      const item = { document: 'blog/a', path: ['list', 1], tag: 'New', go: 1 };
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        ...draft('references', START, 2),
+        added: [item],
+      });
+      await vi.waitFor(() =>
+        expect(outlined.added.at(-1)).toStrictEqual([
+          { ...item, own: [[0, 1]], other: [[0, 0]], under: false },
+        ]),
+      );
+    });
+
+    it('tints in the second list when two lists of the page name the same documents', async () => {
+      outlined.tints.length = 0;
+      const h = setup();
+      const groups = [
+        ['Ana', 'Marco'],
+        ['Ana', 'Marco'],
+      ];
+      const page = (rows: string[][], marked = false): string =>
+        rows
+          .map(
+            (names, row) =>
+              `<section><h2>${marked ? `xcms${row + 8}x ` : ''}Row ${row}</h2>${drawn('references', names, marked)}</section>`,
+          )
+          .join('');
+      const rowsDraft = (rows: string[][], draftId: number) => ({
+        documents: {
+          'blog/a': {
+            rows: rows.map((names, row) => ({
+              title: `Row ${row}`,
+              people: names.map((name) => draftValue('references', name)),
+            })),
+          },
+        },
+        media: {},
+        draftId,
+      });
+      h.fetch.mockResolvedValue(
+        Response.json({
+          ...probePayload(),
+          html: `<html><head></head><body>${page(groups, true)}</body></html>`,
+          own: { document: 'blog/a' },
+          probe: {
+            tokens: {
+              xcms1x: {
+                document: 'people/Ana',
+                path: ['name'],
+                kind: 'string',
+              },
+              xcms2x: {
+                document: 'people/Marco',
+                path: ['name'],
+                kind: 'string',
+              },
+              xcms8x: titleToken(['rows', 0, 'title']),
+              xcms9x: titleToken(['rows', 1, 'title']),
+            },
+            capped: false,
+            references: groups.flatMap((names, row) =>
+              names.map((name, index) => ({
+                document: 'blog/a',
+                path: ['rows', row, 'people', index],
+                target: `people/${name}`,
+              })),
+            ),
+          },
+        }),
+      );
+      document.body.innerHTML = page(groups);
+      h.probe.rendered('/blog/a', ['blog/a'], rowsDraft(groups, 1));
+      await answers(h, 1);
+      const next = [groups[0]!, ['Marco', 'Ana']];
+      h.probe.handle({
+        ...move(0, 1, 2),
+        path: ['rows', 1, 'people', 1],
+        from: ['rows', 1, 'people', 0],
+      });
+      document.body.innerHTML = page(next);
+      h.probe.rendered('/blog/a', ['blog/a'], rowsDraft(next, 2));
+      await vi.waitFor(() =>
+        expect(outlined.tints).toStrictEqual([['1,1,1', false]]),
+      );
+    });
+  });
+
   describe('the items added since the last save', () => {
     const items: Record<string, ProbeToken> = {
       xcms1x: titleToken(['links', 0, 'name']),

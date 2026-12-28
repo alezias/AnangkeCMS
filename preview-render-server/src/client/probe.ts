@@ -32,12 +32,14 @@ import type { aimClick, Clicked, resolveClick } from './click.ts';
 import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
+  childReader,
   elementAt,
   elementHash,
   elementKey,
   excludeUnlocated,
   fold,
   hashPositions,
+  indexesOf,
   isApart,
   type LocatedField,
   type Locator,
@@ -1195,12 +1197,24 @@ export function startProbe(deps: {
         probed?: boolean | undefined;
         /** The place the tint is on. */
         place?: string;
+        /** By index, the places of the list's items that the page map had before the render, for the ones with no field
+         *  of their own. Undefined when the positions were lost already: the tint then waits for the next probe. */
+        kept?: Map<number, number[][]> | undefined;
       })
     | undefined;
 
+  /** Where the page map has an item with no field of its own on the page, such as a reference, which stands where the
+   *  document it names stands. */
+  const mapPlaces = (document: string, item: FieldPath): number[][] => {
+    const { step, element } = pageMap().resolve(document, item);
+    return element && (step === 'own' || step === 'later')
+      ? [indexesOf(doc.body, element, childReader())]
+      : [];
+  };
+
   /** For each field of a list item, the place the last probe found it at. A script beside the item that holds the value is
    *  no part of the item. */
-  const placesOf = (document: string, item: FieldPath): number[][] =>
+  const fieldPlacesOf = (document: string, item: FieldPath): number[][] =>
     Object.entries(tokens ?? {}).flatMap(([token, entry]) => {
       if (
         entry.document !== document ||
@@ -1213,16 +1227,45 @@ export function startProbe(deps: {
       return place ? [place.indexes] : [];
     });
 
+  /** The places of a list item: of its fields, or else the page map's, unless its positions are lost, when the map
+   *  would still say what stood at each place before. */
+  const placesOf = (document: string, item: FieldPath): number[][] => {
+    const found = fieldPlacesOf(document, item);
+    return found.length || invalidated ? found : mapPlaces(document, item);
+  };
+
+  /** The places of the items of a moved item's list, read before the move is applied. A move that follows another before
+   *  the positions are back keeps the ones read for that one: a place in the list stays where it is on the page. */
+  const keptPlaces = (
+    document: string,
+    list: FieldPath,
+  ): Map<number, number[][]> | undefined => {
+    if (invalidated)
+      return move?.document === document &&
+        samePath(move.path.slice(0, -1), list)
+        ? move.kept
+        : undefined;
+    const node = pageMap().nearest({ document, path: list });
+    const items = node?.path.length === list.length ? [...node.children] : [];
+    return new Map(
+      items.map(([key]) => [
+        Number(key),
+        mapPlaces(document, [...list, Number(key)]),
+      ]),
+    );
+  };
+
   /** Puts the tint on the moved item, and brings the item into view. */
   const tintMoved = (): void => {
     if (move?.applied !== true || outline === undefined) return;
-    const { document, path, from, probed, place: last } = move;
+    const { document, path, from, probed, place: last, kept } = move;
     // The outline can load after the new positions have answered: the move is kept until both are there.
     if (probed) move = undefined;
-    const place = outline.itemOf(
-      placesOf(document, path),
-      placesOf(document, from),
-    );
+    const at = (item: FieldPath): number[][] => {
+      const found = placesOf(document, item);
+      return found.length ? found : (kept?.get(Number(item.at(-1))) ?? []);
+    };
+    const place = outline.itemOf(at(path), at(from));
     if (place === undefined || String(place) === last) return;
     const element = outline.tint(
       place,
@@ -1363,7 +1406,10 @@ export function startProbe(deps: {
       if (isHighlightMessage(data)) {
         // A move has its own tint: it leaves the box of the field being edited as it is, and that box leaves it.
         if (data.kind === 'moved') {
-          move = data;
+          move = {
+            ...data,
+            kept: keptPlaces(data.document, data.path.slice(0, -1)),
+          };
           void loadOutline();
           return;
         }
