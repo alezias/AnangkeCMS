@@ -95,6 +95,7 @@ const STAYED_OPEN_MS = 5_000;
 const STAYED_OPEN_LINE =
   'Output complete: something in the build of this site stayed open, so the build process was ended.';
 const stayedOpen = setTimeout(() => {
-  process.stdout.write(`${STAYED_OPEN_LINE}\n`, () => process.exit(0));
+  // No exit code given: one that an integration set stays, and it is 0 otherwise.
+  process.stdout.write(`${STAYED_OPEN_LINE}\n`, () => process.exit());
 }, STAYED_OPEN_MS);
 stayedOpen.unref();
