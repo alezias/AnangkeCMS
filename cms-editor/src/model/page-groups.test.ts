@@ -11,6 +11,15 @@ function evidenceOf(documents: ShownMessage['documents'], complete = true) {
 const SHOWN = { body: [['title']], head: [], allocated: [['title']] };
 const NOT_SHOWN = { body: [], head: [], allocated: [['title']] };
 
+/** The evidence of a page that shows the first `count` entries of the blog. */
+function shownAll(count: number) {
+  return evidenceOf(
+    Object.fromEntries(
+      Array.from({ length: count }, (_, at) => [`blog/e${at + 1}`, SHOWN]),
+    ),
+  );
+}
+
 describe('pageGroupsOf', () => {
   it("puts the page's own collection entry first, then the other entries in read order", () => {
     const groups = pageGroupsOf({
@@ -55,7 +64,7 @@ describe('pageGroupsOf', () => {
     expect(groups.thisPage).toStrictEqual(['blog/b']);
   });
 
-  it('leaves out a data file the page reads and does not show, and lists it in shared once it has a draft', () => {
+  it('leaves out a data file the page reads and does not show, and no draft adds it', () => {
     const evidence = evidenceOf({
       'data:src/menu.json': NOT_SHOWN,
     });
@@ -78,10 +87,20 @@ describe('pageGroupsOf', () => {
       openDocument: undefined,
       own: undefined,
     });
-    expect(draft.shared).toStrictEqual(['data:src/menu.json']);
+    expect(draft.shared).toStrictEqual([]);
+    expect(draft.thisPage).toStrictEqual([]);
+
+    const open = pageGroupsOf({
+      documents: ['data:src/menu.json'],
+      dirtyDocuments: [],
+      evidence,
+      openDocument: 'data:src/menu.json',
+      own: undefined,
+    });
+    expect(open.shared).toStrictEqual(['data:src/menu.json']);
   });
 
-  it('lists the own entry and a draft, and leaves out a document the page does not show', () => {
+  it('lists the own entry, and leaves out a document the page does not show, also with a draft', () => {
     const evidence = evidenceOf({
       'homepage/index': NOT_SHOWN,
       'blog/a': NOT_SHOWN,
@@ -102,7 +121,7 @@ describe('pageGroupsOf', () => {
       openDocument: undefined,
       own: undefined,
     });
-    expect(draft.thisPage).toStrictEqual(['blog/a']);
+    expect(draft.thisPage).toStrictEqual([]);
   });
 
   it('keeps a draft of this page in its group', () => {
@@ -241,18 +260,48 @@ describe('pageGroupsOf with the names of the render', () => {
     expect(groups.shared).toStrictEqual([]);
   });
 
-  it('lists a dirty home document a footer reads as a row of This page', () => {
+  it.each([
+    ['before the probe answers', undefined],
+    [
+      'when the page does not show it',
+      evidenceOf({ 'homepage/index': NOT_SHOWN }),
+    ],
+  ])('lists no dirty home document a footer reads %s', (_, evidence) => {
     const groups = pageGroupsOf({
       documents: ['blog/post', 'homepage/index'],
       dirtyDocuments: ['homepage/index'],
-      evidence: undefined,
+      evidence,
       openDocument: undefined,
       own: 'blog/post',
       named: ['blog/post', 'homepage/index'],
       elsewhere: new Set(['homepage/index']),
     });
-    expect(groups.thisPage).toStrictEqual(['blog/post', 'homepage/index']);
+    expect(groups.thisPage).toStrictEqual(['blog/post']);
+    expect(groups.shared).toStrictEqual([]);
+    expect(groups.metadata).toStrictEqual([]);
   });
+
+  it.each([
+    ['before the probe answers', undefined, []],
+    ['once the probe shows it', shownAll(NAMED_FOLD_ABOVE + 1), ['blog/e1']],
+  ])(
+    'keeps a row for a changed entry of a folded collection only when it is shown: %s',
+    (_, evidence, rows) => {
+      const entries = entriesOf('blog', NAMED_FOLD_ABOVE + 1);
+      const groups = pageGroupsOf({
+        documents: entries,
+        dirtyDocuments: ['blog/e1'],
+        evidence,
+        openDocument: undefined,
+        own: undefined,
+        named: entries,
+      });
+      expect(groups.thisPage).toStrictEqual(rows);
+      expect(groups.thisPageLines).toStrictEqual([
+        { collection: 'blog', count: NAMED_FOLD_ABOVE + 1 },
+      ]);
+    },
+  );
 
   it('shows a page of a site that declares nothing: no names, no own entry, and every entry read without a name as a line', () => {
     const groups = pageGroupsOf({
@@ -533,7 +582,7 @@ describe('pageGroupsOf with an entry the page did not name', () => {
     expect(probed.thisPageLines).toStrictEqual([]);
   });
 
-  it('shows an entry read without a name as a row once it has a draft, and counts it in its collection line', () => {
+  it('keeps an entry read without a name in its collection line when it has a draft, until the probe answers', () => {
     const groups = pageGroupsOf({
       documents: entriesOf('blog', 3),
       dirtyDocuments: ['blog/e1'],
@@ -542,7 +591,7 @@ describe('pageGroupsOf with an entry the page did not name', () => {
       own: undefined,
       named: [],
     });
-    expect(groups.thisPage).toStrictEqual(['blog/e1']);
+    expect(groups.thisPage).toStrictEqual([]);
     expect(groups.thisPageLines).toStrictEqual([
       { collection: 'blog', count: 3 },
     ]);

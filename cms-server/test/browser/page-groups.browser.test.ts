@@ -130,6 +130,61 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
     });
   }, 180_000);
 
+  it('adds no row for a changed post that a page reads and does not show, and marks the row of one it shows', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        await page.goto(`${cmsOrigin}/editor/`);
+        await renderedAt(page, '/').waitFor({
+          state: 'attached',
+        });
+        const thisPage = page.locator(
+          'section[aria-labelledby="list-group-this-page"]',
+        );
+        const rowOf = (key: string) =>
+          thisPage.locator(`li[data-key="${key}"]`);
+        /** Opens a post from the page's list, changes its title and goes back. */
+        const change = async (key: string) => {
+          await rowOf(key).locator(':scope > button').click();
+          await page.locator(`section.form[data-document="${key}"]`).waitFor();
+          await page
+            .locator('section.form input[type="text"]')
+            .first()
+            .fill('A changed title');
+          await page.locator('.panel-back').click();
+          await browserExpect(thisPage).toBeVisible();
+        };
+
+        // The second page of the blog shows this post; the first reads it and does not show it.
+        await goTo(page, previewOrigin, '/blog/page/2');
+        await change('blog/blog-1');
+        await browserExpect(
+          rowOf('blog/blog-1').locator('.draft-dot'),
+        ).toHaveCount(1);
+        await goTo(page, previewOrigin, '/blog');
+        await change('blog/blog-2');
+        await browserExpect(
+          rowOf('blog/blog-2').locator('.draft-dot'),
+        ).toHaveCount(1);
+        await browserExpect(rowOf('blog/blog-1')).toHaveCount(0);
+
+        // The drawer still holds the post that has no row, and opens it.
+        const unsaved = page.locator('.drawer-unsaved');
+        await unsaved.locator('.drawer-toggle').click();
+        await unsaved
+          .locator('li[data-key="blog/blog-1"] button')
+          .first()
+          .click();
+        await page
+          .locator('section.form[data-document="blog/blog-1"]')
+          .waitFor();
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it('reads the schema again once the site is built, after a first read that answered while it was building', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
