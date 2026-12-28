@@ -710,6 +710,11 @@ A Vite plugin redirects the pages' imports of the component to the wrapper
 out of the layout, so the page renders as before. `sample-site` currently
 lists no regions: the morph handles everything it needs.
 
+A region name may hold only ASCII letters, digits, `-` and `_`, with `/` only
+between two such parts; the build refuses any other and names the region. Two
+names that differ only in case (`Hero` and `hero`) share one wrapper file on a
+file system that ignores case. That affects the preview only, never what is saved.
+
 ## Images
 
 - **Images in the bundle.** The integration imports every image under `src/`.
@@ -953,6 +958,10 @@ The gates, thresholds and how to read them are in
 - **`experimental_AstroContainer`** and Astro's internal content modules can
   change in any release. Pin Astro per bundle and keep the shim small.
 - **Plugin code outside `src/`** that reads `astro:content` shows saved content in previews; see [Plugins and integrations outside `src/`](#plugins-and-integrations-outside-src).
+- **Data a page's script fetches.** A script that reads data the site builds from
+  content, such as a `.json` route, gets it as it was at the last preview build.
+  The page shows an edit at once; the script's data follows the next build, for
+  example after a publish.
 - **Untested:** the 60 px scroll shift cause, 413 handling in the editor,
   Linux memory and the bundled variant.
 - **The CMS server.** The `cms-server` package that saves and publishes is described in

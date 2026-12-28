@@ -72,7 +72,7 @@ You can run the CMS on a site you already build with Astro. Not every site works
 - The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English.
 - Developed on Windows 11. The [compatibility table](#compatibility) says what CI covers on each system.
 
-The full list is in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitations).
+More limits are in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitations).
 
 ## How it is built
 

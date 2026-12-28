@@ -79,7 +79,7 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 - **Date-times** are shown in your local time zone.
 - **Pages whose address comes from a content value**, such as tag and category pages: a click does not find the field used in the address (the tags, on a tag page). Where the site cuts the value or replaces it to make the address, or keeps its posts or tags in a variable of a module, the preview finds no field of that page.
 
-The full list is in the [release notes](releases/v0.1.0.md#known-limitations).
+More limits are in the [release notes](releases/v0.1.0.md#known-limitations), which link to the full list of each part.
 
 If you hit something not on this list, report it (next section).
 
