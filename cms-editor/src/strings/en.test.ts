@@ -192,7 +192,6 @@ describe('en', () => {
     });
     expect(en.unsavedGroup(2)).toBe('Unsaved changes (2)');
     expect(en.unsavedGroup(12345)).toBe('Unsaved changes (12,345)');
-    expect(en.sharedDocumentNote).toBe('Changes here show on other pages too.');
     expect(en.sharedChip).toBe('Also used on other pages');
     expect(en.breadcrumbItem(3)).toBe('Item 3');
     expect(en.itemTitle(4)).toBe('Item 4');

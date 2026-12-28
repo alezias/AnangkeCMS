@@ -53,7 +53,6 @@ export const es: Strings = {
   undoUnsavedLostMany: 'Sus cambios sin guardar también se perderán.',
   undoneLine: 'Cambios guardados deshechos.',
   publishWithCount: (count) => `Publicar (${numberOf(count, LOCALE)})`,
-  sharedDocumentNote: 'Los cambios aquí también se ven en otras páginas.',
   sharedChip: 'También se usa en otras páginas',
   contentHeading: 'Todo el contenido',
   tabsLabel: 'Documentos',

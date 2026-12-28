@@ -2884,14 +2884,6 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-/* The note under a shared document's key: its changes show on the other pages too. */
-.doc-shared {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
 /* The heading's switch that shows the document on the site. The knob's side tells the state too, so colour is never alone.
    The bubble with what the state means lies above the switch's row, over the key, and takes no pointer. */
 .visibility {

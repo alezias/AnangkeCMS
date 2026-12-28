@@ -53,8 +53,6 @@ export interface Strings {
   readonly undoneLine: string;
   /** Publish with the number of saved documents: "Publish (3)". */
   readonly publishWithCount: (count: number) => string;
-  /** The note under a shared document's title: its changes show on other pages too. */
-  readonly sharedDocumentNote: string;
   /** The chip beside the key of a document the page's list puts under "Shared across the site". */
   readonly sharedChip: string;
   /** The list view's second tab, and the name of its tree: every collection, folder and document, collapsed at first. */

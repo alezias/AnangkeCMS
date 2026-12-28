@@ -61,9 +61,6 @@ export function DocumentHeading({
         )}
       </div>
       {pageSwitch}
-      {documentKey.startsWith('data:') && (
-        <p class="doc-shared">{strings.sharedDocumentNote}</p>
-      )}
       {children}
     </>
   );
