@@ -3,6 +3,7 @@
 import type { ProbeToken } from 'preview-protocol';
 
 import {
+  childReader,
   fold,
   isFolded,
   isHidden,
@@ -96,6 +97,7 @@ export function evidenceOf(
   const markdown = new Set<string>();
   const bodies: Body[] = [];
   const find = textFinder(doc);
+  const childrenOf = childReader();
   for (const [token, { locators, shown, head: isHead }] of located) {
     const entry = tokens[token];
     if (!entry) continue;
@@ -105,7 +107,7 @@ export function evidenceOf(
     if (isHead) head.push({ document, path });
     let found = false;
     for (const locator of locators) {
-      const holder = resolveLocator(doc, locator);
+      const holder = resolveLocator(doc, locator, childrenOf);
       if (!holder) continue;
       const element = seenOf(holder);
       if (!trusted(holder, locator, entry)) {

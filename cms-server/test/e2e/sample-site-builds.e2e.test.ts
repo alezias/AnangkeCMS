@@ -18,6 +18,7 @@ const AGENT_VARS = [
 ];
 const FIXTURE_ROUTES = [
   '/fixtures/[slug]',
+  '/fixtures/blocks',
   '/fixtures/component-failure',
   '/fixtures/cross-doc',
   '/fixtures/empty-string',
@@ -33,6 +34,7 @@ const FIXTURE_ROUTES = [
 const FIXTURE_DOCUMENTS = [
   'fixtures-help/welcome',
   'fixtures-meta/guide',
+  'fixtures-sections/blocks',
   'fixtures-sections/sections',
   'fixtures-strict/valid',
   'fixtures-union/count-tally',

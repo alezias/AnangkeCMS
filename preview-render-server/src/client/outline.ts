@@ -229,6 +229,8 @@ export function createOutline(
   boxOf: (element: Element, climb?: boolean) => Element | undefined,
   /** Scrolls an element into view. */
   reveal: (element: Element, win: Window & typeof globalThis) => void,
+  /** The element at a place, by the same count of children that made the place. */
+  elementAt: (doc: Document, place: readonly number[]) => Element | undefined,
   /** Whether the page is in Edit now; `hear` says when that changes. The marks of added items show only then. */
   editing = true,
 ): Outline {
@@ -344,11 +346,6 @@ export function createOutline(
     return at;
   };
 
-  const elementAt = (place: readonly number[]): Element | undefined => {
-    let node: Element | undefined = doc.body;
-    for (const index of place) node = node?.children[index];
-    return node;
-  };
   /** The place on the page that a list item takes: see `itemOf` of `Outline`. */
   const itemOf = (
     own: readonly number[][],
@@ -394,7 +391,7 @@ export function createOutline(
 
   const putTint = (): void => {
     if (tint === undefined) return;
-    const at = elementAt(tint.place);
+    const at = elementAt(doc, tint.place);
     const block = at && boxOf(at);
     if (block !== tint.block) {
       tint.block = block;
@@ -455,8 +452,21 @@ export function createOutline(
       for (const spot of spots) {
         const { own, other, mark, tag, go } = spot;
         const place = itemOf(own, other) ?? itemOf(own, []);
-        const at = place && elementAt(place);
-        const target = at && boxOf(at, true);
+        const at = place && elementAt(doc, place);
+        const box = at && boxOf(at, true);
+        // A box round the items beside it too would mark the whole list, or the page: then the item has none. One element
+        // that shows both items is still the item's own.
+        const isAt = (places: number[][], test: (one: Element) => boolean) =>
+          places.some((one) => {
+            const found = elementAt(doc, one);
+            return found && test(found);
+          });
+        const target =
+          box &&
+          isAt(other, (one) => box.contains(one)) &&
+          !isAt(own, (one) => one === box)
+            ? undefined
+            : box;
         const line = mark === 'line';
         // With no place, the words of a left-out item still show, alone on the corner of the view.
         if (!target && !line) continue;

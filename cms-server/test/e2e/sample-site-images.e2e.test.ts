@@ -204,6 +204,7 @@ describe('the test-only fixtures of the sample site', () => {
     const setup = await fixtureSetup();
     expect(setup.routes).toStrictEqual([
       '/fixtures/[slug]',
+      '/fixtures/blocks',
       '/fixtures/component-failure',
       '/fixtures/cross-doc',
       '/fixtures/empty-string',

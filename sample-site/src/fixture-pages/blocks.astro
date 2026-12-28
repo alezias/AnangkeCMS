@@ -1,0 +1,27 @@
+---
+import OpenedNote from "@/components/fixtures/OpenedNote.astro";
+import Base from "@/layouts/Base.astro";
+import { getEntry } from "astro:content";
+
+// Test-only (browser suite): a list of blocks that stand side by side in one element. A dark block has a script right after
+// its element, so the page's elements and the blocks are not counted alike. A block's id is its place in the list.
+const entry = await getEntry("fixtures-sections", "blocks");
+const sections = entry?.data.sections ?? [];
+---
+
+<Base title="Blocks fixture">
+  <div id="blocks">
+    {
+      sections.map((section, index) =>
+        section.tone === "dark" ? (
+          <OpenedNote id={`block-${index + 1}`} title={section.title} note={section.note} />
+        ) : (
+          <section id={`block-${index + 1}`} style="min-height: 90vh; padding: 4rem 2rem;">
+            <h2>{section.title}</h2>
+            <p>{section.note}</p>
+          </section>
+        ),
+      )
+    }
+  </div>
+</Base>

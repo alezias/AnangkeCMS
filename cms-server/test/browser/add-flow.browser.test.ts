@@ -16,6 +16,9 @@ import {
 
 const PAGE = '/fixtures/sections';
 const KEY = 'fixtures-sections/sections';
+/** A page of blocks whose last one has a script right after its element. */
+const BLOCKS = '/fixtures/blocks';
+const BLOCKS_KEY = 'fixtures-sections/blocks';
 
 const WORDS = {
   'en-US': {
@@ -45,18 +48,23 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** Moves the preview to the page of sections and opens its document. */
-async function opened(page: Page, previewOrigin: string): Promise<Frame> {
+/** Moves the preview to the page of sections, or to another, and opens its document. */
+async function opened(
+  page: Page,
+  previewOrigin: string,
+  path = PAGE,
+  key = KEY,
+): Promise<Frame> {
   const frame = page
     .frames()
     .find((item) => item.url().startsWith(previewOrigin));
   if (frame === undefined) throw new Error('no preview frame');
   await frame.evaluate((next) => {
     location.assign(next);
-  }, PAGE);
-  await frame.waitForURL(`**${PAGE}`);
-  await rendered(page, PAGE);
-  await openFromTree(page, KEY);
+  }, path);
+  await frame.waitForURL(`**${path}`);
+  await rendered(page, path);
+  await openFromTree(page, key);
   return frame;
 }
 
@@ -98,6 +106,36 @@ describe('a section added to a page', () => {
       );
     }, 180_000);
   }
+
+  it('is marked alone, not with the whole list, after a block that has a script after it', async () => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    await withEditor(browser, async ({ page, previewOrigin }) => {
+      const frame = await opened(page, previewOrigin, BLOCKS, BLOCKS_KEY);
+      await add(page, ['sections']);
+      // The field that the site refuses, and not one that the page shows: the mark alone takes the page to the block.
+      await control(page, 'sections', 2, 'anchor').fill('nueva');
+      const added = frame.locator('section#block-3');
+      await browserExpect(added).toBeInViewport();
+      const mark = frame.locator('avc-new');
+      await browserExpect(mark).toHaveText('New · 2 to fill in');
+      const heights = () =>
+        frame.evaluate(() =>
+          ['avc-new', '#block-3'].map((selector) =>
+            Math.round(
+              document.querySelector(selector)?.getBoundingClientRect()
+                .height ?? 0,
+            ),
+          ),
+        );
+      // The mark is 7 px outside the block on each side.
+      await browserExpect
+        .poll(async () => {
+          const [outer = 0, inner = 0] = await heights();
+          return outer - inner;
+        })
+        .toBe(14);
+    });
+  }, 180_000);
 
   it('has no mark while the preview is in Browse, and is gone to all the same', async () => {
     if (browser === undefined) throw new Error('Chromium did not start');

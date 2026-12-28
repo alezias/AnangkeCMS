@@ -86,6 +86,7 @@ describe('site:report on the sample site', () => {
       '/contact (1 page): own 50, near 12, unsure 0, page 6, none 10',
       '/faq (1 page): own 57, near 12, unsure 0, page 6, none 10',
       '/fixtures/[slug] (1 page): own 46, near 12, unsure 0, page 15, none 10',
+      '/fixtures/blocks (1 page): own 48, near 14, unsure 0, page 6, none 10',
       '/fixtures/cross-doc (1 page): own 47, near 12, unsure 0, page 18, none 10',
       '/fixtures/empty-string (1 page): own 45, near 12, unsure 0, page 16, none 10',
       '/fixtures/help (1 page): own 45, near 12, unsure 0, page 9, none 10',

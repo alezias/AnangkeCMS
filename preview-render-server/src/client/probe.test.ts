@@ -108,6 +108,7 @@ vi.mock('./outline.ts', async (importOriginal) => {
           win,
           (element) => element,
           () => undefined,
+          () => undefined,
         ).itemOf,
         end: () => {
           outlined.ended += 1;
@@ -7924,12 +7925,13 @@ describe('startProbe: the highlight', () => {
     const FIRST = [[0, 0, 0]];
     const SECOND = [[0, 1, 0]];
 
-    async function probedWith(added?: readonly AddedItem[]): Promise<Harness> {
+    async function probedWith(
+      added?: readonly AddedItem[],
+      marked = list('xcms1x One', 'xcms2x Two'),
+    ): Promise<Harness> {
       outlined.added.length = 0;
       const h = setup();
-      h.fetch.mockImplementation(async () =>
-        answerWith(list('xcms1x One', 'xcms2x Two'), items),
-      );
+      h.fetch.mockImplementation(async () => answerWith(marked, items));
       document.body.innerHTML = list('One', 'Two');
       h.probe.rendered('/blog/a', ['blog/a'], draft(1, added));
       h.idle();
@@ -7977,6 +7979,21 @@ describe('startProbe: the highlight', () => {
         );
       },
     );
+
+    it('takes no place from a script that holds the value, before the element that shows it or alone', async () => {
+      const [one, two] = ['xcms1x', 'xcms2x'].map(
+        (token) => `<script>const name = "${token}";</script>`,
+      );
+      await probedWith(
+        [item(1)],
+        `<ul>${one}<li><b>One</b></li>${two}<li><b>xcms2x Two</b></li></ul>`,
+      );
+      await vi.waitFor(() =>
+        expect(outlined.added.at(-1)).toStrictEqual([
+          { ...item(1), own: SECOND, other: [], under: false },
+        ]),
+      );
+    });
 
     it('leaves out an item of a document the page does not read', async () => {
       await probedWith([item(1, { document: 'blog/other' })]);
