@@ -1965,6 +1965,52 @@ describe('App', () => {
     );
   });
 
+  it('brings a conflict notice into view once, when it arrives, and not again on a later render', async () => {
+    const { shell } = shellWith(EMPTY);
+    const workflow = {
+      ...workflowWith(),
+      messages: signal([{ level: 'ok' as const, text: 'Saved.' }]),
+    };
+    // happy-dom has no layout: the spy records which element is asked to scroll, and how.
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrollIntoView.mockRestore());
+    const root = document.createElement('div');
+    const renderApp = () =>
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          services={servicesStub()}
+          workflow={workflow}
+          siteName={signal('site')}
+          strings={en}
+        />,
+        root,
+      );
+    await act(async () => {
+      renderApp();
+    });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    await act(async () => {
+      workflow.conflicts.value = [{ key: 'blog/a', revision: 'r', value: {} }];
+    });
+    const notice = root.querySelector('.pane-scroll > .conflict');
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts).toStrictEqual([notice]);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    // Another change of the workflow, and a render of the same tree, draw the notice again without a new arrival.
+    await act(async () => {
+      workflow.messages.value = [
+        { level: 'ok' as const, text: 'Saved again.' },
+      ];
+    });
+    await act(async () => {
+      renderApp();
+    });
+    expect(root.querySelector('.pane-scroll > .conflict')).toBe(notice);
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
   it('shows two quiet lines and no messages in the bar while nothing is known to be saved and nothing is said', () => {
     const { shell } = shellWith(EMPTY);
     const workflow = createSaveWorkflow({

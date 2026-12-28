@@ -1084,7 +1084,7 @@ export function App({
           </header>
           {/* A conflict needs the room, so it sits at the top of the scroll area and not in the bar. */}
           {workflow?.conflicts.value.map((conflict) => (
-            <div class="conflict" key={conflict.key}>
+            <div class="conflict" key={conflict.key} ref={revealConflict}>
               {/* Drawn again when the fields it asks about change, so that the alert is read again. */}
               <p
                 role="alert"
@@ -1584,6 +1584,12 @@ function cmsOriginOf(value: string | undefined): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Scrolls a conflict's notice into view. Used as a ref, it runs when the notice is drawn, not on each render, and it does
+ *  not move the focus. */
+function revealConflict(notice: HTMLElement | null): void {
+  notice?.scrollIntoView({ block: 'nearest' });
 }
 
 /** Focuses the list entry of a document the list view shows (the page list's row or the tree's), or else the chosen tab. */
