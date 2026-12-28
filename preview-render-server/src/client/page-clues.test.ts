@@ -322,4 +322,59 @@ describe('what stands around a click', () => {
       });
     });
   });
+
+  describe('labels that name the item', () => {
+    const NOTE = 'notes/harbour';
+
+    it('offers the clicked list first for a card whose link, button and image are named in labels only', () => {
+      const page = pageOf(
+        '<main><section><h2 id="h1">Picks</h2><ul><li><article><a id="a1" href="/river">Read</a><button id="b1">Save</button><img id="i1"></article></li></ul></section><section><h2 id="h2">Latest</h2><ul><li><article><a id="a2" href="/river">Read</a><button id="b2">Save</button><img id="i2"></article></li></ul></section></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h1'],
+          [of(NOTE, 'title'), 'a1', { presence: 'label', attribute: 'title' }],
+          [
+            of(NOTE, 'title'),
+            'b1',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [of(NOTE, 'cover'), 'i1', { presence: 'label', attribute: 'alt' }],
+          [of(HOME, 'latest', 'title'), 'h2'],
+          [of(NOTE, 'title'), 'a2', { presence: 'label', attribute: 'title' }],
+          [
+            of(NOTE, 'title'),
+            'b2',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [of(NOTE, 'cover'), 'i2', { presence: 'label', attribute: 'alt' }],
+        ],
+      );
+      const first = {
+        near: [near(['picks', 'title'])],
+        others: [[near(['picks', 'title'])], [near(['latest', 'title'])]],
+      };
+      expect(clues(page, 'a1', NOTE)).toEqual(first);
+      expect(clues(page, 'b1', NOTE)).toEqual(first);
+      expect(clues(page, 'i1', NOTE)).toEqual(first);
+    });
+
+    it('walks past an element that holds two buttons, each named in a label', () => {
+      const page = pageOf(
+        '<main><h2 id="h">Picks</h2><div id="pair"><button id="x">Save</button><button id="y">Save</button></div></main>',
+        [
+          [of(HOME, 'picks', 'title'), 'h'],
+          [
+            of(NOTE, 'title'),
+            'x',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+          [
+            of(NOTE, 'title'),
+            'y',
+            { presence: 'label', attribute: 'aria-label' },
+          ],
+        ],
+      );
+      expect(clues(page, 'x', NOTE).near).toEqual([near(['picks', 'title'])]);
+    });
+  });
 });

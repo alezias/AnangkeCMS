@@ -18,8 +18,10 @@ interface Inside {
 /** The clues to where the clicked document stands, and those of the other places that show a field of it. The clues of one
  *  element, closest first: for each other document, what the first element around it says of that document. A `data-cms`
  *  mark that names a field or section stands before the fields. For the clicked element, one that holds two copies of a
- *  field of the clicked document ends the walk: nothing from there out says which of the two was clicked. The other copies
- *  only say which places the page draws, so their walk goes on. */
+ *  field of the clicked document ends the walk: nothing from there out says which of the two was clicked. A copy is a text
+ *  or a picture; a label (`alt`, `title`, `aria-label`, `placeholder`) is no copy, and it still counts for the fields the
+ *  walk starts from. Each element counts a field once, however many of its attributes or candidates carry it. The other
+ *  copies only say which places the page draws, so their walk goes on. */
 export function cluesOf(
   { body, evidence }: PageContent,
   element: Element,
@@ -56,9 +58,11 @@ export function cluesOf(
   for (const { element: at, document, path, presence } of showings)
     for (const node of around(at)) {
       const { starts, copies } = insideOf(node);
-      // Two showings of the item's field with the same presence are two copies, whatever their attributes. A text and an
-      // image's alt are not.
-      if (document === item) copies.push(JSON.stringify([path, presence]));
+      // Two texts or two pictures of the item's field are two copies, whatever their attributes. A label is no copy: it goes
+      // with something a person sees, so it says nothing of how many copies there are. A card's link, button and image can
+      // name the item in labels alone.
+      if (document === item && presence !== 'label')
+        copies.push(JSON.stringify([path, presence]));
       const start = starts.get(document) ?? path;
       let length = 0;
       while (length < start.length && start[length] === path[length]) length++;
