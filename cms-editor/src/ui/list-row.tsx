@@ -108,6 +108,9 @@ export function RowButtons({
     const next = (button as HTMLButtonElement).disabled
       ? (button.previousElementSibling ?? button.nextElementSibling)
       : button;
+    // A button that moved with its row can keep the focus, which then says nothing of the new place to what follows the
+    // focus, such as the breadcrumbs: the focus is taken off and put back.
+    (next as HTMLElement).blur();
     (next as HTMLElement).focus({ preventScroll: true });
   }, [index]);
   const move = (event: Event, delta: number) => {

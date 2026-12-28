@@ -113,4 +113,26 @@ describe('what scrolls at /editor/ on the CMS origin', () => {
       expect(await pageOverflow(page)).toEqual({ over: 0, scrolled: 0 });
     });
   }, 240_000);
+
+  it('names a row by its new number in the breadcrumbs after it moves', async () => {
+    await withForm({ width: 1215, height: 728 }, async (page) => {
+      /** The row of the page's blocks at a place, counted from 0. */
+      const row = (at: number) =>
+        page.locator(`section.form .list-row[data-path='["blocks",${at}]']`);
+      const trail = page.locator('nav.breadcrumbs li');
+      const up = row(6).locator(':scope > .row-head .row-up');
+      await up.click();
+      // The button went with its row, and now says the row's new place.
+      const moved = row(5).locator(':scope > .row-head .row-up');
+      await browserExpect(moved).toBeFocused();
+      await browserExpect(moved).toHaveAccessibleName('Move item 6 up');
+      await browserExpect(trail).toHaveText(['Blocks', 'Item 6']);
+
+      await row(5).locator(':scope > .row-head .row-down').click();
+      await browserExpect(
+        row(6).locator(':scope > .row-head .row-down'),
+      ).toBeFocused();
+      await browserExpect(trail).toHaveText(['Blocks', 'Item 7']);
+    });
+  }, 240_000);
 });
