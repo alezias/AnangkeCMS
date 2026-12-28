@@ -577,10 +577,11 @@ describe('the preview map in the field rows', () => {
           body: {
             documents: ['ana', 'marco'].map((id) => ({
               key: `people/${id}`,
-              collection: 'people',
-              id,
-              file: `src/content/people/${id}.json`,
+              revision: `r-${id}`,
+              format: 'json' as const,
               editable: true,
+              buildTime: false,
+              title: id,
             })),
           },
         }),
