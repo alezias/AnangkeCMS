@@ -438,7 +438,7 @@ describe('SidePanel: the documents the page does not show', () => {
     expect(root.querySelectorAll('details')).toHaveLength(0);
   });
 
-  it('never leaves out the open document or a document with a draft', () => {
+  it('never leaves out the open document, and a draft brings back no document', () => {
     const root = document.createElement('div');
     render(
       <SidePanel
@@ -453,7 +453,6 @@ describe('SidePanel: the documents the page does not show', () => {
     );
     expect(listedUnder(root, 'list-group-this-page')).toStrictEqual([
       'post/a',
-      'post/d',
       'post/e',
     ]);
     const groups = [...root.querySelectorAll('aside > details')];

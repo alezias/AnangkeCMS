@@ -278,6 +278,12 @@ export function App({
   );
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
+  // A list that takes the place of a form, or of another page's list, starts at its top: the pane would keep the scroll of
+  // what was there. It comes before the effect below, whose focus scrolls to a row that is out of view.
+  useLayoutEffect(() => {
+    if (!formOpen && paneScroll.current !== null)
+      paneScroll.current.scrollTop = 0;
+  }, [formOpen, view.path]);
   // A layout effect, so the focus is on the row in the same frame the document view goes: for a frame it would sit on the body,
   // a key pressed then would be lost and a screen reader could read the document before the row.
   useLayoutEffect(() => {
@@ -890,6 +896,22 @@ export function App({
     actions.line === 'waiting' ||
     actions.line === 'publishing';
   const openKey = session.current.value?.key;
+  // Whether the list puts the open document under "Shared across the site", also when the page does not read it, as one
+  // opened from All site content.
+  const openShared =
+    openKey !== undefined &&
+    pageGroupsOf({
+      documents: view.documents.includes(openKey)
+        ? view.documents
+        : [...view.documents, openKey],
+      dirtyDocuments: [],
+      evidence: shell.evidence.value,
+      openDocument: openKey,
+      own: pageKey,
+      named: view.pageNamed,
+      elsewhere,
+      sharedCollections,
+    }).shared.includes(openKey);
   /** The page the open document's permalink names, when its collection has one. */
   const namedPage =
     openKey === undefined
@@ -1315,6 +1337,7 @@ export function App({
                 // Under the page switch, which names the page, the bar's button is its arrow alone.
                 back={backButton('bar-back', seeOn !== undefined)}
                 seeOn={seeOn}
+                shared={openShared}
                 goToPage={(text) => {
                   const address = pageAddressOf(text, {
                     origin: originOf(view.frameSrc),

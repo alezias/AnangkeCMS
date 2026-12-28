@@ -78,6 +78,9 @@ main {
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+  /* It holds what is positioned inside it, such as the words read out but not shown: without it they lie past the pane and
+     make the page itself scroll. */
+  position: relative;
   /* The scrollbar's room is kept whether or not it shows, so the fields do not narrow when the form grows past the pane. */
   scrollbar-gutter: stable;
   padding: 1rem;
@@ -2897,14 +2900,6 @@ dialog.picker p {
   overflow-wrap: anywhere;
 }
 
-/* The note under a shared document's key: its changes show on the other pages too. */
-.doc-shared {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
 /* The heading's switch that shows the document on the site. The knob's side tells the state too, so colour is never alone.
    The bubble with what the state means lies above the switch's row, over the key, and takes no pointer. */
 .visibility {
@@ -3115,6 +3110,32 @@ dialog.picker p {
 .doc-title > .doc-id {
   flex: none;
   max-width: 40%;
+}
+
+/* The chip of a shared document stays on the line of the key: the name and the key are cut to make its room, and it goes
+   under them only in a panel too narrow for what is left of them. */
+.doc-title:has(> .doc-chip) {
+  flex-wrap: wrap;
+}
+
+.form .doc-title:has(> .doc-chip) > h2 {
+  flex: 1 1 5rem;
+  max-width: max-content;
+}
+
+.doc-title:has(> .doc-chip) > .doc-id {
+  flex: 1 1 4rem;
+  max-width: max-content;
+}
+
+.doc-chip {
+  flex: none;
+  max-width: 100%;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 999px;
 }
 
 /* In the document view the site's name and the back button share one line, under the preview toolbar's middle. */

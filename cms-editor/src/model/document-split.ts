@@ -1,7 +1,7 @@
 // The side panel's split of the documents the page read. A document the page shows stays in the main list. A document
 // the probe found only in the page's head, or allocated tokens for but did not find in the body, goes into a collapsed
 // group, but only with evidence: a complete probe that allocated tokens for it. Without a complete probe nothing is
-// collapsed, and neither is a document with a field the probe knows nothing about. A document in `pinned` (a draft, or the open one) is always listed. Pure.
+// collapsed, and neither is a document with a field the probe knows nothing about. A document in `pinned` (the page's own, or the open one) is always listed. Pure.
 import type { ShownFields } from './field-map.ts';
 
 /** The side panel's documents in three groups, each in the order the page read them. */

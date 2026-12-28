@@ -3,9 +3,10 @@
 // entries it reads without a name are one line per collection, whatever its size, until the probe shows which of them it shows.
 // "Shared across the site" holds the data documents it shows, the documents of the collections the site shares, and another
 // page's document the markers show in the header, navigation or footer. "In the page's information" holds the documents only the
-// page's head uses. A document the page reads and does not show is not listed, unless it has unsaved changes or is open. Without
+// page's head uses. A document the page reads and does not show is not listed, unless it is open; unsaved changes add none, and
+// a changed document the page is known to show is a row where a line would stand for it. Without
 // the render's `named` (a bundle from before it), every entry is "This page", as it was. The page groups never decide a save.
-// Pure: the split of the page's documents is `splitDocuments`, pinned by the own entry, the open document and the drafts.
+// Pure: the split of the page's documents is `splitDocuments`, pinned by the own entry and the open document.
 
 import { collectionOfKey } from 'cms-contract';
 import type { Landmark } from 'preview-protocol';
@@ -37,7 +38,7 @@ export interface PageGroups {
 export interface PageGroupsInput {
   /** The documents the page read. */
   readonly documents: readonly string[];
-  /** The documents with a draft, on any page. */
+  /** The documents with a draft, on any page. A draft puts no document in the list. */
   readonly dirtyDocuments: readonly string[];
   /** The probe's evidence for the page, if it has one. Only a complete probe decides the entries read without a name. */
   readonly evidence: ShownFields | undefined;
@@ -71,7 +72,7 @@ function isChrome(place: Landmark): boolean {
 }
 
 export function pageGroupsOf(input: PageGroupsInput): PageGroups {
-  const pinned = new Set(input.dirtyDocuments);
+  const pinned = new Set<string>();
   if (input.openDocument !== undefined) pinned.add(input.openDocument);
   if (input.own !== undefined) pinned.add(input.own);
   const named = input.named === undefined ? undefined : new Set(input.named);
@@ -138,10 +139,16 @@ export function pageGroupsOf(input: PageGroupsInput): PageGroups {
     own !== undefined && thisPageKeys.includes(own)
       ? [own, ...thisPageKeys.filter((key) => key !== own)]
       : thisPageKeys;
+  // A changed entry the page shows stays a row, with its mark. Only a complete probe says that it is shown: a row made before
+  // one could leave again with it.
+  const rows = new Set([
+    ...pinned,
+    ...(complete === undefined ? [] : input.dirtyDocuments),
+  ]);
   // A bundle that sends no names keeps every entry as a row, as it did before the names were sent.
   const folded = foldOf(
     named === undefined ? [] : entries.filter((key) => key !== own),
-    pinned,
+    rows,
     NAMED_FOLD_ABOVE,
   );
   return {

@@ -736,3 +736,47 @@ describe('the click-to-edit matches', () => {
     expect(await noteAfterClick()).toBe(en.nothingToEdit);
   });
 });
+
+describe('the chip of a shared document', () => {
+  const chipOf = (root: HTMLElement): string | undefined =>
+    root.querySelector('.form .doc-chip')?.textContent ?? undefined;
+  const MENU = 'data:src/menu.json';
+  /** The pages of `fetchImpl`, and a data file. */
+  const withMenu: FetchLike = async (url, init) =>
+    decodeURIComponent(url).endsWith(`key=${MENU}`)
+      ? Response.json({
+          key: MENU,
+          file: 'src/menu.json',
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          revision: 'r-menu',
+          value: { title: 'Menu' },
+        })
+      : fetchImpl(url, init);
+
+  it.each([
+    ['a data file of the page', MENU, 'Also used on other pages'],
+    ['an entry of the page', 'pages/one', undefined],
+  ])('is on the form of %s as expected', async (_, key, chip) => {
+    const { root, view, session } = mount(en, withMenu);
+    await act(async () => {
+      view.value = { ...VIEW, documents: [key] };
+      await settle();
+      await session.open(key);
+      await settle();
+    });
+    expect(root.querySelector('.form .doc-title')).not.toBeNull();
+    expect(chipOf(root)).toBe(chip);
+  });
+
+  it('is on a data file the page does not read, however it was opened', async () => {
+    const { root, session } = mount(en, withMenu);
+    await act(async () => {
+      await settle();
+      await session.open(MENU, { pinned: true });
+      await settle();
+    });
+    expect(chipOf(root)).toBe('Also used on other pages');
+  });
+});

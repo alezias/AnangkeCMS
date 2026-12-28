@@ -51,8 +51,27 @@ describe('DocumentHeading', () => {
     );
     expect(
       [...root.children].map((child) => child.id || child.className),
-    ).toEqual(['doc-title', 'switch', 'doc-shared', 'extra']);
+    ).toEqual(['doc-title', 'switch', 'extra']);
   });
+
+  it.each([
+    [true, 'Also used on other pages'],
+    [false, undefined],
+  ])(
+    'with shared %s ends the line of the key with %s, which describes the heading',
+    (shared, text) => {
+      const root = document.createElement('div');
+      render(
+        <DocumentHeading documentKey="blog/a" shared={shared} strings={en} />,
+        root,
+      );
+      const chip = root.querySelector('.doc-title > p.doc-id + .doc-chip');
+      expect(chip?.textContent).toBe(text);
+      expect(root.querySelector('h2')?.getAttribute('aria-describedby')).toBe(
+        chip === null ? null : chip.id,
+      );
+    },
+  );
 
   it('gives the whole name and key in their titles', () => {
     const root = document.createElement('div');
@@ -157,15 +176,5 @@ describe('DocumentHeading', () => {
     expect(root.querySelectorAll('h2, p').length).toBe(2);
     expect(heading?.textContent).toBe('Marketing homepage');
     expect(id?.textContent).toBe('homepage/-index');
-  });
-
-  it('shows the shared-document note under a data document, and under no collection entry', () => {
-    const noteOf = (documentKey: string) => {
-      const root = document.createElement('div');
-      render(<DocumentHeading documentKey={documentKey} strings={en} />, root);
-      return root.querySelector('p.doc-shared')?.textContent ?? null;
-    };
-    expect(noteOf('data:src/config/site.json')).toBe(en.sharedDocumentNote);
-    expect(noteOf('blog/a')).toBeNull();
   });
 });
