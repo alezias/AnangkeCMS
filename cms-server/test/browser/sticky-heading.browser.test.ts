@@ -179,12 +179,13 @@ describe('the top of the form', () => {
       await expectClear(page);
       await title.fill('A title not saved yet');
 
-      // A press on the link with a field focused, the form a little scrolled: the field and the place are kept.
+      // A press on the link with a field focused, the form a little scrolled: the field keeps the focus and its place, and the
+      // form's scroll takes up the line that the link leaves.
       await scrollForm(page, 30);
       await title.evaluate((input: HTMLElement) =>
         input.focus({ preventScroll: true }),
       );
-      const place = await scrolled();
+      const place = (await boxOf(title)).y;
       // A press where the link is: "click" on a locator would scroll the form first.
       const target = await boxOf(own);
       await page.mouse.click(
@@ -195,7 +196,7 @@ describe('the top of the form', () => {
       await browserExpect(own).toHaveCount(0);
       await browserExpect(title).toBeFocused();
       await browserExpect(title).toHaveValue('A title not saved yet');
-      expect(await scrolled()).toBe(place);
+      await browserExpect.poll(async () => (await boxOf(title)).y).toBe(place);
       await browserExpect(page.locator('.panel-back')).toHaveAttribute(
         'title',
         'By page',

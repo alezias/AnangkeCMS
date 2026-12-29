@@ -1937,7 +1937,10 @@ footer .language {
   }
 }
 
+/* Positioned for its Show in preview icon, and with or without one: a browser gives up holding a scrolled form in place when
+   the position of an element above what it holds by changes, as when the preview's page takes an icon away. */
 .field {
+  position: relative;
   display: grid;
   gap: 0.25rem;
 }
@@ -2255,6 +2258,13 @@ footer select:hover {
   content: "… ";
 }
 
+/* What the preview's page brings and takes away: a scrolled form never holds its place by it, or it would lose the place
+   when the next page takes it. */
+.preview-icon,
+.field-mark {
+  overflow-anchor: none;
+}
+
 /* The Show in preview icon: 26 px, at the end of a label line or of a row. Faint at rest (--edge keeps 3:1 against the field), full
    while its field is hovered or has focus, and tonal under its own pointer or focus. */
 .preview-icon {
@@ -2278,10 +2288,6 @@ footer select:hover {
   position: absolute;
   inset-inline-end: 0;
   top: 0;
-}
-
-.field:has(> .preview-icon) {
-  position: relative;
 }
 
 .field:is(:hover, :focus-within) .preview-icon {
@@ -3226,7 +3232,7 @@ dialog.picker p {
 }
 
 /* The heading's switch that shows the document on the site. The knob's side tells the state too, so colour is never alone.
-   The bubble with what the state means lies above the switch's row, over the key, and takes no pointer. */
+   The bubble with what the state means lies under the switch's row, over the fields that follow. */
 .visibility {
   display: flex;
   flex-direction: column;
@@ -3282,10 +3288,13 @@ dialog.picker p {
 }
 
 .visibility-bubble {
+  --linger: 0.5s;
+
   position: absolute;
-  bottom: 100%;
+  top: 100%;
   left: 0;
-  z-index: 3;
+  /* Under the bar that stays at the top of a scrolled form. */
+  z-index: 2;
   box-sizing: border-box;
   width: max-content;
   max-width: 100%;
@@ -3297,7 +3306,9 @@ dialog.picker p {
   background: var(--ink);
   border-radius: 5px;
   opacity: 0;
+  /* A press on the bubble reaches the field under it. */
   pointer-events: none;
+  transition: opacity 0s var(--linger);
 }
 
 .visibility-bubble > p {
@@ -3305,26 +3316,38 @@ dialog.picker p {
   color: inherit;
 }
 
-/* While it shows, the bubble takes the pointer and the focus, so the button of a folded help text can be pressed. */
 .switch:focus-visible ~ .visibility-bubble,
 .visibility-row.is-pressed > .visibility-bubble,
 .visibility-bubble:has(:focus-visible) {
+  --linger: 0s;
+  --toggle-pointer: auto;
+
   opacity: 1;
-  pointer-events: auto;
 }
 
-/* On hover the bubble shows for the switch and for itself: the two touch, so the pointer crosses from one to the other. */
+/* On hover the bubble shows for the switch and for the button of a folded help text. */
 @media (hover: hover) {
   .switch:hover ~ .visibility-bubble,
   .visibility-bubble:hover {
+    --linger: 0s;
+    --toggle-pointer: auto;
+
     opacity: 1;
-    pointer-events: auto;
   }
 }
 
 .visibility-row.is-dismissed > .visibility-bubble {
+  --linger: 0s;
+  --toggle-pointer: none;
+
   opacity: 0;
-  pointer-events: none;
+}
+
+/* The one part of the bubble that takes the pointer. It stays for a moment after the pointer leaves the switch, so the
+   pointer can cross to it. */
+.visibility-bubble .field-description-toggle {
+  pointer-events: var(--toggle-pointer, none);
+  transition: pointer-events 0s var(--linger) allow-discrete;
 }
 
 .switch {
@@ -3373,7 +3396,7 @@ dialog.picker p {
   }
 
   .visibility-bubble {
-    transition: opacity 0.15s;
+    transition-duration: 0.15s;
   }
 }
 
@@ -3405,12 +3428,15 @@ dialog.picker p {
   margin-top: -0.5rem;
 }
 
-/* The heading of the open document, one line: its name, and its key beside it. */
+/* The heading of the open document: its name and its key beside it on one line, and under them what else it says. */
 .doc-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.25rem 0.6rem;
   min-width: 0;
+  /* A scrolled form holds its place by what is under the heading, so a line that comes or goes here moves no field. */
+  overflow-anchor: none;
 }
 
 .form .doc-title > h2,
@@ -3430,34 +3456,28 @@ dialog.picker p {
   max-width: 40%;
 }
 
-/* The chip of a shared document and the link to the document's page stay on the line of the key: the name and the key are
-   cut to make their room, and they go under them only in a panel too narrow for what is left of them. */
-.doc-title:has(> .doc-chip, > .see-page-end) {
+/* The name takes what the key leaves: with no width of its own to begin with, it never sends the key to the next line. */
+.form .doc-title > h2 {
+  flex: 1 1 0;
+  max-width: max-content;
+}
+
+/* The line under the name: the chip of a shared document at its start, the link to the document's page at its end, and
+   under the chip where the two do not fit. Its lines have one height, so a link that goes from beside the chip moves
+   nothing. */
+.doc-more {
+  display: flex;
+  flex: 0 0 100%;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  min-width: 0;
+  line-height: 1.25rem;
 }
 
-.form .doc-title:has(> .doc-chip, > .see-page-end) > h2 {
-  flex: 1000 1 5rem;
-  max-width: max-content;
-}
-
-.doc-title:has(> .doc-chip, > .see-page-end) > .doc-id {
-  flex: 1000 1 4rem;
-  max-width: max-content;
-}
-
-/* With the link, the name and the key ask for more room, so the link goes under them in a narrow panel. */
-.form .doc-title:has(> .see-page-end) > h2 {
-  flex-basis: 8rem;
-}
-
-.doc-title:has(> .see-page-end) > .doc-id {
-  flex-basis: 6rem;
-}
-
-/* The link ends its line: it takes the room that the name and the key leave. */
 .see-page-end {
   flex: 1 0 auto;
+  height: 1.25rem;
   text-align: end;
 }
 

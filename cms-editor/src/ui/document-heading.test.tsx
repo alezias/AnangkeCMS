@@ -38,7 +38,7 @@ describe('DocumentHeading', () => {
     expect(root.lastElementChild?.id).toBe('extra');
   });
 
-  it('ends the line of the key with the link to its page, after the chip', () => {
+  it('has under the name a line with the chip, then the link to its page', () => {
     const root = document.createElement('div');
     render(
       <DocumentHeading
@@ -58,7 +58,12 @@ describe('DocumentHeading', () => {
       [...(root.querySelector('.doc-title')?.children ?? [])].map(
         (child) => child.className,
       ),
-    ).toEqual(['', 'doc-id', 'doc-chip', 'see-page-end']);
+    ).toEqual(['', 'doc-id', 'doc-more']);
+    expect(
+      [...(root.querySelector('.doc-more')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toEqual(['doc-chip', 'see-page-end']);
     const link = root.querySelector<HTMLButtonElement>(
       '.see-page-end > button.see-page',
     );
@@ -68,7 +73,7 @@ describe('DocumentHeading', () => {
   it('has no link without a page to go to', () => {
     const root = document.createElement('div');
     render(<DocumentHeading documentKey="blog/a" strings={en} />, root);
-    expect(root.querySelector('.see-page-end')).toBeNull();
+    expect(root.querySelector('.doc-more')).toBeNull();
   });
 
   /** The heading with its link, and what takes the link away again. */
@@ -132,14 +137,16 @@ describe('DocumentHeading', () => {
     [true, 'Also used on other pages'],
     [false, undefined],
   ])(
-    'with shared %s ends the line of the key with %s, which describes the heading',
+    'with shared %s has on the line under the name %s, which describes the heading',
     (shared, text) => {
       const root = document.createElement('div');
       render(
         <DocumentHeading documentKey="blog/a" shared={shared} strings={en} />,
         root,
       );
-      const chip = root.querySelector('.doc-title > p.doc-id + .doc-chip');
+      const chip = root.querySelector(
+        '.doc-title > p.doc-id + .doc-more > .doc-chip',
+      );
       expect(chip?.textContent).toBe(text);
       expect(root.querySelector('h2')?.getAttribute('aria-describedby')).toBe(
         chip === null ? null : chip.id,

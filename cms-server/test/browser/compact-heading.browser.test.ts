@@ -38,14 +38,22 @@ afterAll(async () => {
 /** The editor on a fresh page, with the home page of the preview rendered. */
 async function withEditor(
   run: (page: Page, frame: () => Frame) => Promise<void>,
+  options: {
+    readonly width?: number;
+    readonly height?: number;
+    /** A collection the site's settings would mark as shared across the site. */
+    readonly shared?: string;
+  } = {},
 ): Promise<void> {
+  const { width = 1280, height = 800, shared } = options;
   await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
     if (browser === undefined) throw new Error('Chromium did not start');
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
+      viewport: { width, height },
     });
     try {
       const page = await context.newPage();
+      if (shared !== undefined) await markShared(page, shared);
       await page.goto(`${cmsOrigin}/editor/`);
       await rendered(page, '/');
       await run(page, () => {
@@ -59,6 +67,24 @@ async function withEditor(
       await context.close();
     }
   });
+}
+
+/** Answers the editor's read of the schema as for a collection the settings file marks shared. */
+async function markShared(page: Page, collection: string): Promise<void> {
+  await page.addInitScript((name) => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const response = await real(input, init);
+      const asked = input instanceof Request ? input.url : String(input);
+      if (!asked.endsWith('/api/schema')) return response;
+      const answer = (await response.json()) as {
+        collections: { name: string; shared?: boolean }[];
+      };
+      for (const entry of answer.collections)
+        if (entry.name === name) entry.shared = true;
+      return new Response(JSON.stringify(answer), response);
+    };
+  }, collection);
 }
 
 async function rendered(page: Page, path: string): Promise<void> {
@@ -221,39 +247,108 @@ describe('the heading of the open document, and its page in the preview', () => 
     });
   }, 240_000);
 
-  it('cuts a long key before the link, and puts the link on its own line in a narrow panel', async () => {
+  it('puts the link at the end of the line under the name and the key, at every width of the panel', async () => {
     await withEditor(async (page, frame) => {
       await go(page, frame(), '/blog');
       await page.locator(`#list-view li[data-key="${POST}"] > button`).click();
       const link = seeItsPage(page);
-      const key = page.locator('.doc-title > .doc-id');
       await browserExpect(link).toBeVisible();
-      await key.evaluate((element) => {
-        element.textContent = 'blog/a-key-that-goes-on-and-on-and-on-and-on';
-      });
-      const measure = async () => {
-        const [text, end] = await Promise.all([
-          key.boundingBox(),
-          link.boundingBox(),
-        ]);
-        return {
-          cut: await key.evaluate((el) => el.scrollWidth > el.clientWidth),
-          linkCut: await link.evaluate((el) => el.scrollWidth > el.clientWidth),
-          under: (end?.y ?? 0) >= (text?.y ?? 0) + (text?.height ?? 0),
-        };
-      };
-      expect(await measure()).toEqual({
-        cut: true,
-        linkCut: false,
-        under: false,
-      });
-
-      await page.getByRole('separator', { name: 'Resize panel' }).press('Home');
-      expect(await measure()).toMatchObject({ linkCut: false, under: true });
+      const separator = page.getByRole('separator', { name: 'Resize panel' });
+      for (const key of ['End', 'Home', undefined]) {
+        if (key !== undefined) await separator.press(key);
+        const [name, id, end, title] = await boxesOf(
+          page.locator('section.form h2'),
+          page.locator('section.form .doc-title > .doc-id'),
+          page.locator('section.form .see-page'),
+          page.locator('section.form .doc-title'),
+        );
+        expect(end.y).toBeGreaterThanOrEqual(name.y + name.height);
+        expect(end.y).toBeGreaterThanOrEqual(id.y + id.height);
+        expect(Math.abs(right(end) - right(title))).toBeLessThan(1);
+        expect(
+          await link.evaluate((el) => el.scrollWidth > el.clientWidth),
+        ).toBe(false);
+      }
     });
   }, 240_000);
 
-  it('is in order, and nothing moves when the switch is pressed and its bubble shows', async () => {
+  it('moves the fields by the line of the link at the top of the form, and nothing of what a scrolled form shows', async () => {
+    await withEditor(
+      async (page, frame) => {
+        await openFromTree(page, POST);
+        await rendered(page, `/${POST}`);
+        const link = seeItsPage(page);
+        const pane = page.locator('.pane-scroll');
+        const first = page.locator('section.form .visibility-row');
+        await browserExpect(link).toHaveCount(0);
+        const without = await boxOf(first);
+        // The blog list reads the post, so the form there has no note that the post is not on the page.
+        await go(page, frame(), '/blog');
+        await browserExpect(link).toBeVisible();
+        const line = (await boxOf(first)).y - without.y;
+        expect(line).toBeGreaterThan(12);
+        expect(line).toBeLessThan(32);
+
+        for (const scrolled of [60, 140, 260]) {
+          await pane.evaluate((el, to) => {
+            el.scrollTop = to;
+          }, scrolled);
+          expect(await pane.evaluate((el) => el.scrollTop)).toBe(scrolled);
+          const top = await markInView(page);
+          await go(page, frame(), `/${POST}`);
+          await browserExpect(link).toHaveCount(0);
+          await browserExpect.poll(() => markedTop(page)).toBe(top);
+          await go(page, frame(), '/blog');
+          await browserExpect(link).toBeVisible();
+          await browserExpect.poll(() => markedTop(page)).toBe(top);
+        }
+      },
+      { height: 500 },
+    );
+  }, 240_000);
+
+  it('has the chip of a shared document at the start of that line, and the link at its end, under the chip where both do not fit', async () => {
+    await withEditor(
+      async (page, frame) => {
+        await openFromTree(page, POST);
+        await rendered(page, `/${POST}`);
+        await go(page, frame(), '/blog');
+        const chip = page.locator('section.form .doc-chip');
+        const link = page.locator('section.form .see-page');
+        const title = page.locator('section.form .doc-title');
+        const name = page.locator('section.form h2');
+        await browserExpect(chip).toBeVisible();
+        await browserExpect(link).toBeVisible();
+        await page.locator('footer select').selectOption('es');
+        await browserExpect(link).toHaveText('Ver su página');
+        const separator = page.getByRole('separator').first();
+        const measure = async () => {
+          const [mark, end, box, head] = await boxesOf(chip, link, title, name);
+          expect(mark.y).toBeGreaterThanOrEqual(head.y + head.height);
+          expect(Math.abs(mark.x - box.x)).toBeLessThan(1);
+          expect(Math.abs(right(end) - right(box))).toBeLessThan(1);
+          return { under: end.y >= mark.y + mark.height };
+        };
+        await separator.press('End');
+        expect(await measure()).toEqual({ under: false });
+        // The link that goes from beside the chip moves nothing.
+        const field = page.locator('section.form .visibility-row');
+        const before = await boxOf(field);
+        await link.evaluate((el) => {
+          (el.parentElement as HTMLElement).style.display = 'none';
+        });
+        expect(await boxOf(field)).toEqual(before);
+        await link.evaluate((el) => {
+          (el.parentElement as HTMLElement).style.display = '';
+        });
+        await separator.press('Home');
+        expect(await measure()).toEqual({ under: true });
+      },
+      { shared: 'blog' },
+    );
+  }, 240_000);
+
+  it('is in order, and nothing moves when the switch is pressed and its bubble shows under it', async () => {
     await withEditor(async (page) => {
       await openFromTree(page, POST);
       await rendered(page, `/${POST}`);
@@ -272,20 +367,7 @@ describe('the heading of the open document, and its page in the preview', () => 
       await browserExpect(bubble).toContainText(
         "Visitors won't see it once you publish.",
       );
-      // The bubble is over the switch's row, inside the panel.
-      const [above, row, pane] = await Promise.all(
-        [
-          bubble,
-          page.locator('.visibility-row'),
-          page.locator('.pane-scroll'),
-        ].map((part) => part.boundingBox()),
-      );
-      expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(
-        row?.y ?? 0,
-      );
-      expect((above?.x ?? 0) + (above?.width ?? 0)).toBeLessThanOrEqual(
-        (pane?.x ?? 0) + (pane?.width ?? 0),
-      );
+      await underTheSwitch(page);
       expect(await tops(page)).toEqual(before);
 
       await page.keyboard.press('Escape');
@@ -293,4 +375,140 @@ describe('the heading of the open document, and its page in the preview', () => 
       expect(await tops(page)).toEqual(before);
     });
   }, 240_000);
+
+  it.each([
+    ['the narrowest panel', 1280],
+    ['one column', 700],
+  ])(
+    'keeps the bubble whole in %s, and a press on it reaches the field under it',
+    async (_, width) => {
+      await withEditor(
+        async (page) => {
+          await openFromTree(page, POST);
+          await rendered(page, `/${POST}`);
+          if (width === 1280)
+            await page
+              .getByRole('separator', { name: 'Resize panel' })
+              .press('Home');
+          const control = page.getByRole('switch');
+          const bubble = page.locator('.visibility-bubble');
+          await control.evaluate((element) =>
+            element.scrollIntoView({ block: 'center' }),
+          );
+          await control.hover();
+          await browserExpect(bubble).toHaveCSS('opacity', '1');
+          await underTheSwitch(page);
+          // A button in the bubble, as a folded help text has, takes the pointer on the way down from the switch.
+          await bubble.evaluate((element) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'field-description-toggle';
+            button.textContent = 'More';
+            button.addEventListener('click', () => {
+              button.textContent = 'Pressed';
+            });
+            element.append(button);
+          });
+          const toggle = bubble.locator('button');
+          const to = await boxOf(toggle);
+          await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+            steps: 8,
+          });
+          await page.mouse.down();
+          await page.mouse.up();
+          await browserExpect(toggle).toHaveText('Pressed');
+          await browserExpect(bubble).toHaveCSS('opacity', '1');
+
+          // What the bubble lies over takes the press: the next field's label or control, which focuses the field.
+          await control.hover();
+          await browserExpect(bubble).toHaveCSS('opacity', '1');
+          const spot = await page.evaluate(() => {
+            const over = (
+              document.querySelector('.visibility-bubble') as Element
+            ).getBoundingClientRect();
+            for (const part of document.querySelectorAll<HTMLElement>(
+              'section.form .field .label, section.form input[type="text"], section.form textarea',
+            )) {
+              const box = part.getBoundingClientRect();
+              const x = Math.max(over.left, box.left) + 2;
+              const y = Math.max(over.top, box.top) + 2;
+              if (y < Math.min(over.bottom, box.bottom)) {
+                const control = part.matches('.label')
+                  ? part.closest('label')?.control
+                  : part;
+                if (!control) continue;
+                (control as HTMLElement).dataset.under = 'true';
+                return { x, y };
+              }
+            }
+            return undefined;
+          });
+          if (spot === undefined) throw new Error('nothing under the bubble');
+          await page.mouse.click(spot.x, spot.y);
+          await browserExpect(page.locator('[data-under]')).toBeFocused();
+        },
+        { width },
+      );
+    },
+    240_000,
+  );
 });
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function boxOf(part: Locator): Promise<Box> {
+  const box = await part.boundingBox();
+  if (box === null) throw new Error('not drawn');
+  return box;
+}
+
+/** The boxes of the parts, in their order. */
+async function boxesOf<Parts extends Locator[]>(
+  ...parts: Parts
+): Promise<{ [K in keyof Parts]: Box }> {
+  return (await Promise.all(parts.map(boxOf))) as { [K in keyof Parts]: Box };
+}
+
+function right(box: Box): number {
+  return box.x + box.width;
+}
+
+/** The bubble begins under the switch's row and is whole between the panel's sides. */
+async function underTheSwitch(page: Page): Promise<void> {
+  const [bubble, row, pane] = await boxesOf(
+    page.locator('.visibility-bubble'),
+    page.locator('.visibility-row'),
+    page.locator('.pane-scroll'),
+  );
+  expect(bubble.y).toBeGreaterThanOrEqual(row.y + row.height - 0.5);
+  expect(bubble.x).toBeGreaterThanOrEqual(pane.x);
+  expect(right(bubble)).toBeLessThanOrEqual(right(pane));
+}
+
+/** Marks the first label or control of a field that shows under the bar, and gives its top. */
+async function markInView(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const view = (
+      document.querySelector('.pane-scroll') as Element
+    ).getBoundingClientRect();
+    document
+      .querySelector('[data-looked-at]')
+      ?.removeAttribute('data-looked-at');
+    for (const part of document.querySelectorAll<HTMLElement>(
+      'section.form .field .label, section.form input, section.form textarea',
+    )) {
+      const { top, height } = part.getBoundingClientRect();
+      if (height > 0 && top >= view.top + 60 && top < view.bottom - 20) {
+        part.dataset.lookedAt = 'true';
+        return Math.round(top);
+      }
+    }
+    throw new Error('no field in view');
+  });
+}
+
+async function markedTop(page: Page): Promise<number> {
+  return page
+    .locator('[data-looked-at]')
+    .evaluate((part) => Math.round(part.getBoundingClientRect().top));
+}

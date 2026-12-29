@@ -185,7 +185,7 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
     });
   }, 180_000);
 
-  it('says beside the key of a shared document that other pages use it, and wraps that under the key in a narrow panel', async () => {
+  it('says under the name of a shared document that other pages use it, within the panel at every width', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext({
         viewport: { width: 1280, height: 720 },
@@ -223,11 +223,11 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
         await browserExpect(heading).toHaveAccessibleDescription(
           'Also used on other pages',
         );
-        // One line with the name at the panel's own width, in the longer of the two languages too.
+        // Under the name at the panel's own width, in the longer of the two languages too.
         await page.locator('footer select').selectOption('es');
         await browserExpect(chip).toHaveText('También se usa en otras páginas');
-        expect(Math.abs(await drop())).toBeLessThan(6);
-        // A narrow panel puts it under the name, and it stays within the panel.
+        expect(await drop()).toBeGreaterThan(12);
+        // A narrow panel keeps it there, and it stays within the panel.
         await page.locator('[role="separator"]').press('Home');
         await browserExpect.poll(drop).toBeGreaterThan(12);
         const past = await page.evaluate(() => {

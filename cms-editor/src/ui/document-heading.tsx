@@ -1,4 +1,5 @@
-// The heading of the open document: its name, with its key beside it in small muted type, on one line. Both are there from the
+// The heading of the open document: its name, with its key beside it in small muted type, on one line, and under them the
+// chip of a shared document and the link to the document's page, when it has them. Name and key are there from the
 // first draw, so the form below never moves when a name arrives: the key is known when the document opens, and the name is
 // read from the document's own fields until the collection's names come, which only change its text. It is a component of its
 // own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing else: the form below
@@ -20,9 +21,9 @@ export interface DocumentHeadingProps {
   readonly fields?: unknown;
   /** What stays at the top of the form once the heading has scrolled away, given the document's name. */
   readonly bar?: ((name: string) => ComponentChildren) | undefined;
-  /** Takes the preview to the document's own page. With it, a link at the end of the key's line offers it. */
+  /** Takes the preview to the document's own page. With it, a link at the end of the line under the name offers it. */
   readonly onSeePage?: (() => void) | undefined;
-  /** The document is one the page's list puts under "Shared across the site": a chip beside its key says so. */
+  /** The document is one the page's list puts under "Shared across the site": a chip under its name says so. */
   readonly shared?: boolean;
   readonly strings: Strings;
   /** What the heading ends with: the switch that shows the document on the site. */
@@ -55,13 +56,17 @@ export function DocumentHeading({
         <p class="doc-id" title={documentKey}>
           {documentKey}
         </p>
-        {shared && (
-          <span class="doc-chip" id={CHIP_ID}>
-            {strings.sharedChip}
-          </span>
-        )}
-        {onSeePage !== undefined && (
-          <SeePageLink label={strings.seeItsPage} onPress={onSeePage} />
+        {(shared || onSeePage !== undefined) && (
+          <div class="doc-more">
+            {shared && (
+              <span class="doc-chip" id={CHIP_ID}>
+                {strings.sharedChip}
+              </span>
+            )}
+            {onSeePage !== undefined && (
+              <SeePageLink label={strings.seeItsPage} onPress={onSeePage} />
+            )}
+          </div>
         )}
       </div>
       {children}
