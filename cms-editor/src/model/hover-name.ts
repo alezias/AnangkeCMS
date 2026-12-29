@@ -83,8 +83,12 @@ export async function hoverNameOf(
       return undefined;
   }
   // The words of a link or a button that no field holds are not a field's: a click on them says so, so no box is drawn.
+  // A mark that names a part opens the part whatever the words, so its box is drawn.
+  const namesPart =
+    mark !== undefined && (parseMark(mark)?.steps.length ?? 0) > 0;
   if (
     text !== undefined &&
+    !namesPart &&
     isSiteWords({ whole, text }) &&
     kindAt(known, path) === 'part'
   )

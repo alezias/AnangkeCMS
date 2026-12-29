@@ -17,6 +17,7 @@ import {
   type SearchableDocument,
   type TextFieldMatch,
   textMatchesOf,
+  textStartsOf,
 } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
@@ -318,12 +319,42 @@ export function textIsIn(
   );
 }
 
+/** The ending a site cuts a text short with: an ellipsis mark or three dots. */
+const CUT_ENDING = /(?:…|\.{3})\s*$/u;
+
+/** The start of a text the site cut short, without its ending; undefined for a text that is not cut, or that has no
+ *  letters left. */
+function cutStartOf(text: string): string | undefined {
+  if (!CUT_ENDING.test(text)) return undefined;
+  const start = text.replace(CUT_ENDING, '');
+  return hasWords(start) ? start : undefined;
+}
+
+/** The fields of a part that start with the text a site cut short, the best first. Only the part's own document is read. */
+function cutTargetsOf(
+  click: PageClick,
+  context: ClickContext,
+  part: ClickTarget,
+  document: SearchableDocument,
+): readonly ClickTarget[] {
+  const start = cutStartOf(click.text);
+  if (start === undefined) return [];
+  return textStartsOf([document], start)
+    .filter((match) => isInside(match, part))
+    .sort(
+      (a, b) =>
+        rankOf(a, click.target, context) - rankOf(b, click.target, context),
+    )
+    .map(({ document: key, path }) => ({ document: key, path }));
+}
+
 /**
  * The fields a click in a part leads to, where the page knows no closer field. A click on a text there looks for the text in
  * the part, then for a field that is the whole text and that the page shows nowhere else. On anything else, and for a text
  * that is in neither, it is the part. A click on its empty space aims at no value, and says so; one on a text or an image
  * does, also when no field is found for it. The words of a link or a button (`isSiteWords`) that no field holds are
- * nothing: no field and no part, so the click says so; a tie among the documents is told as one.
+ * nothing: no field and no part, so the click says so; a tie among the documents' exact matches is told as one. Those words
+ * cut short with an ending (`…`, `...`) are first looked for without it, in fields of the part that start with them.
  */
 async function targetsInPart(
   click: PageClick,
@@ -351,7 +382,10 @@ async function targetsInPart(
   )
     return [first];
   if (!isSiteWords(click)) return [part];
-  if (found.targets === undefined) context.tied?.();
+  const cut = cutTargetsOf(click, context, part, document);
+  if (cut.length) return cut;
+  // Only a tie among exact matches is a tie of documents: partial matches are no field's whole text, so none is told.
+  if (found.targets === undefined && found.exact) context.tied?.();
   return [];
 }
 

@@ -163,6 +163,21 @@ describe('the name of the field under the pointer', () => {
     ).toBe('Headline');
   });
 
+  it('names the part a mark names on the whole text of a link or a button, which a click opens', async () => {
+    const at = (mark?: string) =>
+      hoverNameOf(
+        post(['data', 'links', 0], {
+          text: 'Read more',
+          target: 'text',
+          whole: true,
+          ...(mark === undefined ? {} : { mark }),
+        }),
+        context(),
+      );
+    expect(await at('posts/a#links[0]')).toBe('Home');
+    expect(await at()).toBeUndefined();
+  });
+
   it('reads the document the page names, and no other', async () => {
     const read = vi.fn(async () => loadedPost());
     await hoverNameOf(
