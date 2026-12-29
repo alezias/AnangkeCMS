@@ -11,7 +11,7 @@
 //
 // Not every document that holds the item is one the click can be about. Documents of one collection are the cards or
 // entries the page draws: such a document, if it is not the page's own, counts only when what stands around the click
-// names it, and only the closest one that does.
+// names it. Then the click is about it: the closest such document counts alone.
 import {
   branchOf,
   collectionOfKey,
@@ -237,8 +237,8 @@ function aboutTheClick(
       (one) => one.document.key === clue.document && oneOfSeveral(one),
     ),
   )?.document;
-  return found.filter(
-    (one) => !oneOfSeveral(one) || one.document.key === named,
+  return found.filter((one) =>
+    named === undefined ? !oneOfSeveral(one) : one.document.key === named,
   );
 }
 

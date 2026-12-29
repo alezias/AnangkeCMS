@@ -2,7 +2,7 @@
 // hold the document was clicked. It reads the evidence of the page map.
 import type { FieldPath, NearPlace } from 'preview-protocol';
 
-import { isMark } from './page-map.ts';
+import { isMark, type PageMap } from './page-map.ts';
 import { type Evidence, once, type PageContent } from './page-nodes.ts';
 
 /** The most documents a copy's clues name, and the most differing clues of other copies: guards only. */
@@ -21,9 +21,11 @@ interface Inside {
  *  field of the clicked document ends the walk: nothing from there out says which of the two was clicked. A copy is a text
  *  or a picture; a label (`alt`, `title`, `aria-label`, `placeholder`) is no copy, and it still counts for the fields the
  *  walk starts from. Each element counts a field once, however many of its attributes or candidates carry it. The other
- *  copies only say which places the page draws, so their walk goes on. */
+ *  copies only say which places the page draws, so their walk goes on. A document that the page draws as a card is named
+ *  only from inside one of its places: what stands around a copy reaches the whole page, past every card. */
 export function cluesOf(
   { body, evidence }: PageContent,
+  { roots, isItem, placesOf }: Pick<PageMap, 'roots' | 'isItem' | 'placesOf'>,
   element: Element,
   item: string,
 ): { near?: NearPlace[]; others?: NearPlace[][] } {
@@ -68,10 +70,23 @@ export function cluesOf(
       while (length < start.length && start[length] === path[length]) length++;
       starts.set(document, start.slice(0, length));
     }
+  const isOutside = (document: string, from: Element): boolean => {
+    const root = roots.get(document);
+    return (
+      !!root &&
+      isItem(root) &&
+      !placesOf(root).some((one) => one.contains(from))
+    );
+  };
   const cluesAt = (from: Element, stop?: boolean): NearPlace[] => {
     const near = new Map<string, NearPlace>();
     const add = (document: string, place: NearPlace): void => {
-      if (document !== item && !near.has(document)) near.set(document, place);
+      if (
+        document !== item &&
+        !near.has(document) &&
+        !isOutside(document, from)
+      )
+        near.set(document, place);
     };
     for (const node of around(from)) {
       const { starts, copies } = insideOf(node);

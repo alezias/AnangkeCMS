@@ -492,7 +492,7 @@ describe('itemChoicesOf, when documents of one collection hold the item', () => 
     expect(holders(cards())).toStrictEqual([OWN]);
   });
 
-  it('offers the closest card that holds the item, after the page’s own document', () => {
+  it('offers only the closest card that holds the item, also when the page’s own document does', () => {
     const click = {
       near: [
         near('notes/empty', 'title'),
@@ -501,11 +501,11 @@ describe('itemChoicesOf, when documents of one collection hold the item', () => 
         near('notes/reef', 'title'),
       ],
     };
-    const documents = [...cards(), note('notes/empty', 'winds')];
-    expect(holders(documents, click)).toStrictEqual([OWN, 'notes/delta']);
+    const documents = [...cards(), note('notes/empty', 'winds'), menu()];
+    expect(holders(documents, click)).toStrictEqual(['notes/delta']);
     expect(
       holders(cards(), { near: [near('notes/reef', 'title')] }),
-    ).toStrictEqual([OWN, 'notes/reef']);
+    ).toStrictEqual(['notes/reef']);
   });
 
   it('names the field also when one place is left, unless the click proves it', () => {

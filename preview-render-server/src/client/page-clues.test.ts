@@ -2,6 +2,7 @@
 import type { FieldPath } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { cluesOf } from './page-clues.ts';
+import { buildPageMap } from './page-map.ts';
 import type { Evidence, Field, PageContent } from './page-nodes.ts';
 
 describe('what stands around a click', () => {
@@ -30,8 +31,19 @@ describe('what stands around a click', () => {
       })),
     };
   };
-  const clues = (page: PageContent, id: string, item = TEA) => {
-    const { near, others } = cluesOf(page, at(id), item);
+  const clues = (
+    page: PageContent,
+    id: string,
+    item = TEA,
+    own: string = HOME,
+  ) => {
+    const map = buildPageMap({
+      ...page,
+      own,
+      doubted: [],
+      hidden: () => false,
+    });
+    const { near, others } = cluesOf(page, map, at(id), item);
     return { near, others };
   };
   const near = (path: FieldPath, doc = HOME) => ({ document: doc, path });
@@ -375,6 +387,76 @@ describe('what stands around a click', () => {
         ],
       );
       expect(clues(page, 'x', NOTE).near).toEqual([near(['picks', 'title'])]);
+    });
+  });
+
+  describe('documents the page draws as cards', () => {
+    const TOPIC = 'topics/tides';
+    const OWN = 'notes/harbour';
+    const REEF = 'notes/reef';
+    const DELTA = 'notes/delta';
+    const CRUMB = '<nav><a id="crumb">Tides</a><b id="own">Harbour</b></nav>';
+    const own: [Field, string][] = [
+      [of(TOPIC, 'name'), 'crumb'],
+      [of(OWN, 'title'), 'own'],
+    ];
+    const card = (id: string, note: string): [Field, string][] => [
+      [of(note, 'title'), `${id}-title`],
+      [of(note, 'summary'), `${id}-summary`],
+    ];
+    const cardHtml = (id: string, topic: boolean) =>
+      `<li><h3 id="${id}-title">t</h3><p id="${id}-summary">s</p>${topic ? `<a id="${id}-topic">Tides</a>` : ''}</li>`;
+    const pageWith = (topic: boolean, ids = ['reef', 'delta']) =>
+      pageOf(
+        `<main>${CRUMB}<ul>${ids.map((id) => cardHtml(id, topic)).join('')}</ul></main>`,
+        [
+          ...own,
+          ...ids.flatMap((id): [Field, string][] => [
+            ...card(id, `notes/${id}`),
+            ...(topic
+              ? [[of(TOPIC, 'name'), `${id}-topic`] as [Field, string]]
+              : []),
+          ]),
+        ],
+      );
+    const documents = (places: ReturnType<typeof clues>['near']) =>
+      places?.map((place) => ('document' in place ? place.document : ''));
+
+    it('names no card for a click outside all of them', () => {
+      const page = pageWith(false);
+      expect(clues(page, 'crumb', TOPIC, OWN).near).toEqual([
+        near(['title'], OWN),
+      ]);
+    });
+
+    it('names the card a click is inside, and each copy its own card', () => {
+      const page = pageWith(true);
+      const { near: clicked, others } = clues(page, 'delta-topic', TOPIC, OWN);
+      // The list holds the item twice, so nothing from there out speaks of the clicked copy.
+      expect(documents(clicked)).toEqual([DELTA]);
+      expect(others?.map(documents)).toEqual([
+        [OWN],
+        [REEF, OWN],
+        [DELTA, OWN],
+      ]);
+    });
+
+    it('names a document that stands alone of its collection from anywhere', () => {
+      const page = pageOf(`<main>${CRUMB}${cardHtml('reef', false)}</main>`, [
+        ...own.slice(0, 1),
+        [of(HOME, 'title'), 'own'],
+        ...card('reef', REEF),
+      ]);
+      expect(documents(clues(page, 'crumb', TOPIC, HOME).near)).toEqual([
+        HOME,
+        REEF,
+      ]);
+    });
+
+    it('takes a mark that names a card only from inside it', () => {
+      const page = pageWith(false);
+      at('crumb').setAttribute('data-cms', `${REEF}#topics`);
+      expect(documents(clues(page, 'crumb', TOPIC, OWN).near)).toEqual([OWN]);
     });
   });
 });
