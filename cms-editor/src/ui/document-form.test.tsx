@@ -2499,9 +2499,9 @@ describe('DocumentForm: image marks of a render', () => {
     expect(noteOf(titled, 'Title')).toBeUndefined();
   });
 
-  it('marks an empty image field when the render used an empty src', async () => {
+  it('does not mark an empty optional public image, though the render used an empty src', async () => {
     const root = await markedFormOf('', placeholders(['']));
-    expect(noteOf(root, 'Image')).toBe('image missing, placeholder shown');
+    expect(noteOf(root, 'Image')).toBeUndefined();
   });
 
   it('marks nothing for a document the render did not read', async () => {
