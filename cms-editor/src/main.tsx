@@ -4,7 +4,12 @@
 import { computed, signal } from '@preact/signals';
 import { collectionOfKey } from 'cms-contract';
 import { render } from 'preact';
-import { getCollection, getPublicImages, getSchema } from './api/api.ts';
+import {
+  getCollection,
+  getDocumentPage,
+  getPublicImages,
+  getSchema,
+} from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDiscardUndo } from './model/discard-undo.ts';
 import { createDocumentNames } from './model/document-names.ts';
@@ -98,7 +103,6 @@ if (root) {
       firstOf: async (collection) =>
         choicesOf(collection, await names.known(collection))[0]?.id,
     }),
-    pageRendered: (documents) => session.pageRead(documents),
     pageChanged: (asked) => {
       // The form may close: a number typed and not yet written goes to the draft first.
       if (!asked) commitFocusedBox();
@@ -235,6 +239,8 @@ if (root) {
     readPreviewSettings(storage),
     (settings) => writePreviewSettings(storage, settings),
   );
+  const documentPage = (key: string) =>
+    getDocumentPage(window.fetch.bind(window), key);
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {
@@ -248,6 +254,7 @@ if (root) {
         drafts={drafts}
         otherTab={otherTab}
         session={session}
+        documentPage={documentPage}
         services={services}
         contentTree={contentTree}
         hiddenOf={hiddenOf}

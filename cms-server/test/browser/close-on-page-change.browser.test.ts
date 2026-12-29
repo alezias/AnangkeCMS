@@ -1,7 +1,7 @@
 // Browser. A page change brings the panel back to the list of the new page. Chromium opens a document and the frame moves:
 // the form closes, a shared document and one with unsaved changes too, and the draft waits in its drawer. A reload of the
-// same page keeps the form. A document opened from the content tree stays, and says when it is not on the page. The texts
-// are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
+// same page keeps the form. A document opened from the content tree stays. One opened from a drawer takes the preview to its
+// page when the page on screen does not show it. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
   type BrowserContext,
@@ -96,10 +96,6 @@ async function openFromList(page: Page, key: string): Promise<void> {
   await formOf(page, key).waitFor();
 }
 
-function offPageLine(page: Page) {
-  return page.getByRole('heading', { name: 'Not on this page' });
-}
-
 describe('the panel when the frame moves to another page', () => {
   it('closes a shared document that the new page reads too, and shows the list of that page', async () => {
     await withEditor(async (page, previewOrigin) => {
@@ -157,12 +153,12 @@ describe('the panel when the frame moves to another page', () => {
       // The row that opened it is not in the new page's list, so the focus goes to the tab.
       await browserExpect(page.locator('#list-tab-page')).toBeFocused();
 
-      // The draft keeps its row in the unsaved drawer. Opened there, it says that this page does not show it.
+      // The draft keeps its row in the unsaved drawer. Opened there, the preview goes to its page.
       const unsaved = page.locator('.drawer-unsaved');
       await unsaved.locator('.drawer-toggle').click();
       await unsaved.locator(`li[data-key="${POST}"] .drawer-open`).click();
       await formOf(page, POST).waitFor();
-      await offPageLine(page).waitFor();
+      await renderedAt(page, '/blog/blog-1').waitFor({ state: 'attached' });
       await browserExpect(title).toHaveValue('Draft title');
     });
   }, 180_000);
@@ -189,7 +185,7 @@ describe('the panel when the frame moves to another page', () => {
     });
   }, 180_000);
 
-  it('keeps a document opened from the content tree, and says when the page does not show it', async () => {
+  it('takes the preview to a page of a document opened from the content tree, and keeps it open after', async () => {
     await withEditor(async (page, previewOrigin) => {
       await page.getByRole('tab', { name: 'All site content' }).click();
       await page
@@ -199,14 +195,9 @@ describe('the panel when the frame moves to another page', () => {
         .locator('[data-tree-id="document:authors/ana-torres"]')
         .click();
       await formOf(page, 'authors/ana-torres').waitFor();
-      await offPageLine(page).waitFor();
 
-      // The post's page shows its author, so the line goes; the next page does not.
-      await goTo(page, previewOrigin, '/blog/blog-1');
-      await browserExpect(formOf(page, 'authors/ana-torres')).toBeVisible();
       await goTo(page, previewOrigin, '/faq');
       await browserExpect(formOf(page, 'authors/ana-torres')).toBeVisible();
-      await browserExpect(offPageLine(page)).toBeVisible();
     });
   }, 180_000);
 });

@@ -26,8 +26,7 @@ export function ownPagePathOf(
 /**
  * The memory after a draw. A document just opened takes the page the preview is on; it keeps it while it stays open, also
  * after the preview moved to the document's own page and back. A move to a third page forgets it, until the document is
- * opened again. A closed form forgets all. `before` is the page an open that moved the preview itself left, which the
- * preview may have left before the document arrived.
+ * opened again. A closed form forgets all.
  */
 export function pageMemoryOf(
   memory: PageMemory | undefined,
@@ -36,7 +35,6 @@ export function pageMemoryOf(
     | undefined,
   shown: string | undefined,
   ownPath: string | undefined,
-  before: string | undefined = shown,
 ): PageMemory | undefined {
   if (open === undefined) return undefined;
   const { key, opened } = open;
@@ -44,7 +42,7 @@ export function pageMemoryOf(
     memory?.key !== key ||
     (memory.from === undefined && memory.opened !== opened)
   )
-    return { key, opened, from: before };
+    return { key, opened, from: shown };
   const third =
     memory.from !== undefined &&
     shown !== undefined &&

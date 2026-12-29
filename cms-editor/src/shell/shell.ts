@@ -197,9 +197,6 @@ export interface ShellDeps {
   readonly drafts?: Pick<DraftStore, 'entries'>;
   /** Makes the copies of the drafts that the preview is sent. Undefined: the drafts go as they are. */
   readonly copies?: PreviewCopies;
-  /** Called after each newest successful render, with the documents it read. A failed render, and an answer to an older
-   *  draft, do not call it. */
-  readonly pageRendered?: (documents: readonly string[]) => void;
   /** Called when a page other than the one the frame was on announces itself, so also when it then fails to render. The
    *  first page and a reload of the same page do not call it. `asked` is true when the editor asked for this page
    *  (`openPage`). */
@@ -870,7 +867,6 @@ export function createShell(deps: ShellDeps): Shell {
           return;
         }
         retry.settled();
-        // The new state is computed first, and the shared state changes only after the last step that can throw.
         const placeholders = event.limits.some(isImagePlaceholderLimit);
         const nextImage: ImageState = placeholders
           ? {
@@ -879,7 +875,6 @@ export function createShell(deps: ShellDeps): Shell {
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
-        deps.pageRendered?.(event.documents);
         readsOfPage = event.documents;
         if (
           shownKey !== undefined &&

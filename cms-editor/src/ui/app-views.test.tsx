@@ -550,7 +550,7 @@ function tabOf(root: Element, id: string): HTMLElement {
 }
 
 describe('a page change', () => {
-  it('closes an unpinned document and shows the list, and leaves a pinned one open with its line', async () => {
+  it('closes an unpinned document and shows the list, and leaves a pinned one open', async () => {
     const { root, session } = mount();
     await settle();
     await openFromList(root, 'pages/one');
@@ -566,14 +566,10 @@ describe('a page change', () => {
     expect(session.current.value?.pinned).toBe(true);
     await act(async () => {
       session.pageMoved();
-      session.pageRead(['pages/two']);
       await settle();
     });
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
-    expect(root.querySelector('.off-page h3')?.textContent).toBe(
-      en.notOnThisPage,
-    );
   });
 
   it('returns to the tab of the page when the document it closes was opened from the other tab', async () => {

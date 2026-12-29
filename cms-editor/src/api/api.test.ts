@@ -4,6 +4,7 @@ import {
   getChanges,
   getCollection,
   getDocument,
+  getDocumentPage,
   getDocumentUsage,
   getOverlay,
   getPreviewUrl,
@@ -1115,4 +1116,27 @@ describe('getDocumentUsage', () => {
       'changes-unavailable',
     );
   });
+});
+
+describe('getDocumentPage', () => {
+  it.each([
+    { state: 'page', path: '/crew' },
+    { state: 'none' },
+    { state: 'pending' },
+    { state: 'unknown' },
+  ])(
+    'asks for the page of a document, encoded, and reads $state',
+    async (body) => {
+      const fetchImpl = fetchAnswering(Response.json(body));
+      await expect(
+        getDocumentPage(fetchImpl, 'crew/ana'),
+      ).resolves.toStrictEqual({
+        ok: true,
+        body,
+      });
+      expect(fetchImpl).toHaveBeenCalledWith(
+        '/api/documents/page?key=crew%2Fana',
+      );
+    },
+  );
 });
