@@ -443,6 +443,9 @@ export function createOutline(
       }
       // A tint is the box of its element, so that it follows the element's corners; a line goes just outside it.
       const line = spot.mark === 'line';
+      // The corners are read at each frame: a radius set after the item came, by a class or a width, changes them too.
+      if (spot.mark === 'open')
+        layer.style.borderRadius = win.getComputedStyle(target).borderRadius;
       let at = put(
         layer,
         editing ? target : undefined,
@@ -615,9 +618,6 @@ export function createOutline(
         if (target) {
           layer = doc.createElement('avc-new');
           layer.style.cssText = ADDED_STYLES[mark ?? 'none'];
-          if (mark === 'open')
-            layer.style.borderRadius =
-              win.getComputedStyle(target).borderRadius;
           tagEl = tagOf(doc, TAG_STYLE);
           if (tag) layer.append(tagEl);
         } else {

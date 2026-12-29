@@ -1223,6 +1223,15 @@ describe('the marks of the added items', () => {
     ).toBe('2147483647');
   });
 
+  it('follows the corners of its item when they change after the mark is drawn', () => {
+    const { outline, layers, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open' })]);
+    items[1]!.style.borderRadius = '16px';
+    frames.at(-1)!(0);
+    expect(layers()[0]!.style.borderRadius).toBe('16px');
+  });
+
   it('puts the tag on the top edge of the tint, and inside its corner when there is no room above', () => {
     const { outline, items } = made();
     outline.added([spot({ mark: 'open' })]);
