@@ -75,7 +75,8 @@ export interface ExpandState {
   set(path: readonly FieldSegment[], open: boolean): void;
   /** Opens the container at a path and every container above it. */
   open(path: readonly FieldSegment[]): void;
-  /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control. */
+  /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control.
+   *  Asked from the page, it first closes the other rows of each list on the way, so the form shows one item of each. */
   reveal(path: readonly FieldSegment[], origin: Origin): void;
   /** The same for a part, which is opened too: the form brings its heading row into the band and focuses that. */
   revealPart(path: readonly FieldSegment[], origin: Origin): void;
@@ -121,16 +122,38 @@ export function createExpandState(): ExpandState {
     for (const ancestor of ancestorsOf(path)) set(ancestor, true);
     set(path, true);
   };
+  /** Closes every other row of each list that holds a row on the way to `path`. */
+  const closeOthers = (path: readonly FieldSegment[]): void => {
+    path.forEach((segment, depth) => {
+      if (typeof segment !== 'number') return;
+      const list = path.slice(0, depth);
+      for (const held of entries.values()) {
+        const row = rowOf(held.path, list);
+        if (
+          held.path.length === depth + 1 &&
+          row !== undefined &&
+          row !== segment &&
+          held.entry.peek().open
+        )
+          held.entry.value = { open: false };
+      }
+    });
+  };
+  /** Leaves the containers as a request for `path` wants them. */
+  const arrange = (path: readonly FieldSegment[], origin: Origin): void => {
+    if (origin === 'page') closeOthers(path);
+    open(path);
+  };
   return {
     entryOf,
     set,
     open,
     reveal(path, origin) {
-      open(path);
+      arrange(path, origin);
       request.value = { kind: 'field', path, origin };
     },
     revealPart(path, origin) {
-      open(path);
+      arrange(path, origin);
       request.value = { kind: 'field', path, origin, part: true };
     },
     revealBody(origin) {

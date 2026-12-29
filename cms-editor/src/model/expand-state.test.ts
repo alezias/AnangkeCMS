@@ -208,3 +208,61 @@ describe('the expand state of a document', () => {
     expect(state.request.value).toBeUndefined();
   });
 });
+
+describe('a request from the page', () => {
+  const openRows = (rows: readonly (string | number)[][]) => {
+    const state = createExpandState();
+    for (const row of rows) state.set(row, true);
+    const isOpen = (path: (string | number)[]) =>
+      state.entryOf(path).value.open;
+    return { state, isOpen };
+  };
+  const ROWS = [
+    ['sections', 0],
+    ['sections', 1],
+    ['sections', 0, 'cards', 0],
+    ['sections', 1, 'cards', 0],
+    ['sections', 1, 'cards', 1],
+    ['other', 0],
+    ['sections', 0, 'seo'],
+    ['seo'],
+  ];
+
+  it.each(['reveal', 'revealPart'] as const)(
+    'closes the other rows of each list on the way with %s, and nothing else',
+    (name) => {
+      const { state, isOpen } = openRows(ROWS);
+      state[name](['sections', 1, 'cards', 0], 'page');
+      expect(ROWS.map(isOpen)).toStrictEqual([
+        false,
+        true,
+        // Inside a row that closes, the state stays.
+        true,
+        true,
+        false,
+        true,
+        true,
+        true,
+      ]);
+    },
+  );
+
+  it.each(['form', 'navigation'] as const)(
+    'closes nothing when the %s asks',
+    (origin) => {
+      const { state, isOpen } = openRows(ROWS);
+      state.reveal(['sections', 1, 'cards', 0], origin);
+      expect(ROWS.map(isOpen)).toStrictEqual(ROWS.map(() => true));
+    },
+  );
+
+  it('does not take a key for a row of a list with another name', () => {
+    const { state, isOpen } = openRows([
+      ['a', 0],
+      ['b', 1],
+    ]);
+    state.reveal(['a', 1], 'page');
+    expect(isOpen(['a', 0])).toBe(false);
+    expect(isOpen(['b', 1])).toBe(true);
+  });
+});
