@@ -420,6 +420,9 @@ export function createShell(deps: ShellDeps): Shell {
   let askedPath = '';
   /** True when that page was asked for as a move of the person's own: it closes what a link of the page closes. */
   let askedAsLink = false;
+  /** The page the back arrow asked for, until the preview shows it. The list loses its later steps only then, so a page
+   *  being left that announces itself again meanwhile adds none. */
+  let goingBack: string | undefined;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -763,9 +766,14 @@ export function createShell(deps: ShellDeps): Shell {
         // says whether it still fails.
         const stillFailing =
           !otherPage && view.peek().renderFailure !== undefined;
+        let history = view.peek().history ?? NO_HISTORY;
+        if (goingBack !== undefined && samePage(goingBack, event.path)) {
+          history = wentBackTo(history, goingBack);
+          goingBack = undefined;
+        }
         update({
           path: event.path,
-          history: pageShownIn(view.peek().history ?? NO_HISTORY, event.path),
+          history: pageShownIn(history, event.path),
           noPage: false,
           unanswered: false,
           loading: false,
@@ -985,6 +993,9 @@ export function createShell(deps: ShellDeps): Shell {
   /** The frame is on an address that shows no page. */
   function showNoPage(address: string): void {
     frameAnswered();
+    // A page to go back to that is no longer one is not waited for.
+    if (goingBack !== undefined && samePage(goingBack, address))
+      goingBack = undefined;
     const { history } = view.peek();
     if (history !== undefined)
       update({ history: pageGoneFrom(history, address) });
@@ -1320,6 +1331,7 @@ export function createShell(deps: ShellDeps): Shell {
     pendingPreview?.target ?? (askedForPage ? askedPath : path);
   function followPage(target: string): void {
     if (!nodeReady || view.value.originOnly) return;
+    goingBack = undefined;
     void openPreview(target, true, true);
   }
 
@@ -1462,24 +1474,31 @@ export function createShell(deps: ShellDeps): Shell {
     uploadImage,
     reload() {
       if (!nodeReady || view.value.originOnly) return;
+      goingBack = undefined;
       void openPreview();
     },
     openPage(target) {
       if (!nodeReady || view.value.originOnly) return;
+      goingBack = undefined;
       void openPreview(target, true);
     },
     followPage,
     back() {
       const { history } = view.peek();
       if (!nodeReady || history === undefined) return;
-      const target = backPageOf(history, heading());
+      // A second press before the first page arrives goes one step further.
+      const target = backPageOf(
+        goingBack === undefined ? history : wentBackTo(history, goingBack),
+        heading(),
+      );
       if (target === undefined) return;
-      update({ history: wentBackTo(history, target) });
       followPage(target);
+      goingBack = target;
     },
     showPage(target) {
       if (!nodeReady || view.value.originOnly || samePage(heading(), target))
         return;
+      goingBack = undefined;
       void openPreview(target, true);
     },
   };

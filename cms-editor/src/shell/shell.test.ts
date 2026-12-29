@@ -18,7 +18,12 @@ import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
-import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
+import {
+  createShell,
+  type Shell,
+  type ShellDeps,
+  scheduleTimeout,
+} from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
 
@@ -6032,12 +6037,61 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     h.shell.back();
     h.shell.back();
     await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/']));
-    expect(trailOf(h)).toStrictEqual(['/']);
+    // The list loses its steps when the page arrives, not before.
+    expect(trailOf(h)).toStrictEqual(['/', '/a', '/b']);
     arrive('/');
     expect(trailOf(h)).toStrictEqual(['/']);
     h.shell.back();
     await settle();
     expect(asked(h)).toStrictEqual(['/']);
+  });
+
+  it('adds no step when the page being left announces itself again before the arrow arrives', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    arrive('/b');
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/'));
+  });
+
+  it('goes further back after the first page arrives while the second is on its way', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    h.shell.back();
+    arrive('/a');
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/']);
+  });
+
+  it.each<[string, (shell: Shell) => void]>([
+    ['Reload', (shell) => shell.reload()],
+    ['a page asked for', (shell) => shell.openPage('/c')],
+    ['a page shown', (shell) => shell.showPage('/c')],
+    ['a link of the address', (shell) => shell.followPage('/c')],
+  ])('waits for no page back once %s takes its place', async (_name, move) => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    h.shell.back();
+    move(h.shell);
+    arrive('/c');
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/', '/a', '/c', '/']);
+  });
+
+  it('waits for no page back that shows no page any more', async () => {
+    const { h, send, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    send({ type: 'preview:missing', path: '/a' });
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/b', '/a']);
   });
 
   it('closes what a link of the page closes, on a move back and on a link of the address', async () => {

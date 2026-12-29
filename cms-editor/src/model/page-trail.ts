@@ -53,10 +53,10 @@ export function backPageOf(
 
 /** The history once the back arrow goes to a page of it: the steps after that page are dropped. */
 export function wentBackTo(history: PageHistory, page: string): PageHistory {
-  return {
-    trail: history.trail.slice(0, history.trail.lastIndexOf(page) + 1),
-    seen: history.seen,
-  };
+  const at = history.trail
+    .map((step) => samePage(step, page))
+    .lastIndexOf(true);
+  return { trail: history.trail.slice(0, at + 1), seen: history.seen };
 }
 
 const withoutQuery = (path: string): string => path.replace(/[?#].*$/s, '');
