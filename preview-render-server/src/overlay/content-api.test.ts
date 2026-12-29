@@ -1305,12 +1305,13 @@ describe('validate: empty images in a save', () => {
                       ],
                     },
                   },
-                  required: ['type'],
+                  required: ['type', 'image'],
                 },
               ],
               cmsDiscriminator: 'type',
             },
           },
+          banner: { type: 'string', ui: { widget: 'public-image' } },
           loose: {
             type: 'array',
             items: {
@@ -1379,6 +1380,14 @@ describe('validate: empty images in a save', () => {
         kind: 'invalid',
       },
     ]);
+  });
+
+  it('an optional public image may be empty: the save keeps it', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': { quote: 'q', banner: '', blocks: [] },
+      }),
+    ).toEqual([]);
   });
 
   it('a union without cmsDiscriminator is not checked', async () => {
