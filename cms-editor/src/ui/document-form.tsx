@@ -141,8 +141,8 @@ export interface DocumentFormProps {
   readonly hasPage?: boolean;
   /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
   readonly back?: ComponentChildren;
-  /** The switch between the page the person was on and the document's own page. */
-  readonly seeOn?: ComponentChildren;
+  /** Takes the preview to the document's own page. Without it the heading offers no link to it. */
+  readonly onSeePage?: (() => void) | undefined;
   /** The document is one the page's list puts under "Shared across the site". */
   readonly shared?: boolean;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
@@ -263,7 +263,7 @@ export function DocumentForm({
   nameOf,
   hasPage = false,
   back,
-  seeOn,
+  onSeePage,
   shared,
   goToPage,
   saving = false,
@@ -745,7 +745,7 @@ export function DocumentForm({
                 />
               )
         }
-        pageSwitch={seeOn}
+        onSeePage={onSeePage}
         {...(shared === undefined ? {} : { shared })}
         strings={strings}
       >

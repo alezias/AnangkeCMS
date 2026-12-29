@@ -5,6 +5,7 @@
 // it is not drawn again, so a field being typed in keeps its text.
 import { documentName } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Strings } from '../strings/strings.ts';
 
 /** The chip's id, which the heading is described by. */
@@ -19,8 +20,8 @@ export interface DocumentHeadingProps {
   readonly fields?: unknown;
   /** What stays at the top of the form once the heading has scrolled away, given the document's name. */
   readonly bar?: ((name: string) => ComponentChildren) | undefined;
-  /** The switch between the page the person was on and the document's own page, under the name. */
-  readonly pageSwitch?: ComponentChildren;
+  /** Takes the preview to the document's own page. With it, a link at the end of the key's line offers it. */
+  readonly onSeePage?: (() => void) | undefined;
   /** The document is one the page's list puts under "Shared across the site": a chip beside its key says so. */
   readonly shared?: boolean;
   readonly strings: Strings;
@@ -33,7 +34,7 @@ export function DocumentHeading({
   nameOf,
   fields,
   bar,
-  pageSwitch,
+  onSeePage,
   shared = false,
   strings,
   children,
@@ -59,9 +60,46 @@ export function DocumentHeading({
             {strings.sharedChip}
           </span>
         )}
+        {onSeePage !== undefined && (
+          <SeePageLink label={strings.seeItsPage} onPress={onSeePage} />
+        )}
       </div>
-      {pageSwitch}
       {children}
     </>
+  );
+}
+
+/** The link that takes the preview to the document's page. A press with the pointer leaves the focus where it is. The link
+ *  goes once the preview is there, or cannot be asked for a page: a focus on it then goes to the document's name. */
+function SeePageLink({
+  label,
+  onPress,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+}) {
+  const link = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const own = link.current as HTMLButtonElement;
+    const title = own.closest('.doc-title') as Element;
+    return () => {
+      if (document.activeElement === own)
+        title
+          .querySelector<HTMLElement>('[data-document-heading]')
+          ?.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <span class="see-page-end">
+      <button
+        type="button"
+        class="see-page"
+        ref={link}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onPress}
+      >
+        {label}
+      </button>
+    </span>
   );
 }

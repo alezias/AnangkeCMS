@@ -920,7 +920,8 @@ button > svg {
 }
 
 /* A button that looks like a link. The pair of classes outranks the rules of every button. */
-button.trail-link {
+button.trail-link,
+button.see-page {
   --fill: transparent;
   --layer: var(--accent);
   display: inline-block;
@@ -934,8 +935,21 @@ button.trail-link {
   border-radius: 4px;
 }
 
-button.trail-link:focus-visible {
+button.trail-link:focus-visible,
+button.see-page:focus-visible {
   outline-offset: -2px;
+}
+
+/* No taller than its line, so nothing moves when it comes or goes; the target reaches above and below it. */
+button.see-page {
+  min-height: 0;
+  white-space: nowrap;
+}
+
+button.see-page::after {
+  content: "";
+  position: absolute;
+  inset: -0.375rem 0;
 }
 
 .preview-status {
@@ -3373,14 +3387,8 @@ dialog.picker p {
     background: CanvasText;
   }
 
-  .switch[aria-checked="true"] .switch-track,
-  .see-on button[aria-current] {
+  .switch[aria-checked="true"] .switch-track {
     background: Highlight;
-  }
-
-  .see-on button[aria-current] {
-    color: HighlightText;
-    forced-color-adjust: none;
   }
 
   .switch[aria-checked="true"] .switch-track::before {
@@ -3408,7 +3416,6 @@ dialog.picker p {
 .form .doc-title > h2,
 .doc-title > .doc-id,
 .bar-name,
-.see-on button > span,
 .panel-back-name,
 .editor-header.is-document [data-testid="site-name"] {
   min-width: 0;
@@ -3423,20 +3430,35 @@ dialog.picker p {
   max-width: 40%;
 }
 
-/* The chip of a shared document stays on the line of the key: the name and the key are cut to make its room, and it goes
-   under them only in a panel too narrow for what is left of them. */
-.doc-title:has(> .doc-chip) {
+/* The chip of a shared document and the link to the document's page stay on the line of the key: the name and the key are
+   cut to make their room, and they go under them only in a panel too narrow for what is left of them. */
+.doc-title:has(> .doc-chip, > .see-page-end) {
   flex-wrap: wrap;
 }
 
-.form .doc-title:has(> .doc-chip) > h2 {
-  flex: 1 1 5rem;
+.form .doc-title:has(> .doc-chip, > .see-page-end) > h2 {
+  flex: 1000 1 5rem;
   max-width: max-content;
 }
 
-.doc-title:has(> .doc-chip) > .doc-id {
-  flex: 1 1 4rem;
+.doc-title:has(> .doc-chip, > .see-page-end) > .doc-id {
+  flex: 1000 1 4rem;
   max-width: max-content;
+}
+
+/* With the link, the name and the key ask for more room, so the link goes under them in a narrow panel. */
+.form .doc-title:has(> .see-page-end) > h2 {
+  flex-basis: 8rem;
+}
+
+.doc-title:has(> .see-page-end) > .doc-id {
+  flex-basis: 6rem;
+}
+
+/* The link ends its line: it takes the room that the name and the key leave. */
+.see-page-end {
+  flex: 1 0 auto;
+  text-align: end;
 }
 
 .doc-chip {
@@ -3517,89 +3539,21 @@ dialog.picker p {
   min-width: 40%;
 }
 
-/* The page switch stays under the bar. */
-.see-on {
-  position: sticky;
-  top: calc(44px - 1rem);
-  z-index: 2;
-  box-sizing: border-box;
-  height: var(--see-on);
-  margin-inline: -1rem;
-  padding: 0.25rem 1rem 0.5rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--rule);
-}
-
-.see-on > p {
-  margin: 0 0 0.25rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  color: var(--ink-muted);
-}
-
-.see-on > div {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  height: calc(var(--see-on) - 2rem);
-  overflow: hidden;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-}
-
-.see-on button {
-  min-width: 0;
-  min-height: 0;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 0;
-  font-weight: 600;
-}
-
-/* Inside the clipped frame, so the ring goes inward. */
-.see-on button:focus-visible {
-  outline-offset: -4px;
-  outline-color: currentcolor;
-}
-
-.see-on button > svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
 /* A field that is focused or revealed must not end under what stays at the top; a reveal reads the same number. The pane
    scrolls the form, or the page does where the layout is one column. */
-:root {
-  --see-on: 4rem;
-}
-
 :is(html, .pane-scroll):has(.form-bar-slot) {
   scroll-padding-top: 48px;
 }
 
-:is(html, .pane-scroll):has(.see-on) {
-  scroll-padding-top: calc(48px + var(--see-on));
-}
-
 /* What stays at the top is in view already: its own focus scrolls nothing. */
-.see-on button,
 .form-bar :is(button, li) {
   scroll-margin-top: -9rem;
-}
-
-@media (pointer: coarse) {
-  :root {
-    --see-on: 4.75rem;
-  }
 }
 
 /* One column: the page scrolls, with no padding of its own above. */
 @media (max-width: 60rem) {
   .form-bar-slot {
     top: 0;
-  }
-
-  .see-on {
-    top: 44px;
   }
 }
 

@@ -104,13 +104,13 @@ describe('the side panel groups the documents of the page, and the breadcrumb na
           thisPage.locator(`li[data-key="${HOME}"]`),
         ).toHaveCount(0);
 
-        // The contact document opens from This page; the bar names the page by the document's name.
+        // The contact document opens from This page; the back button names the tab, and the picker the page.
         await thisPage.locator(`li[data-key="${CONTACT}"] > button`).click();
         await page
           .locator(`section.form[data-document="${CONTACT}"]`)
           .waitFor();
         const back = page.locator('.panel-back');
-        await browserExpect(back).toHaveText('Contact Us');
+        await browserExpect(back).toHaveText('By page');
         await browserExpect(page.locator('.page-button')).toHaveText(
           'Contact Us',
         );

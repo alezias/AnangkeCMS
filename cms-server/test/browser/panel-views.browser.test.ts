@@ -177,8 +177,11 @@ describe('the panel views, on the sample site', () => {
         // The document view: Back on the top line, with a trail that is empty until a field takes the focus, then the form
         // with its heading focused.
         const back = page.locator('.panel-back');
-        await browserExpect(back).toHaveText('Home');
-        await browserExpect(back).toHaveAttribute('aria-label', 'Back to Home');
+        await browserExpect(back).toHaveText('By page');
+        await browserExpect(back).toHaveAttribute(
+          'aria-label',
+          'Back to By page',
+        );
         await browserExpect(page.locator('.breadcrumbs')).toHaveCount(1);
         await browserExpect(page.locator('.breadcrumbs li')).toHaveCount(0);
         await browserExpect(
@@ -241,7 +244,7 @@ describe('the panel views, on the sample site', () => {
         await page.getByRole('tab', { name: 'By page' }).click();
         await rowOf(page, HOME).click();
         await formOf(page, HOME).waitFor();
-        await browserExpect(back).toHaveText('Home');
+        await browserExpect(back).toHaveText('By page');
       } finally {
         await context.close();
       }
@@ -262,7 +265,7 @@ describe('the panel views, on the sample site', () => {
         await page.locator('section.form[data-document]').waitFor();
         await browserExpect(page.locator('#list-view')).toBeHidden();
         await browserExpect(page.locator('.panel-back')).toBeVisible();
-        await browserExpect(page.locator('.panel-back')).toHaveText('Home');
+        await browserExpect(page.locator('.panel-back')).toHaveText('By page');
         await page.locator('.panel-back').click();
         await page.locator('section.form').waitFor({ state: 'detached' });
         await browserExpect(

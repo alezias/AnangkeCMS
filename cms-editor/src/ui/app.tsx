@@ -63,18 +63,16 @@ import { linkedDocumentOf } from '../model/linked-document.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
+  ownPagePathOf,
+  type PageMemory,
+  pageMemoryOf,
+} from '../model/page-memory.ts';
+import {
   ownDocumentOf,
   pageOwnOf,
   pageTitleOf,
   samePage,
 } from '../model/page-owner.ts';
-import {
-  ownPagePathOf,
-  type PageMemory,
-  pageMemoryOf,
-  type SeenPage,
-  switchNamesOf,
-} from '../model/page-switch.ts';
 import { knownPagesOf, trailOf } from '../model/page-trail.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import { pagePathOfKey } from '../model/permalink.ts';
@@ -108,7 +106,6 @@ import type { FieldServices } from './fields/field-props.ts';
 import { type ClickPoint, Frame, keepPlaceShown } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
-import { PageSwitch } from './page-switch.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { SaveMessages } from './save-messages.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
@@ -271,12 +268,10 @@ export function App({
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
   // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
   const openedFrom = useRef<string | undefined>(undefined);
-  // The page the person was on while the document is open: the switch on top of the form and the back button read it.
+  // The page the person was on while the document is open: the back button returns there.
   const pageMemory = useRef<PageMemory | undefined>(undefined);
   /** The page an open left that moved the preview itself, and the number of that open: a later one drops it. */
-  const leftPage = useRef<{ at: number; page: SeenPage | undefined }>(
-    undefined,
-  );
+  const leftPage = useRef<{ at: number; page: string | undefined }>(undefined);
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
   // A list that takes the place of a form, or of another page's list, starts at its top: the pane would keep the scroll of
@@ -851,8 +846,6 @@ export function App({
           (key) => nameOf?.(key),
           strings.homeName,
         );
-  const shownPage =
-    sitePath === undefined ? undefined : { path: sitePath, own: pageKey };
   if (view.originOnly)
     return (
       <main>
@@ -969,51 +962,28 @@ export function App({
   pageMemory.current = pageMemoryOf(
     pageMemory.current,
     openNow,
-    shownPage,
+    sitePath,
     itsPage,
     leftPage.current?.at === session.openCount()
       ? leftPage.current.page
-      : shownPage,
+      : sitePath,
   );
-  const cameFrom = pageMemory.current?.from;
   const showPage = (path: string): void =>
     shell.showPage(withBase(base?.value, path));
-  // The switch is offered when the document opened while the preview was on another page than its own.
-  const seeOn =
-    openNow !== undefined &&
-    cameFrom !== undefined &&
-    sitePath !== undefined &&
+  // The heading offers the document's own page while the preview is on another one and can be asked for it.
+  const seeItsPage =
     itsPage !== undefined &&
-    !samePage(cameFrom.path, itsPage) ? (
-      <PageSwitch
-        label={strings.seeItOn}
-        names={switchNamesOf(
-          cameFrom,
-          { path: itsPage, own: openNow.key },
-          (key) => nameOf?.(key),
-          strings.homeName,
-        )}
-        paths={[cameFrom.path, itsPage]}
-        shown={sitePath}
-        disabled={view.frameText !== undefined}
-        onShow={showPage}
-      />
-    ) : undefined;
+    sitePath !== undefined &&
+    view.frameText === undefined &&
+    !samePage(sitePath, itsPage)
+      ? () => showPage(itsPage)
+      : undefined;
   // On the page's tab the back button goes to the page the person was on; All site content stays as it is.
-  const returnTo = listTab === 'page' ? cameFrom : undefined;
+  const returnTo = listTab === 'page' ? pageMemory.current?.from : undefined;
   const listLabel =
-    listTab !== 'page'
-      ? strings.contentHeading
-      : returnTo === undefined
-        ? pageName
-        : pageTitleOf(
-            returnTo.path,
-            returnTo.own,
-            (key) => nameOf?.(key),
-            strings.homeName,
-          );
-  /** The back button, of the heading and of the bar; `bare` is the arrow alone. */
-  const backButton = (kind: string, bare = false) => (
+    listTab === 'page' ? strings.byPageTab : strings.contentHeading;
+  /** The back button, of the heading and of the bar. */
+  const backButton = (kind: string) => (
     <button
       type="button"
       class={`${kind} btn-text`}
@@ -1021,11 +991,11 @@ export function App({
       title={listLabel}
       onClick={() => {
         session.close();
-        if (returnTo !== undefined) showPage(returnTo.path);
+        if (returnTo !== undefined) showPage(returnTo);
       }}
     >
       <span class="back-mark" aria-hidden="true" />
-      {!bare && <span class="panel-back-name">{listLabel}</span>}
+      <span class="panel-back-name">{listLabel}</span>
     </button>
   );
   // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
@@ -1325,7 +1295,7 @@ export function App({
                         // The preview follows: a document opened from the tree shows its page, when it has one.
                         leftPage.current = {
                           at: session.openCount(),
-                          page: shownPage,
+                          page: sitePath,
                         };
                         const page = ownPagePathOf(
                           key,
@@ -1378,9 +1348,8 @@ export function App({
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
                 hasPage={namedPage !== undefined}
-                // Under the page switch, which names the page, the bar's button is its arrow alone.
-                back={backButton('bar-back', seeOn !== undefined)}
-                seeOn={seeOn}
+                back={backButton('bar-back')}
+                onSeePage={seeItsPage}
                 shared={openShared}
                 goToPage={(text) => {
                   const address = pageAddressOf(text, {

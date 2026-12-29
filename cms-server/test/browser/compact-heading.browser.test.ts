@@ -1,7 +1,8 @@
 // Browser. The heading of the open document in the real editor on the sample site, and how its page gets into the preview.
 // Only the blog collection has a permalink there, so a post has a page of its own and an author has none. A post opened from
-// the content tree shows its page; one opened by a click in the preview leaves the preview where it is, and the switch on
-// top of the form takes it to the post's page. The heading is in order and nothing in it moves when its switch is pressed.
+// the content tree shows its page; one opened by a click in the preview or a row of the list leaves the preview where it is,
+// and the link in the heading takes it to the post's page. The heading is in order and nothing in it moves when its switch
+// is pressed.
 // The texts are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
@@ -84,6 +85,10 @@ async function openFromTree(page: Page, key: string): Promise<void> {
   await formOf(page, key).waitFor();
 }
 
+function seeItsPage(page: Page): Locator {
+  return page.getByRole('button', { name: 'See its page' });
+}
+
 function formOf(page: Page, key: string): Locator {
   return page.locator(`section.form[data-document="${key}"]`);
 }
@@ -94,7 +99,6 @@ async function tops(page: Page): Promise<number[]> {
     [
       '.editor-header',
       'section.form .doc-title',
-      'section.form .see-on',
       'section.form .visibility-row',
       'section.form .field .label',
     ].map((selector) => {
@@ -120,9 +124,7 @@ describe('the heading of the open document, and its page in the preview', () => 
       await rendered(page, `/${POST}`);
       await browserExpect(formOf(page, POST)).toBeVisible();
       await browserExpect(title).toHaveValue('A title not saved yet');
-      await browserExpect(
-        page.locator('.see-on button').nth(1),
-      ).toHaveAttribute('aria-current', 'page');
+      await browserExpect(seeItsPage(page)).toHaveCount(0);
     });
   }, 240_000);
 
@@ -139,13 +141,13 @@ describe('the heading of the open document, and its page in the preview', () => 
         .click();
       await page.locator('[data-tree-id^="document:authors/"]').first().click();
       await page.locator('section.form h2').waitFor();
-      await browserExpect(page.locator('.see-on')).toHaveCount(0);
+      await browserExpect(seeItsPage(page)).toHaveCount(0);
       expect(asked).toEqual([]);
       expect(new URL(frame().url()).pathname).toBe('/');
     });
   }, 240_000);
 
-  it('leaves the preview for a post clicked on the blog list, and the switch then shows the post', async () => {
+  it('leaves the preview for a post clicked on the blog list, and the link reached by the keyboard shows the post', async () => {
     await withEditor(async (page, frame) => {
       await go(page, frame(), '/blog');
       await clickInFrame(
@@ -153,19 +155,101 @@ describe('the heading of the open document, and its page in the preview', () => 
         page.frameLocator('#preview').locator(`a[href$="/${POST}"]`).first(),
       );
       await formOf(page, POST).waitFor();
-      const pages = page.getByRole('group', { name: 'See it on' });
-      const own = pages.getByRole('button').nth(1);
-      await browserExpect(pages.getByRole('button').first()).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
+      const link = seeItsPage(page);
+      await browserExpect(link).toBeVisible();
       expect(new URL(frame().url()).pathname).toBe('/blog');
 
-      await own.press('Enter');
+      await page.locator('section.form h2').focus();
+      await page.keyboard.press('Tab');
+      await browserExpect(link).toBeFocused();
+      await page.keyboard.press('Enter');
       await rendered(page, `/${POST}`);
-      await browserExpect(own).toHaveAttribute('aria-current', 'page');
-      await browserExpect(own).toBeFocused();
+      await browserExpect(link).toHaveCount(0);
+      await browserExpect(page.locator('section.form h2')).toBeFocused();
       await browserExpect(formOf(page, POST)).toBeVisible();
+    });
+  }, 240_000);
+
+  it('keeps unsaved text from the list to the post, back by the arrow and by the back link', async () => {
+    await withEditor(async (page, frame) => {
+      const row = page.locator(`#list-view li[data-key="${POST}"] > button`);
+      const title = formOf(page, POST).locator('input[type="text"]').first();
+      const link = seeItsPage(page);
+      await go(page, frame(), '/blog');
+      await row.click();
+      await title.fill('A title not saved yet');
+      await browserExpect(page.locator('.panel-back')).toHaveText('By page');
+
+      await link.click();
+      await rendered(page, `/${POST}`);
+      await browserExpect(title).toHaveValue('A title not saved yet');
+      await browserExpect(title).toBeFocused();
+      await browserExpect(page.locator('.panel-back')).toHaveText('By page');
+      // The arrow moves the preview back, as a link of the page does.
+      await page
+        .getByRole('button', { name: 'Previous page', exact: true })
+        .click();
+      await rendered(page, '/blog');
+      await browserExpect(page.locator('section.form')).toHaveCount(0);
+
+      await row.click();
+      await browserExpect(title).toHaveValue('A title not saved yet');
+      await link.click();
+      await rendered(page, `/${POST}`);
+      await page.locator('.panel-back').click();
+      await rendered(page, '/blog');
+      await browserExpect(page.locator('section.form')).toHaveCount(0);
+      await browserExpect(row).toBeVisible();
+      await row.click();
+      await browserExpect(title).toHaveValue('A title not saved yet');
+    });
+  }, 240_000);
+
+  it('has no link for a post that was never saved', async () => {
+    await withEditor(async (page) => {
+      await page.getByRole('tab', { name: 'All site content' }).click();
+      await page.getByRole('button', { name: 'New document' }).click();
+      const create = page.locator('form.content-create');
+      await create.locator('select').first().selectOption('blog');
+      await create.locator('input[type="text"]').fill('A new one');
+      await create.getByRole('button', { name: 'Create' }).click();
+      await formOf(page, 'blog/a-new-one').waitFor();
+      await browserExpect(seeItsPage(page)).toHaveCount(0);
+      expect(await page.locator('.panel-back').textContent()).toBe(
+        'All site content',
+      );
+    });
+  }, 240_000);
+
+  it('cuts a long key before the link, and puts the link on its own line in a narrow panel', async () => {
+    await withEditor(async (page, frame) => {
+      await go(page, frame(), '/blog');
+      await page.locator(`#list-view li[data-key="${POST}"] > button`).click();
+      const link = seeItsPage(page);
+      const key = page.locator('.doc-title > .doc-id');
+      await browserExpect(link).toBeVisible();
+      await key.evaluate((element) => {
+        element.textContent = 'blog/a-key-that-goes-on-and-on-and-on-and-on';
+      });
+      const measure = async () => {
+        const [text, end] = await Promise.all([
+          key.boundingBox(),
+          link.boundingBox(),
+        ]);
+        return {
+          cut: await key.evaluate((el) => el.scrollWidth > el.clientWidth),
+          linkCut: await link.evaluate((el) => el.scrollWidth > el.clientWidth),
+          under: (end?.y ?? 0) >= (text?.y ?? 0) + (text?.height ?? 0),
+        };
+      };
+      expect(await measure()).toEqual({
+        cut: true,
+        linkCut: false,
+        under: false,
+      });
+
+      await page.getByRole('separator', { name: 'Resize panel' }).press('Home');
+      expect(await measure()).toMatchObject({ linkCut: false, under: true });
     });
   }, 240_000);
 

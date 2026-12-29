@@ -366,8 +366,8 @@ describe('the document view', () => {
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
     const back = must(backOf(root));
-    expect(back.getAttribute('aria-label')).toBe('Back to /pages');
-    expect(back.textContent).toBe('/pages');
+    expect(back.getAttribute('aria-label')).toBe('Back to By page');
+    expect(back.textContent).toBe('By page');
     expect(back.className).toBe('panel-back btn-text');
     const form = must(root.querySelector('section.form'));
     const crumbs = must(root.querySelector('.breadcrumbs'));
@@ -387,9 +387,9 @@ describe('the document view', () => {
     await settle();
     await openFromList(root, 'pages/one');
     expect(must(backOf(root)).getAttribute('aria-label')).toBe(
-      'Volver a /pages',
+      'Volver a Por página',
     );
-    expect(must(backOf(root)).textContent).toBe('/pages');
+    expect(must(backOf(root)).textContent).toBe('Por página');
   });
 
   it('closes the document on Back, keeps its draft, and returns the focus to the row that opened it', async () => {
@@ -474,7 +474,7 @@ describe('the document view', () => {
     );
     await settle();
     expect(listHidden(root)).toBe(true);
-    expect(must(backOf(root)).textContent).toBe('/pages');
+    expect(must(backOf(root)).textContent).toBe('By page');
     expect(document.activeElement?.id).toBe('field-title');
     await act(async () => {
       must(backOf(root)).click();

@@ -292,7 +292,7 @@ export const en: Strings = {
   addBodyText: 'Add body text',
   bodyNotShown: 'This page does not show this text',
   showInPreview: 'Show in preview',
-  seeItOn: 'See it on',
+  seeItsPage: 'See its page',
   notShownOnPage: 'Not shown on this page',
   usedInMetadata: "In the page's information, not visible",
   goToPage: 'Go to this page',

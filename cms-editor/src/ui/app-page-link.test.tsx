@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The switch between the page the person was on and the open document's own page: each way of opening, both directions with
-// unsaved changes kept, the back button from both sides, and the cases with no switch.
+// The link to the open document's own page: each way of opening, the preview taken there with unsaved changes kept, the back
+// button from both pages, and the cases with no link.
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -212,14 +212,7 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
       await settle();
     });
   };
-  const buttons = () => [
-    ...root.querySelectorAll<HTMLButtonElement>('.see-on button'),
-  ];
-  const pages = () =>
-    buttons().map((button) => [
-      button.textContent,
-      button.getAttribute('aria-current'),
-    ]);
+  const link = () => root.querySelector<HTMLButtonElement>('.see-page');
   const back = () => root.querySelector<HTMLButtonElement>('.panel-back');
   const asked = () => vi.mocked(shell.showPage).mock.calls.flat();
   return {
@@ -231,28 +224,29 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     press,
     open,
     goTo,
-    buttons,
-    pages,
+    link,
     back,
     asked,
   };
 }
 
-const BOTH = [
-  ['Latest news', 'page'],
-  ['Sleep better', null],
-];
+describe('App: the link to the document’s page', () => {
+  const backNames = (back: HTMLButtonElement | null) => [
+    back?.textContent,
+    back?.getAttribute('aria-label'),
+    back?.title,
+  ];
+  const byPage = [en.byPageTab, en.backToList(en.byPageTab), en.byPageTab];
 
-describe('App: the page switch', () => {
-  it('is offered for a row of the page list, with the page the person was on filled', async () => {
-    const { open, pages, root } = mount();
+  it('is offered for a row of the page list, and the back button names the tab', async () => {
+    const { open, link, back } = mount();
     await open('blog/sleep');
-    expect(pages()).toEqual(BOTH);
-    expect(root.querySelector('.see-on > p')?.textContent).toBe(en.seeItOn);
+    expect(link()?.textContent).toBe(en.seeItsPage);
+    expect(backNames(back())).toEqual(byPage);
   });
 
   it('is offered for a click in the preview', async () => {
-    const { click, pages } = mount();
+    const { click, link } = mount();
     await act(async () => {
       click.value = {
         type: 'preview:click',
@@ -267,11 +261,14 @@ describe('App: the page switch', () => {
       await settle();
     });
     await settle();
-    expect(pages()).toEqual(BOTH);
+    expect(link()).not.toBeNull();
   });
 
-  it('keeps the page the tree left, though the preview moved before the document arrived', async () => {
-    const { root, press, view, pages, asked, back } = mount();
+  it('is not offered for a document opened from All site content, and the page it left is kept', async () => {
+    const { root, press, goTo, view, link, asked, back } = mount(
+      { fixedPages: signal<readonly string[]>(['/blog']) },
+      { path: '/docs/blog' },
+    );
     await press('#list-tab-all');
     await press('[data-tree-id="collection:blog"]');
     await act(async () => {
@@ -284,41 +281,38 @@ describe('App: the page switch', () => {
     });
     await settle();
     expect(asked()).toEqual(['/docs/blog/sleep']);
-    expect(pages()).toEqual([
-      ['Latest news', null],
-      ['Sleep better', 'page'],
-    ]);
-    // From All site content the back button stays as it is.
+    expect(link()).toBeNull();
     expect(back()?.textContent).toBe(en.contentHeading);
+    // A link of the address turns the panel to By page: the back button then returns to the page that was left.
+    await press('.page-trail .trail-link:last-of-type, .trail-middle button');
+    await goTo('/docs/blog');
+    expect(back()?.textContent).toBe(en.byPageTab);
     await press('.panel-back');
-    expect(asked()).toEqual(['/docs/blog/sleep']);
+    expect(asked()).toEqual(['/docs/blog/sleep', '/docs/blog']);
   });
 
-  it('takes the preview there and back, and the form keeps its unsaved changes', async () => {
-    const { open, press, goTo, buttons, pages, asked, session, back } = mount();
+  it('takes the preview to the page and goes, with the form and its unsaved changes kept', async () => {
+    const { open, press, goTo, link, asked, session, back, root } = mount();
     await open('blog/sleep');
     void act(() => {
       session.write(['title'], 'Sleep well');
     });
-    await press('.see-on button:nth-child(2)');
+    link()?.focus();
+    await press('.see-page');
     expect(asked()).toEqual(['/docs/blog/sleep']);
-    const pressed = buttons()[1];
     await goTo('/docs/blog/sleep');
-    expect(buttons()[1]).toBe(pressed);
-    expect(pages().map(([, current]) => current)).toEqual([null, 'page']);
-    expect(back()?.textContent).toBe('Latest news');
-    expect(back()?.getAttribute('aria-label')).toBe(
-      en.backToList('Latest news'),
+    expect(link()).toBeNull();
+    expect(document.activeElement).toBe(
+      root.querySelector('[data-document-heading]'),
     );
-    await press('.see-on button:nth-child(1)');
-    expect(asked()).toEqual(['/docs/blog/sleep', '/docs/news']);
-    await goTo('/docs/news');
-    expect(pages().map(([, current]) => current)).toEqual(['page', null]);
+    expect(backNames(back())).toEqual(byPage);
     expect(session.value.peek()).toEqual({ title: 'Sleep well' });
     expect(session.current.peek()?.key).toBe('blog/sleep');
+    await press('.panel-back');
+    expect(asked()).toEqual(['/docs/blog/sleep', '/docs/news']);
   });
 
-  it('has the arrow alone as the back button of the bar under the switch', async () => {
+  it('names the tab on the back button of the bar too', async () => {
     const { open, root } = mount();
     await open('blog/sleep');
     const title = root.querySelector<HTMLElement>('.doc-title') as HTMLElement;
@@ -327,31 +321,23 @@ describe('App: the page switch', () => {
     void act(() => {
       document.dispatchEvent(new Event('scroll'));
     });
-    const bar = root.querySelector('.bar-back');
-    expect([bar?.textContent, bar?.getAttribute('aria-label')]).toEqual([
-      '',
-      en.backToList('Latest news'),
-    ]);
+    expect(
+      backNames(root.querySelector<HTMLButtonElement>('.bar-back')),
+    ).toEqual(byPage);
   });
 
   it.each(['/docs/news', '/docs/blog/sleep'])(
     'closes the form and brings the preview back to the page the person was on, from %s',
     async (path) => {
-      const { open, press, goTo, asked, session, root } = mount();
+      const { open, press, goTo, asked, session, link } = mount();
       await open('blog/sleep');
       await goTo(path);
       await press('.panel-back');
       expect(session.current.peek()).toBeUndefined();
       expect(asked()).toEqual(['/docs/news']);
-      expect(root.querySelector('.see-on')).toBeNull();
+      expect(link()).toBeNull();
     },
   );
-
-  it('tells two equal names apart by their addresses', async () => {
-    const { open, pages } = mount();
-    await open('blog/tea');
-    expect(pages().map(([name]) => name)).toEqual(['/news', '/blog/tea']);
-  });
 
   it('takes the address the settings file names before the permalink', async () => {
     const { session, press, asked } = mount({
@@ -362,7 +348,7 @@ describe('App: the page switch', () => {
       await session.open('blog/sleep');
       await settle();
     });
-    await press('.see-on button:nth-child(2)');
+    await press('.see-page');
     expect(asked()).toEqual(['/docs/rest']);
   });
 
@@ -370,35 +356,44 @@ describe('App: the page switch', () => {
     ['on the document’s own page', 'blog/sleep', '/docs/blog/sleep'],
     ['for a document with no page', 'faq/why', '/docs/news'],
   ])('is not offered %s', async (_name, key, path) => {
-    const { open, root, back } = mount({}, { path });
+    const { open, link, back } = mount({}, { path });
     await open(key);
     expect(back()).not.toBeNull();
-    expect(root.querySelector('.see-on')).toBeNull();
+    expect(link()).toBeNull();
+  });
+
+  it('is not offered before the preview has a page', async () => {
+    const { open, link, back } = mount({}, { path: undefined });
+    await open('blog/sleep');
+    expect(back()).not.toBeNull();
+    expect(link()).toBeNull();
   });
 
   it('is not offered for a new document', async () => {
-    const { session, root } = mount();
+    const { session, link } = mount();
     await act(async () => {
       await session.create('blog/new', 'New', undefined);
       await settle();
     });
     await settle();
     expect(session.current.peek()?.key).toBe('blog/new');
-    expect(root.querySelector('.see-on')).toBeNull();
+    expect(link()).toBeNull();
   });
 
-  it('is forgotten on a move to a third page', async () => {
-    const { open, goTo, root, back, session } = mount();
+  it('stays on a third page, and the back button then leaves the preview where it is', async () => {
+    const { open, goTo, press, link, asked, session } = mount();
     await open('blog/sleep');
     // The editor asked for this move, so the document stays open.
     await goTo('/docs/about');
     expect(session.current.peek()?.key).toBe('blog/sleep');
-    expect(root.querySelector('.see-on')).toBeNull();
-    expect(back()?.textContent).toBe('/about');
+    expect(link()).not.toBeNull();
+    await press('.panel-back');
+    expect(session.current.peek()).toBeUndefined();
+    expect(asked()).toEqual([]);
   });
 
-  it('stays forgotten when the form is drawn again, until the document is opened again', async () => {
-    const { open, goTo, pages, session, root } = mount();
+  it('keeps the third page forgotten when the form is drawn again, until the document is opened again', async () => {
+    const { open, goTo, press, asked, session } = mount();
     await open('blog/sleep');
     await goTo('/docs/about');
     for (const redraw of [
@@ -412,25 +407,23 @@ describe('App: the page switch', () => {
         await settle();
       });
       expect(session.current.peek()).not.toBe(before);
-      expect(root.querySelector('.see-on')).toBeNull();
     }
+    // Back on the page the document was opened from, which is forgotten by now.
+    await goTo('/docs/news');
+    await goTo('/docs/about');
     await act(async () => {
       await session.open('blog/sleep');
       await settle();
     });
     await settle();
-    expect(pages()[0]).toEqual(['/about', 'page']);
+    await press('.panel-back');
+    expect(asked()).toEqual(['/docs/about']);
   });
 
-  it('is not usable while the preview cannot be asked for a page', async () => {
-    const { open, press, buttons, asked } = mount({}, { frameText: 'Waiting' });
+  it('is not offered while the preview cannot be asked for a page', async () => {
+    const { open, link } = mount({}, { frameText: 'Waiting' });
     await open('blog/sleep');
-    expect(buttons().map((b) => b.getAttribute('aria-disabled'))).toEqual([
-      'true',
-      'true',
-    ]);
-    await press('.see-on button:nth-child(2)');
-    expect(asked()).toEqual([]);
+    expect(link()).toBeNull();
   });
 });
 
