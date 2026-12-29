@@ -221,7 +221,7 @@ describe('pressing a move arrow again with the pointer at rest', () => {
         expect(await place()).toBe(0);
       },
       // Tall enough that the whole form is in view.
-      { path: '/contact', document: 'contact/-index', height: 1400 },
+      { path: '/contact', document: 'contact/-index', height: 1800 },
     );
   }, 240_000);
 });
