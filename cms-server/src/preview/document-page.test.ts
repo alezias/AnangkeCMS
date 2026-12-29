@@ -87,6 +87,7 @@ function ask(
 }
 
 const page = (path: string) => ({ state: 'page', path });
+const ownPage = (path: string) => ({ ...page(path), own: true });
 const permalinks = new Map([['notes', '/notes/{id}']]);
 
 describe('mayAnswer', () => {
@@ -131,25 +132,25 @@ describe('pageOfDocument: the own page', () => {
       ['/about', 'notes/one'],
     ]);
     expect(await ask('notes/one', notes, { pages, permalinks })).toStrictEqual(
-      page('/about'),
+      ownPage('/about'),
     );
   });
 
   it('is the permalink when the book lists it, as the site writes the address', async () => {
     expect(await ask('notes/one', notes, { permalinks })).toStrictEqual(
-      page('/notes/one'),
+      ownPage('/notes/one'),
     );
     const slashed = bookOf({
       '/notes/[slug]': { own: { '/notes/a%20b/': '' } },
     });
     expect(await ask('notes/a b', slashed, { permalinks })).toStrictEqual(
-      page('/notes/a%20b/'),
+      ownPage('/notes/a%20b/'),
     );
   });
 
   it('is what the book says when the permalink is no page', async () => {
     expect(await ask('notes/zwei', notes, { permalinks })).toStrictEqual(
-      page('/notes/two'),
+      ownPage('/notes/two'),
     );
   });
 
@@ -165,10 +166,10 @@ describe('pageOfDocument: the own page', () => {
         samples: { '/taken': { read: ['taken/index'] } },
       },
     });
-    expect(await ask('home/index', book)).toStrictEqual(page('/'));
+    expect(await ask('home/index', book)).toStrictEqual(ownPage('/'));
     // Its permalink gives an address that is no page.
     expect(await ask('notes/-index', book, { permalinks })).toStrictEqual(
-      page('/notes'),
+      ownPage('/notes'),
     );
     // Read by another page alone, on a route with a parameter, and by a page that is another document's.
     for (const key of ['crew/index', 'pier/index', 'taken/index'])
@@ -184,15 +185,17 @@ describe('pageOfDocument: the own page', () => {
       '/pier': { samples: { '/club/pier/': { read: ['pier/index'] } } },
     });
     const more = { base: '/club', permalinks };
-    expect(await ask('home/index', book, more)).toStrictEqual(page('/'));
+    expect(await ask('home/index', book, more)).toStrictEqual(ownPage('/'));
     expect(await ask('q/a', book, more)).toStrictEqual(page('/'));
     expect(await ask('notes/one', book, more)).toStrictEqual(
-      page('/notes/one'),
+      ownPage('/notes/one'),
     );
     expect(await ask('notes/zwei', book, more)).toStrictEqual(
-      page('/notes/two'),
+      ownPage('/notes/two'),
     );
-    expect(await ask('pier/index', book, more)).toStrictEqual(page('/pier/'));
+    expect(await ask('pier/index', book, more)).toStrictEqual(
+      ownPage('/pier/'),
+    );
   });
 
   it.each([
@@ -205,7 +208,7 @@ describe('pageOfDocument: the own page', () => {
   ])('is the permalink, unseen, for %s', async (_name, book, onDemand) => {
     expect(
       await ask('notes/new', book, { permalinks, onDemand }),
-    ).toStrictEqual(page('/notes/new'));
+    ).toStrictEqual(ownPage('/notes/new'));
   });
 
   it('is not a permalink that the complete book does not have', async () => {
@@ -231,14 +234,14 @@ describe('pageOfDocument: the own page', () => {
     ],
   ])('is the permalink, unseen, when the book %s', async (_name, books) => {
     expect(await ask('notes/new', books, { permalinks })).toStrictEqual(
-      page('/notes/new'),
+      ownPage('/notes/new'),
     );
   });
 
   it('is the permalink, unseen, of a document the bundle does not have', async () => {
     const built = new Set(['notes/one']);
     expect(await ask('notes/new', notes, { permalinks, built })).toStrictEqual(
-      page('/notes/new'),
+      ownPage('/notes/new'),
     );
     expect(await ask('spare/new', notes, { permalinks, built })).toStrictEqual({
       state: 'unknown',
@@ -304,7 +307,7 @@ describe('pageOfDocument: a page that shows it', () => {
     ).toStrictEqual(page('/pier'));
     expect(
       await ask('quotes/new', nowOf(building, book), { permalinks: quotes }),
-    ).toStrictEqual(page('/quotes/new'));
+    ).toStrictEqual(ownPage('/quotes/new'));
   });
 });
 

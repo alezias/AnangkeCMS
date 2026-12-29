@@ -181,10 +181,12 @@ describe('GET /api/documents/page', () => {
     expect(await pageOf('pages/about')).toStrictEqual({
       state: 'page',
       path: '/our-club',
+      own: true,
     });
     expect(await pageOf('notes/one')).toStrictEqual({
       state: 'page',
       path: '/n/one',
+      own: true,
     });
     expect(await pageOf('people/bo')).toStrictEqual({
       state: 'page',
@@ -200,6 +202,7 @@ describe('GET /api/documents/page', () => {
     expect(await pageOf('events/regatta', { collections })).toStrictEqual({
       state: 'page',
       path: '/events/regatta',
+      own: true,
     });
     // An endpoint, a route that lists its pages, and a route that is not of the site are none.
     const bundle = await clubBundle({ onDemand: false });
@@ -219,7 +222,7 @@ describe('GET /api/documents/page', () => {
       await pageOf('boats/four', {
         books: booksOf(book({ state: 'building', searched: undefined })),
       }),
-    ).toStrictEqual({ state: 'page', path: '/boats/four' });
+    ).toStrictEqual({ state: 'page', path: '/boats/four', own: true });
   });
 
   it('answers what is known when there is no page', async () => {

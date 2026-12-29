@@ -139,6 +139,8 @@ export interface DocumentFormProps {
   readonly errors: readonly FieldError[];
   /** The open document has a page of its own, so its switch speaks of the page. */
   readonly hasPage?: boolean;
+  /** No page of the site was found that shows the document: a line above the form says so. */
+  readonly noPage?: boolean;
   /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
   readonly back?: ComponentChildren;
   /** Takes the preview to the document's own page. Without it the heading offers no link to it. */
@@ -262,6 +264,7 @@ export function DocumentForm({
   otherTab,
   nameOf,
   hasPage = false,
+  noPage = false,
   back,
   onSeePage,
   shared,
@@ -780,14 +783,7 @@ export function DocumentForm({
           />
         )}
       </DocumentHeading>
-      {session.offPage.value && (
-        <div class="off-page">
-          <h3>{strings.notOnThisPage}</h3>
-          <button type="button" onClick={() => session.close()}>
-            {strings.closeDocument}
-          </button>
-        </div>
-      )}
+      {noPage && <h3 class="no-page">{strings.noPageShowsThis}</h3>}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {otherTab?.has(open.key) === true && (
         <p role="status">{strings.editedInAnotherTab}</p>

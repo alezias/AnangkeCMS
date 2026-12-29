@@ -818,6 +818,7 @@ describe('publicMediaAnswerSchema', () => {
 describe('documentPageAnswerSchema', () => {
   it.each([
     { state: 'page', path: '/notes/one' },
+    { state: 'page', path: '/notes/one', own: true },
     { state: 'none' },
     { state: 'pending' },
     { state: 'unknown' },
@@ -825,12 +826,14 @@ describe('documentPageAnswerSchema', () => {
     expect(documentPageAnswerSchema.parse(body)).toStrictEqual(body);
   });
 
-  it.each([{ state: 'page' }, { state: 'building' }, { path: '/' }])(
-    'refuses %j',
-    (body) => {
-      expect(documentPageAnswerSchema.safeParse(body).success).toBe(false);
-    },
-  );
+  it.each([
+    { state: 'page' },
+    { state: 'page', path: '/', own: false },
+    { state: 'building' },
+    { path: '/' },
+  ])('refuses %j', (body) => {
+    expect(documentPageAnswerSchema.safeParse(body).success).toBe(false);
+  });
 });
 
 describe('documentUsageAnswerSchema', () => {

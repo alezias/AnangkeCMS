@@ -181,7 +181,8 @@ describe('the content tree in the editor, on the sample site', () => {
         await browserExpect(
           page.locator(`section.form[data-document="${POST}"]`),
         ).toBeVisible();
-        await page.getByRole('heading', { name: 'Not on this page' }).waitFor();
+        // The post has a page of its own, so no line says that none shows it.
+        await browserExpect(page.locator('.no-page')).toHaveCount(0);
         expect(pageErrors).toStrictEqual([]);
       } finally {
         await context.close();

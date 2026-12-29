@@ -51,6 +51,12 @@ import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
+import {
+  isLocated,
+  type OpenedFrom,
+  pageShows,
+  pageToShow,
+} from '../model/document-page.ts';
 import type {
   DocumentSession,
   OpenDocument,
@@ -109,6 +115,10 @@ import { SaveMessages } from './save-messages.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
+import {
+  type DocumentPageRequest,
+  useDocumentPage,
+} from './use-document-page.ts';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
 interface AlsoState {
@@ -133,6 +143,8 @@ const NO_ENTRIES: ReadonlyMap<
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
+  /** Asks for the page of a document. Without it only the settings file and the permalinks name a document's page. */
+  readonly documentPage?: DocumentPageRequest;
   /** The requests the form's widgets make. */
   readonly services: FieldServices;
   readonly strings: Strings;
@@ -186,6 +198,7 @@ export interface AppProps {
 export function App({
   shell,
   session,
+  documentPage,
   services,
   strings,
   language,
@@ -268,8 +281,14 @@ export function App({
   const openedFrom = useRef<string | undefined>(undefined);
   // The page the person was on while the document is open: the back button returns there.
   const pageMemory = useRef<PageMemory | undefined>(undefined);
-  /** The page an open left that moved the preview itself, and the number of that open: a later one drops it. */
-  const leftPage = useRef<{ at: number; page: string | undefined }>(undefined);
+  /** The last open that may move the preview: its number, how it was made, the page the preview was on and the pages
+   *  asked for by then. */
+  const moving = useRef<{
+    at: number;
+    how: OpenedFrom;
+    page: string | undefined;
+    navigations: number;
+  }>(undefined);
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
   // A list that takes the place of a form, or of another page's list, starts at its top: the pane would keep the scroll of
@@ -953,21 +972,71 @@ export function App({
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
   // A new document has no page to go to until it is saved.
-  const itsPage =
-    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
-      ? undefined
-      : ownPagePathOf(openKey, namedPages, permalinkMap);
+  const saved =
+    openKey !== undefined &&
+    drafts?.entry(openKey)?.value.baseRevision !== null;
+  const showPage = (path: string): void =>
+    shell.showPage(withBase(base?.value, path));
+  // Saving a new document later is no open: it moves nothing.
+  if (!saved && openNow !== undefined && moving.current?.at === openNow.opened)
+    moving.current = undefined;
+  const found = useDocumentPage(documentPage, openNow, saved, (answer) => {
+    const move = moving.current;
+    if (
+      openNow === undefined ||
+      move === undefined ||
+      move.at !== openNow.opened
+    )
+      return;
+    // The first answer of an open decides for good: no later one moves anything.
+    moving.current = undefined;
+    if (shell.view.peek().frameText !== undefined) return;
+    const { key } = openNow;
+    // With no answer, a document opened from All site content still goes to the page the site declares for it.
+    const declared =
+      answer === undefined && move.how === 'content'
+        ? ownPagePathOf(key, namedPages, permalinkMap)
+        : undefined;
+    const page = answer?.state === 'page' ? answer.path : declared;
+    const own =
+      answer === undefined || (answer.state === 'page' && answer.own === true);
+    const path = shell.view.peek().path;
+    const current =
+      path === undefined ? undefined : withoutBase(base?.value, path);
+    // The person went to another page while the answer was on its way: they stay there.
+    const wentElsewhere =
+      current !== move.page || shell.navigations() !== move.navigations;
+    if (page === undefined || wentElsewhere) return;
+    const to =
+      current === undefined
+        ? page
+        : pageToShow({
+            opened: move.how,
+            page,
+            own,
+            current,
+            shows: pageShows(
+              key,
+              shell.evidence.peek(),
+              shell.view.peek().pageReads,
+            ),
+          });
+    if (to !== undefined) showPage(to);
+  });
+  // The page the server found; until it answers, the one the settings file or the permalink declares.
+  const itsPage = !(openKey !== undefined && saved)
+    ? undefined
+    : found === undefined
+      ? ownPagePathOf(openKey, namedPages, permalinkMap)
+      : found.state === 'page'
+        ? found.path
+        : undefined;
   pageMemory.current = pageMemoryOf(
     pageMemory.current,
     openNow,
     sitePath,
     itsPage,
-    leftPage.current?.at === session.openCount()
-      ? leftPage.current.page
-      : sitePath,
   );
-  const showPage = (path: string): void =>
-    shell.showPage(withBase(base?.value, path));
   // The heading offers the document's own page while the preview is on another one and can be asked for it.
   const seeItsPage =
     itsPage !== undefined &&
@@ -1085,14 +1154,24 @@ export function App({
     const seq = ++clickSeq.current;
     if (target.path.length === 0) void openAtTop(target.document, seq);
     else void openAndReveal(target, seq, 'form', () => []);
+    mayMove('elsewhere');
   };
-  /** A row of the page's list, or of a drawer, opens its document. */
+  /** A row of the page's list opens its document. */
   const openRow = (key: string): void => {
     if (!canOpen()) return;
     invalidateSearch();
     openedFrom.current = key;
     shell.noteOpened(key);
     void session.open(key);
+  };
+  /** Says that the open just started may take the preview to its document's page, once the server names it. */
+  const mayMove = (how: OpenedFrom): void => {
+    moving.current = {
+      at: session.openCount(),
+      how,
+      page: sitePath,
+      navigations: shell.navigations(),
+    };
   };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
@@ -1149,6 +1228,7 @@ export function App({
                               'form',
                               () => [],
                             );
+                            mayMove('elsewhere');
                           }}
                         >
                           {strings.fieldPathLabel(
@@ -1290,17 +1370,7 @@ export function App({
                         invalidateSearch();
                         openedFrom.current = key;
                         void session.open(key, { pinned: true });
-                        // The preview follows: a document opened from the tree shows its page, when it has one.
-                        leftPage.current = {
-                          at: session.openCount(),
-                          page: sitePath,
-                        };
-                        const page = ownPagePathOf(
-                          key,
-                          namedPages,
-                          permalinkMap,
-                        );
-                        if (page !== undefined) showPage(page);
+                        mayMove('content');
                       }
                     },
                     openCount: () => session.openCount(),
@@ -1343,6 +1413,12 @@ export function App({
                     : (key) => void workflow.remove(key)
                 }
                 onOpenPlace={openPlace}
+                noPage={
+                  found?.state === 'none' &&
+                  // Not beside the chip that says other pages use it.
+                  !openShared &&
+                  !isLocated(openKey ?? '', shell.evidence.value)
+                }
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
                 hasPage={namedPage !== undefined}
@@ -1391,7 +1467,10 @@ export function App({
               openDocument={openKey}
               nameOf={nameOf}
               strings={strings}
-              onOpen={openRow}
+              onOpen={(key) => {
+                openRow(key);
+                mayMove('elsewhere');
+              }}
               onDiscard={discardAsked}
               onUndo={undoAsked}
             />
