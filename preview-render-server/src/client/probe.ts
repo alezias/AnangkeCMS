@@ -250,6 +250,28 @@ export function startProbe(deps: {
       ? (parent as Record<string | number, unknown>)[part]
       : undefined;
 
+  /** The token's field in the draft, beside what the probe ran with. Undefined for a document that is not in the draft.
+   *  `value` is undefined where the draft does not set the field, and `parent` then is what would hold it. */
+  const draftOf = ({ document, path }: ProbeToken) => {
+    let value: unknown = overlay.documents[document];
+    if (value === undefined) return undefined;
+    let probed: unknown = probeDocuments[document];
+    let parent: unknown;
+    for (const part of path) {
+      parent = value;
+      value = childOf(parent, part);
+      probed = childOf(probed, part);
+      if (value === undefined) break;
+    }
+    return { value, probed, parent };
+  };
+
+  /** The field's value in the draft when it differs from the one the probe ran with. */
+  const edited = (token: ProbeToken): unknown => {
+    const draft = draftOf(token);
+    return draft && draft.value !== draft.probed ? draft.value : undefined;
+  };
+
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
    *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
    *  of a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A value that is
@@ -262,15 +284,10 @@ export function startProbe(deps: {
     locator: Locator,
   ): boolean => {
     const asProbed = () => showsProbeText(element, token.kind, locator);
-    let value: unknown = overlay.documents[token.document];
-    if (value === undefined) return asProbed();
-    let probed: unknown = probeDocuments[token.document];
-    for (const part of token.path) {
-      const parent: unknown = value;
-      value = childOf(parent, part);
-      probed = childOf(probed, part);
-      if (value === undefined) return !Array.isArray(parent);
-    }
+    const draft = draftOf(token);
+    if (draft === undefined) return asProbed();
+    const { value, probed, parent } = draft;
+    if (value === undefined) return !Array.isArray(parent);
     return (
       showsValue(element, token.kind, value, locator.attribute) ||
       (value === probed && asProbed())
@@ -1005,6 +1022,7 @@ export function startProbe(deps: {
       tokens: tokens ?? {},
       located: now,
       trusted,
+      edited,
       marked: markedField,
     });
     const input: MapInput = {

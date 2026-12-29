@@ -9,6 +9,7 @@ import {
 } from '../../test/page-map/checks.ts';
 import {
   addressOf,
+  bothWays,
   fieldOf,
   pageOf,
   textsOf,
@@ -194,6 +195,59 @@ describe('the answers for a document', () => {
     expect(parts).not.toContainEqual([]);
     expect(unsure).toEqual([]);
     expect(map.fieldsOf('p/b')).toEqual({ own: [], parts: [], unsure: [] });
+  });
+});
+
+describe('a place found by searching for it', () => {
+  /** The map of a page on which the text of the element `lost` was found by searching for it. */
+  const searched = (html: string, own?: string) => {
+    const { input } = pageOf(
+      { name: '', html, expect: {}, ...(own && { own }) },
+      hidden,
+    );
+    return bothWays({
+      ...input,
+      evidence: input.evidence.map((one) =>
+        one.element.id === 'lost' ? { ...one, searched: true } : one,
+      ),
+    });
+  };
+  const placeOf = (html: string, own?: string) =>
+    searched(html, own).resolve('p/a', ['title']).element?.id;
+
+  it('comes after one that holds, for another document than that of the page', () => {
+    const map = searched(
+      '<main><p id="lost">{p/a#title}</p><p id="held">{p/a#title}</p></main>',
+    );
+    const place = map.resolve('p/a', ['title']).element as Element;
+    expect(place.id).toBe('held');
+    expect(map.at(place)?.node.path).toEqual(['title']);
+  });
+
+  it.each([
+    [
+      'a mention in the main part',
+      '<main><h1 id="lost">{p/a#title}</h1><p id="held">{p/a#title}</p></main>',
+    ],
+    [
+      'a copy in a menu',
+      '<nav><a id="held">{p/a#title}</a></nav><main><h1 id="lost">{p/a#title}</h1></main>',
+    ],
+  ])('keeps its turn for the document of the page, before %s', (_, html) => {
+    expect(placeOf(html, 'p/a')).toBe('lost');
+  });
+
+  it('comes before a label, and before a text in the card of another document', () => {
+    expect(
+      placeOf(
+        '<main><img alt="{p/a#title}" src="/a.png" id="held"><p id="lost">{p/a#title}</p></main>',
+      ),
+    ).toBe('lost');
+    expect(
+      placeOf(
+        '<main><ul><li><h2>{c/x#title}</h2><p>{c/x#lead}</p></li><li><h2>{c/y#title}</h2><p>{c/y#lead}</p><b id="held">{p/a#title}</b></li></ul><p id="lost">{p/a#title}</p></main>',
+      ),
+    ).toBe('lost');
   });
 });
 
