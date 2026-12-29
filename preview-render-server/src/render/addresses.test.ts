@@ -266,7 +266,10 @@ describe('the address book of the shapes of a site', () => {
         rule: 'read',
       })),
     );
-    expect(renders(book.jobs)).toStrictEqual(['/p/a', '/p/b', '/p/c', '/p/d']);
+    // The author has no page, so each sample is rendered again with markers; the fake site draws nothing.
+    expect(renders(book.jobs)).toStrictEqual(
+      ['a', 'b', 'c', 'd', 'a', 'b', 'd'].map((id) => `/p/${id}`),
+    );
     expect(book.routes).toStrictEqual([
       {
         route: '/p/[slug]',
@@ -274,6 +277,12 @@ describe('the address book of the shapes of a site', () => {
         samples: ['a', 'b', 'd'].map((id) => ({
           path: `/p/${id}`,
           named: ['authors/jo', `products/${id}`],
+          // What getStaticPaths read counts as read too.
+          read: [
+            'authors/jo',
+            ...['a', 'b', 'c', 'd'].map((x) => `products/${x}`),
+          ],
+          shows: [],
         })),
       },
     ]);
@@ -428,8 +437,8 @@ describe('the address book of the shapes of a site', () => {
     });
     const book = await site.book();
     expect(book.routes[0]!.samples).toStrictEqual([
-      { path: '/blog/a', named: [] },
-      { path: '/blog/b', named: [] },
+      { path: '/blog/a', named: [], read: ['blog/a', 'blog/b'], shows: [] },
+      { path: '/blog/b', named: [], read: ['blog/a', 'blog/b'], shows: [] },
     ]);
     expect(book.addresses.map(({ own }) => own)).toStrictEqual([
       undefined,
@@ -476,12 +485,19 @@ describe('the address book of the shapes of a site', () => {
       {
         route: '/',
         pages: 1,
-        samples: [{ path: '/docs', named: ['parts/hero'] }],
+        samples: [
+          {
+            path: '/docs',
+            named: ['parts/hero'],
+            read: ['parts/hero'],
+            shows: [],
+          },
+        ],
       },
       {
         route: '/about',
         pages: 1,
-        samples: [{ path: '/docs/about', named: [] }],
+        samples: [{ path: '/docs/about', named: [], read: [] }],
       },
     ]);
   });

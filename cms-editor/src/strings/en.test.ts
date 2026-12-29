@@ -27,7 +27,7 @@ describe('en', () => {
 
   it('has the texts of the public image widget, exactly', () => {
     expect(en.chooseImage).toBe('Choose image');
-    expect(en.useWebAddress).toBe('Use a web address');
+    expect(en.webAddressLabel).toBe('Web address');
     expect(en.copyPath).toBe('Copy path');
     expect(en.pathCopied).toBe('Path copied');
     expect(en.pathCopyFailed).toBe(
@@ -38,7 +38,6 @@ describe('en', () => {
     expect(en.openExternalNamed('cdn.example.com')).toBe(
       'Open the image on cdn.example.com in a new tab',
     );
-    expect(en.webAddressLabel).toBe('Web address');
     expect(en.useAddress).toBe('Use this address');
     expect(en.cancel).toBe('Cancel');
     expect(en.pickerTitle).toBe('Choose an image');

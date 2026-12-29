@@ -63,17 +63,21 @@ export function fieldsInAddresses(
   });
 }
 
+/** The markers in a text, in lower case: a site may change the case of a value. */
+export function markersIn(text: string): string[] {
+  return (text.match(/xcms[0-9a-z]+x/gi) ?? []).map((marker) =>
+    marker.toLowerCase(),
+  );
+}
+
 /** The markers of earlier renders of one request that the page shows, each with its field. All renders of a request show
  *  the same documents, so such a marker still stands where its field is. Case is ignored, as the page's search does. */
 export function keptMarkers(
   earlier: ReadonlyMap<string, ProbeToken>,
   html: string,
 ): Record<string, ProbeToken> {
-  const shown = (html.match(/xcms[0-9a-z]+x/gi) ?? []).map((marker) =>
-    marker.toLowerCase(),
-  );
   return Object.fromEntries(
-    shown.flatMap((marker) => {
+    markersIn(html).flatMap((marker) => {
       const field = earlier.get(marker);
       return field === undefined ? [] : [[marker, field]];
     }),

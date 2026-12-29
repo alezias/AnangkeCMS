@@ -385,6 +385,10 @@ export function createContentApi(deps: ContentApiDeps) {
       document: key,
       named,
     });
+    if (context.probeState.values !== undefined) {
+      context.probed.set(key, entry);
+      return entry;
+    }
     const out = { ...entry, data: replaced.data, [PROBED]: true };
     if (replaced.body !== undefined) out.body = replaced.body;
     context.probed.set(key, out);

@@ -536,8 +536,10 @@ the pages read. It is built once, when the node has nothing else to do.
 - `GET /__preview/addresses` answers the book: `state` (`building`, `complete`,
   or `unavailable` for a bundle built before it and for a node with no memory
   for it), `addresses` (`{ path, route, own? }`), `routes`
-  (`{ route, pages, samples }`, where a sample is `{ path, named }`) and `failed`
-  (the routes that could not be listed, whose addresses are missing).
+  (`{ route, pages, samples }`, where a sample is `{ path, named, read?, shows? }`:
+  the documents the page read, and those of them it shows), `failed` (the routes
+  that could not be listed, whose addresses are missing) and `searched`
+  ([which page shows a document](#which-page-shows-a-document)).
 - `POST /__preview/addresses` takes a render's body and answers
   `{ addresses }`: where the documents of its drafts are shown. A new or renamed
   entry gets its address from the site's own `getStaticPaths`.
@@ -550,6 +552,34 @@ are rendered on demand), `/404`, `/500` and fallback routes are not listed; a
 fixed address with `prerender = false`, such as `/contact`, is listed. A document that the `param` rule finds at one address
 and `props` or `read` find at another is dropped from the first: the page of a
 tag is not every page with its id in the URL.
+
+#### Which page shows a document
+
+The sampled pages are rendered plain first, the pages of a fixed address before
+the others and `/` before them. Then, one page at a time in the same order, a
+page is rendered again with markers when it read a document that no address is
+about and no page is yet known to show; this stops when none is left. A page
+shows a document when one of its markers is in the `body`: in its text, in a
+placeholder, in the value of an input a person reads, or in the address of an
+image (`render/page-shows.ts`). `head`, `script`, `style`, `template`,
+`noscript`, comments, `href`, `alt`, `title` and `aria-label` do not count; a
+closed drawer and text for a screen reader do. An island with `client:only` has
+no HTML in the render, so a marker in its `props` counts. When the marker render
+of a page fails or runs out of markers, or gave no marker to a field of a
+document no page is yet known to show (a field build code reads, an image path
+in a JSON data file, a field left out so that the page renders), the page is
+rendered once more without markers and searched for the values of the documents
+it read; this render has no cap and leaves no text out, and a value under 4
+characters is ignored, as it turns up by chance. Such a document that no page
+shows costs a second render of every sampled page that reads it.
+
+`shows` is absent on a sample that was not looked at. `searched` is `true` once
+the search is over; until then, and in an `unavailable` book, a document with no
+page is one that is not known yet.
+
+For this the worker's render takes `shows: true` in its body (with `probe`, the
+markers; without it, the values), and each of these renders runs in a worker of
+its own unless the site keeps no state.
 
 The book never delays a render or a start. Its jobs run in a worker of their
 own, at the lowest process priority, during an editing session, once no render

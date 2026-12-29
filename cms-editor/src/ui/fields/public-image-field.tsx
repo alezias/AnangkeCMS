@@ -2,9 +2,10 @@
 // read-only text with a copy button, and the ways to change it: choose an image of the site's `public/` folder, use a
 // web address (`https://` only), or clear it. A local path is never typed. An external address shows its host, a badge
 // and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { hostOf, kindOf, webAddressOf } from '../../model/public-images.ts';
+import { Icon } from '../icons.tsx';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { PublicImagePicker } from './public-image-picker.tsx';
@@ -33,6 +34,66 @@ export function PublicImageField(props: FieldProps) {
   const [address, setAddress] = useState('');
   const [refused, setRefused] = useState(false);
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+  const choose = useRef<HTMLButtonElement>(null);
+  // A list of single images draws the row's buttons at the end of the field, and its Remove is the one: the field has no
+  // Clear or copy icon of its own there. Its whole path is in the tooltip of the path line.
+  const inList = props.rowEnd !== undefined;
+  const clearable = !inList && canClearImage(props.value, cleared);
+
+  const clear = () => {
+    setCopy('idle');
+    props.onChange(cleared);
+    // The Clear icon goes when the field is empty, so the focus moves to Choose image, which stays.
+    choose.current?.focus();
+  };
+  const copyButton =
+    text === '' || inList ? undefined : (
+      <button
+        type="button"
+        class="btn-icon image-icon"
+        aria-label={strings.copyPath}
+        data-tip={strings.copyPath}
+        onClick={() => {
+          void copied(text).then((done) => setCopy(done ? 'done' : 'failed'));
+        }}
+      >
+        <Icon name="copy" />
+      </button>
+    );
+  const clearButton = clearable ? (
+    <button
+      type="button"
+      class="btn-icon-danger image-icon"
+      aria-label={strings.clearImage}
+      data-tip={strings.clearImage}
+      disabled={props.disabled}
+      onClick={clear}
+    >
+      <Icon name="trash" />
+    </button>
+  ) : undefined;
+  // The path of a local image is one line, cut at its start so the file name stays in view; the whole is in the tooltip.
+  // An external address outside a list shows its badge, host and link. In a list it is the host alone, as the link, cut
+  // at its end; the whole address is in the tooltip.
+  const line =
+    kind === 'external' ? (
+      <p class="external" data-tip={text}>
+        {!inList && <span class="badge">{strings.externalImage}</span>}
+        {!inList && <span class="host">{hostOf(text)}</span>}
+        <a
+          href={text}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={strings.openExternalNamed(hostOf(text) ?? '')}
+        >
+          {inList ? hostOf(text) : strings.openExternal}
+        </a>
+      </p>
+    ) : text === '' ? undefined : (
+      <p class="path" data-tip={text}>
+        <bdi>{text}</bdi>
+      </p>
+    );
 
   const useAddress = () => {
     const typed = webAddressOf(address);
@@ -68,42 +129,21 @@ export function PublicImageField(props: FieldProps) {
             onError={thumbnailHint.onError}
           />
         )}
-        <div>
-          {kind === 'external' && (
-            <p class="external">
-              <span class="badge">{strings.externalImage}</span>{' '}
-              <span class="host">{hostOf(text)}</span>{' '}
-              <a
-                href={text}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={strings.openExternalNamed(hostOf(text) ?? '')}
-              >
-                {strings.openExternal}
-              </a>
-            </p>
+        {/* The group names the field, so its buttons need not repeat it. The label's `for` points at Choose image; its own
+            name stays the plain action, which is what the user sees. */}
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
+        <div role="group" aria-label={props.label}>
+          {(line !== undefined || clearButton !== undefined) && (
+            <div class="image-line">
+              {line}
+              {copyButton}
+              {clearButton}
+            </div>
           )}
-          {text !== '' && (
-            <p class="value">
-              <span class="path">{text}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  void copied(text).then((done) =>
-                    setCopy(done ? 'done' : 'failed'),
-                  );
-                }}
-              >
-                {strings.copyPath}
-              </button>
-            </p>
-          )}
-          {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the first button; its own
-              name stays the plain action, which is what the user sees. */}
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
-          <div class="actions" role="group" aria-label={props.label}>
+          <div class="actions">
             <button
               id={props.id}
+              ref={choose}
               type="button"
               aria-label={strings.chooseImage}
               aria-describedby={describedByOf(props)}
@@ -119,17 +159,7 @@ export function PublicImageField(props: FieldProps) {
               aria-expanded={typing}
               onClick={() => (typing ? closeAddress() : setTyping(true))}
             >
-              {strings.useWebAddress}
-            </button>
-            <button
-              type="button"
-              disabled={props.disabled || !canClearImage(props.value, cleared)}
-              onClick={() => {
-                setCopy('idle');
-                props.onChange(cleared);
-              }}
-            >
-              {strings.clearImage}
+              {strings.webAddressLabel}
             </button>
           </div>
         </div>

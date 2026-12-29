@@ -126,16 +126,26 @@ async function editorOf(server: unknown, revision = 'r1') {
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The Clear button of the field with this label: the one of a list item is found by the item's label. */
-function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
+/** The Clear icon of the field with this label, or undefined when the field has none: an empty field has no row of its own.
+ *  The one of a list item is found by the item's label. */
+function clearIn(
+  root: HTMLElement,
+  label: string,
+): HTMLButtonElement | undefined {
   const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
     (item) =>
       item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
       label,
   );
-  const found = [...(field?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent === 'Clear',
+  return [...(field?.querySelectorAll('button') ?? [])].find(
+    (button) =>
+      (button.getAttribute('aria-label') ?? button.textContent) === 'Clear',
   );
+}
+
+/** The Clear icon of the field with this label. */
+function clearOf(root: HTMLElement, label: string): HTMLButtonElement {
+  const found = clearIn(root, label);
   if (found === undefined) throw new Error(`no Clear for ${label}`);
   return found;
 }
@@ -168,15 +178,18 @@ const LABELS = [
   'Art',
 ];
 
+/** The fields with a Clear icon of their own: a list item has the row's Remove instead. */
+const CLEARABLE = LABELS.filter((label) => label !== 'Photos 1');
+
 async function clearAll(root: HTMLElement): Promise<void> {
-  for (const label of LABELS) {
+  for (const label of CLEARABLE) {
     clearOf(root, label).click();
     await settled();
   }
 }
 
 describe('DocumentForm: Clear on an image field', () => {
-  it('takes an optional key away, writes null for a nullable one, and the empty text for a required one and a list item', async () => {
+  it('takes an optional key away, writes null for a nullable one, and the empty text for a required one; a list item has no Clear', async () => {
     localStorage.clear();
     const { root, session } = await editorOf(FULL);
     await clearAll(root);
@@ -185,11 +198,12 @@ describe('DocumentForm: Clear on an image field', () => {
       maybePath: null,
       needed: '',
       neededPath: '',
-      photos: [''],
+      photos: ['../d.png'],
       hero: { title: 'T' },
     });
+    // The emptied fields have no Clear icon, and a list item never has one: the row shows Upload or Choose alone.
     for (const label of LABELS)
-      expect(clearOf(root, label).disabled, label).toBe(true);
+      expect(clearIn(root, label), label).toBeUndefined();
   });
 
   it('repairs an empty text already in the file: the optional key is taken away', async () => {
@@ -198,7 +212,7 @@ describe('DocumentForm: Clear on an image field', () => {
     for (const label of ['Cover', 'Picture', 'Maybe', 'Maybe path', 'Art'])
       expect(clearOf(root, label).disabled, label).toBe(false);
     for (const label of ['Needed', 'Needed path', 'Photos 1'])
-      expect(clearOf(root, label).disabled, label).toBe(true);
+      expect(clearIn(root, label), label).toBeUndefined();
     clearOf(root, 'Cover').click();
     clearOf(root, 'Art').click();
     await settled();
@@ -277,7 +291,7 @@ describe('DocumentForm: Clear on an image field', () => {
 describe('DocumentForm: the address of an upload', () => {
   /** Every value the form shows as text, in the order of the form: the text before any button in the value. */
   const allShown = (root: HTMLElement): (string | null | undefined)[] =>
-    [...root.querySelectorAll('p.value')].map(
+    [...root.querySelectorAll('.image-line > p')].map(
       (item) => item.firstChild?.textContent,
     );
 
@@ -288,7 +302,7 @@ describe('DocumentForm: the address of an upload', () => {
         item.querySelector('.label, .row-mark')?.firstChild?.textContent ===
         label,
     );
-    return [...(field?.querySelectorAll('p.value') ?? [])].map(
+    return [...(field?.querySelectorAll('.image-line > p') ?? [])].map(
       (item) => item.textContent,
     );
   };
