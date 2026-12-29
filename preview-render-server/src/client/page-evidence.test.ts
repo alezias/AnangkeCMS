@@ -382,6 +382,35 @@ describe('evidenceOf', () => {
       ]);
     });
 
+    it('is found also when it stands before the position that holds', () => {
+      const found = compared(
+        '<main><div><h1 id="title">Heron</h1></div></main><footer><span id="crumb">Heron</span></footer>',
+        '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main><footer><span>xcms1x Heron</span></footer></body>',
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is not looked for when only a label of the field holds', () => {
+      const found = compared(
+        '<nav><img id="crumb" alt="Heron"></nav><main><div><h1>Heron</h1></div></main>',
+        MARKED.replace('<span>xcms1x Heron</span>', '<img alt="xcms1x Heron">'),
+      );
+      expect(shownOf(found)).toEqual([['crumb', false]]);
+    });
+
+    it('is left to the search of the whole page when no position holds', () => {
+      const marked =
+        '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+      const alone = (main: string) =>
+        shownOf(compared(`<main>${main}</main>`, marked));
+      // One element has the tag, and the text stands twice.
+      expect(alone('<h1>Heron</h1><b>Heron</b>')).toEqual([]);
+      expect(alone('<b id="other">Heron</b>')).toEqual([['other', true]]);
+    });
+
     it('takes no element that shows the field already', () => {
       const marked =
         '<body><nav><span>xcms1x Heron</span></nav><main><div><span>xcms1x Heron</span><p>xcms2x Main</p></div></main></body>';
@@ -454,11 +483,11 @@ describe('evidenceOf', () => {
       ['no text of its own', '<h1></h1>', '<h1>xcms1x</h1>', 'string'],
     ] as const)('is not looked for when it is %s', (_, page, marked, kind) => {
       const found = compared(
-        `<main><div>${page}</div></main>`,
-        `<body><main><div>${marked}<p>xcms2x Main</p></div></main></body>`,
+        `${CRUMB}<main><div>${page}</div></main>`,
+        `<body><nav><span>xcms1x Heron</span></nav><main><div>${marked}<p>xcms2x Main</p></div></main></body>`,
         { xcms1x: token(['name'], kind), xcms2x: token(['mooring']) },
       );
-      expect(found.evidence).toEqual([]);
+      expect(shownOf(found)).toEqual([['crumb', false]]);
     });
 
     it('reads the elements of the page once, however many positions are lost', () => {

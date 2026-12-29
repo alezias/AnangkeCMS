@@ -127,7 +127,7 @@ export function evidenceOf(
   const head: Field[] = [];
   const markdown = new Set<string>();
   const bodies: Body[] = [];
-  /** The text positions that no longer hold, each to be looked for on its own. */
+  /** The text positions that no longer hold, beside one of their token that does: each is looked for on its own. */
   const lost: (Field & { kind: ProbeKind; locator: Locator })[] = [];
   let elements: Element[] | undefined;
   const all = (): Element[] =>
@@ -142,17 +142,19 @@ export function evidenceOf(
     if (entry.frontmatter || isBody) markdown.add(document);
     if (isHead) head.push({ document, path });
     let found = false;
+    let foundText = false;
+    const lostTexts: Locator[] = [];
     for (const locator of locators) {
+      const isText = !locator.attribute && !locator.presence;
       const holder = resolveLocator(doc, locator, childrenOf);
       if (!holder || !trusted(holder, locator, entry)) {
         if (holder) doubted.push({ document, path, element: seenOf(holder) });
-        const isText = !locator.attribute && !locator.presence;
-        if (isText && (kind === 'string' || kind === 'link'))
-          lost.push({ document, path, kind, locator });
+        if (isText) lostTexts.push(locator);
         continue;
       }
       const element = seenOf(holder);
       found = true;
+      foundText ||= isText;
       const { presence = 'text', attribute } = locator;
       if (isBody && !attribute)
         bodies.push({ document, path, element, list: entry.list });
@@ -167,8 +169,13 @@ export function evidenceOf(
           isUnused(holder, doc.defaultView as Window) && { unused: true }),
       });
     }
+    if (kind !== 'string' && kind !== 'link') continue;
+    // Positions come in page order: a lost one can stand before the one that holds.
+    if (foundText)
+      for (const locator of lostTexts)
+        lost.push({ document, path, kind, locator });
     // A text that is on the page once is found wherever it stands.
-    if (found || (kind !== 'string' && kind !== 'link')) continue;
+    if (found) continue;
     const [element, other] = find(shown);
     if (element && !other)
       evidence.push({
@@ -185,8 +192,8 @@ export function evidenceOf(
     if (field)
       evidence.push({ ...field, element, presence: 'text', source: 'mark' });
   }
-  // Also when another position of the field holds: a template that compares a value draws another shape around one
-  // place in the marker render, and leaves the others as they are.
+  // A template that compares a value draws another shape around one place in the marker render, and leaves the others
+  // as they are.
   const twinsOf = twinFinder(all);
   for (const { document, path, kind, locator } of lost) {
     const [element, other] = twinsOf(kind, locator).filter(
