@@ -12,5 +12,5 @@ fix. We cannot promise a fixed response time yet.
 
 ## Supported versions
 
-The project is pre-release. Only the latest commit on `main` is supported, and
-fixes go there.
+The project is young. Fixes go to `main` and into the next release. Earlier
+releases, `v0.1.0` and `v0.1.0-alpha.1` included, do not get fixes of their own.
