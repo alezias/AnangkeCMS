@@ -985,6 +985,13 @@ describe('the mark of the end of a body', () => {
     ['its title below', 'Text.\n\n[a]: /url\n  "Title"', 'Text.'],
     ['its address below', 'Text.\n\n[a]:\n/url', 'Text.'],
     ['a heading with a line under it', 'Text.\n\nTitle\n---', 'Title'],
+    ['a heading with a line under it in a quote', '> Title\n> ---', '> Title'],
+    ['such a heading in a nested quote', '> > Title\n> > ===', '> > Title'],
+    ['such a heading in a list', '- Title\n  ---', '- Title'],
+    ['a second paragraph of a list item', '- a\n\n    more', 'more'],
+    ['a nested item behind four spaces', '- a\n    - b', '- b'],
+    ['a nested item behind a tab', '- a\n\t- b', '- b'],
+    ['a task that looks like an item', '- [ ] - b', '- [ ] - b'],
     ['a comment', 'Text.\n\n<!-- note -->', 'Text.'],
     ['a long comment', 'Text.\n\n<!--\nnote\n-->', 'Text.'],
     ['a directive', ':::note\nHeld.\n:::', 'Held.'],
@@ -1015,8 +1022,48 @@ describe('the mark of the end of a body', () => {
     ['an open link', 'Some [link]('],
     ['an open expression', 'Some {a'],
     ['a line break', 'Broken\\\n    here'],
+    ['a rule in a quote', '> ---'],
+    ['a rule of stars in a quote', '> ***'],
+    ['a rule in a nested quote', '> > ___'],
+    ['a rule in a list', '- ---'],
+    ['a rule of stars in a list', '1. ***'],
+    ['a rule in a quote in a list', '- > ---'],
+    ['code in a quote', '>     code'],
+    ['a closed heading in a quote', '> ## Two ##'],
+    ['the title of a definition in a quote', '> [a]: /url\n> "Title"'],
+    ['a definition in a list', '- [a]: /url'],
+    ['a comment in a list', '- <!-- note -->'],
+    ['a table in a list', '- | a |\n  |---|\n  | 1 |'],
+    ['an export with blank lines', 'export const a = {\n  b: 1,\n\n  c: 2,\n}'],
+    [
+      'an export with a comparison and a bracket in a string',
+      'export const a = {\n  b: 1 > 0,\n\n  c: "}",\n}',
+    ],
+    ['a function with blank lines', 'export function f() {\n\n  return 1\n}'],
+    ['a template string with blank lines', 'export const a = `b\n\nc`'],
+    ['an import with blank lines', "import {\n  a,\n\n  b,\n} from './a'"],
+    ['an expression with blank lines', '{\n\n  a\n\n}'],
+    ['a comment of MDX with blank lines', '{/* a\n\n}\n\nb */}'],
+    [
+      'a component with blank lines',
+      '<Box a={{\n  b: 1 > 0,\n\n  c: 2,\n}} />',
+    ],
+    ['a component with a blank line in its tag', '<Box\n  a="1"\n\n/>'],
   ])('is before %s, which shows more', (_label, after) => {
     expect(marked(`Text.\n\n${after}`)).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a rule further in', '- a\n    - > ---', '- a'],
+    [
+      'a fence in a nested list',
+      '- a\n    - ```\n      code\n      ```',
+      '- a',
+    ],
+    ['dashes after a line that goes on in a quote', '> a\nb\n---', 'b'],
+    ['a rule in an item under a heading', 'a\n- ---', 'a'],
+  ])('shows more after %s', (_label, body, line) => {
+    expect(marked(body)).toStrictEqual([line, 'more']);
   });
 
   it('takes a row of dashes under a line of a list for a rule', () => {
@@ -1128,6 +1175,12 @@ describe('the mark of the end of a body', () => {
     ['a list, a fence and a quote', '- one\n- two\n\n```\na\n```\n\n> three'],
     ['a table and a line break', '| a |\n|---|\n| b |\n\nBroken  \nline'],
     ['a heading with a line under it', 'Title\n===\n\n[a]: /url'],
+    ['a rule in a quote', '> Quote\n>\n> ---'],
+    ['a rule of stars in a quote', '> Quote\n>\n> ***'],
+    ['a heading with a line under it in a quote', '> Title\n> ---'],
+    ['a rule in a list', '- a\n- ---'],
+    ['rules at every depth', '> - a\n>\n>   ---\n> - > ***\n\n1. ___'],
+    ['nested items behind spaces and a tab', '- a\n    - b\n\t\t- c'],
   ])('leaves %s as the elements they are', async (_label, body) => {
     const processor = await createMarkdownProcessor({ syntaxHighlight: false });
     const tagsOf = async (markdown: string) =>
@@ -1140,6 +1193,77 @@ describe('the mark of the end of a body', () => {
       await tagsOf(body),
     );
   });
+
+  it('changes no element with any line that cannot take it, in quotes and lists at any depth', async () => {
+    const processor = await createMarkdownProcessor({ syntaxHighlight: false });
+    const render = async (markdown: string) =>
+      (await processor.render(markdown, { frontmatter: {} })).code
+        .replace(/ id="[^"]*"/g, '')
+        .replace(/\s+/g, ' ');
+    const lines = [
+      '---',
+      '***',
+      '___',
+      'Title\n---',
+      'Title\n===',
+      'Title\n-',
+      '## Two ##',
+      '```\ncode\n```',
+      '    code',
+      '| a |\n|---|\n| 1 |',
+      'a | b\n--|--\n1 | 2',
+      '<div>\nheld\n</div>',
+      '<!--\nnote\n-->',
+      '[r]: /url\n"Title"',
+      '[r]:\n/url',
+      '[^1]: Foot.',
+      '![a](/a.png)',
+      '[t](/u)',
+      '[!NOTE]\nHeld.',
+      'Broken\\\n    here',
+      '$$\nx\n$$',
+      '[link](\n/url)',
+    ];
+    const inside = (first: string, rest: string) => (body: string) =>
+      body
+        .split('\n')
+        .map((line, i) => (i ? rest : first) + line)
+        .join('\n');
+    const quote = inside('> ', '> ');
+    const item = inside('- ', '  ');
+    const nested = [
+      quote,
+      item,
+      inside('1. ', '   '),
+      inside('- [ ] ', '  '),
+      inside('- a\n    - ', '      '),
+      inside('- a\n\t- ', '\t  '),
+      inside('- a\n\n  ', '  '),
+      inside('> a\n>\n> ', '> '),
+    ];
+    const containers = [
+      (body: string) => body,
+      ...nested,
+      ...nested.flatMap((outer) =>
+        [quote, item].map((held) => (body: string) => outer(held(body))),
+      ),
+    ];
+    const changed: string[] = [];
+    for (const wrap of containers)
+      for (const line of lines) {
+        const body = `Text.\n\n${wrap(line)}`;
+        const probed = probedMarkdownBody(body).body;
+        const [live, marks] = [await render(body), await render(probed)];
+        if (
+          live !==
+          marks.replace(/ ?xcms\w+?x ?/g, (token) =>
+            token.startsWith(' ') && token.endsWith(' ') ? ' ' : '',
+          )
+        )
+          changed.push(body);
+      }
+    expect(changed).toStrictEqual([]);
+  }, 60_000);
 });
 
 describe('the token cap', () => {
