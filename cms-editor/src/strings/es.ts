@@ -391,7 +391,7 @@ export const es: Strings = {
   uploadingImage: 'Subiendo la imagen…',
   newImageNotSaved: 'Imagen nueva, aún sin guardar',
   chooseImage: 'Elegir imagen',
-  useWebAddress: 'Usar una dirección web',
+  useWebAddress: 'Dirección web',
   copyPath: 'Copiar ruta',
   pathCopied: 'Ruta copiada',
   pathCopyFailed: 'No se pudo copiar la ruta. Selecciónala y cópiala tú.',

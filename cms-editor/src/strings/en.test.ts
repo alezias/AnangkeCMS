@@ -27,7 +27,7 @@ describe('en', () => {
 
   it('has the texts of the public image widget, exactly', () => {
     expect(en.chooseImage).toBe('Choose image');
-    expect(en.useWebAddress).toBe('Use a web address');
+    expect(en.useWebAddress).toBe('Web address');
     expect(en.copyPath).toBe('Copy path');
     expect(en.pathCopied).toBe('Path copied');
     expect(en.pathCopyFailed).toBe(

@@ -2332,6 +2332,7 @@ footer select:hover {
 
 .field .image-row > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   gap: 0.25rem;
   min-width: 0;
@@ -2350,8 +2351,8 @@ footer select:hover {
     repeating-conic-gradient(#c4c4c4 0 25%, #cdcdcd 0 50%) 0 0 / 1rem 1rem;
 }
 
-/* The public image widget: the path in a quiet line with its copy button, the actions in a wrapping row, and the
-   picker, where the one bold thing is the grid of square thumbnails. */
+/* The image widgets: the picker, where the one bold thing is the grid of square thumbnails, and the buttons of the fields,
+   in a wrapping row under the first one. */
 .field .value {
   display: flex;
   flex-wrap: wrap;
@@ -2367,12 +2368,52 @@ footer select:hover {
   text-overflow: ellipsis;
 }
 
-.field .value .path {
+/* The first row of an image field: its path or file name, then the copy and Clear icons. The row is one line. A path is cut
+   at its start, so the file name stays in view, and the whole is in its tooltip; the text is set right to left, and its own
+   run inside is left to right, so the cut falls at the start and the punctuation keeps its order. */
+.field .image-line {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+
+.field .image-line > * {
+  flex: none;
+}
+
+.field .image-line > .path,
+.field .image-line > .value,
+.field .image-line > .external {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field .image-line > .path {
+  direction: rtl;
+  text-align: left;
   font-family: ui-monospace, monospace;
   font-size: 0.8125rem;
   color: var(--ink-muted);
+}
+
+.field .image-line > .external {
+  flex-wrap: nowrap;
+}
+
+.field .image-line .external > a {
+  flex: none;
+}
+
+.field .image-line .external .host {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .field .external {
