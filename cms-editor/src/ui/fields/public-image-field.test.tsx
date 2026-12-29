@@ -542,7 +542,7 @@ describe('PublicImageField: the two rows', () => {
     expect(root.querySelector('.path bdi')?.textContent).toBe(long);
   });
 
-  it('draws the copy icon after the two buttons in a list of single images, where the row has the Remove, with no Clear', () => {
+  it('draws no copy icon and no Clear in a list of single images, where the row has the Remove, and only the two buttons', () => {
     const root = mount(
       propsOf({
         value: '/images/a.png',
@@ -550,10 +550,42 @@ describe('PublicImageField: the two rows', () => {
       }),
     );
     expect(root.querySelector('.image-line .btn-icon')).toBeNull();
+    expect(hasButton(root, 'Copy path')).toBe(false);
     expect(hasButton(root, 'Clear')).toBe(false);
     expect(
       [...root.querySelectorAll('button')].map((item) => nameOf(item)),
-    ).toStrictEqual(['Choose image', 'Web address', 'Copy path']);
+    ).toStrictEqual(['Choose image', 'Web address']);
+  });
+
+  it('shows only the host of a web image in a list, as the link that opens it, with its whole address in the tooltip', () => {
+    const web = 'https://cdn.example.com:8443/photos/a.png?v=2';
+    const root = mount(propsOf({ value: web, rowEnd: <u class="buttons" /> }));
+    expect(root.querySelector('.badge')).toBeNull();
+    expect(root.querySelector('.host')).toBeNull();
+    expect(root.querySelectorAll('a')).toHaveLength(1);
+    const link = root.querySelector('a');
+    expect(link?.textContent).toBe('cdn.example.com:8443');
+    expect(link?.getAttribute('href')).toBe(web);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('aria-label')).toBe(
+      'Open the image on cdn.example.com:8443 in a new tab',
+    );
+    expect(root.querySelector('.external')?.getAttribute('data-tip')).toBe(web);
+  });
+
+  it('names the host link of a web image in a list in Spanish', () => {
+    const root = mount(
+      propsOf({
+        value: 'https://cdn.example.com:8443/photos/a.png?v=2',
+        rowEnd: <u class="buttons" />,
+        strings: es,
+      }),
+    );
+    expect(root.querySelector('a')?.textContent).toBe('cdn.example.com:8443');
+    expect(root.querySelector('a')?.getAttribute('aria-label')).toBe(
+      es.openExternalNamed('cdn.example.com:8443'),
+    );
   });
 
   it('keeps the Clear icon of a required field, and draws only the two buttons of an empty one', () => {

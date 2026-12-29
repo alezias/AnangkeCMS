@@ -2392,8 +2392,8 @@ footer select:hover {
   white-space: nowrap;
 }
 
-/* A path and a file name are cut at their end. The external line is not cut as a whole, so the focus ring of its link is not
-   clipped: only its host is cut. */
+/* A file name is cut at its end and a path at its start. The external line is not cut as a whole, so the focus ring of its
+   link is not clipped: only its host is cut, and in a list the link is. */
 .field .image-line > .path,
 .field .image-line > .value {
   overflow: hidden;
@@ -2480,16 +2480,20 @@ footer select:hover {
   align-items: center;
 }
 
-/* The buttons of an image in a list are small pills, as in the design, and its copy icon is as narrow as the design's, so the
-   three of them fit on one line at the default width. */
+/* The buttons of an image in a list are narrower than the default ones, so that the two of them fit on one line in Spanish at
+   the default panel width. */
 .list-row.inline > .row-field:has(.image-row) .actions button {
-  min-height: 1.75rem;
   padding: 0.25rem 0.375rem;
-  font-size: 0.8125rem;
 }
 
-.list-row.inline > .row-field:has(.image-row) .actions .btn-icon {
-  width: 1.625rem;
+/* In a list the web image's link is its host alone: it is cut at its end, and its whole address is in the tooltip. The cut is on
+   the link, whose focus ring is drawn outside its box, so the ring is not clipped. */
+.list-row.inline > .row-field:has(.image-row) .image-line .external > a {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .list-row.inline > .row-field:has(.image-row) .field-description,

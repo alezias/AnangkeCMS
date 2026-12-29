@@ -1,9 +1,10 @@
 // Browser. Chromium opens the editor at /editor/ on cms.localhost, opens the first item of the services block of
 // landing/long, and checks the images of its list, which are single images: each image is its picture beside a row of its
 // name with the row's buttons, and a row of its buttons, with the tips of a long path or address kept inside the window and
-// the focus ring of the Open link drawn. With IMAGE_FIELD_CAPTURES set to a folder, it also saves screenshots of the list
-// in both themes, in Spanish, and of a web image. The texts are the English ones of cms-editor/src/strings/en.ts; this test
-// does not import cms-editor (a cms-server test never does).
+// the focus ring of the web link drawn. In a list the copy icon is not drawn, and a web image is its host alone, as a link.
+// With IMAGE_FIELD_CAPTURES set to a folder, it also saves screenshots of the list with a web image in it, in both themes,
+// in English and Spanish. The texts are the English ones of cms-editor/src/strings/en.ts, and the Spanish button names are
+// those of cms-editor/src/strings/es.ts; this test does not import cms-editor (a cms-server test never does).
 import {
   type Browser,
   chromium,
@@ -64,9 +65,13 @@ async function openFirstService(
   page: Page,
   cmsOrigin: string,
   previewOrigin: string,
+  language?: 'es',
 ): Promise<Locator> {
   await page.goto(`${cmsOrigin}/editor/`);
   await renderedAt(page, '/').waitFor({ state: 'attached' });
+  if (language !== undefined) {
+    await page.locator('footer select').selectOption(language);
+  }
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
   }, PATH);
@@ -94,6 +99,27 @@ function imageRowsOf(item: Locator): Locator {
     .filter({ has: item.page().locator('.image-row') });
 }
 
+/** The list that holds the image rows of one item. */
+function listOf(item: Locator): Locator {
+  return imageRowsOf(item)
+    .first()
+    .locator(
+      'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " list-rows ")][1]',
+    );
+}
+
+/** Chooses a picture into the second row of the images, and a web address into the third. */
+async function changeImages(item: Locator): Promise<void> {
+  await chooseImage(
+    imageRowsOf(item).nth(1).getByRole('button', { name: 'Choose image' }),
+    SLIDE,
+  );
+  const web = imageRowsOf(item).nth(2);
+  await web.getByRole('button', { name: 'Web address' }).click();
+  await web.locator('input[type="url"]').fill(WEB);
+  await web.getByRole('button', { name: 'Use this address' }).click();
+}
+
 describe('The images of a list of single images, at /editor/ on the CMS origin', () => {
   it('draws each image as its picture beside its name and its row end, with its buttons under them at the default panel width', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
@@ -105,6 +131,9 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
         await browserExpect(image.getByRole('group')).toHaveAccessibleName(
           /\S/,
         );
+        await browserExpect(
+          image.getByRole('button', { name: 'Copy path' }),
+        ).toHaveCount(0);
         const measured = await image.evaluate((row) => {
           const box = (selector: string) => {
             const found = row.querySelector(selector);
@@ -165,6 +194,26 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
         await image.getByRole('button', { name: 'Use this address' }).click();
         const external = image.locator('.image-line > .external');
         await browserExpect(external).toBeVisible();
+        // In a list the web image is its host alone, as the link, with no badge; its whole address is in the tip.
+        await browserExpect(external.getByRole('link')).toHaveText(
+          'cdn.example.com',
+        );
+        await browserExpect(external.locator('.badge')).toHaveCount(0);
+        await browserExpect(external).toHaveAttribute('data-tip', WEB);
+        // The host is cut at its end, on the link itself, so the ring of the link is not clipped by its line.
+        const cut = await external.getByRole('link').evaluate((link) => {
+          const style = getComputedStyle(link);
+          return {
+            overflow: style.overflow,
+            textOverflow: style.textOverflow,
+            whiteSpace: style.whiteSpace,
+          };
+        });
+        expect(cut).toStrictEqual({
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        });
         await external.hover();
         // The tip wraps (its text is not on one line), and the line does not clip the focus ring of the link.
         const tip = await external.evaluate((element) => ({
@@ -191,8 +240,42 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
     });
   }, 180_000);
 
+  it('keeps the two buttons of an image on one line in Spanish at the default width, with the system fonts', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const item = await openFirstService(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          'es',
+        );
+        const image = imageRowsOf(item).first();
+        await browserExpect(
+          image.getByRole('button', { name: 'Elegir imagen' }),
+        ).toBeVisible();
+        await browserExpect(
+          image.getByRole('button', { name: 'Dirección web' }),
+        ).toBeVisible();
+        // The test font is wider, so the buttons may take a line each there.
+        if (!testFontEnabled()) {
+          const tops = await image
+            .locator('.actions button')
+            .evaluateAll((buttons) =>
+              buttons.map((button) => button.getBoundingClientRect().top),
+            );
+          expect(tops).toHaveLength(2);
+          expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it.skipIf(CAPTURE_DIR === undefined)(
-    'saves the images of the services list: one row changed, in both themes and in Spanish, and a web image',
+    'saves the images of the services list with a web image in it, in both themes and in English and Spanish',
     async () => {
       await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
         const light = await browserOf().newContext();
@@ -205,37 +288,14 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
             cmsOrigin,
             previewOrigin,
           );
-          const changed = imageRowsOf(item).nth(1);
-          await chooseImage(
-            changed.getByRole('button', { name: 'Choose image' }),
-            SLIDE,
-          );
-          const list = changed.locator(
-            'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " list-rows ")][1]',
-          );
+          await changeImages(item);
+          const list = listOf(item);
           await list.screenshot({
             path: `${CAPTURE_DIR}/services-list-light.png`,
           });
           await lightPage.locator('footer select').selectOption('es');
           await list.screenshot({
             path: `${CAPTURE_DIR}/services-list-es-light.png`,
-          });
-          await lightPage.locator('footer select').selectOption('en');
-          await imageRowsOf(item)
-            .nth(2)
-            .getByRole('button', { name: 'Web address' })
-            .click();
-          await imageRowsOf(item).nth(2).locator('input[type="url"]').fill(WEB);
-          await imageRowsOf(item)
-            .nth(2)
-            .getByRole('button', { name: 'Use this address' })
-            .click();
-          await list.screenshot({
-            path: `${CAPTURE_DIR}/services-web-light.png`,
-          });
-          await imageRowsOf(item).nth(2).locator('.external').hover();
-          await lightPage.screenshot({
-            path: `${CAPTURE_DIR}/services-tip-light.png`,
           });
 
           const darkPage = await dark.newPage();
@@ -245,19 +305,14 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
             cmsOrigin,
             previewOrigin,
           );
-          await chooseImage(
-            imageRowsOf(darkItem)
-              .nth(1)
-              .getByRole('button', { name: 'Choose image' }),
-            SLIDE,
-          );
-          const darkList = imageRowsOf(darkItem)
-            .nth(1)
-            .locator(
-              'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " list-rows ")][1]',
-            );
+          await changeImages(darkItem);
+          const darkList = listOf(darkItem);
           await darkList.screenshot({
             path: `${CAPTURE_DIR}/services-list-dark.png`,
+          });
+          await darkPage.locator('footer select').selectOption('es');
+          await darkList.screenshot({
+            path: `${CAPTURE_DIR}/services-list-es-dark.png`,
           });
         } finally {
           await dark.close();

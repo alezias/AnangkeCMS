@@ -36,7 +36,7 @@ export function PublicImageField(props: FieldProps) {
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
   const choose = useRef<HTMLButtonElement>(null);
   // A list of single images draws the row's buttons at the end of the field, and its Remove is the one: the field has no
-  // Clear of its own there, and its copy icon goes after the two buttons.
+  // Clear or copy icon of its own there. Its whole path is in the tooltip of the path line.
   const inList = props.rowEnd !== undefined;
   const clearable = !inList && canClearImage(props.value, cleared);
 
@@ -47,7 +47,7 @@ export function PublicImageField(props: FieldProps) {
     choose.current?.focus();
   };
   const copyButton =
-    text === '' ? undefined : (
+    text === '' || inList ? undefined : (
       <button
         type="button"
         class="btn-icon image-icon"
@@ -73,19 +73,20 @@ export function PublicImageField(props: FieldProps) {
     </button>
   ) : undefined;
   // The path of a local image is one line, cut at its start so the file name stays in view; the whole is in the tooltip.
-  // An external address shows its badge, host and link, and its whole address in the tooltip.
+  // An external address outside a list shows its badge, host and link. In a list it is the host alone, as the link, cut
+  // at its end; the whole address is in the tooltip.
   const line =
     kind === 'external' ? (
       <p class="external" data-tip={text}>
-        <span class="badge">{strings.externalImage}</span>{' '}
-        <span class="host">{hostOf(text)}</span>{' '}
+        {!inList && <span class="badge">{strings.externalImage}</span>}
+        {!inList && <span class="host">{hostOf(text)}</span>}
         <a
           href={text}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={strings.openExternalNamed(hostOf(text) ?? '')}
         >
-          {strings.openExternal}
+          {inList ? hostOf(text) : strings.openExternal}
         </a>
       </p>
     ) : text === '' ? undefined : (
@@ -135,7 +136,7 @@ export function PublicImageField(props: FieldProps) {
           {(line !== undefined || clearButton !== undefined) && (
             <div class="image-line">
               {line}
-              {!inList && copyButton}
+              {copyButton}
               {clearButton}
             </div>
           )}
@@ -160,7 +161,6 @@ export function PublicImageField(props: FieldProps) {
             >
               {strings.webAddressLabel}
             </button>
-            {inList && copyButton}
           </div>
         </div>
       </div>
