@@ -46,6 +46,8 @@ async function withEditor(
     readonly touch?: boolean;
     /** How many saved changes the server is made to answer with, instead of its own. */
     readonly saved?: number;
+    /** True when the server cannot list the saved changes, so the saved drawer's line says so, with its retry. */
+    readonly failSaved?: boolean;
   },
   check: (page: Page) => Promise<void>,
 ): Promise<void> {
@@ -65,6 +67,13 @@ async function withEditor(
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       const { saved } = options;
+      if (options.failSaved === true) {
+        await page.route('**/api/changes', (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({ status: 500, json: { error: 'unreadable' } })
+            : route.continue(),
+        );
+      }
       if (saved !== undefined) {
         await page.route('**/api/changes', async (route) => {
           if (route.request().method() !== 'GET') return route.continue();
@@ -223,18 +232,6 @@ async function boxOf(locator: Locator): Promise<Box> {
   return box;
 }
 
-/** How many lines the text of a control takes: one rectangle for each line of its text node. */
-const linesOf = (locator: Locator): Promise<number> =>
-  locator.evaluate((element) => {
-    const text = [...element.childNodes].find(
-      (node) => node.nodeType === Node.TEXT_NODE,
-    );
-    if (text === undefined) throw new Error('no text');
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    return range.getClientRects().length;
-  });
-
 /**
  * A drawer's line, in its closed and its open state: the press at the far right of the closed line opens the drawer,
  * and the button takes the hover colour there; the button ends where the link starts, a press just before the link closes
@@ -294,6 +291,41 @@ async function expectWholeLine(
   ).toStrictEqual(['solid', '2px', '-2px']);
   await page.keyboard.press('Enter');
   await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+}
+
+/**
+ * What each element draws, in the window: its height, how many lines its text takes, and whether its box or its text lies
+ * out of the drawers, which hide what is outside them.
+ */
+function measureLines(page: Page, selectors: readonly string[]) {
+  return page.evaluate((targets) => {
+    const drawers = document.querySelector('.drawers');
+    if (drawers === null) throw new Error('no drawers');
+    const around = drawers.getBoundingClientRect();
+    const inside = (box: DOMRect) =>
+      box.left >= around.left - 0.5 &&
+      box.right <= around.right + 0.5 &&
+      box.top >= around.top - 0.5 &&
+      box.bottom <= around.bottom + 0.5;
+    return targets.map((selector) => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`no ${selector}`);
+      const text: DOMRect[] = [];
+      for (const node of element.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        text.push(...range.getClientRects());
+      }
+      const box = element.getBoundingClientRect();
+      return {
+        selector,
+        height: box.height,
+        lines: text.length,
+        cut: !inside(box) || !text.every((rect) => inside(rect)),
+      };
+    });
+  }, selectors);
 }
 
 describe('the two drawers, on the sample site', () => {
@@ -573,7 +605,7 @@ describe('the two drawers, on the sample site', () => {
     });
   });
 
-  it('opens and closes the unsaved drawer from its whole line, up to its link, in both themes and on a phone', async () => {
+  it('opens and closes the unsaved drawer from its whole line, up to its link, in both themes; keeps the lines whole at 320 and 390 px with the saved changes unreadable', async () => {
     await withEditor({}, async (page) => {
       await browserExpect(saved(page).locator('.drawer-toggle')).toHaveCount(0);
       await change(page, CONFIG, 'Changed for the whole line');
@@ -590,20 +622,43 @@ describe('the two drawers, on the sample site', () => {
         await expectWholeLine(page, toggle, line, link);
       }
     });
-    await withEditor(
-      { locale: 'es-ES', width: 390, height: 844 },
-      async (page) => {
-        await change(page, CONFIG, 'Cambiado');
-        const toggle = toggleOf(page, 'unsaved');
-        const line = unsaved(page).locator('.drawer-line');
-        const link = unsaved(page).locator('.drawer-all');
-        await toggle.click();
-        // On a phone the title keeps its one line and the link wraps; the button still ends where the link starts.
-        expect(await linesOf(toggle)).toBe(1);
-        expect(await linesOf(link)).toBeGreaterThan(1);
-        await toggle.click();
-        await expectWholeLine(page, toggle, line, link);
-      },
-    );
-  }, 240_000);
+    // At 320 and 390 px, in both languages, with the saved changes unreadable: nothing is cut, the link is one line, the
+    // retry of the saved drawer is whole, and the press of each line works as it does on a wide panel.
+    for (const size of [
+      { locale: 'en-US', width: 320 },
+      { locale: 'en-US', width: 390 },
+      { locale: 'es-ES', width: 320 },
+      { locale: 'es-ES', width: 390 },
+    ]) {
+      await withEditor(
+        { ...size, height: 844, failSaved: true },
+        async (page) => {
+          await change(page, CONFIG, 'Changed at a narrow width');
+          const toggle = toggleOf(page, 'unsaved');
+          const line = unsaved(page).locator('.drawer-line');
+          const link = unsaved(page).locator('.drawer-all');
+          const closed = await measureLines(page, [
+            '.drawer-unsaved > .drawer-line',
+            '.drawer-unsaved .drawer-toggle',
+            '.drawer-saved .drawer-note',
+            '.drawer-saved .drawer-link',
+          ]);
+          expect(closed.some((item) => item.cut)).toBe(false);
+          expect(closed[0]?.height).toBe(36);
+          expect(closed[3]?.lines).toBe(1);
+          if (size.locale === 'es-ES' && size.width === 320)
+            expect(closed[2]?.lines).toBeGreaterThan(1);
+          await toggle.click();
+          const open = await measureLines(page, [
+            '.drawer-unsaved .drawer-all',
+            '.drawer-unsaved .drawer-toggle',
+          ]);
+          expect(open.some((item) => item.cut)).toBe(false);
+          expect(open[0]?.lines).toBe(1);
+          await toggle.click();
+          await expectWholeLine(page, toggle, line, link);
+        },
+      );
+    }
+  }, 360_000);
 });

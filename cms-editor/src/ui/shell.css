@@ -190,14 +190,11 @@ section.save-bar[aria-label] {
 }
 
 /* The title's button takes the line up to the link at its end, or the whole line when there is no link, so the line has no
-   padding and no gap: the button keeps the room at its left and the link the room at its right. The title takes the width
-   it needs on one line; the link takes what is left and wraps before the title does. */
+   padding and no gap: the button keeps the room at its left and the link the room at its right. The link takes the width
+   it needs on one line; the title and a note take the rest, and wrap when there is not room for both. */
 .drawer-line {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(
-      min-content,
-      max-content
-    );
+  grid-template-columns: minmax(min-content, 1fr) auto;
   align-items: center;
   min-width: 0;
   min-height: var(--drawer-line);
