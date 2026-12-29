@@ -1,6 +1,6 @@
 // What the page shows of its content now, as the page map's evidence: the positions of a marker render that still hold,
 // the texts that moved from theirs, and the marks the site put on the page.
-import type { ProbeToken } from 'preview-protocol';
+import type { ProbeKind, ProbeToken } from 'preview-protocol';
 
 import {
   childReader,
@@ -9,7 +9,10 @@ import {
   isHidden,
   type LocatedField,
   type Locator,
+  landmarkOf,
   resolveLocator,
+  samePath,
+  shownHash,
 } from './locate.ts';
 import {
   type Evidence,
@@ -35,16 +38,16 @@ export interface Body extends Field {
   list?: true | undefined;
 }
 
-/** Finds the deepest elements that show a text, as `matchText` does. The page is read once, for the first text. */
+/** Finds the deepest elements that show a text, as `matchText` does. The texts are read once, for the first one. */
 function textFinder(
-  doc: Document,
+  all: () => readonly Element[],
 ): (text: string | undefined) => readonly Element[] {
   let index: Map<string, Element[]> | undefined;
   return (text) => {
     if (!index) {
       index = new Map();
       const texts = new Map<Element, string>();
-      const elements = Array.from(doc.body.getElementsByTagName('*'));
+      const elements = all();
       for (const element of elements)
         texts.set(element, fold(element.textContent));
       for (const element of elements) {
@@ -59,6 +62,34 @@ function textFinder(
       }
     }
     return index.get(text as string) ?? [];
+  };
+}
+
+/** Finds the elements with a position's tag name and landmark that show what the probe had there. The elements of a tag
+ *  are read once per kind. */
+function twinFinder(
+  all: () => readonly Element[],
+): (kind: ProbeKind, locator: Locator) => readonly Element[] {
+  const read = new Map<string, Map<number, Element[]>>();
+  return (kind, { tagName, words, landmark }) => {
+    const key = `${kind}:${tagName}`;
+    let byWords = read.get(key);
+    if (!byWords) {
+      byWords = new Map();
+      read.set(key, byWords);
+      for (const element of all())
+        if (element.tagName === tagName)
+          push(byWords, shownHash(element, kind), element);
+    }
+    // A position that showed no text has no words, and no element is kept under none.
+    // As `textFinder` does, a wrapper is not taken for another element that shows the text of one in it.
+    return (byWords.get(words as number) ?? []).filter(
+      (element) =>
+        landmarkOf(element) === landmark &&
+        !Array.from(element.children).some(
+          (child) => shownHash(child, kind) === words,
+        ),
+    );
   };
 }
 
@@ -96,7 +127,12 @@ export function evidenceOf(
   const head: Field[] = [];
   const markdown = new Set<string>();
   const bodies: Body[] = [];
-  const find = textFinder(doc);
+  /** The text positions that no longer hold, each to be looked for on its own. */
+  const lost: (Field & { kind: ProbeKind; locator: Locator })[] = [];
+  let elements: Element[] | undefined;
+  const all = (): Element[] =>
+    (elements ??= Array.from(doc.body.getElementsByTagName('*')));
+  const find = textFinder(all);
   const childrenOf = childReader();
   for (const [token, { locators, shown, head: isHead }] of located) {
     const entry = tokens[token];
@@ -108,12 +144,14 @@ export function evidenceOf(
     let found = false;
     for (const locator of locators) {
       const holder = resolveLocator(doc, locator, childrenOf);
-      if (!holder) continue;
-      const element = seenOf(holder);
-      if (!trusted(holder, locator, entry)) {
-        doubted.push({ document, path, element });
+      if (!holder || !trusted(holder, locator, entry)) {
+        if (holder) doubted.push({ document, path, element: seenOf(holder) });
+        const isText = !locator.attribute && !locator.presence;
+        if (isText && (kind === 'string' || kind === 'link'))
+          lost.push({ document, path, kind, locator });
         continue;
       }
+      const element = seenOf(holder);
       found = true;
       const { presence = 'text', attribute } = locator;
       if (isBody && !attribute)
@@ -146,6 +184,29 @@ export function evidenceOf(
     const field = marked?.(element.getAttribute('data-cms') as string);
     if (field)
       evidence.push({ ...field, element, presence: 'text', source: 'mark' });
+  }
+  // Also when another position of the field holds: a template that compares a value draws another shape around one
+  // place in the marker render, and leaves the others as they are.
+  const twinsOf = twinFinder(all);
+  for (const { document, path, kind, locator } of lost) {
+    const [element, other] = twinsOf(kind, locator).filter(
+      (twin) =>
+        !evidence.some(
+          (one) =>
+            one.element === twin &&
+            one.document === document &&
+            samePath(one.path, path),
+        ),
+    );
+    if (element && !other)
+      evidence.push({
+        document,
+        path,
+        element,
+        presence: 'text',
+        source: 'marker',
+        searched: true,
+      });
   }
   return { evidence, doubted, head, markdown, bodies };
 }

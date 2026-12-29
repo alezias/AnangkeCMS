@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildLocators } from './locate.ts';
+import {
+  buildLocators,
+  elementHash,
+  elementKey,
+  hashPositions,
+} from './locate.ts';
 import {
   evidenceOf,
   isInClosedPanel,
@@ -267,6 +272,209 @@ describe('evidenceOf', () => {
         { xcms1x: token(['url'], 'link') },
       );
       expect(image.evidence).toEqual([]);
+    });
+  });
+
+  describe('a text position that is lost beside one that holds', () => {
+    /** The evidence as the bridge finds it: a position holds only where the page and its marker render have the same
+     *  elements on the way to it, and the element the same text. */
+    const compared = (
+      page: string,
+      marked: string,
+      tokens: Record<string, ProbeToken> = {
+        xcms1x: token(['name']),
+        xcms2x: token(['mooring']),
+      },
+      more: Partial<Positions> = {},
+    ) => {
+      document.body.innerHTML = page;
+      const located = buildLocators(window, marked, tokens);
+      const hashes = hashPositions(
+        window,
+        page,
+        [...located.values()].flatMap(({ locators }) => locators),
+        marked,
+      );
+      return evidenceOf(document, {
+        tokens,
+        located,
+        trusted: (element, locator) =>
+          hashes.get(elementKey(locator.tagName, locator.indexes)) ===
+          elementHash(element),
+        ...more,
+      });
+    };
+    // The site's template draws the mooring only when it is not `Main`. In the marker render the value carries a
+    // marker, so the comparison fails and the block of the heading has one line more than on the page.
+    const CRUMB = '<nav><span id="crumb">Heron</span></nav>';
+    const MARKED =
+      '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+    const shownOf = ({ evidence }: ReturnType<typeof evidenceOf>) =>
+      evidence.map(({ element, searched }) => [element.id, !!searched]);
+    const onPage = (main: string, marked = MARKED) =>
+      shownOf(compared(`${CRUMB}<main>${main}</main>`, marked));
+
+    it('is found by its own tag, landmark and text', () => {
+      const found = compared(
+        `${CRUMB}<main><div><h1 id="title">Heron</h1></div></main>`,
+        MARKED,
+      );
+      expect(found.doubted.map(({ element }) => element.id)).toEqual(['title']);
+      expect(found.evidence[1]).toEqual({
+        document: DOCUMENT,
+        path: ['name'],
+        element: byId('title'),
+        presence: 'text',
+        source: 'marker',
+        searched: true,
+      });
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is found also when its chain of elements is gone from the page', () => {
+      expect(onPage('<h1 id="title">Heron</h1>')).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['two elements could be it', '<h1>Heron</h1><h1>Heron</h1>'],
+      ['its text is gone', '<div><h1>Osprey</h1></div>'],
+      ['the text stands in another tag', '<div><h2>Heron</h2></div>'],
+    ])('is not found when %s', (_, main) => {
+      expect(onPage(main)).toEqual([['crumb', false]]);
+    });
+
+    it('is not found when the text stands in another landmark', () => {
+      const found = compared(
+        `${CRUMB}<main></main><footer><h1>Heron</h1></footer>`,
+        MARKED.replace('</body>', '<footer></footer></body>'),
+      );
+      expect(shownOf(found)).toEqual([['crumb', false]]);
+    });
+
+    it('takes the element in a wrapper that shows the same text, and not the wrapper', () => {
+      expect(
+        onPage(
+          '<div><div><h1 id="title">Heron</h1></div></div>',
+          MARKED.replace(
+            '<h1>xcms1x Heron</h1>',
+            '<div><h1>xcms1x Heron</h1></div>',
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+      // Two of one tag, one in the other: only the inner one shows the text on its own.
+      expect(
+        onPage(
+          '<h1 id="outer"><h1 id="title">Heron</h1></h1>'.replace(/h1/g, 'div'),
+          MARKED.replace(/h1/g, 'div'),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('takes no element that shows the field already', () => {
+      const marked =
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><span>xcms1x Heron</span><p>xcms2x Main</p></div></main></body>';
+      // Outside a landmark, the two positions differ in nothing but the place.
+      expect(
+        shownOf(
+          compared(
+            '<span id="crumb">Heron</span><div><span id="title">Heron</span></div>',
+            marked.replace(/<\/?(nav|main)>/g, ''),
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['another document', { document: 'blog/b', path: ['name'] }, true],
+      ['another field', { document: DOCUMENT, path: ['mooring'] }, true],
+      ['the same field', { document: DOCUMENT, path: ['name'] }, false],
+    ])(
+      'takes an element that the site marked for %s: %#',
+      (_, field, taken) => {
+        const found = compared(
+          `${CRUMB}<main><h1 id="title" data-cms="m">Heron</h1></main>`,
+          MARKED,
+          undefined,
+          { marked: () => field },
+        );
+        expect(found.evidence.filter(({ searched }) => searched)).toHaveLength(
+          Number(taken),
+        );
+      },
+    );
+
+    it('is looked for by the address as written when it is the text of a link', () => {
+      const tokens = {
+        xcms1x: token(['url'], 'link'),
+        xcms2x: token(['tide']),
+      };
+      expect(
+        shownOf(
+          compared(
+            '<nav><a id="crumb">/a-b</a></nav><main><div><b id="title">/a-b</b><b>/ab</b></div></main>',
+            '<body><nav><a>/a-b#xcms1x</a></nav><main><div><b>/a-b#xcms1x</b><p>xcms2x Low</p></div></main></body>',
+            tokens,
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['a longer text', '<h1>Heron</h1>', '<h1>xcms1x Heron</h1>', 'markdown'],
+      [
+        'an attribute',
+        '<h1 title="x">Heron</h1>',
+        '<h1 title="xcms1x Heron">Heron</h1>',
+        'string',
+      ],
+      [
+        'kept in a template of the page',
+        '<template>Heron</template>',
+        '<template></template><template>xcms1x Heron</template>',
+        'string',
+      ],
+      ['no text of its own', '<h1></h1>', '<h1>xcms1x</h1>', 'string'],
+    ] as const)('is not looked for when it is %s', (_, page, marked, kind) => {
+      const found = compared(
+        `<main><div>${page}</div></main>`,
+        `<body><main><div>${marked}<p>xcms2x Main</p></div></main></body>`,
+        { xcms1x: token(['name'], kind), xcms2x: token(['mooring']) },
+      );
+      expect(found.evidence).toEqual([]);
+    });
+
+    it('reads the elements of the page once, however many positions are lost', () => {
+      const read = vi.spyOn(document.body, 'getElementsByTagName');
+      const found = compared(
+        '<nav><b id="one">One</b><b id="two">Two</b></nav><main><h1 id="h">One</h1><h2 id="i">Two</h2></main>',
+        '<body><nav><b>xcms1x One</b><b>xcms2x Two</b></nav><main><div><h1>xcms1x One</h1><h2>xcms2x Two</h2></div></main></body>',
+        { xcms1x: token(['one']), xcms2x: token(['two']) },
+      );
+      expect(shownOf(found)).toEqual([
+        ['one', false],
+        ['two', false],
+        ['h', true],
+        ['i', true],
+      ]);
+      expect(read).toHaveBeenCalledTimes(1);
     });
   });
 
