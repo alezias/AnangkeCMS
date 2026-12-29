@@ -1467,7 +1467,11 @@ export function startProbe(deps: {
             if (dropped) sendScroll(data.requestId, 'no');
             else scrollTo(data, true);
           });
-          void loadClick().then(() => release('scroll'));
+          // A newer request can be held by the time the module is there: that one waits for its probe.
+          const own = held.get('scroll');
+          void loadClick().then(() => {
+            if (held.get('scroll') === own) release('scroll');
+          });
         } else scrollTo(data, true);
         return;
       }

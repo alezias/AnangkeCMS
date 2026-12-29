@@ -117,13 +117,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
     chunk that finds the element a click is aimed at and the block of a Markdown
     body, loaded when edit-clicks turns on, imports nothing and stays under
-    1951 B gzipped (measured 1651 B; lowered from 2050 when the page map took
+    1988 B gzipped (measured 1688 B; lowered from 2050 when the page map took
     over which field an element stands for, and what stands around it, and
     raised from 1511 for the blocks of a body that its outline goes round, and
     from 1694 for the end of a body and a body that starts with a quote).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 15305 B gzipped (measured 15005 B;
+    first page that takes them, stays under 15318 B gzipped (measured 15018 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file

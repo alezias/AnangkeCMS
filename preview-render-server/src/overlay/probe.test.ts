@@ -1028,8 +1028,41 @@ describe('the mark of the end of a body', () => {
   });
 
   it.each([
+    ['a picture', '![A boat](/a.png)'],
+    ['a link', '[The quay](/quay_(east))'],
+    ['a link by name', '[The quay][q]\n\n[q]: /quay'],
+    ['a name alone', '[quay]'],
+    ['a picture that is a link', '[![A boat](/a.png)](/quay)'],
+    ['several pictures', '![A](/a.png) ![B](/b.png)'],
+    ['pictures on their own lines', '![A](/a.png)\n![B](/b.png)'],
+    ['an address in angles', '<https://example.com/a>'],
+    ['a bare address', 'https://example.com/a?b=1'],
+    ['an address without its scheme', 'www.example.com'],
+    ['a mail address', 'ana@example.com'],
+    ['a link in a list', '- [The quay](/quay)'],
+    ['a link in a quote', '> [The quay](/quay)'],
+    ['a link as a heading', '## [The quay](/quay)'],
+  ])('is before %s alone, which shows more', (_label, after) => {
+    expect(marked(`Text.\n\n${after}`)).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a link with words', 'See [the quay](/quay).'],
+    ['words with an address', 'https://example.com tonight'],
+    ['two pictures and a word', '![A](/a.png) and ![B](/b.png)'],
+  ])('is last in %s', (_label, body) => {
+    expect(marked(body)).toStrictEqual([body, 'last']);
+  });
+
+  it('is read in little time from a line of many brackets that stay open', () => {
+    const body = `Text.\n\n[see ${'![a](b)'.repeat(200)} and`;
+    expect(marked(body)?.[1]).toBe('last');
+  });
+
+  it.each([
     ['a table', '| a |\n|---|\n| b |'],
     ['footnotes alone', '[^1]: Foot.'],
+    ['a picture alone', '![A boat](/a.png)'],
   ])('is not made for %s', (_label, body) => {
     expect(marked(body)).toBeUndefined();
   });

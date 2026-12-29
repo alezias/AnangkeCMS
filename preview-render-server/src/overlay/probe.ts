@@ -424,9 +424,13 @@ const CLOSED_HEADING = /^ {0,3}#{1,6}[ \t].*[ \t]#+[ \t]*$/;
  *  backslash that breaks the line, which text after it would turn into a backslash of the text. */
 const LEFT_OPEN = /(?:<[a-z/!][^>]*|\]\([^)]*|\{[^}]*|\\)$/i;
 
+/** A link or a picture as Markdown writes one, or an address by itself. */
+const LINK =
+  /!?\[(?:[^[\]!]|!(?!\[)|!?\[[^\]]*\](?:\([^)]*\)|(?!\()))*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
+
 /** The last line of `body` that can take a mark at its end and stay what it is, and whether the body shows something
  *  after the block of that line. Never a line of a definition, of a fence, of HTML, of an MDX import, export or
- *  component, of a table, or the underline of a heading. Undefined when there is no such line. */
+ *  component, of a table, of links and pictures alone, or the underline of a heading. Undefined when there is no such line. */
 function endTarget(body: string): { index: number; more: boolean } | undefined {
   const lines = body.split(/\r?\n/);
   let last = -1;
@@ -501,6 +505,11 @@ function endTarget(body: string): { index: number; more: boolean } | undefined {
         // The lines right under it are part of the footnote.
         closes = blank;
       } else definition = true;
+      continue;
+    }
+    // A plugin can make something else of a link or a picture that stands alone, and would not with a mark behind it.
+    if (text.replace(LINK, '').trim() === '') {
+      more = true;
       continue;
     }
     if (IMPORT_EXPORT.test(text) || text.startsWith('{')) {
