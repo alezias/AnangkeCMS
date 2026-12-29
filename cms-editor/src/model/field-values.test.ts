@@ -12,8 +12,50 @@ import {
   jsonTextOf,
   otherKeysOf,
   parseJsonText,
+  refusesEmptyText,
   schemaDefaultOf,
 } from './field-values.ts';
+
+describe('refusesEmptyText: which empty texts Save refuses', () => {
+  const field = { path: 'x', label: 'X', hidden: false, key: 'x' } as const;
+  const PUBLIC = { ...field, kind: 'string', publicImage: true } as const;
+
+  it.each<[string, FieldNode, boolean]>([
+    ['an image() field', { ...field, kind: 'image' }, true],
+    ['an optional public image', PUBLIC, false],
+    ['a required public image', { ...PUBLIC, required: true }, true],
+    [
+      'a required nullable public image',
+      { ...PUBLIC, required: true, nullable: true },
+      true,
+    ],
+    ['an optional nullable public image', { ...PUBLIC, nullable: true }, false],
+    [
+      'a public image that is a list item (no key)',
+      {
+        path: 'x[]',
+        label: 'X',
+        hidden: false,
+        kind: 'string',
+        publicImage: true,
+      },
+      true,
+    ],
+    ['an optional plain text', { ...field, kind: 'string' }, false],
+    [
+      'a required plain text',
+      { ...field, kind: 'string', required: true },
+      false,
+    ],
+    [
+      'a plain text that is a list item (no key)',
+      { path: 'x[]', label: 'X', hidden: false, kind: 'string' },
+      false,
+    ],
+  ])('says whether %s is refused empty', (_name, node, refused) => {
+    expect(refusesEmptyText(node)).toBe(refused);
+  });
+});
 
 describe('isMarkdown and fieldPathOf: where a field sits in the draft', () => {
   it.each<[string, boolean]>([
