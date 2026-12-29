@@ -167,6 +167,17 @@ export function linkHash(text: string): number {
   return textHash(text.replace(/(?:#|%23)?xcms[0-9a-z]+x/gi, ''));
 }
 
+/** The hash of what an element shows, or of one of its attributes, as a position's `words` has it. */
+export function shownHash(
+  element: Element,
+  kind: ProbeKind,
+  attribute?: string,
+): number {
+  return (kind === 'link' ? linkHash : wordsHash)(
+    contentOf(element, attribute),
+  );
+}
+
 /** Whether the element shows what the probe had at the same position. Every letter and digit must agree: `Alpha` is not
  *  `Alpha Beta`. A link's address is compared as it is. */
 export function showsProbeText(
@@ -174,11 +185,7 @@ export function showsProbeText(
   kind: ProbeKind,
   { attribute, words }: Locator,
 ): boolean {
-  return (
-    words === undefined ||
-    words ===
-      (kind === 'link' ? linkHash : wordsHash)(contentOf(element, attribute))
-  );
+  return words === undefined || words === shownHash(element, kind, attribute);
 }
 
 /** Whether the element shows the value a field has in the draft. It tells apart two fields that swapped places in a
@@ -280,7 +287,7 @@ export function indexesOf(
 
 /** The outermost landmark around an element: a menu's `<nav>` inside the site's `<header>` is in the header, and an
  *  article's own `<header>` inside `<main>` is in the main part. */
-function landmarkOf(element: Element): Landmark | undefined {
+export function landmarkOf(element: Element): Landmark | undefined {
   let found: Element | undefined;
   for (let node: Element | null = element; node; node = node.parentElement)
     if (node.matches(LANDMARKS)) found = node;
