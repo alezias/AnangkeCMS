@@ -197,6 +197,34 @@ export function textMatchesOf(
   return matches;
 }
 
+/** The string fields of `documents` whose value starts with `text`, as written or with its formatting taken out. A body is
+ *  not one of them: only a field starts with a text the site cut short. */
+export function textStartsOf(
+  documents: readonly SearchableDocument[],
+  text: string,
+): readonly TextFieldMatch[] {
+  const needle = fold(text);
+  if (needle === '') return [];
+  const matches: TextFieldMatch[] = [];
+  for (const document of documents) {
+    walkDocument(document, (node, value, path) => {
+      if (
+        isText(node) &&
+        typeof value === 'string' &&
+        (fold(unformatted(value)).startsWith(needle) ||
+          fold(value).startsWith(needle))
+      )
+        matches.push({
+          document: document.key,
+          path,
+          body: false,
+          address: isAddress(value),
+        });
+    });
+  }
+  return matches;
+}
+
 const WORD_END = /[\p{L}\p{M}\p{N}]$/u;
 const WORD_START = /^[\p{L}\p{M}\p{N}]/u;
 

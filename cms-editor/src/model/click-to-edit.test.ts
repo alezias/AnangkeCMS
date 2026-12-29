@@ -421,6 +421,44 @@ describe('a click in a part', () => {
       ).resolves.toStrictEqual([{ document: 'pages/two', path: ['title'] }]);
     });
 
+    it('says nothing, rather than the part, for a field elsewhere that the page shows in its place', async () => {
+      const shown = probe({ 'pages/two': { body: ['title'] } }, false);
+      await expect(
+        clicked('Opening hours', { whole: true }, { shown }),
+      ).resolves.toStrictEqual([]);
+    });
+
+    it.each([
+      ['an ellipsis mark', 'Blue boa…'],
+      ['three dots', 'Blue boa...'],
+      ['a cut in the middle of a word', 'Blue bo…'],
+    ])(
+      'opens the field of the part that starts with the words a site cut short, with %s',
+      async (_, words) => {
+        await expect(clicked(words, { whole: true })).resolves.toStrictEqual([
+          { document: 'pages/one', path: ['rows', 1, 'title'] },
+        ]);
+      },
+    );
+
+    it.each([
+      ['the ending alone', 'Read more…'],
+      ['a start in the middle of a field', 'boat…'],
+      ['a start that a field of another document holds', 'Opening…'],
+    ])(
+      'says nothing for %s, which no field of the part starts with',
+      async (_, words) => {
+        const tied = vi.fn();
+        await expect(
+          targetsOfClick(
+            { ...part, text: words, target: 'text', whole: true },
+            contextOf([one(), other()], { tied }),
+          ),
+        ).resolves.toStrictEqual([]);
+        expect(tied).not.toHaveBeenCalled();
+      },
+    );
+
     it('tells of a tie among the documents, and opens nothing', async () => {
       const tied = vi.fn();
       const documents = [
@@ -435,6 +473,28 @@ describe('a click in a part', () => {
         ),
       ).resolves.toStrictEqual([]);
       expect(tied).toHaveBeenCalledOnce();
+    });
+
+    it('says nothing, and tells of no tie, when two other fields only contain the words', async () => {
+      const tied = vi.fn();
+      const documents = [
+        one(),
+        page(
+          { title: 'Read more about boats', rows: [], tags: [] },
+          'pages/two',
+        ),
+        page(
+          { title: 'Read more about tides', rows: [], tags: [] },
+          'pages/three',
+        ),
+      ];
+      await expect(
+        targetsOfClick(
+          { ...part, text: 'Read more', target: 'text', whole: true },
+          contextOf(documents, { tied }),
+        ),
+      ).resolves.toStrictEqual([]);
+      expect(tied).not.toHaveBeenCalled();
     });
   });
 
