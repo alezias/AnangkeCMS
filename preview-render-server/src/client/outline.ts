@@ -1,8 +1,8 @@
 // What the bridge draws over the previewed page: a box around an element (an orange line with a thin dark edge, and a brief
-// fill when what the element shows changes), a tint with an arrow on a block that was moved, and a soft teal box with the
-// field's name under a resting mouse pointer. Each is one element outside <body> that takes no pointer events, so the
-// site's elements stay as they are and the recorded positions do not shift. Loaded on the first highlight that draws, or
-// on the first movement of a mouse in Edit.
+// fill when what the element shows changes), a tint with an arrow on a block that was moved, a light tint on a list item
+// added since the last save, and a soft teal box with the field's name under a resting mouse pointer. Each is one element
+// outside <body> that takes no pointer events, so the site's elements stay as they are and the recorded positions do not
+// shift. Loaded on the first highlight that draws, or on the first movement of a mouse in Edit.
 
 import type { AddedItem } from 'preview-protocol';
 /** The edges of a box in the viewport. */
@@ -27,7 +27,7 @@ const INK = '#1f2a2c';
 const LINE_COLOR = `rgb(${ORANGE})`;
 const LINE_EDGE = INK;
 const LINE_GAP = 'transparent';
-/** The tint of a moved block, and the flash of a change. */
+/** The tint of a moved block, and the flash of an item as it arrives, which fades into the light tint of the item. */
 const TINT_COLOR = `rgb(${ORANGE}/.4)`;
 const FLASH_COLOR = `rgb(${ORANGE}/.45)`;
 /** The arrow of a moved block: its inside and its edge. */
@@ -46,13 +46,17 @@ const HOVER_TAG_TEXT = '#fff';
 const HOVER_TAG_EDGE = '#fff';
 /** How long the pointer rests before the page asks what a click there would open. */
 const REST_MS = 100;
-const LAYER =
-  'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;z-index:2147483647;';
+const LAYER_BASE =
+  'all:initial;position:fixed;display:none;box-sizing:border-box;pointer-events:none;';
+/** The edit line, the teal box and a tag on the corner of the view, above everything else the bridge draws. */
+const LAYER = `${LAYER_BASE}z-index:2147483647;`;
+/** The tints, under the edit line and the teal box, so that both show over them. */
+const UNDER = `${LAYER_BASE}z-index:2147483646;`;
 const STYLE = `${LAYER}border:3px solid ${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 ${LINE_EDGE_WIDTH}px ${LINE_EDGE}`;
 const BROKEN = `;border-color:${LINE_GAP};outline:3px dashed ${LINE_COLOR};outline-offset:-3px`;
 /** How long the tint of a moved block takes to fade. */
 const TINT_MS = 1500;
-const TINT_STYLE = `${LAYER}border-radius:5px;background:${TINT_COLOR};place-items:center`;
+const TINT_STYLE = `${UNDER}border-radius:5px;background:${TINT_COLOR};place-items:center`;
 const ARROW =
   'd="M12 20V4M5 11l7-7 7 7" style="fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:';
 /** An arrow with a thin dark edge, so that it shows on a light block and on a dark one. */
@@ -70,15 +74,16 @@ const FLASH: Keyframe[] = [
 const FLASH_STYLE =
   'all:initial;position:absolute;display:none;pointer-events:none;border-radius:3px';
 const FLASH_GAP = 3;
-/** A list item added since the last save: the tag alone; with something to fill in, the outline too; left out, a line
- *  where it would go. */
+/** A list item added since the last save: a light tint over its element until the save, with its tag while something is to
+ *  fill in; left out, a line where it would go. */
 const NEW_BORDER = 'border:3px solid transparent';
+const ADDED_TINT = `rgb(${ORANGE} / .18)`;
 const LINE_HEIGHT = 5;
 /** A tag: a line of text on the top left corner of a box. Its offsets are set by `placeTag`, from the padding edge. */
 const TAG_STYLE = `all:initial;position:absolute;display:none;box-sizing:border-box;pointer-events:none;white-space:nowrap;background:${TAG_GROUND};color:${TAG_TEXT};font:600 12px/16px system-ui,sans-serif;padding:2px 6px 3px;border:2px solid ${TAG_EDGE};border-bottom:0;border-radius:5px 5px 0 0`;
 const ADDED_STYLES = {
-  none: `${LAYER}${NEW_BORDER}`,
-  open: STYLE,
+  none: `${UNDER}${NEW_BORDER}`,
+  open: `${UNDER}background-color:${ADDED_TINT}`,
   line: `${LAYER}background:${LINE_COLOR};border-radius:3px;box-shadow:0 0 0 1px ${LINE_EDGE}`,
 };
 const HOVER_STYLE = `${LAYER}border:2px solid ${HOVER_LINE};border-radius:3px;box-shadow:0 0 0 1px ${HOVER_EDGE}`;
@@ -89,7 +94,8 @@ const TAG_ROOM = 26;
 const CORNER_STYLE = `${TAG_STYLE};position:fixed;left:0;top:0;border:0;border-radius:0 0 5px 0;z-index:2147483647`;
 
 /** The box around the visible part of an element: its rectangle cut to each clip, then grown by the gap and kept inside
- *  the sides of the view. Undefined when no part of the element is left. */
+ *  the sides of the view. A line keeps its edge in sight there; a tint, with no gap, reaches the sides. Undefined when no
+ *  part of the element is left. */
 export function outlineBox(
   target: Box,
   clips: readonly Box[],
@@ -104,12 +110,23 @@ export function outlineBox(
     bottom = Math.min(bottom, clip.bottom);
   }
   if (right <= left || bottom <= top) return undefined;
+  const room = gap === 0 ? 0 : EDGE;
   return {
-    left: Math.max(left - gap, EDGE),
+    left: Math.max(left - gap, room),
     top: top - gap,
-    right: Math.min(right + gap, viewWidth - EDGE),
+    right: Math.min(right + gap, viewWidth - room),
     bottom: bottom + gap,
   };
+}
+
+/** Whether two boxes share a part of the view. */
+function overlaps(one: Box, other: Box): boolean {
+  return (
+    one.left < other.right &&
+    other.left < one.right &&
+    one.top < other.bottom &&
+    other.top < one.bottom
+  );
 }
 
 /** The smallest box around the ones of these that have a size. */
@@ -158,7 +175,8 @@ export interface Spot extends AddedItem {
 
 export interface Outline {
   /** Draws the marks of the added items in place of the ones before, and brings into view, once, the one whose `go` is
-   *  higher than any before. One with no tag draws nothing. */
+   *  higher than any before. An `open` item has a light tint over its element, with its tag when it has one; a `line`
+   *  has its line. One with no mark draws nothing: it is only gone to. */
   added(spots: readonly Spot[]): void;
   /** Takes a movement of the mouse pointer. Once it rests, `ask` is called for what it is on. The box under the pointer
    *  goes as the pointer leaves its element. */
@@ -335,25 +353,25 @@ export function createOutline(
       };
     });
 
-  /** Puts a layer over the visible part of an element, grown by the gap, or hides it. A tint also keeps inside the top
-   *  and the bottom of the view, so that its arrow is in sight on a tall block. Returns the box put, if any. */
+  /** Puts a layer over the visible part of an element, grown by the gap, or hides it. With `inView`, a tint also keeps
+   *  inside the top and the bottom of the view, so that its arrow is in sight on a tall block. Returns the box put, if any. */
   const put = (
     layer: HTMLElement,
     target: Element | readonly Element[] | undefined,
     clipping: Cutters,
     gap?: number,
+    inView = gap === 0,
   ): Box | undefined => {
-    const view =
-      gap === 0
-        ? [
-            {
-              left: -Infinity,
-              right: Infinity,
-              top: 0,
-              bottom: win.innerHeight,
-            },
-          ]
-        : [];
+    const view = inView
+      ? [
+          {
+            left: -Infinity,
+            right: Infinity,
+            top: 0,
+            bottom: win.innerHeight,
+          },
+        ]
+      : [];
     const connected = ([] as (Element | undefined)[])
       .concat(target as Element | undefined)
       .filter((one): one is Element => one?.isConnected === true);
@@ -369,7 +387,7 @@ export function createOutline(
           )
         : undefined;
     const { style } = layer;
-    style.display = at ? (gap === 0 ? 'grid' : 'block') : 'none';
+    style.display = at ? (inView ? 'grid' : 'block') : 'none';
     if (at === undefined) return undefined;
     style.left = `${at.left}px`;
     style.top = `${at.top}px`;
@@ -403,21 +421,48 @@ export function createOutline(
   };
 
   const putMarks = (): void => {
+    // The tags shown over the page now: the field's, the pointer's and the corner's. The tag of a new item that one of
+    // them covers is not drawn, and comes back once they no longer overlap.
+    const shown = [tagEl, cornerEl].concat(hovered ? [hoverTag] : []);
+    const covering = shown
+      .filter((one) => one.style.display === 'block')
+      .map((one) => one.getBoundingClientRect());
+    const hideIfCovered = (one: HTMLElement): void => {
+      if (
+        one.style.display === 'block' &&
+        covering.some((other) => overlaps(one.getBoundingClientRect(), other))
+      )
+        one.style.display = 'none';
+    };
     for (const { layer, tagEl, target, cutters, spot } of marks) {
       if (!target) {
         // A tag alone on the corner of the view.
         layer.style.display = editing ? 'block' : 'none';
+        if (spot.tag) hideIfCovered(layer);
         continue;
       }
-      let at = put(layer, editing ? target : undefined, cutters);
+      // A tint is the box of its element, so that it follows the element's corners; a line goes just outside it.
       const line = spot.mark === 'line';
+      // The corners are read at each frame: a radius set after the item came, by a class or a width, changes them too.
+      if (spot.mark === 'open')
+        layer.style.borderRadius = win.getComputedStyle(target).borderRadius;
+      let at = put(
+        layer,
+        editing ? target : undefined,
+        cutters,
+        spot.mark === 'open' ? 0 : GAP,
+        false,
+      );
       if (at && line) {
         const top = (spot.under ? at.bottom : at.top) - LINE_HEIGHT / 2;
         at = { ...at, top, bottom: top + LINE_HEIGHT };
         layer.style.top = `${top}px`;
         layer.style.height = `${LINE_HEIGHT}px`;
       }
-      if (spot.tag) placeTag(tagEl, at, line ? 0 : 6);
+      if (spot.tag) {
+        placeTag(tagEl, at, 0);
+        hideIfCovered(tagEl);
+      }
     }
   };
 
@@ -457,6 +502,10 @@ export function createOutline(
     if (block !== tint.block) {
       tint.block = block;
       tint.cutters = block ? cuttersOf(block) : [];
+      // The tint has the corners of its block.
+      if (block)
+        tint.layer.style.borderRadius =
+          win.getComputedStyle(block).borderRadius;
     }
     put(tint.layer, block, tint.cutters, 0);
   };

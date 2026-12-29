@@ -5420,7 +5420,7 @@ describe('what the site refuses of a draft is held back from the preview', () =>
   const addedOf = (held: Awaited<ReturnType<typeof heldShell>>) =>
     held.posted('preview:draft').at(-1)?.added;
 
-  it('names the added rows with their tags, a tint for one with something to fill in', async () => {
+  it('names the added rows, each tinted until the save, with a tag only while something is to fill in', async () => {
     const held = await heldShell([old, { name: '', code: '' }]);
     expect(addedOf(held)).toStrictEqual([
       {
@@ -5438,8 +5438,8 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       {
         document: KEY,
         path: ['rows', 1],
-        tag: en.newTag(en.saveToKeep),
-        mark: undefined,
+        tag: undefined,
+        mark: 'open',
         go: undefined,
       },
     ]);

@@ -583,10 +583,9 @@ export function createShell(deps: ShellDeps): Shell {
         tag = texts.newLine(name, missing);
         mark = 'line';
       } else if (!plain) {
-        tag = texts.newTag(
-          missing ? texts.toFillIn(missing) : texts.saveToKeep,
-        );
-        if (missing) mark = 'open';
+        // Tinted until the save; the tag only while something is to fill in.
+        mark = 'open';
+        if (missing) tag = texts.newTag(texts.toFillIn(missing));
       }
       return {
         document,
@@ -596,7 +595,7 @@ export function createShell(deps: ShellDeps): Shell {
         go: goes ? adds : undefined,
       };
     });
-    return items.filter((item) => item.tag || item.go);
+    return items.filter((item) => item.mark || item.go);
   }
 
   const controller = createPreviewController({

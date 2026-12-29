@@ -147,7 +147,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    4032 B gzipped (measured 3732 B, with the field's tag and the tag that
+    4032 B gzipped (measured 3905 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
     the pointer, from 2600 for the outline, fading tint, tag and line of added items, and
     from 3150 for the broken line of a field that nobody sees now, and for a tag
@@ -158,7 +158,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 144574 B, budget 144874 B), because the browser downloads the
+    budget (measured 144756 B, budget 144874 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and

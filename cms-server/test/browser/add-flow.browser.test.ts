@@ -1,6 +1,6 @@
-// Browser. A section added to a page, as the preview shows it: a line where it would go while the site refuses it, a tint
-// and a tag while it lacks something, the tag alone until it is saved, and nothing after. The preview goes to it. The texts
-// are those of cms-editor/src/strings/en.ts and es.ts; this test does not import cms-editor.
+// Browser. A section added to a page, as the preview shows it: a line where it would go while the site refuses it, a light
+// tint and a tag while it lacks something, a light tint alone once nothing is missing, and nothing after the save. The
+// preview goes to it. The texts are those of cms-editor/src/strings/en.ts and es.ts; this test does not import cms-editor.
 import { type Browser, chromium, type Frame, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, it } from 'vitest';
@@ -8,6 +8,7 @@ import { chooseClicks } from './clicks-choice.ts';
 import {
   add,
   control,
+  list,
   openFromTree,
   rendered,
   save,
@@ -24,14 +25,15 @@ const WORDS = {
   'en-US': {
     line: 'New: Sección nueva, 2 fields to fill in',
     open: 'New · 1 to fill in',
-    unsaved: 'New · Save to keep',
   },
   'es-ES': {
     line: 'Nuevo: Sección nueva, faltan 2 campos',
     open: 'Nuevo · Falta 1',
-    unsaved: 'Nuevo · Falta guardar',
   },
 } as const;
+
+/** The background of an item added since the last save: the orange at 18 %. */
+const TINT = 'rgba(242, 140, 40, 0.18)';
 
 let browser: Browser | undefined;
 
@@ -100,13 +102,23 @@ describe('a section added to a page', () => {
           await browserExpect(tint).toHaveCount(0);
           await browserExpect(tag).toHaveText(words.open);
 
+          // Nothing is missing: the tint stays, with no tag and no outline, until the save.
           await control(page, 'sections', 2, 'note').fill(
             'Un párrafo de la sección nueva.',
           );
-          await browserExpect(tag).toHaveText(words.unsaved);
+          await browserExpect(tag).toHaveCount(0);
+          await browserExpect(frame.locator('avc-new')).toHaveCSS(
+            'background-color',
+            TINT,
+          );
+          await browserExpect(frame.locator('avc-new')).toHaveCSS(
+            'border-top-style',
+            'none',
+          );
 
           await save(page);
-          await browserExpect(tag).toHaveCount(0);
+          await browserExpect(frame.locator('avc-new')).toHaveCount(0);
+          await browserExpect(added).toBeVisible();
         },
         { locale },
       );
@@ -133,13 +145,13 @@ describe('a section added to a page', () => {
             ),
           ),
         );
-      // The mark is 7 px outside the block on each side.
+      // The tint is the block's own box, with the block's corners.
       await browserExpect
         .poll(async () => {
           const [outer = 0, inner = 0] = await heights();
           return outer - inner;
         })
-        .toBe(14);
+        .toBe(0);
     });
   }, 180_000);
 
@@ -169,6 +181,57 @@ describe('a section added to a page', () => {
       await browserExpect(marked).toBeVisible();
       await chooseClicks(page, 'Browse');
       await browserExpect(marked).toBeHidden();
+      await browserExpect(frame.locator('avc-new')).toBeHidden();
+    });
+  }, 180_000);
+
+  it('is tinted until the save on a dark and on a light section, and the tag shows while it misses something', async () => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    await withEditor(browser, async ({ page, previewOrigin }) => {
+      const frame = await opened(page, previewOrigin);
+      const tint = frame.locator('avc-new');
+      const tag = frame.locator('avc-new avc-tag');
+      for (const [index, tone] of [
+        [2, 'dark'],
+        [3, 'light'],
+      ] as const) {
+        await add(page, ['sections']);
+        await control(page, 'sections', index, 'title').fill(
+          `Sección ${index}`,
+        );
+        await control(page, 'sections', index, 'tone').selectOption(tone);
+        await control(page, 'sections', index, 'anchor').fill(`ancla-${tone}`);
+        await browserExpect(tag).toHaveText(WORDS['en-US'].open);
+        await control(page, 'sections', index, 'note').fill('Un párrafo.');
+        await browserExpect(tag).toHaveCount(0);
+      }
+      // Both are finished and tinted, one beside the other, until the save.
+      await browserExpect(tint).toHaveCount(2);
+      await browserExpect(tint.first()).toHaveCSS('background-color', TINT);
+      await browserExpect(tint.last()).toHaveCSS('background-color', TINT);
+      await save(page);
+      await browserExpect(tint).toHaveCount(0);
+    });
+  }, 180_000);
+
+  it('loses the tint and the tag of an item that is undone, and of none that was saved', async () => {
+    if (browser === undefined) throw new Error('Chromium did not start');
+    await withEditor(browser, async ({ page, previewOrigin }) => {
+      const frame = await opened(page, previewOrigin);
+      const tint = frame.locator('avc-new');
+      const tag = frame.locator('avc-new avc-tag');
+      await add(page, ['sections']);
+      await control(page, 'sections', 2, 'title').fill('Sección deshecha');
+      await control(page, 'sections', 2, 'anchor').fill('deshecha');
+      await browserExpect(tag).toHaveText(WORDS['en-US'].open);
+      await browserExpect(tint).toHaveCSS('background-color', TINT);
+
+      await list(page, 'sections')
+        .getByRole('button', { name: /^Undo all changes in this list: / })
+        .click();
+      await browserExpect(tint).toHaveCount(0);
+      await browserExpect(tag).toHaveCount(0);
+      await browserExpect(frame.locator('section#seccion-3')).toHaveCount(0);
     });
   }, 180_000);
 });
