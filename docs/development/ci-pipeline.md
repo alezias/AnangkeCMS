@@ -17,7 +17,7 @@ repeated is in section 9; the tests before a push and the one-run-at-a-time lock
 | | | `mutation-part` x1 to x6 (none when there is nothing to run) | Stryker on the files of one part | 120 min each |
 | | | `mutation-diff` | the verdict over all parts (section 3), shown as `mutation on changed files` | 10 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
-| | | `shard` x18 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor-app` is four jobs, its files divided by size | 120 min each |
+| | | `shard` x18 (needs `gate`) | Stryker on every file of one group each; `cms-server/src/` is seven groups: six by folder or file, plus the rest (section 3); `cms-editor-app` is four jobs, its files divided by size | 180 min for the `cms-editor-app` jobs, 120 for the others |
 | | | `merge` | judges the whole run, keeps the per-file baseline | 15 min |
 | `mutation-branch.yml` | by hand only (`workflow_dispatch`, inputs `ref` and `base`) | `mutation` | Stryker on the files one pushed branch changed against `base` (default `main`), then the judgement of `mutation-diff`. No pull request needed | 240 min |
 | `repeat-spec.yml` | by hand only (`workflow_dispatch`, inputs `spec`, `runs`, `jobs`) | `plan`, `repeat` (matrix of `jobs`) | one cms-server browser spec, `runs` times in total over up to 8 parallel jobs; the failed runs' screenshots, DOM, console logs and traces are uploaded (section 7) | 5 min, 120 min per job |
