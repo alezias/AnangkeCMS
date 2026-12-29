@@ -525,4 +525,48 @@ describe('what stands around a click', () => {
       expect(documents(clues(page, 'name', ADA).near)).toEqual([HOME]);
     });
   });
+
+  describe('a card that the page’s own document names and writes in', () => {
+    const ADA = 'people/ada';
+    const TIDE = 'quotes/tide';
+    const REEF = 'quotes/reef';
+    const card = (id: string, role = '') =>
+      `<li><blockquote id="${id}">q</blockquote>${role}<a id="${id}-more">Read more</a></li>`;
+    const list = `<ul>${card('tide', '<p id="role">Pilot</p>')}${card('reef')}</ul>`;
+    const fields: [Field, string][] = [
+      [of(HOME, 'more'), 'tide-more'],
+      [of(HOME, 'more'), 'reef-more'],
+      [of(TIDE, 'quote'), 'tide'],
+      [of(REEF, 'quote'), 'reef'],
+      [of(ADA, 'role'), 'role'],
+    ];
+    const references = [TIDE, REEF].map((target, index) => ({
+      document: HOME,
+      path: ['featured', index],
+      target,
+    }));
+    const documents = (places: ReturnType<typeof clues>['near']) =>
+      places?.map((place) => ('document' in place ? place.document : ''));
+
+    it('names it for a click on what it shows of another document', () => {
+      const page = pageOf(`<main>${list}</main>`, fields);
+      expect(
+        documents(clues({ ...page, references }, 'role', ADA).near),
+      ).toEqual([TIDE, HOME]);
+    });
+
+    it('names it beside a hero that shows the same person, and not for a click in the hero', () => {
+      const page = pageOf(
+        `<main><section><h1 id="heading">Harbour</h1><p id="name">Ada</p></section>${list}</main>`,
+        [
+          ...fields,
+          [of(HOME, 'hero', 'title'), 'heading'],
+          [of(ADA, 'name'), 'name'],
+        ],
+      );
+      const named = { ...page, references };
+      expect(documents(clues(named, 'role', ADA).near)).toEqual([TIDE, HOME]);
+      expect(documents(clues(named, 'name', ADA).near)).toEqual([HOME]);
+    });
+  });
 });

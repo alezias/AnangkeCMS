@@ -646,6 +646,9 @@ export function buildPageMap(input: MapInput) {
 
   /** Whether siblings bound the places of a node, as they do for a card. */
   const isItem = (node: MapNode): boolean => placed(node).item;
+  /** Whether an element holds a node that has siblings, and none of them. */
+  const isApart = (node: MapNode, element: Element): boolean =>
+    family(familyOf(node) as string | MapNode).owners.get(element) === node;
 
   return {
     ...nodes,
@@ -653,6 +656,7 @@ export function buildPageMap(input: MapInput) {
     fieldsOf,
     placesOf,
     isItem,
+    isApart,
     isOwn,
     isInOther,
     isUnsure,
