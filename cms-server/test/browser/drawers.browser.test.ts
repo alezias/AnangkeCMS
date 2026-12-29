@@ -8,6 +8,7 @@ import {
   type Browser,
   type BrowserContext,
   chromium,
+  type Locator,
   type Page,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
@@ -208,6 +209,91 @@ async function expectSafeAnswer(
   expect(danger.x + danger.width).toBeLessThanOrEqual(pressed.x);
   expect(safe.width).toBeGreaterThanOrEqual(pressed.width);
   await expectWholeQuestion(page);
+}
+
+const LIGHT_BACKGROUND = 'rgb(246, 248, 248)';
+const DARK_BACKGROUND = 'rgb(22, 28, 29)';
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+/** Where a locator is in the window. */
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error('no box');
+  return box;
+}
+
+/** How many lines the text of a control takes: one rectangle for each line of its text node. */
+const linesOf = (locator: Locator): Promise<number> =>
+  locator.evaluate((element) => {
+    const text = [...element.childNodes].find(
+      (node) => node.nodeType === Node.TEXT_NODE,
+    );
+    if (text === undefined) throw new Error('no text');
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return range.getClientRects().length;
+  });
+
+/**
+ * A drawer's line, in its closed and its open state: the press at the far right of the closed line opens the drawer,
+ * and the button takes the hover colour there; the button ends where the link starts, a press just before the link closes
+ * the drawer, and the link still asks; the ring of the keyboard focus is whole. Ends with the drawer closed.
+ */
+async function expectWholeLine(
+  page: Page,
+  toggle: Locator,
+  line: Locator,
+  link: Locator,
+): Promise<void> {
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const far = await boxOf(line);
+  const press = { x: far.x + far.width - 2, y: far.y + far.height / 2 };
+  await page.mouse.move(1, 1);
+  const resting = await toggle.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await page.mouse.move(press.x, press.y);
+  expect(
+    await toggle.evaluate(
+      (element, at) => element.contains(document.elementFromPoint(at.x, at.y)),
+      press,
+    ),
+  ).toBe(true);
+  expect(
+    await toggle.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).not.toBe(resting);
+  await page.mouse.click(press.x, press.y);
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const button = await boxOf(toggle);
+  const action = await boxOf(link);
+  expect(button.x + button.width).toBeCloseTo(action.x, 0);
+  await page.mouse.click(action.x - 2, action.y + action.height / 2);
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  await link.click();
+  await browserExpect(page.locator('.drawer-ask')).toHaveCount(1);
+  await browserExpect(red(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await browserExpect(page.locator('.drawer-ask')).toHaveCount(0);
+
+  await toggle.focus();
+  expect(
+    await toggle.evaluate((element) => element.matches(':focus-visible')),
+  ).toBe(true);
+  expect(
+    await toggle.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
+    }),
+  ).toStrictEqual(['solid', '2px', '-2px']);
+  await page.keyboard.press('Enter');
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
 }
 
 describe('the two drawers, on the sample site', () => {
@@ -486,4 +572,38 @@ describe('the two drawers, on the sample site', () => {
       );
     });
   });
+
+  it('opens and closes the unsaved drawer from its whole line, up to its link, in both themes and on a phone', async () => {
+    await withEditor({}, async (page) => {
+      await browserExpect(saved(page).locator('.drawer-toggle')).toHaveCount(0);
+      await change(page, CONFIG, 'Changed for the whole line');
+      const toggle = toggleOf(page, 'unsaved');
+      const line = unsaved(page).locator('.drawer-line');
+      const link = unsaved(page).locator('.drawer-all');
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        expect(
+          await page.evaluate(
+            () => getComputedStyle(document.body).backgroundColor,
+          ),
+        ).toBe(colorScheme === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND);
+        await expectWholeLine(page, toggle, line, link);
+      }
+    });
+    await withEditor(
+      { locale: 'es-ES', width: 390, height: 844 },
+      async (page) => {
+        await change(page, CONFIG, 'Cambiado');
+        const toggle = toggleOf(page, 'unsaved');
+        const line = unsaved(page).locator('.drawer-line');
+        const link = unsaved(page).locator('.drawer-all');
+        await toggle.click();
+        // On a phone the title keeps its one line and the link wraps; the button still ends where the link starts.
+        expect(await linesOf(toggle)).toBe(1);
+        expect(await linesOf(link)).toBeGreaterThan(1);
+        await toggle.click();
+        await expectWholeLine(page, toggle, line, link);
+      },
+    );
+  }, 240_000);
 });
