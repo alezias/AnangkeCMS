@@ -91,6 +91,14 @@ describe('namedFiles', () => {
     );
   });
 
+  it.each([
+    ['%E9.svg', '../assets/%E9.svg'],
+    ['%E9_my logo.svg', '../assets/%E9_my%20logo.svg'],
+    ['caf\u00e9.svg', '../assets/caf%C3%A9.svg'],
+  ])('finds %s in a path with escapes, UTF-8 or not', (file, text) => {
+    expect(namedFiles([file], text)).toStrictEqual(new Set([file]));
+  });
+
   it('finds a name written with the accent apart or joined', () => {
     const file = 'caf\u00e9.svg';
     expect(namedFiles([file], 'cafe\u0301.svg')).toStrictEqual(new Set([file]));
