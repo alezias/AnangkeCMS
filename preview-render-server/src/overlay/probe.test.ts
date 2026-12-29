@@ -1775,3 +1775,64 @@ describe('excluded places', () => {
     expect(probe.dataTokens).toBe(1);
   });
 });
+
+describe('picture paths of data files', () => {
+  const DOCUMENT = 'data:src/data/place.json';
+  const PLACE = {
+    name: 'Walled garden',
+    emblem: '/leaf.svg',
+    size: '40px',
+    gate: { seal: 'seals/gate.PNG' },
+  };
+  const fields = [
+    { document: DOCUMENT, path: ['emblem'], value: '/leaf.svg' },
+    { document: DOCUMENT, path: ['gate', 'seal'], value: 'seals/gate.PNG' },
+  ];
+  const marked = (setup: Parameters<typeof createProbe>[0]) => {
+    const probe = createProbe(setup);
+    replaceData(probe, { document: DOCUMENT, built: PLACE, shown: PLACE });
+    return probeResult(probe);
+  };
+
+  it('names each with its value, and gives it no token', () => {
+    const result = marked({});
+    expect(result.pictures).toStrictEqual({ fields });
+    expect(Object.values(result.tokens).map(({ path }) => path)).toEqual([
+      ['name'],
+    ]);
+  });
+
+  it.each([
+    ['a probe without data tokens', { json: false }],
+    ['an excluded field', { exclude: { [DOCUMENT]: [['emblem']] } }],
+    ['a field build code reads', { buildTimeFields: { [DOCUMENT]: ['*'] } }],
+  ])('names them for %s too', (_label, setup) => {
+    expect(marked(setup).pictures).toStrictEqual({ fields });
+  });
+
+  it('gives the base when the site is not at the root', () => {
+    expect(marked({ base: '/docs' }).pictures).toStrictEqual({
+      base: '/docs',
+      fields,
+    });
+    expect(marked({ base: '/' }).pictures).toStrictEqual({ fields });
+  });
+
+  it('names the value of the draft', () => {
+    const probe = createProbe();
+    replaceData(probe, {
+      document: DOCUMENT,
+      built: PLACE,
+      shown: { ...PLACE, emblem: '/fern.svg' },
+    });
+    expect(probeResult(probe).pictures?.fields[0]?.value).toBe('/fern.svg');
+  });
+
+  it('says nothing for a probe that only records, or a file without pictures', () => {
+    expect(marked({ record: true })).not.toHaveProperty('pictures');
+    const probe = createProbe({ base: '/docs' });
+    const plain = { name: 'Walled garden' };
+    replaceData(probe, { document: DOCUMENT, built: plain, shown: plain });
+    expect(probeResult(probe)).not.toHaveProperty('pictures');
+  });
+});

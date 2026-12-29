@@ -847,3 +847,39 @@ describe('isInClosedPanel', () => {
     expect(isInClosedPanel(byId('leaf') as Element)).toBe(answer);
   });
 });
+
+describe('evidenceOf: pictures found by their address', () => {
+  const pictures = {
+    fields: [{ document: DOCUMENT, path: ['emblem'], value: '/a.svg' }],
+  };
+
+  it('adds each as a picture, beside what has a position', () => {
+    const found = evidence(
+      '<p id="p">Hello</p><img id="i" src="/a.svg">',
+      '<body><p>xcms1x Hello</p><img src="/a.svg"></body>',
+      { xcms1x: token(['title']) },
+      { pictures },
+    );
+    expect(found.evidence).toHaveLength(2);
+    expect(found.evidence[1]).toEqual({
+      document: DOCUMENT,
+      path: ['emblem'],
+      element: byId('i'),
+      presence: 'picture',
+      attribute: 'src',
+      source: 'address',
+    });
+  });
+
+  it('stands a source for its picture, and marks the file that is not in use', () => {
+    const found = evidence(
+      '<picture><source media="(max-width: 1px)" srcset="/a.svg"><img id="i" src="/b.svg"></picture>',
+      '<body></body>',
+      {},
+      { pictures },
+    );
+    expect(found.evidence).toEqual([
+      expect.objectContaining({ element: byId('i'), unused: true }),
+    ]);
+  });
+});

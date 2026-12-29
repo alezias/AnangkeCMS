@@ -24,6 +24,7 @@ import {
   type PageMessage,
   PROBE_KINDS,
   type ProbeOptions,
+  type ProbePictures,
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
@@ -72,6 +73,7 @@ import {
 } from './page-map.ts';
 import { fieldOfMark } from './page-marks.ts';
 import type { Field } from './page-nodes.ts';
+import { isProbePictures } from './page-pictures.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -105,6 +107,7 @@ interface ProbeAnswer {
   shown: Shown;
   references: readonly FieldReference[];
   items: readonly ListItemId[];
+  pictures: ProbePictures | undefined;
   own: string | undefined;
   capped: boolean;
 }
@@ -182,6 +185,7 @@ export function startProbe(deps: {
   /** The same probe's references, list items with an id, and the page's own document. */
   let references: readonly FieldReference[] = [];
   let items: readonly ListItemId[] = [];
+  let pictures: ProbePictures | undefined;
   let ownDocument: string | undefined;
   /** Which element of the page stands for what, until the page or its positions change. */
   let map: PageMap | undefined;
@@ -233,12 +237,14 @@ export function startProbe(deps: {
     readonly skipped?: Record<string, FieldPath[]>;
     readonly references?: FieldReference[];
     readonly items?: ListItemId[];
+    readonly pictures?: ProbePictures;
   } =>
     isObject(value) &&
     typeof value.capped === 'boolean' &&
     isObject(value.tokens) &&
     Object.values(value.tokens).every(isProbeToken) &&
-    (value.skipped === undefined || isPathLists(value.skipped));
+    (value.skipped === undefined || isPathLists(value.skipped)) &&
+    (value.pictures === undefined || isProbePictures(value.pictures));
 
   const isMarkdownDocument = (
     value: unknown,
@@ -659,6 +665,7 @@ export function startProbe(deps: {
         shown: groupShown(probe.tokens, located, probe.skipped),
         references: probe.references ?? [],
         items: probe.items ?? [],
+        pictures: probe.pictures,
         own: own?.document,
         capped: probe.capped,
       };
@@ -681,6 +688,7 @@ export function startProbe(deps: {
       located = answer.located;
       references = answer.references;
       items = answer.items;
+      pictures = answer.pictures;
       ownDocument = answer.own;
       map = undefined;
       probeHtml = answer.html;
@@ -1026,6 +1034,8 @@ export function startProbe(deps: {
       trusted,
       edited,
       marked: markedField,
+      // After a change of structure a path can be another item's by now.
+      pictures: invalidated ? undefined : pictures,
     });
     const input: MapInput = {
       ...found,

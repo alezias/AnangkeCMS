@@ -1,6 +1,6 @@
 // What the page shows of its content now, as the page map's evidence: the positions of a marker render that still hold,
 // the texts that moved from theirs, and the marks the site put on the page.
-import type { ProbeKind, ProbeToken } from 'preview-protocol';
+import type { ProbeKind, ProbePictures, ProbeToken } from 'preview-protocol';
 
 import {
   childReader,
@@ -21,6 +21,7 @@ import {
   type PageContent,
   push,
 } from './page-nodes.ts';
+import { addressedPictures } from './page-pictures.ts';
 
 /** What the bridge knows of the page's positions. */
 export interface Positions {
@@ -32,6 +33,8 @@ export interface Positions {
   edited?(token: ProbeToken): unknown;
   /** The field that a `data-cms` mark names. */
   marked?(mark: string): Field | undefined;
+  /** The fields that are found by the address of a picture. */
+  pictures?: ProbePictures | undefined;
 }
 
 /** A position of a Markdown body: the element that shows the text of its first block. */
@@ -140,7 +143,7 @@ function isUnused(holder: Element, win: Window): boolean {
 /** The evidence that a page holds, by the positions of its last marker render. */
 export function evidenceOf(
   doc: Document,
-  { tokens, located, trusted, edited, marked }: Positions,
+  { tokens, located, trusted, edited, marked, pictures }: Positions,
 ): Required<Pick<PageContent, 'evidence' | 'doubted' | 'head' | 'markdown'>> & {
   bodies: Body[];
 } {
@@ -262,6 +265,18 @@ export function evidenceOf(
         searched: true,
       });
   }
+  for (const { holder, ...found } of addressedPictures(
+    doc.body,
+    pictures,
+    evidence,
+    seenOf,
+  ))
+    evidence.push({
+      ...found,
+      presence: 'picture',
+      source: 'address',
+      ...(isUnused(holder, doc.defaultView as Window) && { unused: true }),
+    });
   for (const body of bodies) {
     const own = ends.filter((one) => one.document === body.document);
     if (own.length > 0) body.ends = own;
