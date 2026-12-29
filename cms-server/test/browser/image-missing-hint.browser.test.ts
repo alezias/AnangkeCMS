@@ -138,7 +138,7 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
 
         // The stored path shows as read-only text, its thumbnail fails, and the hint says so; the picker does not list it.
         const image = fieldOf(page, /^Image/);
-        await browserExpect(image.locator('.value .path')).toHaveText(MISSING);
+        await browserExpect(image.locator('.path')).toHaveText(MISSING);
         await browserExpect(image.locator('p.hint')).toHaveText(
           'file not found',
           { timeout: 30_000 },

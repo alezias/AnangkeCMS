@@ -281,12 +281,12 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
 
-        // The banner has no image: no path, no thumbnail, and the three actions.
+        // The banner has no image: no path, no thumbnail, and no Clear icon; its second row has the two buttons.
         await browserExpect(image.locator('.value')).toHaveCount(0);
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         await browserExpect(
           image.getByRole('button', { name: 'Clear' }),
-        ).toBeDisabled();
+        ).toHaveCount(0);
 
         await image.getByRole('button', { name: 'Choose image' }).click();
         const picker = page.getByRole('dialog', { name: 'Choose an image' });
@@ -303,7 +303,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await picker.waitFor({ state: 'hidden' });
 
         // The path is read-only text; the field shows the thumbnail; focus is back on the button that opened the picker.
-        await browserExpect(image.locator('.value .path')).toHaveText(
+        await browserExpect(image.locator('.path')).toHaveText(
           '/images/banner-art.png',
         );
         await browserExpect(image.locator('input[type="text"]')).toHaveCount(0);
@@ -388,9 +388,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await picker.getByRole('button', { name: 'Use this image' }).focus();
         await page.keyboard.press('Enter');
         await picker.waitFor({ state: 'hidden' });
-        await browserExpect(image.locator('.value .path')).toHaveText(
-          values[1] ?? '',
-        );
+        await browserExpect(image.locator('.path')).toHaveText(values[1] ?? '');
         await browserExpect(
           image.getByRole('button', { name: 'Choose image' }),
         ).toBeFocused();
@@ -410,7 +408,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
         const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.example.com`;
         expect(host.length).toBeGreaterThanOrEqual(200);
-        await image.getByRole('button', { name: 'Use a web address' }).click();
+        await image.getByRole('button', { name: 'Web address' }).click();
         await image.getByLabel('Web address').fill(`https://${host}/a.png`);
         await image.getByRole('button', { name: 'Use this address' }).click();
         await browserExpect(image.locator('.host')).toHaveText(host);
@@ -468,11 +466,14 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
 
-        await image.getByRole('button', { name: 'Use a web address' }).click();
+        await image.getByRole('button', { name: 'Web address' }).click();
         await image.getByLabel('Web address').fill(EXTERNAL);
         await image.getByRole('button', { name: 'Use this address' }).click();
 
-        await browserExpect(image.locator('.value .path')).toHaveText(EXTERNAL);
+        await browserExpect(image.locator('.external')).toHaveAttribute(
+          'data-tip',
+          EXTERNAL,
+        );
         await browserExpect(image.locator('.badge')).toHaveText(
           'External image',
         );
@@ -486,7 +487,10 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         ).toHaveAttribute('href', EXTERNAL);
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         await save(page);
-        await browserExpect(image.locator('.value .path')).toHaveText(EXTERNAL);
+        await browserExpect(image.locator('.external')).toHaveAttribute(
+          'data-tip',
+          EXTERNAL,
+        );
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
       } finally {
@@ -509,9 +513,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
           try {
             const page = await context.newPage();
             const image = await openBannerImage(page, cmsOrigin, previewOrigin);
-            await image
-              .getByRole('button', { name: 'Use a web address' })
-              .click();
+            await image.getByRole('button', { name: 'Web address' }).click();
             await image.getByLabel('Web address').fill(address);
             await image
               .getByRole('button', { name: 'Use this address' })
