@@ -94,7 +94,8 @@ const TAG_ROOM = 26;
 const CORNER_STYLE = `${TAG_STYLE};position:fixed;left:0;top:0;border:0;border-radius:0 0 5px 0;z-index:2147483647`;
 
 /** The box around the visible part of an element: its rectangle cut to each clip, then grown by the gap and kept inside
- *  the sides of the view. Undefined when no part of the element is left. */
+ *  the sides of the view. A line keeps its edge in sight there; a tint, with no gap, reaches the sides. Undefined when no
+ *  part of the element is left. */
 export function outlineBox(
   target: Box,
   clips: readonly Box[],
@@ -109,12 +110,23 @@ export function outlineBox(
     bottom = Math.min(bottom, clip.bottom);
   }
   if (right <= left || bottom <= top) return undefined;
+  const room = gap === 0 ? 0 : EDGE;
   return {
-    left: Math.max(left - gap, EDGE),
+    left: Math.max(left - gap, room),
     top: top - gap,
-    right: Math.min(right + gap, viewWidth - EDGE),
+    right: Math.min(right + gap, viewWidth - room),
     bottom: bottom + gap,
   };
+}
+
+/** Whether two boxes share a part of the view. */
+function overlaps(one: Box, other: Box): boolean {
+  return (
+    one.left < other.right &&
+    other.left < one.right &&
+    one.top < other.bottom &&
+    other.top < one.bottom
+  );
 }
 
 /** The smallest box around the ones of these that have a size. */
@@ -409,10 +421,24 @@ export function createOutline(
   };
 
   const putMarks = (): void => {
+    // The tags shown over the page now: the field's, the pointer's and the corner's. The tag of a new item that one of
+    // them covers is not drawn, and comes back once they no longer overlap.
+    const shown = [tagEl, cornerEl].concat(hovered ? [hoverTag] : []);
+    const covering = shown
+      .filter((one) => one.style.display === 'block')
+      .map((one) => one.getBoundingClientRect());
+    const hideIfCovered = (one: HTMLElement): void => {
+      if (
+        one.style.display === 'block' &&
+        covering.some((other) => overlaps(one.getBoundingClientRect(), other))
+      )
+        one.style.display = 'none';
+    };
     for (const { layer, tagEl, target, cutters, spot } of marks) {
       if (!target) {
         // A tag alone on the corner of the view.
         layer.style.display = editing ? 'block' : 'none';
+        if (spot.tag) hideIfCovered(layer);
         continue;
       }
       // A tint is the box of its element, so that it follows the element's corners; a line goes just outside it.
@@ -430,7 +456,10 @@ export function createOutline(
         layer.style.top = `${top}px`;
         layer.style.height = `${LINE_HEIGHT}px`;
       }
-      if (spot.tag) placeTag(tagEl, at, 0);
+      if (spot.tag) {
+        placeTag(tagEl, at, 0);
+        hideIfCovered(tagEl);
+      }
     }
   };
 

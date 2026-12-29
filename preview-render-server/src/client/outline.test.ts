@@ -49,6 +49,12 @@ describe('outlineBox', () => {
     );
   });
 
+  it('reaches both sides of the view with no gap, for a tint of an element as wide as the view', () => {
+    expect(outlineBox(box(0, 30, 800, 60), [], 800, 0)).toStrictEqual(
+      box(0, 30, 800, 60),
+    );
+  });
+
   it('surrounds what every clip leaves of the element', () => {
     expect(
       outlineBox(
@@ -1186,6 +1192,15 @@ describe('the marks of the added items', () => {
     expect(document.querySelector('avc-moved')).toBeNull();
   });
 
+  it('reaches both sides of the view with the tint of an item as wide as the view', () => {
+    const { outline, layers, items } = made();
+    items[1]!.getBoundingClientRect = () =>
+      ({ left: 0, top: 200, right: 800, bottom: 250 }) as DOMRect;
+    outline.added([spot({ mark: 'open' })]);
+    expect(layers()[0]!.style.left).toBe('0px');
+    expect(layers()[0]!.style.width).toBe('800px');
+  });
+
   it('draws the tint and no tag over an item with nothing to fill in', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'open', tag: undefined })]);
@@ -1483,6 +1498,117 @@ describe('the marks of the added items', () => {
     outline.end();
     outline.added([spot({ mark: 'open' })]);
     expect(tints()).toHaveLength(0);
+  });
+
+  describe('under the tag of the field being edited or of the pointer', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const boxTag = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('avc-outline avc-tag');
+    const hoverTag = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('avc-hover avc-tag');
+    const itemTag = (index: number): HTMLElement =>
+      document.querySelectorAll<HTMLElement>('avc-new avc-tag')[index]!;
+    /** The tags have no layout here: each is given the place a layout would put it in, 20 px high from `top`. */
+    const locate = (tag: HTMLElement | null, top: number): void => {
+      tag!.getBoundingClientRect = () =>
+        ({ left: 20, top, right: 140, bottom: top + 20 }) as DOMRect;
+    };
+
+    it('hides the tag of a new item that the tag of the field being edited covers, and keeps its tint', () => {
+      const { outline, items, layers } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      expect(layers()[0]!.style.display).toBe('block');
+      expect(layers()[0]!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    });
+
+    it('hides the tag of a new item that a field of the item above covers', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[0], 'field', 'Ancla: nueva');
+      locate(boxTag(), 170);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+    });
+
+    it('draws both tags when the field being edited is lower in the item', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 240);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(boxTag()!.style.display).toBe('block');
+      expect(itemTag(0).style.display).toBe('block');
+    });
+
+    it('hides the tag of a new item that the teal tag under the pointer covers', () => {
+      vi.useFakeTimers();
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      const ask = vi.fn(() => ({
+        at: items[0]!,
+        document: 'pages/one',
+        path: ['cards', 1],
+      }));
+      outline.point(
+        { target: items[0], clientX: 25, clientY: 120 } as never,
+        ask,
+      );
+      vi.advanceTimersByTime(100);
+      outline.hear({
+        type: 'preview:hover-name',
+        document: 'pages/one',
+        path: ['cards', 1],
+        name: 'Título',
+      });
+      locate(hoverTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(hoverTag()!.style.display).toBe('block');
+      expect(itemTag(0).style.display).toBe('none');
+    });
+
+    it('shows the tag again once the field is no longer edited', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      outline.show(undefined, 'field');
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('block');
+    });
+
+    it('hides only the tag that is covered, of two new items', () => {
+      const { outline, items } = made();
+      outline.added([
+        spot({ mark: 'open' }),
+        spot({
+          mark: 'open',
+          own: FIRST,
+          other: SECOND,
+          tag: 'New · 1 to fill in',
+        }),
+      ]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      locate(itemTag(1), 74);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      expect(itemTag(1).style.display).toBe('block');
+    });
   });
 });
 
