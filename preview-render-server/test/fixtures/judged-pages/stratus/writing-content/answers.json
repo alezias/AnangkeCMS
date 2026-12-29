@@ -185,7 +185,7 @@
   "docs/introduction#data.showCopyPage": "near li[1] \"Introduction\"",
   "docs/introduction#data.showPager": "near li[1] \"Introduction\"",
   "docs/introduction#body": "near li[1] \"Introduction\"",
-  "docs/media-and-components#data.title": "own a[9] \"Media & components\"",
+  "docs/media-and-components#data.title": "own span[324] \"Media & components\"",
   "docs/media-and-components#data.description": "near li[5] \"Media & components\"",
   "docs/media-and-components#data.group": "near li[5] \"Media & components\"",
   "docs/media-and-components#data.order": "near li[5] \"Media & components\"",
