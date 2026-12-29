@@ -218,6 +218,11 @@ describe('the top of the form', () => {
         await openPostFromBlog(editor);
         await page.getByRole('button', { name: 'See its page' }).click();
         await renderedAt(page, `/${POST}`).waitFor({ state: 'attached' });
+        // What the page shows of each field comes after its render, and adds a line under one: in one column that
+        // moves the preview. The press is aimed once the line is there.
+        await page
+          .getByText("In the page's information, not visible")
+          .waitFor();
         await scrollForm(page, 100_000);
         await clickInFrame(
           page,
