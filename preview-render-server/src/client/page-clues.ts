@@ -18,9 +18,9 @@ interface Inside {
 /** The clues to where the clicked document stands, and those of the other places that show a field of it. The clues of one
  *  element, closest first: for each other document, what the first element around it says of that document. A `data-cms`
  *  mark that names a field or section stands before the fields. Of the documents first met at one element, a card stands
- *  first, then the page's own document, then the rest: the editor takes the first that holds the item for the closest. For the clicked element, one that holds two copies of a
- *  field of the clicked document ends the walk: nothing from there out says which of the two was clicked. A copy is a text
- *  or a picture; a label (`alt`, `title`, `aria-label`, `placeholder`) is no copy, and it still counts for the fields the
+ *  first, then the page's own document, then the rest: the editor takes the first that holds the item for the closest.
+ *  For the clicked element, one that holds two copies of a field of the clicked document ends the walk: nothing from
+ *  there out says which of the two was clicked. A copy is a text or a picture; a label (`alt`, `title`, `aria-label`, `placeholder`) is no copy, and it still counts for the fields the
  *  walk starts from. Each element counts a field once, however many of its attributes or candidates carry it. The other
  *  copies only say which places the page draws, so their walk goes on. A document that the page draws as a card is named
  *  only from an element that holds it and none of its siblings: what stands around a copy reaches the whole page, past
