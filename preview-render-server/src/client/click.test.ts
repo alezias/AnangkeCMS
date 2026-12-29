@@ -236,10 +236,11 @@ describe('what a click is for', () => {
 
   it('is nothing in what the site marks as its own work', () => {
     const page = pageOf(
-      '<div><p id="first">One</p><section data-cms="none"><b id="in">x</b></section><p id="next">Two</p></div>',
+      '<div><p id="first">One</p><section data-cms="none"><b id="in">x</b></section><p id="own" data-cms="none">y</p><p id="next">Two</p></div>',
       [{ id: 'first' }],
     );
     expect(found(page, 'in')).toEqual(NOTHING);
+    expect(found(page, 'own')).toEqual(NOTHING);
     expect(found(page, 'next')).toEqual(inBody('next', 'Two'));
   });
 
