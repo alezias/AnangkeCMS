@@ -21,7 +21,7 @@ function jobOf(
   page: string,
   url: string,
   kept: ReadonlySet<string> = new Set(),
-  more: { probe?: true; shows?: true } = {},
+  more: { probe?: true; shows?: true; only?: Record<string, unknown> } = {},
 ): RenderJob {
   return {
     page,
@@ -97,8 +97,9 @@ export function createAddressBook(
   const unsearched: PageSample[] = [];
   // The documents an address is about, and those a page is known to show.
   const found = new Set<string>();
-  // Whether the markers of the page in turn failed or ran out, so that it is searched for the values themselves.
-  let byValues = false;
+  // Set when the page in turn is searched for the values themselves: all of them when its markers failed or ran out, else
+  // only those of the fields that got no marker, by document.
+  let byValues: true | Record<string, unknown> | undefined;
 
   const complete = () => listed === listing.length && toRender.length === 0;
 
@@ -106,6 +107,22 @@ export function createAddressBook(
   function seek(): void {
     while (unsearched[0]?.read?.every((document) => found.has(document)))
       unsearched.shift();
+  }
+
+  /** What a marker render of a page says nothing of. All its values when it failed or ran out of markers; else the fields
+   *  that got none, of the documents still looked for: a field that never gets one, or one left out so that the page
+   *  renders. */
+  function leftOut(
+    sample: PageSample,
+    answer: Record<string, unknown> | undefined,
+  ): typeof byValues {
+    const probe = isObject(answer?.probe) ? answer.probe : {};
+    if (!Array.isArray(answer?.shows) || probe.capped === true) return true;
+    const read = new Set(sample.read);
+    const fields = Object.entries(
+      isObject(probe.skipped) ? probe.skipped : {},
+    ).filter(([key]) => read.has(key) && !found.has(key));
+    return fields.length === 0 ? undefined : Object.fromEntries(fields);
   }
 
   /** Once every render is in: which documents have a page of their own, and which pages are left to look at. */
@@ -157,8 +174,9 @@ export function createAddressBook(
       return sample === undefined
         ? undefined
         : jobOf(sample.path, renderUrl(sample.path), kept, {
-            ...(byValues ? {} : { probe: true }),
+            ...(byValues === undefined ? { probe: true } : {}),
             shows: true,
+            ...(typeof byValues === 'object' ? { only: byValues } : {}),
           });
     },
 
@@ -199,20 +217,13 @@ export function createAddressBook(
           sample.shows.sort();
           for (const key of shown) found.add(key);
         }
-        const probe = isObject(answer?.probe) ? answer.probe : {};
-        const skipped = isObject(probe.skipped) ? probe.skipped : {};
-        // A render that ran out of markers says nothing of the values that got none, nor one that gave no marker to a field
-        // of a document still looked for: a field that never gets one, or one left out so that the page renders.
-        const short =
-          probe.capped === true ||
-          (sample.read ?? []).some(
-            (key) => !found.has(key) && Object.hasOwn(skipped, key),
-          );
-        if (!byValues && (short || !Array.isArray(shows))) {
-          byValues = true;
-          return;
+        if (byValues === undefined) {
+          byValues = leftOut(sample, answer);
+          if (byValues !== undefined) return;
+        } else if (!Array.isArray(shows) && sample.shows !== undefined) {
+          sample.partial = true;
         }
-        byValues = false;
+        byValues = undefined;
         unsearched.shift();
         seek();
         return;

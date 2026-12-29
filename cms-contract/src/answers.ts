@@ -416,3 +416,16 @@ export const documentUsageAnswerSchema = z.object({
 });
 
 export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;
+
+// GET /api/documents/page?key=: the page of the site that shows a document. `none`: the site's pages were looked at and none
+// shows it. The other two say it is not known: `pending`, the preview is still finding out, so a later request may know;
+// `unknown`, the preview cannot tell with the build it has.
+export const documentPageAnswerSchema = z.discriminatedUnion('state', [
+  // The path is without the site's base, as a permalink is.
+  z.object({ state: z.literal('page'), path: z.string() }),
+  z.object({ state: z.literal('none') }),
+  z.object({ state: z.literal('pending') }),
+  z.object({ state: z.literal('unknown') }),
+]);
+
+export type DocumentPageBody = z.infer<typeof documentPageAnswerSchema>;

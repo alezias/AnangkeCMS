@@ -536,8 +536,9 @@ the pages read. It is built once, when the node has nothing else to do.
 - `GET /__preview/addresses` answers the book: `state` (`building`, `complete`,
   or `unavailable` for a bundle built before it and for a node with no memory
   for it), `addresses` (`{ path, route, own? }`), `routes`
-  (`{ route, pages, samples }`, where a sample is `{ path, named, read?, shows? }`:
-  the documents the page read, and those of them it shows), `failed` (the routes
+  (`{ route, pages, samples }`, where a sample is
+  `{ path, named, read?, shows?, partial? }`: the documents the page read, those
+  of them it shows, and `partial: true` when that look was not complete), `failed` (the routes
   that could not be listed, whose addresses are missing) and `searched`
   ([which page shows a document](#which-page-shows-a-document)).
 - `POST /__preview/addresses` takes a render's body and answers
@@ -569,16 +570,23 @@ of a page fails or runs out of markers, or gave no marker to a field of a
 document no page is yet known to show (a field build code reads, an image path
 in a JSON data file, a field left out so that the page renders), the page is
 rendered once more without markers and searched for the values of the documents
-it read; this render has no cap and leaves no text out, and a value under 4
-characters is ignored, as it turns up by chance. Such a document that no page
+it read. After a marker render that worked and did not run out, only the fields
+that got no marker are searched for (`only` in the body lists them by document):
+the markers already answered for the others. After one that failed or ran out,
+every value is. This render has no cap and leaves no text out. A value under 4
+characters is ignored, as it turns up by chance, and a value must stand on its
+own: with a letter or a digit right before or after it, it is a part of another
+word. The edge of an element counts as a break. Such a document that no page
 shows costs a second render of every sampled page that reads it.
 
-`shows` is absent on a sample that was not looked at. `searched` is `true` once
+`shows` is absent on a sample that was not looked at. `partial` is there when the
+markers left values out and the render without markers then failed: what `shows`
+lists is shown, but a document it does not list may be shown too. `searched` is `true` once
 the search is over; until then, and in an `unavailable` book, a document with no
 page is one that is not known yet.
 
 For this the worker's render takes `shows: true` in its body (with `probe`, the
-markers; without it, the values), and each of these renders runs in a worker of
+markers; without it, the values, all of them or those that `only` lists), and each of these renders runs in a worker of
 its own unless the site keeps no state.
 
 The book never delays a render or a start. Its jobs run in a worker of their
@@ -616,8 +624,8 @@ set (each at least 32 characters, different from each other, with
 `PREVIEW_SITE`). With no secret the node refuses to start unless
 `PREVIEW_INSECURE=1`, so an unprotected preview is always a choice
 (`start:sample` uses it for local runs). `cms-server` mints the tokens
-(`GET /api/preview-url`, valid 60 s) and calls `/__preview/validate` and `/warm`
-with the bearer secret.
+(`GET /api/preview-url`, valid 60 s) and calls `/__preview/validate`, `/warm` and
+`/addresses` with the bearer secret.
 
 ### The bundle
 

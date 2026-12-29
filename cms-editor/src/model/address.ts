@@ -1,7 +1,6 @@
 // An address a person types, read as a path of the site the preview shows.
-import { underBase, withoutBase } from 'cms-contract';
+import { normalizePagePath, underBase, withoutBase } from 'cms-contract';
 import { isAddress } from './field-text-match.ts';
-import { normalizePagePath } from './page-owner.ts';
 
 /** Stands for the preview's origin while it is not known: a path still reads, and a full address of a host does not. */
 const UNKNOWN_ORIGIN = 'http://site.invalid';

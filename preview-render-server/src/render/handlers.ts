@@ -151,6 +151,7 @@ export async function readEnvelope(
         ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
         ...(parsed.booked === undefined ? {} : { booked: parsed.booked }),
         ...(parsed.shows === undefined ? {} : { shows: parsed.shows }),
+        ...(parsed.only === undefined ? {} : { only: parsed.only }),
       }
     : new Response(parsed.message, { status: 400 });
 }
@@ -350,7 +351,7 @@ export async function handleRender(
           shows:
             state?.values === undefined
               ? shownByMarkers(html, tokens)
-              : shownByValues(html, tokens, state.values),
+              : shownByValues(html, tokens, state.values, envelope.only),
         }),
     renderMs,
   };

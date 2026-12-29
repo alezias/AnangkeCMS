@@ -29,7 +29,8 @@ One Node process, single tenant, serves the built editor and a JSON API on the C
         │                                  preview node  (child process)       127.0.0.1:<origins.preview port>
         └─ iframe ─ origins.preview ─────▶  front server: token → cookie, CSP, gate
               (the bridge talks to the        then the Astro Node adapter: pages, /_astro, /__preview/*
-               editor with postMessage)       cms-server calls /__preview/validate and /warm with a bearer secret
+               editor with postMessage)       cms-server calls /__preview/validate, /warm and
+                                             /addresses with a bearer secret
 
   .cms/<site>/  (next to cms.config.ts, gitignored)
   ├─ repo/            the clone. Local branch `cms/work` holds the saves
@@ -291,6 +292,7 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id made readable: `-index` or `index` takes the name of its collection (its `label` when the site config gives one), any other id its last segment as words, so two nested index documents (`blog/2024/index` and `blog/2025/index`) both read as the collection name and the key shown under the name tells them apart; always set; the rule is `documentName` of cms-contract, the one the editor uses too). A `data:` collection (`data:src/config`, as `GET /api/schema` lists it) holds the `data:` documents of that folder, and their `title` is the file name made readable (`menu.json` is "Menu"), never read from their values. A document whose switch is off (the site's hidden field, read with `visibilityOf` of cms-contract, as the editor reads it) has `hidden: true`; a shown one and a collection where the convention is off have no `hidden` key, and a document with no value for the field follows the schema's default, else it counts as shown. The list also reads the changes of `cms/work`: a document a save created is listed, and one a save deleted is left out, without waiting for a build | 200, 400 `missing-query`, 404 `unknown-collection` (also for a `data:` folder with no documents), 500 `changes-unavailable`, plus the bundle errors |
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX), and `placeholders` for the codes of its help texts that the settings file declares (each with its `from` and the text its saved value draws as) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/documents/usage?key=` | The places that name one document, asked before the editor offers a delete: `{ places: [{ document, title, path }] }`, one per field of another listed document that points at the key (the delete check's reference markers, read from the same documents). `title` is the document's name as the list shows it; `path` is the field's path as the editor opens it, under `data` for a Markdown or MDX document. The document's own fields are not places, and a document that cannot be read is left out, as the delete check leaves it out. Read from the bundle's documents and the changes of the saves, per request (no cache), like the list | 200, 400 `missing-query`, 500 `changes-unavailable`, plus the bundle errors |
+| `GET /api/documents/page?key=` | The page to open for one document, as `{ state }`: `page` with its `path` (without the site's `base`), `none` (every sampled page was looked at and none shows it), `pending` (still finding out; ask again later) or `unknown` (this build cannot tell). Only `none` means that no page was found. See [the page of a document](#the-page-of-a-document) | 200, 400 `missing-query`, 404 `unknown-document`, 500 `changes-unavailable`, plus the bundle errors |
 | `GET /api/changes` | The saved changeset: the documents that differ, each with its `revision` (`null` when deleted), the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
 | `POST /api/changes/undo` | Takes saved changes back to the published version (see above) | 200, 400, 409, 413, 422, 500, 503 |
@@ -307,6 +309,24 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `POST /api/publish` | A publish (see above); its squash commit's author is the request's actor | 200, 409, 422, 424, 500, 502, 503 |
 
 Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
+
+### The page of a document
+
+`GET /api/documents/page` answers from the node's [address book](preview-render-server.md#the-address-book-srcbook), which `preview/address-book.ts` reads through the preview client. The rules are in `preview/document-page.ts`; the first that finds a page wins:
+
+1. **Its own page:** the address that `pages` of the settings file gives it, then its permalink, then the address whose `own` it is in the book, then the name rule for a page at a fixed address (`cms-contract/src/page-owner.ts`, which the editor and the site report use too). An address that the settings file or the permalink gives must be in the book, unless a route that could not be listed, or one rendered on demand, may answer it.
+2. **A page that shows it** (`shows` in the book's samples): the home page first, then the other fixed addresses, then the rest. A page that only read the document does not count.
+3. **The own page of a document that names it,** from the saved working copy, once the node has searched its pages at least once.
+
+While the document has no book yet, the address that the settings file or the permalink gives it is answered without a check. With no page, the state says how sure that is:
+
+| `state` | When |
+| --- | --- |
+| `none` | The search of this bundle is over, every route was listed, every sample rendered, and each sample that read the document was looked at in full |
+| `pending` | The node has not answered, is still building the book, or is still searching |
+| `unknown` | The search is over but left a gap, the bundle or the node has no book, or the document is not in the bundle (created by a save that is not published) |
+
+The server keeps the last complete book, and the last searched one, until the next is complete, so a publish does not take the pages away. Pages of the kept book are answered; it never gives a `none`. Once the book of a node is final the server does not ask that node again. A book is kept in memory only, and a failed read is not logged.
 
 ### Image usage
 
@@ -346,7 +366,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `misdirected` | 421 | `message` | The `Host` is not an address of this CMS |
 | `cross-origin` | 403 | `message`, `cmsOrigin?` | A write whose `Origin` is not `origins.cms`; `GET /api/preview-url` from another host, which sets `cmsOrigin` to the address to open |
 | `not_found` | 404 | | No such route |
-| `missing-query` | 400 | `message` | `GET /api/documents` with neither `collection` nor `key`; `GET /api/documents/usage` without `key` |
+| `missing-query` | 400 | `message` | `GET /api/documents` with neither `collection` nor `key`; `GET /api/documents/usage` or `GET /api/documents/page` without `key` |
 | `unknown-collection` | 404 | `message` | The bundle has no such collection, or no documents under that `data:` folder |
 | `unknown-document` | 404 | `message` | The bundle (and the created records) have no such key |
 | `document-missing` | 404 | `message` | The document is in the bundle but its file or entry is gone from the working copy |

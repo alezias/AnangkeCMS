@@ -7,6 +7,11 @@ import {
   collectionOfKey,
   documentName,
   MARK_NONE,
+  ownDocumentOf,
+  pageOwnOf,
+  pagePathOfKey,
+  pageTitleOf,
+  samePage,
   underBase,
   withBase,
   withoutBase,
@@ -63,12 +68,6 @@ import { linkedDocumentOf } from '../model/linked-document.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
-  ownDocumentOf,
-  pageOwnOf,
-  pageTitleOf,
-  samePage,
-} from '../model/page-owner.ts';
-import {
   ownPagePathOf,
   type PageMemory,
   pageMemoryOf,
@@ -76,7 +75,6 @@ import {
   switchNamesOf,
 } from '../model/page-switch.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
-import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import {
   createPreviewControl,

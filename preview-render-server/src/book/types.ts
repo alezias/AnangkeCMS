@@ -36,6 +36,8 @@ export interface PageSample {
   /** Those of `read` that the page shows. Absent: not looked at, as every document it read had a page already, or its
    *  renders failed. */
   shows?: string[];
+  /** `shows` may lack a document: the marker render left values out, and the render that compares them failed. */
+  partial?: true;
 }
 
 /** The answer of GET /__preview/addresses. */
