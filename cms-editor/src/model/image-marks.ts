@@ -3,6 +3,7 @@
 // a field is marked only when its value is a placeholder's `src` exactly, or when it is empty and the render used an empty
 // `src`, and only for an image field (kind `image`, or a public-image string). A plain string is never marked.
 import type { FieldNode } from 'cms-contract';
+import { refusesEmptyText } from './field-values.ts';
 
 /** What the page's last render says about its images, and so what Save refuses. */
 export interface ImageState {
@@ -41,7 +42,8 @@ export function imageMarksOf(
 }
 
 /** Whether a field shows "image missing, placeholder shown": an image field whose value is a placeholder's `src`, or is
- *  empty when the render used an empty `src`. Any other field is not marked: a plain string is never guessed at. */
+ *  empty when the render used an empty `src` and Save refuses an empty text in the field (an optional public image may be
+ *  empty, so it is not marked). Any other field is not marked: a plain string is never guessed at. */
 export function isImageMarked(
   node: FieldNode,
   value: unknown,
@@ -49,7 +51,9 @@ export function isImageMarked(
 ): boolean {
   if (marks === undefined || !isImageField(node)) return false;
   if (typeof value !== 'string') return false;
-  return value === '' ? marks.empty : marks.srcs.has(value);
+  return value === ''
+    ? marks.empty && refusesEmptyText(node)
+    : marks.srcs.has(value);
 }
 
 /** An image field: a cms `image`, or a string the site marks as a public image (a `uiHints` widget). */
