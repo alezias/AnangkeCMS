@@ -109,6 +109,8 @@ describe('the outline of the body of a long post', () => {
     await goesRoundPost();
     expect(select('avc-outline avc-tag').textContent).toBe('');
 
+    // The block that will flash is in the view, so that a point on it can be asked about.
+    window.scrollTo(0, rect('#b120').top + window.scrollY - 100);
     select('#b120').textContent += ', with a new word';
     bridge.rendered('/p', ['x/y'], draft, html(post('', 120)));
     await vi.waitFor(() => {
@@ -121,6 +123,11 @@ describe('the outline of the body of a long post', () => {
         Math.round(block.height + 6),
       ]);
     });
+    // The pointer goes through the fill: a click or a hover on the block is the block's.
+    const under = rect('#b120');
+    expect(
+      document.elementFromPoint(under.left + 5, under.top + under.height / 2),
+    ).toBe(select('#b120'));
     await goesRoundPost();
   });
 

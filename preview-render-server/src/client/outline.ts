@@ -68,7 +68,7 @@ const FLASH: Keyframe[] = [
 ];
 /** The fill of one block that changed, inside the box of a body, and how far it reaches past the block. */
 const FLASH_STYLE =
-  'all:initial;position:absolute;display:none;border-radius:3px';
+  'all:initial;position:absolute;display:none;pointer-events:none;border-radius:3px';
 const FLASH_GAP = 3;
 /** A list item added since the last save: the tag alone; with something to fill in, the outline too; left out, a line
  *  where it would go. */
@@ -688,7 +688,8 @@ export function createOutline(
       // The line is drawn broken: its gaps are see-through, and only its thin edge is dark.
       box.style.cssText = STYLE + (broken ? BROKEN : '');
       if (element !== undefined) {
-        cutters = cuttersOf(element);
+        // Only what is around all the blocks of a body cuts its box: the element of its position is inside the first one.
+        cutters = cuttersOf(parts[0] as Element);
         // A navigation that swaps the document takes the box with it.
         if (!box.isConnected) doc.documentElement.append(box);
         const now = parts.map((one) => one.outerHTML);

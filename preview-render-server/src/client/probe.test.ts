@@ -37,7 +37,7 @@ const revealed = vi.hoisted(() => ({
   /** Whether each reveal was of a whole list item or group. */
   whole: [] as (boolean | undefined)[],
   /** What the view check answers, and what it was asked about. */
-  inView: false,
+  inView: false as boolean | ((element: Element) => boolean),
   checked: [] as Element[],
 }));
 vi.mock('./landing.ts', async (importOriginal) => ({
@@ -45,7 +45,9 @@ vi.mock('./landing.ts', async (importOriginal) => ({
   boxOf: (await importOriginal<typeof import('./landing.ts')>()).boxOf,
   isInView: (element: Element) => {
     revealed.checked.push(element);
-    return revealed.inView;
+    return typeof revealed.inView === 'function'
+      ? revealed.inView(element)
+      : revealed.inView;
   },
   revealElement: (element: Element, _win: unknown, whole?: boolean) => {
     revealed.sink?.push(element);
@@ -7111,10 +7113,13 @@ describe('startProbe: the highlight', () => {
     };
     const blocks = () => [...document.body.children].slice(1);
 
-    async function shown(editClicks: boolean): Promise<Harness> {
+    async function shown(
+      editClicks: boolean,
+      loadClick?: Parameters<typeof startProbe>[0]['loadClick'],
+    ): Promise<Harness> {
       outlined.calls.length = 0;
       outlined.blocks.length = 0;
-      const h = setup();
+      const h = setup(loadClick ? { loadClick } : {});
       h.fetch.mockResolvedValue(answerWith(PROBE, body));
       document.body.innerHTML = PAGE;
       if (editClicks) h.probe.handle({ type: 'preview:edit-clicks', on: true });
@@ -7147,6 +7152,46 @@ describe('startProbe: the highlight', () => {
       });
       expect(outlined.blocks.at(-1)).toStrictEqual(blocks());
       expect(blocks()).toHaveLength(4);
+    });
+
+    /** Asks to come back to the body, and answers where the page went and what was answered. */
+    async function comeBack(h: Harness, requestId: number) {
+      const scrolled: Element[] = [];
+      revealed.sink = scrolled;
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId,
+        document: 'blog/a',
+        path: ['body'],
+        ifAway: true,
+      });
+      const answers = () =>
+        h.sent.filter((m) => m.type === 'preview:scroll-result');
+      await vi.waitFor(() => expect(answers()).not.toHaveLength(0));
+      return { scrolled, answers: answers() };
+    }
+
+    it('stays where it is for a later block in view also before edit clicks were ever on', async () => {
+      const h = await shown(false);
+      // Only the last block is in view.
+      revealed.inView = (element: Element) => element === blocks().at(-1);
+      const { scrolled, answers } = await comeBack(h, 8);
+      revealed.inView = false;
+      expect(scrolled).toEqual([]);
+      expect(answers).toEqual([
+        { type: 'preview:scroll-result', requestId: 8, found: 'yes' },
+      ]);
+    });
+
+    it('goes to the first block when the click module does not load', async () => {
+      const h = await shown(false, () =>
+        Promise.reject(new Error('no module')),
+      );
+      const { scrolled, answers } = await comeBack(h, 9);
+      expect(scrolled).toEqual([blocks()[0]]);
+      expect(answers).toEqual([
+        { type: 'preview:scroll-result', requestId: 9, found: 'yes' },
+      ]);
     });
 
     it('gives no blocks for a field that is no body', async () => {

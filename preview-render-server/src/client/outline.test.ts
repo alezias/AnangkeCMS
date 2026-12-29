@@ -1535,6 +1535,33 @@ describe('createOutline: the box of a body', () => {
     expect(geometry()).toEqual(['block', '13px', '103px', '394px', '94px']);
   });
 
+  it.each(['hidden', 'auto'])(
+    'is not cut to a first block whose own overflow is %s, nor are the fills',
+    (overflow) => {
+      const { outline, blocks, geometry, fills } = made();
+      const list = document.createElement('ul');
+      list.style.overflowX = overflow;
+      list.style.overflowY = overflow;
+      list.setAttribute('data-box', '40 100 300 120');
+      list.innerHTML = '<li data-box="60 100 280 120">One</li>';
+      blocks()[0]!.replaceWith(list);
+      const parts = blocks();
+      const draw = (why?: 'field') =>
+        outline.show(list.firstElementChild!, why, undefined, false, parts);
+      draw('field');
+      expect(geometry()).toEqual(['block', '13px', '93px', '494px', '134px']);
+      parts[2]!.textContent = 'New';
+      draw();
+      expect(geometry(fills()[0]!)).toEqual([
+        'block',
+        '24px',
+        '84px',
+        '466px',
+        '46px',
+      ]);
+    },
+  );
+
   it('flashes the block that changed, and no other', () => {
     const { show, blocks, filled, flashed, drawn } = made();
     show('field');

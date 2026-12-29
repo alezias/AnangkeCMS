@@ -1458,7 +1458,15 @@ export function startProbe(deps: {
       if (isScrollToMessage(data)) {
         // One request waits at a time, and each gets its answer: the editor waits for every one.
         release('scroll', true);
-        scrollTo(data, true);
+        // Whether any block of a body is in view is the click module's to say, so the request waits for it. After a load
+        // that fails it is answered without.
+        if (data.ifAway && !clicks && String(data.path) === 'body') {
+          hold('scroll', (dropped) => {
+            if (dropped) sendScroll(data.requestId, 'no');
+            else scrollTo(data, true);
+          });
+          void loadClick().then(() => release('scroll'));
+        } else scrollTo(data, true);
         return;
       }
       if (isHighlightMessage(data)) {

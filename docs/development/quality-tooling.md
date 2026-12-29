@@ -122,7 +122,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     raised from 1511 for the blocks of a body that its outline goes round).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 15178 B gzipped (measured 14878 B;
+    first page that takes them, stays under 15204 B gzipped (measured 14904 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
@@ -135,13 +135,14 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     styles and links after the other children, read once for each pass, and
     from 14422 for looking for each lost text position on its own, from
     14955 for looking for that position of an edited field by its new value, and
-    from 15085 to 15178 for the blocks of a body that the outline is given, 93 B
-    on top of the 14785 B of origin/main then).
+    from 15085 to 15204 for the blocks of a body that the outline is given, and
+    a scroll that waits for them, 119 B on top of the 14785 B of origin/main
+    then).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    4029 B gzipped (measured 3729 B, with the field's tag and the tag that
+    4032 B gzipped (measured 3732 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
     the pointer, from 2600 for the outline, fading tint, tag and line of added items, and
     from 3150 for the broken line of a field that nobody sees now, and for a tag
