@@ -1490,10 +1490,10 @@ describe('a probe render', () => {
     const rendered = await runWithOverlay(context, async () => {
       const entry = await probeApi.getEntry('blog', 'hello');
       expect(entry.data.title).toBe('Hello xcms1x');
-      expect(entry.body).toBe('xcms2x Saved body');
+      expect(entry.body).toBe('xcms2x Saved body xcms3x');
       return probeApi.render(entry);
     });
-    expect(rendered.Content).toBe('probed:xcms2x Saved body');
+    expect(rendered.Content).toBe('probed:xcms2x Saved body xcms3x');
   });
 
   it('records the values and gives the entry as it is when the probe only records', async () => {

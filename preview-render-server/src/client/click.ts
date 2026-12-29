@@ -37,9 +37,17 @@ const TEXT_NODE = 3;
 const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, th, td, pre';
 
 /** The top element of a rendered body's first block, from the element that shows its text: the list of an item, the table
- *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs. The
- *  element's parent is the body's container. */
-export function firstBlock(element: Element, list?: boolean): Element {
+ *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs, and with
+ *  `quote` with a quote, whose paragraphs can be more than one. The element's parent is the body's container. */
+export function firstBlock(
+  element: Element,
+  list?: boolean,
+  quote?: boolean,
+): Element {
+  let around = quote ? element.closest('blockquote') : null;
+  while (around?.parentElement?.matches('blockquote'))
+    around = around.parentElement;
+  if (around) return around;
   const block = element.closest(list ? 'li' : TEXT_BLOCKS) ?? element;
   return (
     (block.matches('li, th, td') && block.closest('ul, ol, table')) || block
@@ -152,31 +160,73 @@ export function aimClick(
   };
 }
 
-/** The elements in a body's container that Markdown never renders as a block of it, and what the site says is nothing. */
-const NO_BLOCK =
-  'a, button, form, header, nav, main, footer, [data-cms="none"]';
+/** What the site says is nothing. */
+const NOTHING = '[data-cms="none"]';
+/** The elements in a body's container that Markdown never renders as a block of it. */
+const NO_BLOCK = 'a, button, form, header, nav, main, footer';
 
-/** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
- *  comes before the first block is the site's own (a title, a date), and so is an element that Markdown never renders
- *  as a block. */
-function bodyOfBlock(
-  node: Element,
+/** A body with the block that holds the mark of its end, when one does. */
+type Start = Body & { end?: { block: Element; last: boolean } | undefined };
+
+/** The block of a body that holds the mark of its end: its first block or a sibling after it. Undefined without a mark
+ *  among them, as where the site puts the blocks in wrappers of its own. */
+function endOf(
+  first: Element,
+  { ends }: Body,
   starts: ReadonlyMap<Element, Body>,
-): Body | undefined {
-  let block: Element | null = node.matches(NO_BLOCK) ? null : node;
-  while (block && !starts.has(block)) block = block.previousElementSibling;
-  return block ? starts.get(block) : undefined;
+): Start['end'] {
+  for (
+    let block: Element | null = first;
+    ends && block && (block === first || !starts.has(block));
+    block = block.nextElementSibling
+  ) {
+    const mark = ends.find(({ element }) => block?.contains(element));
+    if (mark) return { block, last: mark.last };
+  }
+  return undefined;
 }
 
-/** Each body by the top element of its first block. */
-const startsOf = (bodies: readonly Body[]): Map<Element, Body> =>
-  new Map(bodies.map((one) => [firstBlock(one.element, one.list), one]));
+/** Whether `node`, at or after the first block of a body in its container, is a block of it. Up to the block with the
+ *  mark of its end every element is the body's. After it, nothing is when the body shows no more; else, as for a body
+ *  with no mark, all but an element that Markdown never renders as a block. */
+function isBlockOf({ end }: Start, node: Element): boolean {
+  if (node.matches(NOTHING)) return false;
+  const isAfter =
+    end &&
+    end.block.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING;
+  if (end && !isAfter) return true;
+  return !(end?.last || node.matches(NO_BLOCK));
+}
+
+/** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
+ *  comes before the first block is the site's own (a title, a date). */
+function bodyOfBlock(
+  node: Element,
+  starts: ReadonlyMap<Element, Start>,
+): Start | undefined {
+  let first: Element | null = node;
+  while (first && !starts.has(first)) first = first.previousElementSibling;
+  const body = first ? starts.get(first) : undefined;
+  return body && isBlockOf(body, node) ? body : undefined;
+}
+
+/** Each body by the top element of its first block, with where it ends: found once, however many blocks it has. */
+function startsOf(bodies: readonly Body[]): Map<Element, Start> {
+  const starts = new Map<Element, Start>(
+    bodies.map((one) => [firstBlock(one.element, one.list, one.quote), one]),
+  );
+  for (const [first, body] of starts)
+    starts.set(first, { ...body, end: endOf(first, body, starts) });
+  return starts;
+}
 
 /** A body as it stands on the page: where each body starts, the first block of this one, and all its blocks. */
 export interface BodyOnPage {
   starts: ReadonlyMap<Element, Body>;
   first: Element;
   blocks: Element[];
+  /** The element the body stops before, when its end is known. */
+  stop?: Element | undefined;
 }
 
 /** The blocks of the body that is a field, found at `box`: the ones that a click opens it from. Without positions for it
@@ -195,22 +245,30 @@ export function bodyBlocks(
       (first.contains(box) || box.contains(first)),
   );
   const first = here?.[0] ?? held?.first;
-  const starts = here ? found : held?.starts;
+  const starts: ReadonlyMap<Element, Start> | undefined = here
+    ? found
+    : held?.starts;
   if (!first || !starts) return undefined;
-  const body = starts.get(first);
+  // A change of the page has taken the marks of the ends too: the walk stops where the body did.
+  const stop = here ? undefined : held?.stop;
+  const body = starts.get(first) as Start;
   const blocks = [first];
+  // Another body ends this one where it starts.
   for (
     let node = first.nextElementSibling;
-    node;
+    node && node !== stop && !starts.has(node);
     node = node.nextElementSibling
-  ) {
-    const of = bodyOfBlock(node, starts);
-    // Another body starts here.
-    if (of && of !== body) break;
+  )
     // An element that stands for a field of its own is that field's.
-    if (of && at(node)?.element !== node) blocks.push(node);
-  }
-  return { starts, first, blocks };
+    if (isBlockOf(body, node) && at(node)?.element !== node) blocks.push(node);
+  if (!here) return { starts, first, blocks, stop };
+  return {
+    // Kept without the ends: they say where the bodies stop on this page, not after its next change.
+    starts: new Map([...starts].map(([at, { end: _, ...one }]) => [at, one])),
+    first,
+    blocks,
+    stop: (body.end?.last && body.end.block.nextElementSibling) || undefined,
+  };
 }
 
 /** What a click on an element is for: the innermost of what the page map answers and the body whose block was clicked. */
@@ -247,7 +305,10 @@ export function resolveClick(
     )
       break;
     if (start)
-      return inBody(start, blockOf(element, firstBlock(node, start.list)));
+      return inBody(
+        start,
+        blockOf(element, firstBlock(node, start.list, start.quote)),
+      );
     const block = isHit ? undefined : bodyOfBlock(node, starts);
     if (block) return inBody(block, blockOf(element, node));
     if (node === element) {

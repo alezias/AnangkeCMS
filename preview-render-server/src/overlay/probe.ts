@@ -96,6 +96,8 @@ export interface ProbeState {
   dataTokens: number;
   /** How many of the tokens were given past PROBE_TOKEN_CAP. */
   ownTokens: number;
+  /** How many of the tokens mark the end of a body: they take no place of a field under the cap. */
+  endTokens: number;
   /** Documents with a value that got no token because of the cap. */
   readonly short: Set<string>;
   readonly shown: (document: string) => boolean;
@@ -125,6 +127,7 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
     ownTokens: 0,
+    endTokens: 0,
     short: new Set(),
     shown: setup.shown ?? (() => false),
     capped: false,
@@ -161,10 +164,11 @@ export function probeResult(probe: ProbeState): ProbeResult {
   const skipped = new Map(
     [...probe.skipped].map(([document, paths]) => [document, [...paths]]),
   );
-  for (const { document, path } of probe.entries.values())
+  for (const { document, path, end } of probe.entries.values())
     if (
-      probe.unsure.has(document) ||
-      (document.startsWith('data:') && path.length === 1)
+      end === undefined &&
+      (probe.unsure.has(document) ||
+        (document.startsWith('data:') && path.length === 1))
     )
       addTo(skipped, document, path);
   const references = [...probe.references.values()].flat();
@@ -273,7 +277,11 @@ function nextToken(
   // A probe that records changes nothing on the page, so it has no cap.
   if (
     probe.values === undefined &&
-    probe.next - probe.after - probe.dataTokens - probe.ownTokens >
+    probe.next -
+      probe.after -
+      probe.dataTokens -
+      probe.ownTokens -
+      probe.endTokens >
       PROBE_TOKEN_CAP
   ) {
     if (!own || probe.ownTokens >= PROBE_OWN_TOKEN_CAP) {
@@ -294,7 +302,7 @@ function allocate(
   path: FieldPath,
   kind: ProbeKind,
   value: string,
-  list = false,
+  start: Pick<ProbeToken, 'list' | 'quote'> = {},
 ): string | undefined {
   if (isExcluded(probe, document, path)) {
     addTo(probe.skipped, document, path);
@@ -309,7 +317,7 @@ function allocate(
     document,
     path,
     kind,
-    ...(list && { list }),
+    ...start,
     ...(frontmatter && { frontmatter }),
   });
   probe.values?.set(allocated.token, value);
@@ -405,6 +413,276 @@ function bodyTarget(
   return undefined;
 }
 
+// The patterns below read a line without the quote and list markers it stands in.
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}$/;
+const SETEXT_UNDERLINE = /^(?:=+|-+)$/;
+const DEFINITION = /^\[[^\]]+\]:/;
+const DEFINITION_TITLE = /^["'(].*["')]$/;
+/** The elements whose HTML block runs to its closing tag, and not to a blank line. */
+const RAW_HTML = /^<(pre|script|style|textarea)\b/i;
+const CLOSED_HEADING = /^#{1,6}[ \t].*[ \t]#+$/;
+/** A tag, the address of a link or an expression that the line leaves open: text after it would be part of that. Or a
+ *  backslash that breaks the line, which text after it would turn into a backslash of the text. */
+const LEFT_OPEN = /(?:<[a-z/!][^>]*|\]\([^)]*|\{[^}]*|\\)$/i;
+
+/** A link or a picture as Markdown writes one, or an address by itself. */
+const LINK =
+  /!?\[(?:[^[\]!]|!(?!\[)|!?\[[^\]]*\](?:\([^)]*\)|(?!\()))*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
+
+const QUOTES = /^(?: {0,3}>[ \t]?)*/;
+const ITEM = /^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+const TASK_BOX = /^\[[ xX]\](?=[ \t])/;
+
+const widthOf = (space: string): number =>
+  space.replaceAll('\t', '    ').length;
+
+/** What a line holds inside its quote and list markers. `columns` are where the text of each open list item starts, and
+ *  is brought up to date: a line indented four past the last of them that it reaches is code. */
+function innerLine(
+  line: string,
+  columns: number[],
+  afterBlank: boolean,
+): {
+  text: string;
+  indent: number;
+  item: boolean;
+  quoted: boolean;
+  code: boolean;
+} {
+  let rest = line;
+  const space = (): string => /^[ \t]*/.exec(rest)?.[0] ?? '';
+  const indent = widthOf(space());
+  const base = columns.findLast((column) => column <= indent) ?? 0;
+  let code = indent - base >= 4;
+  let item = false;
+  /** A quote that the line opens after the marker of an item. */
+  let quoted = false;
+  if (afterBlank && rest.trim() !== '')
+    while ((columns.at(-1) ?? 0) > indent) columns.pop();
+  let at = 0;
+  // A row of marks that is a rule or an underline stays whole.
+  while (!code) {
+    const before = space();
+    at += widthOf(before);
+    rest = rest.slice(before.length);
+    const trimmed = rest.trimEnd();
+    if (THEMATIC_BREAK.test(trimmed) || SETEXT_UNDERLINE.test(trimmed)) break;
+    const quote = rest.startsWith('>');
+    const marker = quote ? '>' : ITEM.exec(rest)?.[0];
+    if (marker === undefined) break;
+    rest = rest.slice(marker.length);
+    at += marker.length;
+    const gap = widthOf(space());
+    // One space belongs to the marker; past four more, the item or quote holds code.
+    code = gap > 4;
+    quoted ||= quote;
+    if (quote) continue;
+    item = true;
+    while ((columns.at(-1) ?? 0) >= at) columns.pop();
+    columns.push(at + (code ? 1 : gap || 1));
+    // What follows a task box is text, also when it looks like a marker.
+    const task = TASK_BOX.exec(rest.trimStart())?.[0];
+    if (task !== undefined) {
+      rest = rest.trimStart().slice(task.length);
+      break;
+    }
+  }
+  return { text: rest.trim(), indent, item, quoted, code };
+}
+
+const CODE_TOKEN =
+  /\/\*|\*\/|\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*|`|[{}()[\]]|<(?=[A-Za-z/>])|=>|>/g;
+
+/** Whether a line ends the MDX export, expression or component that the lines given so far start. A blank line does,
+ *  once no bracket, tag, comment or template string is open: it can stand inside one. */
+function blockEnd(tags: boolean): (text: string) => boolean {
+  let brackets = 0;
+  let angles = 0;
+  let inside: '*/' | '`' | undefined;
+  return (text) => {
+    for (const [token] of text.matchAll(CODE_TOKEN)) {
+      if (inside !== undefined) {
+        if (token === inside) inside = undefined;
+      } else if (token === '/*') inside = '*/';
+      else if (token === '`') inside = '`';
+      else if ('{(['.includes(token)) brackets += 1;
+      else if ('})]'.includes(token)) brackets -= 1;
+      // A comparison inside an expression is no tag.
+      else if (tags && brackets <= 0) {
+        if (token === '<') angles += 1;
+        else if (token === '>' && angles > 0) angles -= 1;
+      }
+    }
+    return text === '' && brackets <= 0 && angles === 0 && inside === undefined;
+  };
+}
+
+/** The last line of `body` that can take a mark at its end and stay what it is, and whether the body shows something
+ *  after the block of that line. Never a line of a definition, of a fence, of HTML, of an MDX import, export or
+ *  component, of a table, of links and pictures alone, or the underline of a heading. Undefined when there is no such line. */
+function endTarget(body: string): { index: number; more: boolean } | undefined {
+  const lines = body.split(/\r?\n/);
+  let last = -1;
+  /** The one before `last`: a table's header is known to be one only at the line under it. */
+  let earlier = -1;
+  let more = false;
+  /** Footnotes are shown after everything else, wherever they are written. */
+  let footnote = false;
+  /** Inside something that runs over lines: whether a line, without its quote markers, is its last. */
+  let closes: ((text: string) => boolean) | undefined;
+  /** How many quotes it stands in: it ends with them, but for a footnote, whose paragraph a line outside goes on. */
+  let depth = 0;
+  let lazy = false;
+  /** Where the line before was plain text of a paragraph, which an underline there makes a heading of. */
+  let paragraph: { quotes: number; column: number } | undefined;
+  /** The line before was part of a link's definition. */
+  let definition = false;
+  const columns: number[] = [];
+  let previous = { quotes: 0, blank: true };
+  for (const [index, line] of lines.entries()) {
+    const marks = QUOTES.exec(line)?.[0] ?? '';
+    const quotes = marks.split('>').length - 1;
+    const rest = line.slice(marks.length);
+    const before = previous;
+    previous = { quotes, blank: rest.trim() === '' };
+    const over = paragraph;
+    const inDefinition = definition;
+    paragraph = undefined;
+    definition = false;
+    if (closes !== undefined && (quotes >= depth || (lazy && !before.blank))) {
+      const inner = line.replace(
+        new RegExp(`^(?: {0,3}>[ \\t]?){0,${depth}}`),
+        '',
+      );
+      if (closes(inner.trim())) closes = undefined;
+      continue;
+    }
+    closes = undefined;
+    depth = quotes;
+    lazy = false;
+    if (quotes !== before.quotes) columns.length = 0;
+    const inner = innerLine(rest, columns, before.blank);
+    const text = inner.text.slice(markerLength(inner.text)).trim();
+    if (inner.text === '') continue;
+    if (
+      inDefinition &&
+      (DEFINITION_TITLE.test(inner.text) ||
+        lines[index - 1]?.trimEnd().endsWith(':'))
+    )
+      continue;
+    if (inner.code) {
+      // After a footnote, an indented line can be a paragraph of it, which the lines under it go on.
+      if (footnote) {
+        closes = blockEnd(false);
+        closes(text);
+        lazy = true;
+      }
+      more = true;
+      continue;
+    }
+    // An underline, or a line of its own that looks like one: no line for the mark either way.
+    if (SETEXT_UNDERLINE.test(inner.text)) {
+      // It underlines only a paragraph it stands in: with no marker of its own, and as far in.
+      more ||= !(
+        over?.quotes === quotes &&
+        !inner.item &&
+        !inner.quoted &&
+        inner.indent >= over.column
+      );
+      continue;
+    }
+    if (THEMATIC_BREAK.test(inner.text)) {
+      more = true;
+      continue;
+    }
+    // A definition or a comment shows nothing, but an item or a quote that holds it is an element all the same.
+    const inContainer = inner.item || quotes > 0;
+    const fence = fenceOpener(text);
+    if (fence !== undefined) {
+      more = true;
+      closes = (next) => closesFence(next, fence);
+      continue;
+    }
+    if (text.startsWith('<!--')) {
+      more ||= inContainer;
+      if (!text.includes('-->')) closes = (next) => next.includes('-->');
+      else if (!text.endsWith('-->')) more = true;
+      continue;
+    }
+    if (text.startsWith('<')) {
+      more = true;
+      const raw = RAW_HTML.exec(text)?.[1]?.toLowerCase();
+      if (raw === undefined) {
+        closes = blockEnd(true);
+        closes(text);
+      } else if (!text.toLowerCase().includes(`</${raw}>`))
+        closes = (next) => next.toLowerCase().includes(`</${raw}>`);
+      continue;
+    }
+    if (text.startsWith('$$')) {
+      more = true;
+      if (text.length < 4 || !text.endsWith('$$'))
+        closes = (next) => next.endsWith('$$');
+      continue;
+    }
+    // A directive's own lines show nothing, and what it holds is read as any text.
+    if (text.startsWith(':::')) continue;
+    if (DEFINITION.test(text)) {
+      more ||= inContainer;
+      if (text.startsWith('[^')) {
+        footnote = true;
+        // The lines right under it are part of the footnote.
+        closes = blockEnd(false);
+        closes(text);
+        lazy = true;
+      } else definition = true;
+      continue;
+    }
+    // A plugin can make something else of a link or a picture that stands alone, and would not with a mark behind it.
+    if (text.replace(LINK, '').trim() === '') {
+      more = true;
+      continue;
+    }
+    if (IMPORT_EXPORT.test(text) || text.startsWith('{')) {
+      more = true;
+      closes = blockEnd(false);
+      closes(text);
+      continue;
+    }
+    if (isTableDelimiterLine(inner.text)) {
+      if (last === index - 1) last = earlier;
+      more = true;
+      // A block of MDX can follow the rows with no blank line between, so its brackets are counted from here.
+      closes = blockEnd(false);
+      continue;
+    }
+    if (
+      inner.text.startsWith('|') ||
+      CLOSED_HEADING.test(inner.text) ||
+      // The line that makes a quote a notice.
+      text.startsWith('[!') ||
+      LEFT_OPEN.test(text)
+    ) {
+      more = true;
+      continue;
+    }
+    earlier = last;
+    last = index;
+    more = false;
+    // Not a heading, nor a line that goes on in a quote or a list it does not show: a row of dashes under that is a
+    // rule, not an underline.
+    if (
+      !inner.text.startsWith('#') &&
+      (inner.item ||
+        before.blank ||
+        quotes > before.quotes ||
+        over?.quotes === quotes)
+    )
+      paragraph = { quotes, column: columns.at(-1) ?? 0 };
+  }
+  return last < 0 ? undefined : { index: last, more: more || footnote };
+}
+
 /** `body` with `token` inserted as text at its target line, after the line's
  *  block markers, leaving the element structure of the rendered Markdown. */
 function insertToken(
@@ -424,29 +702,54 @@ function insertToken(
 /** A line that opens a list, not one inside a quote. */
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 
+/** A line of a quote. */
+const QUOTE_LINE = /^\s*>/;
+
 /** `source` with a token from `allocateToken` inserted at its first content line;
  *  a source with no such line is returned unchanged (and no token is allocated). */
 function probedMarkdown(
   source: string,
-  allocateToken: (list: boolean) => string | undefined,
+  allocateToken: (
+    start: Pick<ProbeToken, 'list' | 'quote'>,
+  ) => string | undefined,
 ): string {
   const target = bodyTarget(source);
   if (target === undefined) return source;
   const line = source.split(/\r?\n/)[target.index] as string;
-  const token = allocateToken(LIST_ITEM.test(line));
+  const token = allocateToken({
+    ...(LIST_ITEM.test(line) && { list: true }),
+    ...(QUOTE_LINE.test(line) && { quote: true }),
+  });
   return token === undefined ? source : insertToken(source, target, token);
 }
 
-/** The body with its token inserted into the first content line (no extra
- *  element is added). */
+/** The body with its token inserted into the first content line, and the mark
+ *  of its end after the last line that can take it (no extra element is added). */
 function probedBody(
   probe: ProbeState,
   body: string,
   target: WalkTarget,
 ): string {
-  return probedMarkdown(body, (list) =>
-    allocate(probe, target, ['body'], 'markdown', body, list),
+  const probed = probedMarkdown(body, (start) =>
+    allocate(probe, target, ['body'], 'markdown', body, start),
   );
+  // A probe that records changes nothing on the page, and a body without a token has no use for the mark.
+  const end =
+    probed === body || probe.values !== undefined ? undefined : endTarget(body);
+  if (end === undefined) return probed;
+  const id = probe.next;
+  probe.next += 1;
+  probe.endTokens += 1;
+  probe.entries.set(probeToken(id), {
+    document: target.document,
+    path: ['body'],
+    kind: 'markdown',
+    end: end.more ? 'more' : 'last',
+  });
+  const newline = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = probed.split(newline);
+  lines[end.index] = `${lines[end.index]} ${probeToken(id)}`;
+  return lines.join(newline);
 }
 
 /** The document a walk is in, and which of its strings the walk leaves alone (none when absent). */

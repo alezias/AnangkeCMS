@@ -11,6 +11,15 @@ const TOKENS: Record<string, ProbeToken> = {
   xcms2x: { document: 'x/y', path: ['body'], kind: 'markdown' },
 };
 
+/** A short post that starts with a quote, and the site's own line after it in the same container. */
+const note = (mark = '', end = ''): string =>
+  `<article><h1>A title</h1><blockquote><p>${mark}Said on the quay.</p></blockquote><p id="one">Note about the tide.</p><p id="two">Note about the wind.${end}</p><p id="card">Written by Ana, in May.</p></article>`;
+const NOTE_TOKENS: Record<string, ProbeToken> = {
+  ...TOKENS,
+  xcms2x: { ...(TOKENS.xcms2x as ProbeToken), quote: true },
+  xcms3x: { document: 'x/y', path: ['body'], kind: 'markdown', end: 'last' },
+};
+
 /** The page: a title and a post in one container. Every tenth block is a heading, and the last is longer. */
 const post = (mark = '', changed = -1): string => {
   const blocks = Array.from({ length: BLOCKS }, (_, index) => {
@@ -45,22 +54,26 @@ const select = (selector: string): HTMLElement => {
 };
 const rect = (selector: string) => select(selector).getBoundingClientRect();
 
-async function started() {
+async function started(
+  live = post(),
+  probed = post('xcms2x '),
+  tokens = TOKENS,
+) {
   style = document.createElement('style');
   style.textContent = STYLE;
   document.head.append(style);
-  document.body.innerHTML = post();
+  document.body.innerHTML = live;
   const sent: PageMessage[] = [];
   window.fetch = async () =>
     Response.json({
-      html: html(post('xcms2x ')),
+      html: html(probed),
       head: { meta: [] },
       documents: ['x/y'],
       collections: [],
       limits: [],
       placeholders: [],
       renderMs: 1,
-      probe: { tokens: TOKENS, capped: false },
+      probe: { tokens, capped: false },
     });
   const bridge = startProbe({
     win: window,
@@ -72,7 +85,7 @@ async function started() {
   });
   probe = bridge;
   const draft = { documents: { 'x/y': { data: {}, body: 'b' } }, media: {} };
-  bridge.rendered('/p', ['x/y'], draft, html(post()));
+  bridge.rendered('/p', ['x/y'], draft, html(live));
   await vi.waitFor(() =>
     expect(sent.some((m) => m.type === 'preview:shown')).toBe(true),
   );
@@ -129,6 +142,24 @@ describe('the outline of the body of a long post', () => {
       document.elementFromPoint(under.left + 5, under.top + under.height / 2),
     ).toBe(select('#b120'));
     await goesRoundPost();
+  });
+
+  it('goes from the quote a body starts with to the block that ends it, without what the site shows after it', async () => {
+    const { bridge } = await started(
+      note(),
+      note('xcms2x ', ' xcms3x'),
+      NOTE_TOKENS,
+    );
+    await vi.waitFor(() => {
+      const box = rect('avc-outline');
+      expect([Math.round(box.top), Math.round(box.bottom)]).toStrictEqual([
+        Math.round(rect('blockquote').top - 7),
+        Math.round(rect('#two').bottom + 7),
+      ]);
+    });
+    // A click on the site's line is for nothing, so the outline does not offer it either.
+    expect(rect('#card').top).toBeGreaterThan(rect('avc-outline').bottom);
+    bridge.reset();
   });
 
   it('leaves the page where it is while any part of the body is in view, and else shows its start', async () => {

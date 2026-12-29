@@ -253,6 +253,17 @@ describe('the heading of the open document, and its page in the preview', () => 
       await page.locator(`#list-view li[data-key="${POST}"] > button`).click();
       const link = seeItsPage(page);
       await browserExpect(link).toBeVisible();
+      // A key longer than its share of the name's line is cut with an ellipsis.
+      const id = page.locator('section.form .doc-title > .doc-id');
+      expect(
+        await id.evaluate((element) => {
+          element.textContent = 'blog/a-key-that-goes-on-and-on-and-on-and-on';
+          return [
+            element.scrollWidth > element.clientWidth,
+            getComputedStyle(element).textOverflow,
+          ];
+        }),
+      ).toEqual([true, 'ellipsis']);
       const separator = page.getByRole('separator', { name: 'Resize panel' });
       for (const key of ['End', 'Home', undefined]) {
         if (key !== undefined) await separator.press(key);
