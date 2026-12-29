@@ -12,5 +12,5 @@ fix. We cannot promise a fixed response time yet.
 
 ## Supported versions
 
-The project is young. Fixes go to `main` and into the next release. Earlier
-releases, `v0.1.0` and `v0.1.0-alpha.1` included, do not get fixes of their own.
+Fixes go to `main` and come out in the next release. Older releases are not
+fixed, so please update to the latest one.
