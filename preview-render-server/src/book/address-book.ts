@@ -1,11 +1,17 @@
 // Builds the address book and samples the pages, one job at a time, whenever the pool finds the time (pool/pool.ts,
 // `background`). First every page route is listed; then the addresses that need a render, and up to three pages of each
-// route, are rendered. The node serves one bundle, so the book is built once.
+// route, are rendered, the pages at a fixed address first. Then the pages that read a document that no address is about
+// are rendered again, to see which of what they read they show. The node serves one bundle, so the book is built once.
 import { isObject, isOwnRule, type OwnDocument } from 'preview-protocol';
 import type { RouteRecord } from '../manifest/types.ts';
 import type { BackgroundWork, RenderJob } from '../pool/pool.ts';
 import { byRoute, dropParamClaims, pageRoutes } from './claims.ts';
-import type { AddressBook, ListedAddress, RouteSample } from './types.ts';
+import type {
+  AddressBook,
+  ListedAddress,
+  PageSample,
+  RouteSample,
+} from './types.ts';
 
 export interface AddressBookBuilder extends BackgroundWork {
   read(): AddressBook;
@@ -15,6 +21,7 @@ function jobOf(
   page: string,
   url: string,
   kept: ReadonlySet<string> = new Set(),
+  more: { probe?: true; shows?: true } = {},
 ): RenderJob {
   return {
     page,
@@ -24,7 +31,9 @@ function jobOf(
       documents: {},
       media: {},
       ...(kept.size === 0 ? {} : { kept: [...kept] }),
+      ...more,
     }),
+    ...(more.shows === undefined ? {} : { alone: true }),
   };
 }
 
@@ -36,6 +45,12 @@ function jsonOf(body: Uint8Array): Record<string, unknown> | undefined {
     return undefined;
   }
 }
+
+const stringsOf = (values: unknown[]): string[] =>
+  values.filter((value) => typeof value === 'string');
+
+const renderUrl = (path: string) =>
+  `/__preview/render?path=${encodeURIComponent(path)}`;
 
 function ownOf(value: unknown): OwnDocument | undefined {
   if (!isObject(value) || typeof value.document !== 'string') return undefined;
@@ -78,6 +93,27 @@ export function createAddressBook(
   let listed = 0;
   let unavailable = !room;
   const failed: string[] = [];
+  // The sampled pages in the order they were rendered, until each needs no further look.
+  const unsearched: PageSample[] = [];
+  // The documents an address is about, and those a page is known to show.
+  const found = new Set<string>();
+  // Whether the markers of the page in turn failed, so that it is searched for the values themselves.
+  let byValues = false;
+
+  const complete = () => listed === listing.length && toRender.length === 0;
+
+  /** Passes over the pages that read no document without a page. */
+  function seek(): void {
+    while (unsearched[0]?.read?.every((document) => found.has(document)))
+      unsearched.shift();
+  }
+
+  /** Once every render is in: which documents have a page of their own, and which pages are left to look at. */
+  function search(): void {
+    for (const { own } of dropParamClaims(entries))
+      if (own !== undefined) found.add(own.document);
+    seek();
+  }
 
   /** Once every route is listed: which address is whose, what to render, and which pages to sample. */
   function plan(): void {
@@ -92,9 +128,15 @@ export function createAddressBook(
       });
       for (const { path } of sampleOf(pages)) sampled.add(path);
     }
-    toRender = entries.filter(
-      (entry) => entry.render || sampled.has(entry.path),
+    // The pages at a fixed address first, the home page before them: what they show is known early.
+    const fixed = new Set(
+      listing.flatMap(({ pattern, dynamic }) => (dynamic ? [] : [pattern])),
     );
+    const rank = ({ route }: { route: string }) =>
+      route === '/' ? 0 : fixed.has(route) ? 1 : 2;
+    toRender = entries
+      .filter((entry) => entry.render || sampled.has(entry.path))
+      .sort((a, b) => rank(a) - rank(b));
   }
 
   return {
@@ -108,13 +150,16 @@ export function createAddressBook(
         );
       }
       const entry = toRender[0];
-      return entry === undefined
+      if (entry !== undefined) {
+        return jobOf(entry.path, renderUrl(entry.path), kept);
+      }
+      const sample = unsearched[0];
+      return sample === undefined
         ? undefined
-        : jobOf(
-            entry.path,
-            `/__preview/render?path=${encodeURIComponent(entry.path)}`,
-            kept,
-          );
+        : jobOf(sample.path, renderUrl(sample.path), kept, {
+            ...(byValues ? {} : { probe: true }),
+            shows: true,
+          });
     },
 
     done(reply) {
@@ -136,34 +181,56 @@ export function createAddressBook(
         // A bundle built before this gives no names.
         const read = answer?.collections;
         if (Array.isArray(read)) {
-          for (const name of read) if (typeof name === 'string') kept.add(name);
+          for (const name of stringsOf(read)) kept.add(name);
         }
         listed += 1;
         if (listed === listing.length) plan();
         return;
       }
       const entry = toRender.shift();
-      if (entry === undefined || answer === undefined) return;
-      const own = ownOf(answer.own);
-      if (entry.render && own !== undefined) entry.own = own;
-      const { named } = answer;
-      if (sampled.has(entry.path) && Array.isArray(named)) {
-        samples.get(entry.route)?.samples.push({
-          path: entry.path,
-          named: named.filter((key) => typeof key === 'string'),
-        });
+      if (entry === undefined) {
+        const sample = unsearched[0];
+        if (sample === undefined) return;
+        const shows = answer?.shows;
+        if (Array.isArray(shows)) {
+          const read = new Set(sample.read);
+          sample.shows = stringsOf(shows).filter((key) => read.has(key));
+          for (const key of sample.shows) found.add(key);
+        } else if (!byValues) {
+          byValues = true;
+          return;
+        }
+        byValues = false;
+        unsearched.shift();
+        seek();
+        return;
       }
+      const own = ownOf(answer?.own);
+      if (entry.render && own !== undefined) entry.own = own;
+      const named = answer?.named;
+      if (sampled.has(entry.path) && Array.isArray(named)) {
+        const documents = answer?.documents;
+        const sample: PageSample = {
+          path: entry.path,
+          named: stringsOf(named),
+          ...(Array.isArray(documents) ? { read: stringsOf(documents) } : {}),
+        };
+        samples.get(entry.route)?.samples.push(sample);
+        if (sample.read !== undefined) unsearched.push(sample);
+      }
+      if (toRender.length === 0) search();
     },
 
     read() {
-      const complete = listed === listing.length && toRender.length === 0;
+      const done = complete();
       return {
-        state: unavailable ? 'unavailable' : complete ? 'complete' : 'building',
+        state: unavailable ? 'unavailable' : done ? 'complete' : 'building',
         addresses: dropParamClaims(entries).map(
           ({ render: _, ...address }) => address,
         ),
         routes: [...samples.values()],
         failed: [...failed],
+        ...(done && unsearched.length === 0 ? { searched: true } : {}),
       };
     },
   };

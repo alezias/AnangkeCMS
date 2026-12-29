@@ -287,3 +287,15 @@ describe('proxyData in a probe render', () => {
     });
   });
 });
+
+describe('proxyData in a probe that only records', () => {
+  it('reads the file as it is and records the value of each token', () => {
+    const data = proxyData('data:record.json', { title: 'Old pier' });
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    expect(runWithOverlay(context, () => data.title)).toBe('Old pier');
+    expect([...probe.values!.entries()]).toStrictEqual([
+      ['xcms1x', 'Old pier'],
+    ]);
+  });
+});

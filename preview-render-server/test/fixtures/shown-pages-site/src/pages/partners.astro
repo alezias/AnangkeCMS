@@ -1,0 +1,13 @@
+---
+import { getCollection } from 'astro:content';
+
+const partners = await getCollection('partners');
+---
+<html lang="en">
+  <head><title>Partners</title></head>
+  <body>
+    <ul>
+      {partners.filter((partner) => !partner.data.hidden).map((partner) => <li>{partner.data.name}</li>)}
+    </ul>
+  </body>
+</html>

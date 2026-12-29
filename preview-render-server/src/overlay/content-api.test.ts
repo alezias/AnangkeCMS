@@ -1487,6 +1487,24 @@ describe('a probe render', () => {
     expect(rendered.Content).toBe('probed:xcms2x Saved body');
   });
 
+  it('records the values and gives the entry as it is when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, async () => {
+      const entry = await probeApi.getEntry('blog', 'hello');
+      expect(entry.data.title).toBe('Hello');
+      expect(entry.body).toBe('Saved body');
+      expect((await probeApi.getCollection('blog'))[0]).toBe(entry);
+      expect((await probeApi.render(entry)).Content).not.toBe(
+        'probed:Saved body',
+      );
+    });
+    expect([...probe.values!.entries()].slice(0, 2)).toStrictEqual([
+      ['xcms1x', 'Hello'],
+      ['xcms2x', 'Saved body'],
+    ]);
+  });
+
   it('leaves a body with no plain Markdown line unmarked: no body token', async () => {
     const probe = createProbe();
     const context = createOverlayContext({

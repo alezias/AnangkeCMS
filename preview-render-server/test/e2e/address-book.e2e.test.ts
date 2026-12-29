@@ -58,7 +58,25 @@ describe('the address book of the built sample site', () => {
       {
         route: '/pricing',
         pages: 1,
-        samples: [{ path: '/pricing', named: ['pricing/-index'] }],
+        samples: [
+          {
+            path: '/pricing',
+            named: ['pricing/-index'],
+            read: [
+              'data:src/config/config.json',
+              'data:src/config/menu.json',
+              'data:src/config/social.json',
+              'data:src/config/theme.json',
+              'pricing/-index',
+            ],
+            shows: [
+              'data:src/config/config.json',
+              'data:src/config/menu.json',
+              'data:src/config/social.json',
+              'pricing/-index',
+            ],
+          },
+        ],
       },
     );
   }, 120_000);

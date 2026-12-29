@@ -70,6 +70,8 @@ export interface ProbeSetup {
   after?: number;
   /** Whether the page's address shows the id of this document. */
   shown?: (document: string) => boolean;
+  /** True: the render keeps the site's values, and the probe only records the value of each token. */
+  record?: boolean;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -100,6 +102,8 @@ export interface ProbeState {
   /** The number before this probe's first marker: the caps count from there. */
   readonly after: number;
   next: number;
+  /** Of a probe that records: the value each token stands for. The pages of such a probe read the values themselves. */
+  readonly values?: Map<string, string>;
 }
 
 export function createProbe(setup: ProbeSetup = {}): ProbeState {
@@ -125,6 +129,7 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     capped: false,
     after: setup.after ?? 0,
     next: (setup.after ?? 0) + 1,
+    ...(setup.record === true && { values: new Map<string, string>() }),
   };
 }
 
@@ -285,6 +290,7 @@ function allocate(
   { document, frontmatter, own = false }: WalkTarget,
   path: FieldPath,
   kind: ProbeKind,
+  value: string,
   list = false,
 ): string | undefined {
   if (isExcluded(probe, document, path)) {
@@ -303,6 +309,7 @@ function allocate(
     ...(list && { list }),
     ...(frontmatter && { frontmatter }),
   });
+  probe.values?.set(allocated.token, value);
   return allocated.token;
 }
 
@@ -435,7 +442,7 @@ function probedBody(
   target: WalkTarget,
 ): string {
   return probedMarkdown(body, (list) =>
-    allocate(probe, target, ['body'], 'markdown', list),
+    allocate(probe, target, ['body'], 'markdown', body, list),
   );
 }
 
@@ -497,7 +504,7 @@ function walk(
           : isLink(value)
             ? 'link'
             : 'string';
-      const token = allocate(probe, target, path, kind);
+      const token = allocate(probe, target, path, kind, value);
       if (token === undefined) return value;
       if (kind === 'link' && MARKDOWN_LINK.test(value))
         return `${value.slice(0, -1)}#${token})`;
@@ -509,12 +516,12 @@ function walk(
     case 'markdown': {
       if (typeof value !== 'string') return value;
       return probedMarkdown(value, () =>
-        allocate(probe, target, path, 'markdown'),
+        allocate(probe, target, path, 'markdown', value),
       );
     }
     case 'image': {
       if (!isImageMetadata(value)) return value;
-      const token = allocate(probe, target, path, 'image');
+      const token = allocate(probe, target, path, 'image', value.src);
       if (token === undefined) return value;
       return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
     }

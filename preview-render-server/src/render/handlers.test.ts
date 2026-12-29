@@ -1717,3 +1717,54 @@ describe('a marker render of a page whose address is made from a value', () => {
     },
   );
 });
+
+describe('a render that says which documents the page shows', () => {
+  const mark = (title: string, document: string) =>
+    replaceEntry(currentOverlay()!.probeState!, {
+      data: { title },
+      body: undefined,
+      entry: {
+        schema: { type: 'object', properties: { title: { type: 'string' } } },
+      },
+      format: 'json',
+      document,
+    }).data as { title: string };
+
+  const deps = () =>
+    makeDeps({
+      renderPage: vi.fn(async () => {
+        const state = currentOverlay()!.probeState!;
+        const drawn = mark('Drawn words', 'quote/a');
+        mark('Unused words', 'quote/b');
+        return {
+          ...page,
+          html: `<body><p>${state.values === undefined ? drawn.title : 'Drawn words'}</p></body>`,
+        };
+      }),
+    });
+
+  it('by the markers in the body of a marker render', async () => {
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      deps(),
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual(['quote/a']);
+    expect(Object.keys(body.probe.tokens)).toStrictEqual(['xcms1x', 'xcms2x']);
+  });
+
+  it('by the values of a render that records them, with no probe in the answer', async () => {
+    const response = await handleRender(
+      post({ documents: {}, shows: true }),
+      deps(),
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual(['quote/a']);
+    expect(body).not.toHaveProperty('probe');
+  });
+
+  it('a render that is not asked answers no such field', async () => {
+    const response = await handleRender(post({ documents: {} }), makeDeps());
+    expect(await response.json()).not.toHaveProperty('shows');
+  });
+});

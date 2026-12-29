@@ -33,6 +33,7 @@ import {
   keptMarkers,
 } from './marker-error.ts';
 import { ownDocumentOf, shownBy } from './own-document.ts';
+import { shownByMarkers, shownByValues } from './page-shows.ts';
 import type { RenderedPage } from './render-page.ts';
 import { NotFoundError } from './render-page.ts';
 
@@ -58,7 +59,7 @@ export interface HandlerDeps {
   /** What the build knows about the site's JSON data files, for a probe render. */
   probeSetup(): Omit<
     ProbeSetup,
-    'json' | 'exclude' | 'excludedPlaces' | 'after' | 'shown'
+    'json' | 'exclude' | 'excludedPlaces' | 'after' | 'shown' | 'record'
   >;
 }
 
@@ -149,6 +150,7 @@ export async function readEnvelope(
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
         ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
         ...(parsed.booked === undefined ? {} : { booked: parsed.booked }),
+        ...(parsed.shows === undefined ? {} : { shows: parsed.shows }),
       }
     : new Response(parsed.message, { status: 400 });
 }
@@ -183,13 +185,16 @@ export async function handleRender(
   }
   const pageUrl = new URL(requested, request.url);
 
-  // What a marker render is set up with; undefined for a normal render.
+  // What a marker render is set up with, and a render that only records the values; undefined for a normal render.
+  const record = envelope.probe === undefined && envelope.shows === true;
   const marking =
-    envelope.probe === undefined
+    envelope.probe === undefined && !record
       ? undefined
       : {
           ...deps.probeSetup(),
-          json: envelope.probe === true || envelope.probe.json !== false,
+          json:
+            typeof envelope.probe !== 'object' || envelope.probe.json !== false,
+          record,
         };
   // Document key to the fields that get no marker: the request's, and the ones left out by themselves.
   const unmarked = new Map(
@@ -272,7 +277,7 @@ export async function handleRender(
             : draft.issues.map((issue) => ({ key: draft.key, ...issue })),
         );
       }
-      const kind = marking === undefined ? 'render' : 'marker render';
+      const kind = envelope.probe === undefined ? 'render' : 'marker render';
       const field =
         probe === undefined || !mayRetry()
           ? undefined
@@ -319,11 +324,11 @@ export async function handleRender(
     overlay: envelope.documents,
     booked,
   });
-  const probed =
-    context.probeState === undefined
-      ? undefined
-      : probeResult(context.probeState);
-  const body: RenderResponse = {
+  const state = context.probeState;
+  const marked = state === undefined ? undefined : probeResult(state);
+  const tokens = { ...marked?.tokens, ...keptMarkers(earlier, html) };
+  const probed = record ? undefined : marked;
+  const body: RenderResponse & { shows?: string[] } = {
     html,
     head: extractHead(html),
     documents: discoveredDocuments(
@@ -338,13 +343,14 @@ export async function handleRender(
     named: [...context.named].sort(),
     limits: [...context.limits].sort() as Limit[],
     placeholders: context.placeholders.map(({ src }) => ({ src })),
-    ...(probed === undefined
+    ...(probed === undefined ? {} : { probe: { ...probed, tokens } }),
+    ...(envelope.shows === undefined
       ? {}
       : {
-          probe: {
-            ...probed,
-            tokens: { ...probed.tokens, ...keptMarkers(earlier, html) },
-          },
+          shows:
+            state?.values === undefined
+              ? shownByMarkers(html, tokens)
+              : shownByValues(html, tokens, state.values),
         }),
     renderMs,
   };

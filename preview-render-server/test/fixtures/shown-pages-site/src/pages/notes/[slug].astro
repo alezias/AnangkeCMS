@@ -1,0 +1,19 @@
+---
+import { getCollection, getEntry, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const notes = await getCollection('notes');
+  return notes.map((note) => ({ params: { slug: note.id } }));
+}
+const note = await getEntry('notes', Astro.params.slug);
+const person = await getEntry(note!.data.by);
+const { Content } = await render(note!);
+---
+<html lang="en">
+  <head><title>Note</title></head>
+  <body>
+    <h1>{note!.data.title}</h1>
+    <p>{person!.data.name}</p>
+    <Content />
+  </body>
+</html>
