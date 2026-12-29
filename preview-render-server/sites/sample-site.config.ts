@@ -37,6 +37,15 @@ export default {
     'landing.blocks[].image': { widget: 'public-image' },
     // The images of a services block are public paths too: each item of the `images` list. `[]` marks the list items.
     'landing.blocks[].items[].images[]': { widget: 'public-image' },
+    // The other fields that hold a path of the public folder.
+    'landing.blocks[].items[].icon': { widget: 'public-image' },
+    'homepage.banner.image': { widget: 'public-image' },
+    'homepage.feature.features[].icon': { widget: 'public-image' },
+    'homepage.services[].images[]': { widget: 'public-image' },
+    'homepage.workflow.image': { widget: 'public-image' },
+    'homepage.call_to_action.image': { widget: 'public-image' },
+    'pricing.call_to_action.image': { widget: 'public-image' },
+    'pages.image': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
     ...(fixtures
       ? { 'fixtures.entries[].image': { widget: 'public-image' } }

@@ -19,6 +19,15 @@ export default {
     'blog.image': { widget: 'public-image' },
     'landing.blocks[].image': { widget: 'public-image' },
     'landing.blocks[].items[].images[]': { widget: 'public-image' },
+    // The other fields that hold a path of the public folder.
+    'landing.blocks[].items[].icon': { widget: 'public-image' },
+    'homepage.banner.image': { widget: 'public-image' },
+    'homepage.feature.features[].icon': { widget: 'public-image' },
+    'homepage.services[].images[]': { widget: 'public-image' },
+    'homepage.workflow.image': { widget: 'public-image' },
+    'homepage.call_to_action.image': { widget: 'public-image' },
+    'pricing.call_to_action.image': { widget: 'public-image' },
+    'pages.image': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
   },
   // The homepage's page never shows the Markdown body of its document.
