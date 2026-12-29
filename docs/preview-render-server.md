@@ -565,9 +565,13 @@ image (`render/page-shows.ts`). `head`, `script`, `style`, `template`,
 `noscript`, comments, `href`, `alt`, `title` and `aria-label` do not count; a
 closed drawer and text for a screen reader do. An island with `client:only` has
 no HTML in the render, so a marker in its `props` counts. When the marker render
-of a page fails or runs out of markers, the page is rendered once more without
-markers and searched for the values of the documents it read; this render has no
-cap, and a value under 4 characters is ignored, as it turns up by chance.
+of a page fails or runs out of markers, or gave no marker to a field of a
+document no page is yet known to show (a field build code reads, an image path
+in a JSON data file, a field left out so that the page renders), the page is
+rendered once more without markers and searched for the values of the documents
+it read; this render has no cap and leaves no text out, and a value under 4
+characters is ignored, as it turns up by chance. Such a document that no page
+shows costs a second render of every sampled page that reads it.
 
 `shows` is absent on a sample that was not looked at. `searched` is `true` once
 the search is over; until then, and in an `unavailable` book, a document with no

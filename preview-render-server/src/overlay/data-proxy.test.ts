@@ -300,6 +300,26 @@ describe('proxyData in a probe that only records', () => {
   });
 });
 
+describe('proxyData in a probe that records what a marker render leaves alone', () => {
+  it('records a text build code reads and the path of an image', () => {
+    const key = 'data:record-kept.json';
+    const data = proxyData(key, {
+      title: 'Old pier',
+      photo: '/images/pier.png',
+    });
+    const probe = createProbe({
+      record: true,
+      buildTimeFields: { [key]: ['title'] },
+    });
+    const context = createOverlayContext({ probeState: probe });
+    runWithOverlay(context, () => data.title);
+    expect([...probe.values!.values()]).toStrictEqual([
+      'Old pier',
+      '/images/pier.png',
+    ]);
+  });
+});
+
 describe('proxyData in a probe that records past the caps', () => {
   it('records every value of a data file', () => {
     const count = PROBE_DATA_TOKEN_CAP + 1;

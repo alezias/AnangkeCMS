@@ -369,15 +369,32 @@ describe('createAddressBook: which documents the sampled pages show', () => {
     },
   );
 
-  it.each([{ capped: false }, undefined, null])(
-    'compares no values after a marker render whose probe is %j',
-    (probe) => {
-      const { book } = rendered({ '/': { read: ['quote/a'] } });
-      book.done(reply({ shows: [], probe }));
-      expect(book.next()).toBeUndefined();
-      expect(book.read().searched).toBe(true);
-    },
-  );
+  it('compares the values too after a render that left out a field of a document still looked for', () => {
+    const { book } = rendered({ '/': { read: ['quote/a', 'quote/b'] } });
+    book.done(
+      reply({
+        shows: ['quote/b'],
+        probe: { capped: false, skipped: { 'quote/a': [['title']] } },
+      }),
+    );
+    expect(body(book)).toStrictEqual({ ...bare, shows: true });
+    book.done(reply({ shows: ['quote/a'] }));
+    expect(samplesOf(book)[0]?.shows).toStrictEqual(['quote/a', 'quote/b']);
+    expect(book.read().searched).toBe(true);
+  });
+
+  it.each([
+    { capped: false },
+    // Left out: a field of a document the render shows all the same, and of one the page did not read.
+    { capped: false, skipped: { 'quote/a': [['n']], 'quote/z': [['n']] } },
+    undefined,
+    null,
+  ])('compares no values after a marker render whose probe is %j', (probe) => {
+    const { book } = rendered({ '/': { read: ['quote/a'] } });
+    book.done(reply({ shows: ['quote/a'], probe }));
+    expect(book.next()).toBeUndefined();
+    expect(book.read().searched).toBe(true);
+  });
 
   it('leaves a page both renders of which fail without the field, and goes on', () => {
     const { book } = rendered({

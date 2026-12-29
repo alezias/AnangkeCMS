@@ -615,13 +615,15 @@ export function replaceData(
   return replaceFields(probe, fields, shown, [], {
     document,
     leaves: (node, value, path) => {
+      // A probe that records changes nothing on the page, so it leaves no text out.
+      if (probe.values !== undefined) return false;
       if (
         !probe.json ||
         // Asked here too, so that an excluded field takes no place in the count of the data tokens.
         isExcluded(probe, document, path) ||
         isStaticSkip(value) ||
         isBuildTimePath(buildTime, node.path) ||
-        (probe.values === undefined && probe.dataTokens >= PROBE_DATA_TOKEN_CAP)
+        probe.dataTokens >= PROBE_DATA_TOKEN_CAP
       )
         return true;
       // The walk gives every text it does not leave alone one token.

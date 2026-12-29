@@ -199,9 +199,15 @@ export function createAddressBook(
           sample.shows.sort();
           for (const key of shown) found.add(key);
         }
-        const probe = answer?.probe;
-        // A render that ran out of markers says nothing of the values that got none.
-        const short = isObject(probe) && probe.capped === true;
+        const probe = isObject(answer?.probe) ? answer.probe : {};
+        const skipped = isObject(probe.skipped) ? probe.skipped : {};
+        // A render that ran out of markers says nothing of the values that got none, nor one that gave no marker to a field
+        // of a document still looked for: a field that never gets one, or one left out so that the page renders.
+        const short =
+          probe.capped === true ||
+          (sample.read ?? []).some(
+            (key) => !found.has(key) && Object.hasOwn(skipped, key),
+          );
         if (!byValues && (short || !Array.isArray(shows))) {
           byValues = true;
           return;

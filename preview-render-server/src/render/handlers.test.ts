@@ -1763,6 +1763,53 @@ describe('a render that says which documents the page shows', () => {
     expect(body).not.toHaveProperty('probe');
   });
 
+  it('not by a marker the page rejects: the field is left out and named as skipped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting = makeDeps({
+      renderPage: vi.fn(async () => {
+        const { title } = mark('Drawn words', 'quote/a');
+        if (title !== 'Drawn words') throw new Error(`Unknown name: ${title}`);
+        return { ...page, html: `<body><p>${title}</p></body>` };
+      }),
+    });
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      rejecting,
+    );
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.shows).toStrictEqual([]);
+    expect(body.probe).toMatchObject({
+      capped: false,
+      skipped: { 'quote/a': [['title']] },
+    });
+  });
+
+  it('not by any marker at a place of the schema that is left out whole, and names each field there', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting = makeDeps({
+      renderPage: vi.fn(async () => {
+        const titles = [
+          mark('Drawn words', 'quote/a').title,
+          mark('Other words', 'quote/b').title,
+        ];
+        const marked = titles.find((title) => title.includes('xcms'));
+        if (marked !== undefined) throw new Error(`Unknown name: ${marked}`);
+        return { ...page, html: `<body><p>${titles.join(' ')}</p></body>` };
+      }),
+    });
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      rejecting,
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual([]);
+    expect(body.probe.skipped).toStrictEqual({
+      'quote/a': [['title']],
+      'quote/b': [['title']],
+    });
+  });
+
   it('a render that is not asked answers no such field', async () => {
     const response = await handleRender(post({ documents: {} }), makeDeps());
     expect(await response.json()).not.toHaveProperty('shows');
