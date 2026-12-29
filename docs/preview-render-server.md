@@ -771,8 +771,9 @@ file system that ignores case. That affects the preview only, never what is save
   with no `viewBox`, a size in per cent, a broken file) is left out of the bundle
   and of `images.json`, and the build log names it; an entry that names such a
   file is refused on save, as the site's own build refuses it. The check uses
-  two functions of the site's Astro; an Astro that lacks them gets every file the
-  build would import, unchecked or only measured, and the build log says so.
+  two functions of the site's Astro; where one is missing or does not work, every
+  file the build would import goes in, unchecked or only measured, and the build
+  log says so.
   An image path in the unsaved changes, `"../assets/x.png"`, is resolved against the folder of the file that
   holds the document (D5), looked up in that list and turned into
   `ImageMetadata`; `<Image>` then outputs `/_image?href=…` and the server

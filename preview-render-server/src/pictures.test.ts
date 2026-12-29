@@ -207,6 +207,13 @@ describe('loadPictureCheck', () => {
       'has a module that does not load',
       { 'utils/index.js': "import './gone.js';" },
     ],
+    [
+      'has an imageMetadata that throws on everything',
+      {
+        'utils/index.js':
+          "export const imageMetadata = async () => { throw new Error('no'); };",
+      },
+    ],
   ])(
     'gives no check for an Astro that %s, and says so once',
     async (_case, files) => {
@@ -223,6 +230,13 @@ describe('loadPictureCheck', () => {
   it.each<[string, Record<string, string>]>([
     ['has no module for it', {}],
     ['has no such function', { 'svg/utils.js': 'export const parse = 1;' }],
+    [
+      'has a function that throws on everything',
+      {
+        'svg/utils.js':
+          "export const parseSvgComponentData = async () => { throw new Error('no'); };",
+      },
+    ],
   ])(
     'only measures when the Astro that reads an SVG %s, and says so once',
     async (_case, files) => {
