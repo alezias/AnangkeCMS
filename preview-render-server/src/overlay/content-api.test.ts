@@ -1487,6 +1487,33 @@ describe('a probe render', () => {
     expect(rendered.Content).toBe('probed:xcms2x Saved body');
   });
 
+  it('records the values and gives the entry as it is when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, async () => {
+      const entry = await probeApi.getEntry('blog', 'hello');
+      expect(entry.data.title).toBe('Hello');
+      expect(entry.body).toBe('Saved body');
+      expect((await probeApi.getCollection('blog'))[0]).toBe(entry);
+      expect((await probeApi.render(entry)).Content).not.toBe(
+        'probed:Saved body',
+      );
+    });
+    expect([...probe.values!.entries()].slice(0, 2)).toStrictEqual([
+      ['xcms1x', 'Hello'],
+      ['xcms2x', 'Saved body'],
+    ]);
+  });
+
+  it('records past the token cap when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, () => probeApi.getEntry('blog', 'hello'));
+    expect(probe.capped).toBe(false);
+    expect([...probe.values!.values()]).toStrictEqual(['Hello', 'Saved body']);
+  });
+
   it('leaves a body with no plain Markdown line unmarked: no body token', async () => {
     const probe = createProbe();
     const context = createOverlayContext({

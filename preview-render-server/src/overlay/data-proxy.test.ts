@@ -287,3 +287,48 @@ describe('proxyData in a probe render', () => {
     });
   });
 });
+
+describe('proxyData in a probe that only records', () => {
+  it('reads the file as it is and records the value of each token', () => {
+    const data = proxyData('data:record.json', { title: 'Old pier' });
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    expect(runWithOverlay(context, () => data.title)).toBe('Old pier');
+    expect([...probe.values!.entries()]).toStrictEqual([
+      ['xcms1x', 'Old pier'],
+    ]);
+  });
+});
+
+describe('proxyData in a probe that records what a marker render leaves alone', () => {
+  it('records a text build code reads and the path of an image', () => {
+    const key = 'data:record-kept.json';
+    const data = proxyData(key, {
+      title: 'Old pier',
+      photo: '/images/pier.png',
+    });
+    const probe = createProbe({
+      record: true,
+      buildTimeFields: { [key]: ['title'] },
+    });
+    const context = createOverlayContext({ probeState: probe });
+    runWithOverlay(context, () => data.title);
+    expect([...probe.values!.values()]).toStrictEqual([
+      'Old pier',
+      '/images/pier.png',
+    ]);
+  });
+});
+
+describe('proxyData in a probe that records past the caps', () => {
+  it('records every value of a data file', () => {
+    const count = PROBE_DATA_TOKEN_CAP + 1;
+    const data = proxyData('data:many.json', {
+      list: Array.from({ length: count }, (_, i) => `item ${i}`),
+    });
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    runWithOverlay(context, () => data.list);
+    expect(probe.values!.size).toBe(count);
+  });
+});

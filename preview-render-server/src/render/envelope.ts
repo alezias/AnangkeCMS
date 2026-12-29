@@ -35,6 +35,9 @@ export interface Envelope {
   kept?: string[];
   /** Set by the node (pool/front.ts): the document its address book holds for the page. */
   booked?: BookedOwn;
+  /** The address book's renders only: answer which documents the page shows. With `probe` by the markers in the page,
+   *  without it by the values of the documents. */
+  shows?: true;
 }
 
 export type EnvelopeResult =
@@ -98,6 +101,7 @@ const envelopeSchema = z.object(
     base: z.string().optional(),
     kept: z.array(z.string({ error: KEPT }), { error: KEPT }).optional(),
     booked: bookedSchema.optional(),
+    shows: z.literal(true, { error: '"shows" must be true' }).optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -136,5 +140,6 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
     ...(parsed.data.kept === undefined ? {} : { kept: parsed.data.kept }),
     ...(parsed.data.booked === undefined ? {} : { booked: parsed.data.booked }),
+    ...(parsed.data.shows === undefined ? {} : { shows: parsed.data.shows }),
   };
 }

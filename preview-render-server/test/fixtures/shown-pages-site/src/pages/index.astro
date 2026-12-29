@@ -1,0 +1,21 @@
+---
+import { getCollection, getEntry, render } from 'astro:content';
+import club from '../data/club.json';
+import look from '../data/look.json';
+
+const home = await getEntry('home', '-index');
+const { Content } = await render(home!);
+const quotes = await getCollection('quotes');
+---
+<html lang="en">
+  <head>
+    <title>Club</title>
+    <meta name="description" content={look.about} />
+  </head>
+  <body>
+    <h1>{home!.data.title}</h1>
+    <Content />
+    {quotes.map((quote) => <blockquote>{quote.data.words}</blockquote>)}
+    <details><summary>More</summary>{club.contact}</details>
+  </body>
+</html>
