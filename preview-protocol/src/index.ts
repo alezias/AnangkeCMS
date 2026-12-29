@@ -254,6 +254,8 @@ export interface HoverMessage {
   target?: ClickMessage['target'];
   /** The `data-cms` mark at the place, as in `preview:click`. */
   mark?: string;
+  /** As in `preview:click`: the text is the whole text of a link or a button. */
+  whole?: true;
 }
 
 /** editor -> page: scrolls the field of a document into view. */
@@ -355,6 +357,10 @@ export interface ClickMessage {
    *  unmarked click, and from a bundle built before it existed. With a mark of a whole document (no `#`), `path` is only
    *  of a field located below the marked element. */
   mark?: string;
+  /** Present, as `true`, when `text` is the whole text of a link or a button the click is on: words the site wrote, which
+   *  no field holds unless the editor's search finds one. Absent for any other click, and from a bundle built before it
+   *  existed; then the click is answered as it was before. */
+  whole?: true;
 }
 
 /** page -> editor: the answer to a `preview:scroll-to`. */
@@ -717,6 +723,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
         isOneOf(data.target, ['text', 'image', 'other']) &&
         (data.href === undefined || typeof data.href === 'string') &&
         (data.mark === undefined || typeof data.mark === 'string') &&
+        isOneOf(data.whole, [undefined, true]) &&
         (data.near === undefined || isNearPlaces(data.near)) &&
         (data.others === undefined ||
           (Array.isArray(data.others) && data.others.every(isNearPlaces))) &&
@@ -729,7 +736,8 @@ export function isPageMessage(data: unknown): data is PageMessage {
         isFieldPath(data.path) &&
         (data.text === undefined || typeof data.text === 'string') &&
         isOneOf(data.target, [undefined, 'text', 'image', 'other']) &&
-        (data.mark === undefined || typeof data.mark === 'string')
+        (data.mark === undefined || typeof data.mark === 'string') &&
+        isOneOf(data.whole, [undefined, true])
       );
     case 'preview:scroll-result':
       return (

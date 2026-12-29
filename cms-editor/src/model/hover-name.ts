@@ -8,7 +8,7 @@ import {
   parseMark,
 } from 'cms-contract';
 import { type AlsoLabels, fieldLabelOf, kindAt } from './click-also.ts';
-import { type PageClick, textIsIn } from './click-to-edit.ts';
+import { isSiteWords, type PageClick, textIsIn } from './click-to-edit.ts';
 import { sameFieldPath } from './field-map.ts';
 import {
   bodyHolds,
@@ -28,6 +28,8 @@ export interface PageHover {
   readonly target?: PageClick['target'];
   /** The `data-cms` mark at the place. */
   readonly mark?: string;
+  /** The text is the whole text of a link or a button, as the page says. */
+  readonly whole?: true;
 }
 
 export interface HoverContext {
@@ -62,7 +64,7 @@ export async function hoverNameOf(
   hover: PageHover,
   { reads, read, labels, documentLabel }: HoverContext,
 ): Promise<string | undefined> {
-  const { document, path, text, target, mark } = hover;
+  const { document, path, text, target, mark, whole } = hover;
   // Only a document of the page is read, and none for a place where a click opens no field.
   if (mark === MARK_NONE || !reads.includes(document)) return undefined;
   const known = await read(document);
@@ -80,6 +82,13 @@ export async function hoverNameOf(
     )
       return undefined;
   }
+  // The words of a link or a button that no field holds are not a field's: a click on them says so, so no box is drawn.
+  if (
+    text !== undefined &&
+    isSiteWords({ whole, text }) &&
+    kindAt(known, path) === 'part'
+  )
+    return undefined;
   // On a text of a part, a click opens the field that holds the text.
   if (
     target === 'text' &&

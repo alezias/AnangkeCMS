@@ -614,6 +614,37 @@ describe('createPreviewController', () => {
     expect(
       controller.handle({ type: 'preview:click', ...unlocated }),
     ).toStrictEqual({ kind: 'click', ...unlocated });
+    // The whole text of a link or a button, and the same on a hover.
+    expect(
+      controller.handle({
+        type: 'preview:click',
+        ...unlocated,
+        target: 'text',
+        whole: true,
+      }),
+    ).toStrictEqual({
+      kind: 'click',
+      ...unlocated,
+      target: 'text',
+      whole: true,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:hover',
+        document: 'blog/a',
+        path: ['body'],
+        text: 'Read More',
+        target: 'text',
+        whole: true,
+      }),
+    ).toStrictEqual({
+      kind: 'hover',
+      document: 'blog/a',
+      path: ['body'],
+      text: 'Read More',
+      target: 'text',
+      whole: true,
+    });
     const typed = { type: 'preview:key', mod: true, shift: false, alt: false };
     expect(controller.handle({ ...typed, key: 's' })).toStrictEqual({
       kind: 'shortcut',

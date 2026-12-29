@@ -381,6 +381,63 @@ describe('a click in a part', () => {
     expect(tied).not.toHaveBeenCalled();
   });
 
+  describe('the words of a link or a button', () => {
+    it.each([
+      ['a text that no field holds', 'Read more'],
+      ['a text that only part of another field holds', 'Opening'],
+      ['a text that is in no document', 'Leave a comment'],
+    ])('says nothing for %s', async (_, words) => {
+      const tied = vi.fn();
+      await expect(
+        clicked(words, { whole: true }, { tied }),
+      ).resolves.toStrictEqual([]);
+      expect(tied).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a number in them', 'Read 5 more'],
+      ['a date', 'Opened 12 March'],
+    ])('keeps the part for %s', async (_, words) => {
+      await expect(clicked(words, { whole: true })).resolves.toStrictEqual([
+        part,
+      ]);
+    });
+
+    it('keeps the part for a click with no words, as a mark names a part', async () => {
+      await expect(clicked('', { whole: true })).resolves.toStrictEqual([part]);
+    });
+
+    it('opens the field of the part that holds the words', async () => {
+      await expect(
+        clicked('Blue boat', { whole: true }),
+      ).resolves.toStrictEqual([
+        { document: 'pages/one', path: ['rows', 1, 'title'] },
+      ]);
+    });
+
+    it('opens a field elsewhere that is the whole text', async () => {
+      await expect(
+        clicked('Opening hours', { whole: true }),
+      ).resolves.toStrictEqual([{ document: 'pages/two', path: ['title'] }]);
+    });
+
+    it('tells of a tie among the documents, and opens nothing', async () => {
+      const tied = vi.fn();
+      const documents = [
+        one(),
+        other(),
+        page({ title: 'Opening hours', rows: [], tags: [] }, 'pages/three'),
+      ];
+      await expect(
+        targetsOfClick(
+          { ...part, text: 'Opening hours', target: 'text', whole: true },
+          contextOf(documents, { tied }),
+        ),
+      ).resolves.toStrictEqual([]);
+      expect(tied).toHaveBeenCalledOnce();
+    });
+  });
+
   it.each([
     ['a document', []],
     ['a list', ['rows']],

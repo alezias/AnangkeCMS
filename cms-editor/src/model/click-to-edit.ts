@@ -60,6 +60,20 @@ export interface PageClick {
   readonly offset?: number;
   /** The `data-cms` mark at the clicked place. */
   readonly mark?: string;
+  /** The clicked text is the whole text of a link or a button, as the page says. */
+  readonly whole?: true;
+}
+
+/** Whether a click is on the whole text of a link or a button, and that text has no number in it: words the site wrote
+ *  itself. A number is searched for as before, since a date or a price in a link can be a field's value. */
+export function isSiteWords({
+  whole,
+  text,
+}: {
+  readonly whole?: true | undefined;
+  readonly text: string;
+}): boolean {
+  return whole === true && !/\p{Nd}/u.test(text);
 }
 
 export interface ClickContext {
@@ -308,7 +322,8 @@ export function textIsIn(
  * The fields a click in a part leads to, where the page knows no closer field. A click on a text there looks for the text in
  * the part, then for a field that is the whole text and that the page shows nowhere else. On anything else, and for a text
  * that is in neither, it is the part. A click on its empty space aims at no value, and says so; one on a text or an image
- * does, also when no field is found for it.
+ * does, also when no field is found for it. The words of a link or a button (`isSiteWords`) that no field holds are
+ * nothing: no field and no part, so the click says so; a tie among the documents is told as one.
  */
 async function targetsInPart(
   click: PageClick,
@@ -327,16 +342,17 @@ async function targetsInPart(
     part,
   );
   if (targets.length) return targets;
-  const { targets: [first] = [], exact } = await textTargetsOf(
-    click,
-    context,
-    undefined,
-  );
-  return first &&
-    exact &&
+  const found = await textTargetsOf(click, context, undefined);
+  const [first] = found.targets ?? [];
+  if (
+    first &&
+    found.exact &&
     !locatorsOf(context.shown, first.document, first.path).body
-    ? [first]
-    : [part];
+  )
+    return [first];
+  if (!isSiteWords(click)) return [part];
+  if (found.targets === undefined) context.tied?.();
+  return [];
 }
 
 /**
