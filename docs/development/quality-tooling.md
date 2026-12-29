@@ -123,7 +123,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     from 1694 for the end of a body and a body that starts with a quote).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 15428 B gzipped (measured 15128 B;
+    first page that takes them, stays under 16178 B gzipped (measured 15878 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
@@ -141,7 +141,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     from 15204 to 15319 for naming a card only from an element that holds it and
     none of its siblings, and ordering the documents met at one element, 115 B on
     top of the 14904 B of origin/main then, and from 15319 to 15428 for the mark
-    of the end of a body, 109 B on top of the 15019 B of origin/main then).
+    of the end of a body, 109 B on top of the 15019 B of origin/main then, and
+    from 15428 to 16178 for finding a data file's picture by its address).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a

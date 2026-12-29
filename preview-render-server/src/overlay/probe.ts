@@ -10,13 +10,14 @@ import type {
   FieldPath,
   FieldReference,
   ListItemId,
+  PictureField,
   ProbeKind,
   ProbeResult,
   ProbeToken,
 } from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
 import { entryKey, splitKey } from './keys.ts';
-import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
+import { isBuildTimePath, isImagePath, isStaticSkip } from './probe-skips.ts';
 
 /** The most tokens one probe allocates to the entries of collections. Past it the probe is capped and the
  *  rest of the values are left alone. */
@@ -30,6 +31,10 @@ export const PROBE_OWN_TOKEN_CAP = 500;
 /** The most tokens one probe allocates to JSON data files. Past it a field is named as skipped. It is a count of its own, so
  *  a large data file takes no token from the entries of the page. */
 export const PROBE_DATA_TOKEN_CAP = 2000;
+
+/** The longest picture path the probe names for the page to find by address. A longer one is an inline image, which every
+ *  answer of the probe would carry whole. */
+const PICTURE_PATH_CAP = 2000;
 
 /** Marks a probe-tagged ImageMetadata, so the image service passes it through
  *  unchanged instead of optimizing it. */
@@ -79,6 +84,8 @@ export interface ProbeSetup {
   /** True: the render keeps the site's values, and the probe only records the value of each token. Nothing limits how
    *  many it records. */
   record?: boolean;
+  /** The site's `base`. */
+  base?: string;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -91,6 +98,9 @@ export interface ProbeState {
   readonly references: Map<string, FieldReference[]>;
   /** Document key to its list items that have an id. */
   readonly items: Map<string, ListItemId[]>;
+  /** The fields of data files whose value is the path of a picture. */
+  readonly pictures: PictureField[];
+  readonly base: string;
   /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
   readonly unsure: Set<string>;
   readonly json: boolean;
@@ -121,6 +131,8 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     skipped: new Map(),
     references: new Map(),
     items: new Map(),
+    pictures: [],
+    base: setup.base ?? '/',
     unsure: new Set(setup.clientRead),
     json: setup.json ?? true,
     exclude: new Map(
@@ -179,12 +191,18 @@ export function probeResult(probe: ProbeState): ProbeResult {
       addTo(skipped, document, path);
   const references = [...probe.references.values()].flat();
   const items = [...probe.items.values()].flat();
+  const { pictures, base } = probe;
   return {
     tokens: Object.fromEntries(probe.entries),
     capped: probe.capped,
     ...(skipped.size === 0 ? {} : { skipped: Object.fromEntries(skipped) }),
     ...(references.length === 0 ? {} : { references }),
     ...(items.length === 0 ? {} : { items }),
+    ...(pictures.length === 0
+      ? {}
+      : {
+          pictures: { ...(base !== '/' && { base }), fields: [...pictures] },
+        }),
   };
 }
 
@@ -955,6 +973,9 @@ export function replaceData(
     leaves: (node, value, path) => {
       // A probe that records changes nothing on the page, so it leaves no text out.
       if (probe.values !== undefined) return false;
+      // Named whether it gets a token or not: the page finds a picture by its address, which changes nothing.
+      if (value.length <= PICTURE_PATH_CAP && isImagePath(value))
+        probe.pictures.push({ document, path, value });
       if (
         !probe.json ||
         // Asked here too, so that an excluded field takes no place in the count of the data tokens.
