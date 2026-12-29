@@ -74,6 +74,7 @@ import {
   type SeenPage,
   switchNamesOf,
 } from '../model/page-switch.ts';
+import { knownPagesOf, trailOf } from '../model/page-trail.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import {
@@ -1568,6 +1569,26 @@ export function App({
           toggleRef: panelToggle,
         }}
         preview={preview}
+        address={
+          sitePath === undefined
+            ? undefined
+            : {
+                parts: trailOf(
+                  sitePath,
+                  knownPagesOf(
+                    fixedList ?? [],
+                    view.history?.seen ?? [],
+                    base?.value,
+                  ),
+                  strings.homeName,
+                ),
+                // As a page chosen in the picker: the panel shows that page's list.
+                onPage: (page) => {
+                  setTab('page');
+                  shell.followPage(withBase(base?.value, page));
+                },
+              }
+        }
         firstBuild={view.firstBuild}
         note={note}
         question={

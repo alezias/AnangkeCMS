@@ -99,6 +99,8 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -1481,6 +1483,7 @@ describe('App', () => {
       en.breadcrumbPage,
       en.hidePanel,
       en.previewFit,
+      en.previousPage,
       en.reloadPreview,
     ]);
     const button = [...root.querySelectorAll('button')].find(

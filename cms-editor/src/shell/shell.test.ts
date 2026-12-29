@@ -18,7 +18,12 @@ import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
-import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
+import {
+  createShell,
+  type Shell,
+  type ShellDeps,
+  scheduleTimeout,
+} from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
 
@@ -5991,5 +5996,222 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       path: ['rows', 0],
       from: ['rows', 1],
     });
+  });
+});
+
+describe('the pages shown, the back arrow and a link of the address', () => {
+  /** A started shell on the home page, with a way to announce a page of the frame. */
+  async function onHome(refused: () => boolean = () => false) {
+    const pageChanged = vi.fn<(asked: boolean) => void>();
+    let status: unknown = statusBody('ready');
+    const answered = standardReplies(() => status);
+    const h = harness({
+      replies: (url) =>
+        refused() && url.startsWith('/api/preview-url')
+          ? { status: 500, body: {} }
+          : answered(url),
+      pageChanged,
+    });
+    const setStatus = (next: unknown) => {
+      status = next;
+    };
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    const arrive = (path: string) => send(readyOf(path));
+    arrive('/');
+    return { h, pageChanged, send, arrive, setStatus };
+  }
+
+  const trailOf = (h: Harness) => h.shell.view.value.history?.trail;
+
+  /** The paths asked for after the first load. */
+  const asked = (h: Harness) =>
+    urlCalls(h)
+      .slice(1)
+      .map((url) =>
+        new URL(url, 'http://cms.invalid').searchParams.get('path'),
+      );
+
+  it('lists each page the frame shows, and a reload adds nothing', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/faq');
+    arrive('/faq');
+    expect(trailOf(h)).toStrictEqual(['/', '/faq']);
+  });
+
+  it('goes back one page for each press, also before the first one arrives', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/']));
+    // The list loses its steps when the page arrives, not before.
+    expect(trailOf(h)).toStrictEqual(['/', '/a', '/b']);
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/']);
+    h.shell.back();
+    await settle();
+    expect(asked(h)).toStrictEqual(['/']);
+  });
+
+  it('adds no step when the page being left announces itself again before the arrow arrives', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    arrive('/b');
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/'));
+  });
+
+  it('goes further back after the first page arrives while the second is on its way', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    h.shell.back();
+    arrive('/a');
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/']);
+  });
+
+  it.each<[string, (shell: Shell) => void, string]>([
+    ['Reload', (shell) => shell.reload(), '/'],
+    ['a page asked for', (shell) => shell.openPage('/c'), '/a'],
+    ['a page shown', (shell) => shell.showPage('/c'), '/a'],
+    ['a link of the address', (shell) => shell.followPage('/c'), '/a'],
+  ])(
+    'waits for no page back once %s takes its place',
+    async (_name, move, next) => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      h.shell.back();
+      move(h.shell);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe(next));
+    },
+  );
+
+  it.each(['the page gone back to redirects', 'a link clicked wins'])(
+    'goes on from the page that arrived when %s',
+    async () => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      arrive('/b');
+      h.shell.back();
+      await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+      arrive('/x');
+      expect(trailOf(h)).toStrictEqual(['/', '/a', '/b', '/x']);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/b'));
+    },
+  );
+
+  it('gets past a page that sends the preview back to the page it was leaving', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive('/b');
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/']));
+  });
+
+  it('asks again for a page back that could not be asked for', async () => {
+    let refused = false;
+    const { h, arrive } = await onHome(() => refused);
+    arrive('/a');
+    arrive('/b');
+    refused = true;
+    h.shell.back();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.message?.level).toBe('error'),
+    );
+    refused = false;
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/a']));
+  });
+
+  it('waits for no page back that shows no page any more', async () => {
+    const { h, send, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    send({ type: 'preview:missing', path: '/a' });
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/b', '/a']);
+  });
+
+  it('closes what a link of the page closes, on a move back and on a link of the address', async () => {
+    const { h, pageChanged, arrive } = await onHome();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive('/a');
+    h.shell.back();
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(3));
+    arrive('/');
+    h.shell.followPage('/b');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(4));
+    arrive('/b');
+    expect(pageChanged.mock.calls).toStrictEqual([[true], [false], [false]]);
+  });
+
+  it('goes back from an address with no page to the last page, and keeps that address out of the list', async () => {
+    const { h, pageChanged, send, arrive } = await onHome();
+    arrive('/a');
+    h.shell.followPage('/nothing');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    send({ type: 'preview:missing', path: '/nothing' });
+    expect(pageChanged.mock.lastCall).toStrictEqual([false]);
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/nothing', '/a']));
+  });
+
+  it('forgets a page that shows no page any more', async () => {
+    const { h, send, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    send({ type: 'preview:missing', path: '/a' });
+    expect(h.shell.view.value.history).toStrictEqual({
+      trail: ['/', '/b'],
+      seen: ['/', '/b'],
+    });
+  });
+
+  it('keeps no list for an address with no page before the first page', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:missing', path: '/gone' },
+    });
+    expect(h.shell.view.value.history).toBeUndefined();
+    h.shell.back();
+    await settle();
+    expect(asked(h)).toStrictEqual([]);
+  });
+
+  it('asks for no page while the node is not ready', async () => {
+    const { h, arrive, setStatus } = await onHome();
+    arrive('/a');
+    setStatus(statusBody('starting'));
+    await vi.waitFor(() => {
+      h.fireTimers();
+      expect(h.shell.view.value.frameText).toBeDefined();
+    });
+    h.shell.back();
+    h.shell.followPage('/b');
+    await settle();
+    expect(asked(h)).toStrictEqual([]);
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
   });
 });

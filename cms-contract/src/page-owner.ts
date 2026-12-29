@@ -35,7 +35,7 @@ export function samePage(left: string, right: string): boolean {
   return page(left) === page(right);
 }
 
-function decodeSegment(segment: string): string {
+export function decodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
   } catch {

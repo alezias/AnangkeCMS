@@ -379,7 +379,6 @@ export const en: Strings = {
   uploadingImage: 'Uploading the image…',
   newImageNotSaved: 'New image, not saved yet',
   chooseImage: 'Choose image',
-  useWebAddress: 'Use a web address',
   copyPath: 'Copy path',
   pathCopied: 'Path copied',
   pathCopyFailed:

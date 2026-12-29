@@ -9,9 +9,11 @@ import { type Extent, fitsBand, landingShift } from '../model/landing.ts';
 
 const CONTROLS = 'input, select, textarea, button, summary';
 
-/** What is not a field's own control: its Undo, and the button that opens a folded help text. The focus is never put on one of
- *  them, since what is typed next would be lost. */
-export const NOT_A_FIELD_CONTROL = '.undo, .field-description-toggle';
+/** What is not a field's own control: its Undo, the button that opens a folded help text, and the icons of an image's path
+ *  line (its copy and its Clear). The focus is never put on one of them: what is typed next would be lost, and a press of
+ *  Enter would clear the image. */
+export const NOT_A_FIELD_CONTROL =
+  '.undo, .field-description-toggle, .image-icon';
 
 /** The element in `root` with this id (a form is looked up in its own tree, not in the page). */
 function byId(root: HTMLElement, id: string): HTMLElement | undefined {
@@ -40,9 +42,9 @@ function isReachable(control: HTMLElement, container: HTMLElement): boolean {
   return true;
 }
 
-/** The first control of a container that can take the focus, not counting the buttons of a list row, nor the field's Undo or
- *  the toggle of its help text, which a press of Enter would use; else its own summary, legend or row toggle, which takes it
- *  by script. */
+/** The first control of a container that can take the focus, not counting the buttons of a list row, nor the field's Undo, the
+ *  toggle of its help text or the icons of an image, which a press of Enter would use; else its own summary, legend or row
+ *  toggle, which takes it by script. */
 function firstControlOf(container: HTMLElement): HTMLElement | undefined {
   const found = [...container.querySelectorAll<HTMLElement>(CONTROLS)].find(
     (control) =>

@@ -3,6 +3,8 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
+import { es } from '../../strings/es.ts';
+import { targetOf } from '../reveal-target.ts';
 import type { FieldProps } from './field-props.ts';
 import { PublicImageField } from './public-image-field.tsx';
 
@@ -61,19 +63,21 @@ function mount(props: FieldProps): HTMLElement {
 /** Lets Preact render what the last change put on the page, and run its effects. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
 
-/** The button with this text. */
+/** The name of a button: its text, or its label where it is an icon. */
+const nameOf = (item: HTMLButtonElement) =>
+  item.getAttribute('aria-label') ?? item.textContent;
+
+/** The button with this name. */
 function button(root: ParentNode, name: string): HTMLButtonElement {
   const found = [...root.querySelectorAll('button')].find(
-    (item) => item.textContent === name,
+    (item) => nameOf(item) === name,
   );
   if (found === undefined) throw new Error(`no button ${name}`);
   return found;
 }
 
 const hasButton = (root: ParentNode, name: string) =>
-  [...root.querySelectorAll('button')].some(
-    (item) => item.textContent === name,
-  );
+  [...root.querySelectorAll('button')].some((item) => nameOf(item) === name);
 
 /** Types into an input, as a user does. */
 async function type(input: HTMLInputElement, text: string): Promise<void> {
@@ -129,9 +133,7 @@ describe('PublicImageField: a local path', () => {
     const thumbnail = root.querySelector<HTMLImageElement>('img.thumbnail');
     expect(thumbnail?.getAttribute('src')).toBe(`${PREVIEW}/images/a.png`);
     expect(thumbnail?.getAttribute('alt')).toBe('Thumbnail of /images/a.png');
-    expect(root.querySelector('.value .path')?.textContent).toBe(
-      '/images/a.png',
-    );
+    expect(root.querySelector('.path')?.textContent).toBe('/images/a.png');
     expect(root.querySelector('input[type="text"]')).toBeNull();
     expect(root.querySelector('.external')).toBeNull();
   });
@@ -146,7 +148,7 @@ describe('PublicImageField: a local path', () => {
     expect(choose?.getAttribute('aria-label')).toBe('Choose image');
     const group = choose?.closest('[role="group"]');
     expect(group?.getAttribute('aria-label')).toBe('Image');
-    expect(group?.querySelectorAll('button')).toHaveLength(3);
+    expect(group?.querySelectorAll('button')).toHaveLength(4);
   });
 
   it('shows the missing hint when the thumbnail does not load, and only then', async () => {
@@ -160,27 +162,25 @@ describe('PublicImageField: a local path', () => {
   it('has no thumbnail when the preview is not known', () => {
     const root = mount(propsOf({ value: '/images/a.png' }));
     expect(root.querySelector('img')).toBeNull();
-    expect(root.querySelector('.value .path')?.textContent).toBe(
-      '/images/a.png',
-    );
+    expect(root.querySelector('.path')?.textContent).toBe('/images/a.png');
   });
 });
 
 describe('PublicImageField: an empty value', () => {
-  it('shows the three actions, no path and no thumbnail, with Clear off', () => {
+  it('shows the two actions in one row, and no path, no thumbnail and no icons', () => {
     const root = mount(propsOf({ value: undefined }));
-    expect(root.querySelector('.value')).toBeNull();
+    expect(root.querySelector('.image-line')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
     expect(button(root, 'Choose image').disabled).toBe(false);
-    expect(button(root, 'Use a web address').disabled).toBe(false);
-    expect(button(root, 'Clear').disabled).toBe(true);
+    expect(button(root, 'Web address').disabled).toBe(false);
+    expect(hasButton(root, 'Clear')).toBe(false);
     expect(hasButton(root, 'Copy path')).toBe(false);
   });
 
   it('disables the actions of a disabled field, and keeps Copy path for a value', () => {
     const root = mount(propsOf({ value: '/images/a.png', disabled: true }));
     expect(button(root, 'Choose image').disabled).toBe(true);
-    expect(button(root, 'Use a web address').disabled).toBe(true);
+    expect(button(root, 'Web address').disabled).toBe(true);
     expect(button(root, 'Clear').disabled).toBe(true);
     expect(button(root, 'Copy path').disabled).toBe(false);
   });
@@ -204,7 +204,9 @@ describe('PublicImageField: an external address', () => {
       'Open the image on cdn.example.com:8443 in a new tab',
     );
     expect(root.querySelector('img')).toBeNull();
-    expect(root.querySelector('.value .path')?.textContent).toBe(address);
+    expect(root.querySelector('.external')?.getAttribute('data-tip')).toBe(
+      address,
+    );
   });
 
   it('never draws an image for an external value, whatever thumbnail it is given', () => {
@@ -236,7 +238,7 @@ describe('PublicImageField: an external address', () => {
     'javascript:alert(1)',
   ])('keeps %s as read-only text, with no badge and no link', (value) => {
     const root = mount(propsOf({ value }));
-    expect(root.querySelector('.value .path')?.textContent).toBe(value);
+    expect(root.querySelector('.path')?.textContent).toBe(value);
     expect(root.querySelector('.badge')).toBeNull();
     expect(root.querySelector('a')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
@@ -308,7 +310,7 @@ describe('PublicImageField: Clear', () => {
 describe('PublicImageField: Use a web address', () => {
   /** Opens the web address form of a field and returns its input. */
   async function open(root: HTMLElement): Promise<HTMLInputElement> {
-    button(root, 'Use a web address').click();
+    button(root, 'Web address').click();
     await settled();
     const input = root.querySelector<HTMLInputElement>('.address input');
     if (input === null) throw new Error('no address input');
@@ -318,18 +320,18 @@ describe('PublicImageField: Use a web address', () => {
   it('opens and closes the form with its button, and marks it expanded', async () => {
     const root = mount(propsOf());
     expect(root.querySelector('.address')).toBeNull();
-    expect(
-      button(root, 'Use a web address').getAttribute('aria-expanded'),
-    ).toBe('false');
+    expect(button(root, 'Web address').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
     const input = await open(root);
     expect(input.getAttribute('placeholder')).toBe('https://');
     expect(root.querySelector('.address label')?.textContent).toContain(
       'Web address',
     );
-    expect(
-      button(root, 'Use a web address').getAttribute('aria-expanded'),
-    ).toBe('true');
-    button(root, 'Use a web address').click();
+    expect(button(root, 'Web address').getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    button(root, 'Web address').click();
     await settled();
     expect(root.querySelector('.address')).toBeNull();
   });
@@ -485,5 +487,130 @@ describe('PublicImageField: Choose image', () => {
     await settled();
     await chooseFirst(root);
     expect(root.querySelector('.note[role="status"]')).toBeNull();
+  });
+});
+
+describe('PublicImageField: the two rows', () => {
+  it('has the path, the copy icon and the Clear icon in the first row, then the two buttons, in the order of the keyboard', () => {
+    const root = mount(propsOf({ value: '/images/a.png' }));
+    const line = root.querySelector('.image-line');
+    expect(
+      [...(line?.children ?? [])].map((item) => item.className || item.tagName),
+    ).toStrictEqual([
+      'path',
+      'btn-icon image-icon',
+      'btn-icon-danger image-icon',
+    ]);
+    expect(
+      [...root.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual(['Copy path', 'Clear', 'Choose image', 'Web address']);
+  });
+
+  it('puts the focus on Choose image after Clear, since the Clear icon goes with the value', () => {
+    const onChange = vi.fn();
+    const root = mount(propsOf({ value: '/images/a.png', onChange }));
+    button(root, 'Clear').focus();
+    button(root, 'Clear').click();
+    expect(onChange).toHaveBeenLastCalledWith('');
+    expect(document.activeElement).toBe(button(root, 'Choose image'));
+  });
+
+  it('is answered by Choose image on a reveal, not by the copy icon or the Clear icon before it', () => {
+    const form = document.createElement('section');
+    const holder = document.createElement('div');
+    holder.setAttribute('data-field-path', '["image"]');
+    form.append(holder);
+    document.body.append(form);
+    roots.push(form);
+    render(
+      <PublicImageField {...propsOf({ value: '/images/a.png' })} />,
+      holder,
+    );
+    expect(
+      targetOf(form, { kind: 'field', path: ['image'], origin: 'form' })
+        ?.focusOn,
+    ).toBe(button(form, 'Choose image'));
+  });
+
+  it('keeps the whole of a long path in its tooltip, and the file name is the end of the text', () => {
+    const long =
+      '/images/services/the-long-folder-name/service-slide-number-12.png';
+    const root = mount(propsOf({ value: long }));
+    const path = root.querySelector('.path');
+    expect(path?.getAttribute('data-tip')).toBe(long);
+    expect(path?.textContent).toBe(long);
+    expect(root.querySelector('.path bdi')?.textContent).toBe(long);
+  });
+
+  it('draws no copy icon and no Clear in a list of single images, where the row has the Remove, and only the two buttons', () => {
+    const root = mount(
+      propsOf({
+        value: '/images/a.png',
+        rowEnd: <u class="buttons" />,
+      }),
+    );
+    expect(root.querySelector('.image-line .btn-icon')).toBeNull();
+    expect(hasButton(root, 'Copy path')).toBe(false);
+    expect(hasButton(root, 'Clear')).toBe(false);
+    expect(
+      [...root.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual(['Choose image', 'Web address']);
+  });
+
+  it('shows only the host of a web image in a list, as the link that opens it, with its whole address in the tooltip', () => {
+    const web = 'https://cdn.example.com:8443/photos/a.png?v=2';
+    const root = mount(propsOf({ value: web, rowEnd: <u class="buttons" /> }));
+    expect(root.querySelector('.badge')).toBeNull();
+    expect(root.querySelector('.host')).toBeNull();
+    expect(root.querySelectorAll('a')).toHaveLength(1);
+    const link = root.querySelector('a');
+    expect(link?.textContent).toBe('cdn.example.com:8443');
+    expect(link?.getAttribute('href')).toBe(web);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('aria-label')).toBe(
+      'Open the image on cdn.example.com:8443 in a new tab',
+    );
+    expect(root.querySelector('.external')?.getAttribute('data-tip')).toBe(web);
+  });
+
+  it('names the host link of a web image in a list in Spanish', () => {
+    const root = mount(
+      propsOf({
+        value: 'https://cdn.example.com:8443/photos/a.png?v=2',
+        rowEnd: <u class="buttons" />,
+        strings: es,
+      }),
+    );
+    expect(root.querySelector('a')?.textContent).toBe('cdn.example.com:8443');
+    expect(root.querySelector('a')?.getAttribute('aria-label')).toBe(
+      es.openExternalNamed('cdn.example.com:8443'),
+    );
+  });
+
+  it('keeps the Clear icon of a required field, and draws only the two buttons of an empty one', () => {
+    const onChange = vi.fn();
+    const filled = mount(
+      propsOf({ value: '/images/a.png', required: true, onChange }),
+    );
+    expect(hasButton(filled, 'Clear')).toBe(true);
+    const empty = mount(propsOf({ value: undefined, required: true }));
+    expect(empty.querySelector('.image-line')).toBeNull();
+    expect(
+      [...empty.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual(['Choose image', 'Web address']);
+  });
+
+  it('writes the same words in Spanish: the copy and Clear icons by their labels, and the address button', () => {
+    const root = mount(propsOf({ value: '/images/a.png', strings: es }));
+    expect(
+      [...root.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual([
+      'Copiar ruta',
+      'Quitar',
+      'Elegir imagen',
+      'Dirección web',
+    ]);
+    expect(root.querySelector('.path bdi')?.textContent).toBe('/images/a.png');
   });
 });

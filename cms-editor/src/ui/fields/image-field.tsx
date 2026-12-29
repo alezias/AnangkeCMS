@@ -7,6 +7,7 @@ import { failureSentenceOf } from '../../api/messages.ts';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
 import type { Strings } from '../../strings/strings.ts';
+import { Icon } from '../icons.tsx';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 import { useThumbnailHint } from './thumbnail-hint.ts';
@@ -41,6 +42,7 @@ export function ImageField(props: FieldProps) {
   const text = typeof props.value === 'string' ? props.value : '';
   const cleared = clearedValueOf(props);
   const picker = useRef<HTMLInputElement>(null);
+  const choose = useRef<HTMLButtonElement>(null);
   const thumbnailHint = useThumbnailHint(props.thumbnail);
   // A staging address means nothing to the user, so it is never shown. The text says that the image is not saved only
   // when the saved document holds no file of it: a save leaves the staging address in the draft, and a list can move it.
@@ -49,6 +51,35 @@ export function ImageField(props: FieldProps) {
   // A picture of the working copy that does not load leaves the file's name alone; the other thumbnails keep the hint.
   const own = props.thumbnail?.startsWith(SITE_IMAGE);
   const unsaved = staged && props.savedHolds?.(text) !== true;
+  // A list of single images draws the row's buttons at the end of the field, and its Remove is the one: the field has no
+  // Clear of its own there.
+  const inList = props.rowEnd !== undefined;
+  const clearable = !inList && canClearImage(props.value, cleared);
+  const clear = () => {
+    props.onChange(cleared);
+    // The Clear icon goes when the field is empty, so the focus moves to Upload image, which stays.
+    choose.current?.focus();
+  };
+  const clearButton = clearable ? (
+    <button
+      type="button"
+      class="btn-icon-danger image-icon"
+      aria-label={props.strings.clearImage}
+      data-tip={props.strings.clearImage}
+      disabled={props.disabled || uploading}
+      onClick={clear}
+    >
+      <Icon name="trash" />
+    </button>
+  ) : undefined;
+  const nameLine =
+    address !== '' ? (
+      <p class="value" title={address}>
+        {address.slice(address.lastIndexOf('/') + 1)}
+      </p>
+    ) : unsaved ? (
+      <p class="value">{props.strings.newImageNotSaved}</p>
+    ) : undefined;
   const upload = async (file: Blob) => {
     setUploading(true);
     setFailure(undefined);
@@ -79,19 +110,20 @@ export function ImageField(props: FieldProps) {
             onError={thumbnailHint.onError}
           />
         )}
-        <div>
-          {address !== '' && (
-            <p class="value" title={address}>
-              {address.slice(address.lastIndexOf('/') + 1)}
-            </p>
+        {/* The group names the field, so its buttons need not repeat it. The label's `for` points at the upload button; its own
+            name stays the plain action, which is what the user sees. */}
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
+        <div role="group" aria-label={props.label}>
+          {(nameLine !== undefined || clearButton !== undefined) && (
+            <div class="image-line">
+              {nameLine}
+              {clearButton}
+            </div>
           )}
-          {unsaved && <p class="value">{props.strings.newImageNotSaved}</p>}
-          {/* The group names the field, so the buttons need not repeat it. The label's `for` points at the upload button; its own
-              name stays the plain action, which is what the user sees. */}
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would take the form's border and padding */}
-          <div class="actions" role="group" aria-label={props.label}>
+          <div class="actions">
             <button
               id={props.id}
+              ref={choose}
               type="button"
               aria-label={props.strings.uploadImage}
               aria-describedby={describedByOf(props)}
@@ -99,17 +131,6 @@ export function ImageField(props: FieldProps) {
               onClick={() => picker.current?.click()}
             >
               {props.strings.uploadImage}
-            </button>
-            <button
-              type="button"
-              disabled={
-                props.disabled ||
-                uploading ||
-                !canClearImage(props.value, cleared)
-              }
-              onClick={() => props.onChange(cleared)}
-            >
-              {props.strings.clearImage}
             </button>
           </div>
         </div>

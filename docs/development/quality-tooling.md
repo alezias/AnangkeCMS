@@ -146,7 +146,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 142348 B, budget 142648 B), because the browser downloads the
+    budget (measured 143990 B, budget 144290 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -411,6 +411,21 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     page leaves open in the form: the other rows of each list closed, a row shown
     closed and tinted, and the first refusal inside a closed row under its
     heading: 630 B on top of the 141718 B before them.
+    It was set to 142937 B, the measured size plus 300 B, for the two rows of the
+    image fields: the copy and Clear icons of the first row, the rule that cuts a
+    path at its start, the Web address words in both languages, the icon of the
+    copy path and the rule that keeps those icons out of a reveal's focus: 289 B
+    on top of the 142348 B of the head before them.
+    It was set to 143171 B, the measured size plus 300 B, for the list of single
+    images: each image is its picture beside a row of its name and its end, and a
+    row of its buttons; the tips of a path and a web address wrap inside the window;
+    the copy icon is not drawn in a list, and a web picture in it is its host alone,
+    as the link that opens it; and the web address box of a row is in its text
+    column: 523 B on top of the 142348 B of the head before them.
+    It was set to 144290 B, the measured size plus 300 B, for the address and the
+    back arrow above the preview: the list of the pages shown and the parts of an
+    address (`page-trail.ts`), the arrow and the link moves in the shell, the
+    group in the toolbar and its styles: 1119 B on top of the 142871 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
