@@ -1,8 +1,7 @@
 // The document a clicked link points to: the one whose page is at the link's address, when that can be told. The address is
 // resolved from the previewed page as a browser would, and only one of this site counts: the preview's origin or the live
 // site's, under the site's base. Then the settings file's `pages` and the permalinks and names say whose page it is.
-import { underBase, withoutBase } from 'cms-contract';
-import { ownDocumentOf, samePage } from './page-owner.ts';
+import { ownDocumentOf, samePage, underBase, withoutBase } from 'cms-contract';
 
 /** What the editor knows of the previewed page and of the site's addresses. */
 export interface LinkedPage {

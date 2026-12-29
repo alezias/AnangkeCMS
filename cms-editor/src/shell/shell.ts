@@ -4,7 +4,12 @@
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
-import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
+import {
+  type MediaBody,
+  type OverlayBody,
+  type StatusAnswerBody,
+  samePage,
+} from 'cms-contract';
 import {
   type AddedItem,
   type ClickMessage,
@@ -35,7 +40,6 @@ import {
 import type { PageHover } from '../model/hover-name.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
-import { samePage } from '../model/page-owner.ts';
 import {
   backPageOf,
   NO_HISTORY,

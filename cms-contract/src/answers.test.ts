@@ -4,6 +4,7 @@ import {
   diagnosticsAnswerSchema,
   documentAnswerSchema,
   documentListAnswerSchema,
+  documentPageAnswerSchema,
   documentUsageAnswerSchema,
   mediaAnswerSchema,
   mediaUsageAnswerSchema,
@@ -354,6 +355,7 @@ describe('answer schemas refuse what the routes never send', () => {
     ['GET /api/documents?collection=', documentListAnswerSchema],
     ['GET /api/documents?key=', documentAnswerSchema],
     ['GET /api/documents/usage', documentUsageAnswerSchema],
+    ['GET /api/documents/page', documentPageAnswerSchema],
     ['GET /api/status', statusAnswerSchema],
     ['GET /api/changes', changesAnswerSchema],
     ['PUT /api/changes, 200', saveAnswerSchema],
@@ -811,6 +813,24 @@ describe('publicMediaAnswerSchema', () => {
   ])('refuses %s', (_name, value) => {
     expect(publicMediaAnswerSchema.safeParse(value).success).toBe(false);
   });
+});
+
+describe('documentPageAnswerSchema', () => {
+  it.each([
+    { state: 'page', path: '/notes/one' },
+    { state: 'none' },
+    { state: 'pending' },
+    { state: 'unknown' },
+  ])('takes %j', (body) => {
+    expect(documentPageAnswerSchema.parse(body)).toStrictEqual(body);
+  });
+
+  it.each([{ state: 'page' }, { state: 'building' }, { path: '/' }])(
+    'refuses %j',
+    (body) => {
+      expect(documentPageAnswerSchema.safeParse(body).success).toBe(false);
+    },
+  );
 });
 
 describe('documentUsageAnswerSchema', () => {
