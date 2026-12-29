@@ -343,16 +343,19 @@ export function buildPageMap(input: MapInput) {
   };
 
   /** The elements that show a field, the most trusted first: a text or a picture, then a label. What stands in the card of
-   *  another document speaks of that document first. */
+   *  another document speaks of that document first. Of equals, a place that holds comes before one found by searching
+   *  for it, but not for the page's own document: there the lost place is often the heading itself, and a later mention
+   *  that holds must not win over it. */
   function fieldPlaces(node: MapNode): Element[] {
-    const trust = ({ presence, element }: Evidence): number =>
-      (presence === 'label' ? 1 : 0) +
-      (isInOther(node.document, element) ? 2 : 0);
+    const trust = ({ presence, element, searched }: Evidence): number =>
+      (presence === 'label' ? 2 : 0) +
+      (isInOther(node.document, element) ? 4 : 0) +
+      (searched && !isOwn(node) ? 1 : 0);
     const levels = new Map<number, Element[]>();
     for (const one of node.evidence) push(levels, trust(one), one.element);
     return [
       ...new Set(
-        [0, 1, 2, 3].flatMap((level) =>
+        [0, 1, 2, 3, 4, 5, 6, 7].flatMap((level) =>
           inOrder(levels.get(level) ?? [], isOwn(node)),
         ),
       ),
