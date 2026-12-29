@@ -62,6 +62,8 @@ const outlined = vi.hoisted(() => ({
   texts: [] as (string | undefined)[],
   /** Whether each show was for a field that nobody sees, in the order of `calls`. */
   broken: [] as (boolean | undefined)[],
+  /** The blocks of a body each show was given, in the order of `calls`. */
+  blocks: [] as (readonly Element[] | undefined)[],
   /** The text each corner tag shows after a call: undefined for a hide. */
   corners: [] as (string | undefined)[],
   /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
@@ -86,7 +88,9 @@ vi.mock('./outline.ts', async (importOriginal) => {
           why?: 'field' | 'positions',
           text?: string,
           broken?: boolean,
+          blocks?: readonly Element[],
         ) => {
+          outlined.blocks.push(blocks);
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
           outlined.broken.push(broken);
@@ -7095,6 +7099,72 @@ describe('startProbe: the highlight', () => {
     kind: 'editing',
     document: 'blog/a',
     path,
+  });
+
+  describe('the body', () => {
+    const PAGE = '<h1>Hello</h1><p>Low water</p><h3>Rope</h3><p>Wind</p>';
+    const PROBE =
+      '<h1>xcms1x Hello</h1><p>xcms2x Low water</p><h3>Rope</h3><p>Wind</p>';
+    const body = {
+      ...tokens,
+      xcms2x: { document: 'blog/a', path: ['body'], kind: 'markdown' as const },
+    };
+    const blocks = () => [...document.body.children].slice(1);
+
+    async function shown(editClicks: boolean): Promise<Harness> {
+      outlined.calls.length = 0;
+      outlined.blocks.length = 0;
+      const h = setup();
+      h.fetch.mockResolvedValue(answerWith(PROBE, body));
+      document.body.innerHTML = PAGE;
+      if (editClicks) h.probe.handle({ type: 'preview:edit-clicks', on: true });
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      return h;
+    }
+
+    it.each([true, false])(
+      'gives the outline every block of it, with edit clicks %s',
+      async (editClicks) => {
+        const h = await shown(editClicks);
+        h.probe.handle({ type: 'preview:highlight', ...editing(['body']) });
+        await vi.waitFor(() =>
+          expect(outlined.blocks.at(-1)).toStrictEqual(blocks()),
+        );
+      },
+    );
+
+    it('gives no blocks for a field that is no body', async () => {
+      const h = await shown(true);
+      await highlight(h, editing(['title']));
+      expect(outlined.blocks.at(-1)).toBeUndefined();
+    });
+
+    it.each([
+      ['stays where it is when a later block of it is in view', true, 0],
+      ['goes to its first block when no block of it is in view', false, 1],
+    ])('%s', async (_name, inView, scrolls) => {
+      const h = await shown(true);
+      await highlight(h, editing(['body']));
+      const scrolled: Element[] = [];
+      revealed.sink = scrolled;
+      revealed.checked.length = 0;
+      revealed.inView = inView;
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 7,
+        document: 'blog/a',
+        path: ['body'],
+        ifAway: true,
+      });
+      revealed.inView = false;
+      expect(scrolled).toHaveLength(scrolls);
+      if (scrolls) expect(scrolled[0]).toBe(blocks()[0]);
+      expect(revealed.checked).toStrictEqual(inView ? [blocks()[0]] : blocks());
+    });
   });
 
   it('loads the outline on the first highlight only, and shows the element of the field', async () => {
