@@ -59,6 +59,7 @@ describe('itemChoicesOf', () => {
           change: {
             label: 'Change which one is shown',
             hint: 'Only this place will change.',
+            where: 'Pick',
           },
         },
       ],
@@ -76,6 +77,7 @@ describe('itemChoicesOf', () => {
           change: {
             label: 'Change which one is shown',
             hint: 'It will change everywhere it appears.',
+            where: 'data:menu › Pick',
           },
         },
       ],
@@ -100,7 +102,7 @@ describe('itemChoicesOf', () => {
       places: [
         {
           holder: { document: 'pages/home', path: ['best', 1] },
-          change: { label: 'Change this list', hint },
+          change: { label: 'Change this list', hint, where: 'Best' },
         },
       ],
     });
@@ -452,6 +454,174 @@ describe('itemChoicesOf, when several places hold the item', () => {
       'Rows › Quotes (2) › Items',
       'Rows › Cards › Items',
       'Rows › Quotes (4) › Items',
+    ]);
+  });
+});
+
+describe('itemChoicesOf, when documents of one collection hold the item', () => {
+  const OWN = 'notes/harbour';
+  const ITEM = 'topics/tides';
+  const topic = { type: 'string', cms: 'reference', collection: 'topics' };
+  const note = (key: string, held = 'tides') =>
+    doc(
+      key,
+      { title: { type: 'string' }, topics: listOf(topic) },
+      { title: key, topics: [held] },
+    );
+  const menu = (key = 'data:menu') =>
+    doc(key, { pick: topic }, { pick: 'tides' });
+  const near = (document: string, ...path: FieldPath) => ({ document, path });
+  const choicesOf = (
+    documents: ListedDocument[],
+    click: Pick<Parameters<typeof itemChoicesOf>[0], 'near' | 'others'> = {},
+    own: string | undefined = OWN,
+    item = ITEM,
+  ) => itemChoicesOf({ item, own, documents, strings: en, ...click });
+  const holders = (...input: Parameters<typeof choicesOf>) => {
+    const choices = choicesOf(...input);
+    return choices.kind === 'ask'
+      ? choices.places.map(({ holder }) => holder.document)
+      : choices.kind;
+  };
+  const cards = () => [note(OWN), note('notes/reef'), note('notes/delta')];
+
+  it('leaves out, for a click outside their cards, the others of a collection', () => {
+    expect(holders(cards(), { near: [near(OWN, 'title')] })).toStrictEqual([
+      OWN,
+    ]);
+    expect(holders(cards())).toStrictEqual([OWN]);
+  });
+
+  it('offers only the closest card that holds the item, also when the page’s own document does', () => {
+    const click = {
+      near: [
+        near('notes/empty', 'title'),
+        near('notes/delta', 'title'),
+        near(OWN, 'title'),
+        near('notes/reef', 'title'),
+      ],
+    };
+    const documents = [...cards(), note('notes/empty', 'winds'), menu()];
+    expect(holders(documents, click)).toStrictEqual(['notes/delta']);
+    expect(
+      holders(cards(), { near: [near('notes/reef', 'title')] }),
+    ).toStrictEqual(['notes/reef']);
+  });
+
+  it('names the field also when one place is left, unless the click proves it', () => {
+    const changes = (click: Parameters<typeof choicesOf>[1]) => {
+      const choices = choicesOf(cards(), click);
+      return (
+        choices.kind === 'ask' && choices.places.map(({ change }) => change)
+      );
+    };
+    const list = {
+      label: 'Change this list',
+      hint: 'Swap, add, remove or reorder.',
+    };
+    expect(changes({ near: [near(OWN, 'title')] })).toStrictEqual([
+      { ...list, where: 'Topics' },
+    ]);
+    expect(changes({ near: [near(OWN, 'topics', 0)] })).toStrictEqual([list]);
+  });
+
+  it('counts a copy in a card left out for that card’s place only', () => {
+    const documents = [
+      doc(
+        OWN,
+        { hero: object({ topic }), more: object({ topic }) },
+        { hero: { topic: 'tides' }, more: { topic: 'tides' } },
+      ),
+      note('notes/reef'),
+    ];
+    const click = {
+      near: [near(OWN, 'hero', 'topic')],
+      others: [[near('notes/reef', 'title'), near(OWN, 'more', 'topic')]],
+    };
+    expect(holders(documents, click)).toStrictEqual([OWN, OWN]);
+  });
+
+  it('opens the item at once when no place is left', () => {
+    const documents = [note('notes/reef'), note('notes/delta')];
+    expect(holders(documents, {}, 'pages/shelf')).toBe('open');
+  });
+
+  it.each([
+    ['a page without its own document', undefined],
+    ['a page whose own document holds nothing', 'pages/shelf'],
+  ])('offers the clicked card alone on %s', (_, own) => {
+    expect(
+      holders(
+        [note('notes/reef'), note('notes/delta')],
+        { near: [near('notes/delta', 'title')] },
+        own,
+      ),
+    ).toStrictEqual(['notes/delta']);
+  });
+
+  it('counts the clicked item as one of its collection', () => {
+    expect(holders([note('topics/swell')], {}, 'pages/shelf')).toStrictEqual(
+      'open',
+    );
+  });
+
+  it.each([
+    ['a document alone of its collection', [note('notes/reef')]],
+    ['a data file', [menu()]],
+    [
+      'data files of one folder',
+      [menu('data:src/menu'), menu('data:src/site')],
+    ],
+  ])('keeps %s that nothing near names', (_, documents) => {
+    expect(holders(documents, {}, 'pages/shelf')).toStrictEqual(
+      documents.map(({ key }) => key),
+    );
+  });
+});
+
+describe('itemChoicesOf, the closest document decides', () => {
+  const HOME = 'pages/home';
+  const TIDE = 'quotes/tide';
+  const ADA = 'people/ada';
+  const person = { type: 'string', cms: 'reference', collection: 'people' };
+  const home = () =>
+    doc(HOME, { hero: object({ person }) }, { hero: { person: 'ada' } });
+  const quote = (key: string, held: string) =>
+    doc(key, { person }, { person: held });
+  const near = (...documents: string[]) =>
+    documents.map((document) => ({ document, path: [] }));
+  const offered = (documents: ListedDocument[], ...named: string[]) => {
+    const choices = itemChoicesOf({
+      item: ADA,
+      own: HOME,
+      documents,
+      strings: en,
+      near: near(...named),
+    });
+    return (
+      choices.kind === 'ask' &&
+      choices.places.map(({ holder }) => holder.document)
+    );
+  };
+  const documents = () => [
+    home(),
+    quote(TIDE, 'ada'),
+    quote('quotes/reef', 'bo'),
+  ];
+
+  it.each([
+    ['the page’s own document', [HOME, TIDE, 'quotes/reef'], [HOME]],
+    ['an entry', [TIDE, HOME, 'quotes/reef'], [TIDE]],
+    ['an entry that does not hold it', ['quotes/reef', HOME, TIDE], [HOME]],
+  ])('offers the places of %s when it is the closest', (_, named, expected) => {
+    expect(offered(documents(), ...named)).toStrictEqual(expected);
+  });
+
+  it('keeps the settings and the single documents when one of them is closest', () => {
+    const menu = doc('data:menu', { pick: person }, { pick: 'ada' });
+    expect(offered([...documents(), menu], 'data:menu', TIDE)).toStrictEqual([
+      HOME,
+      'data:menu',
     ]);
   });
 });

@@ -990,7 +990,7 @@ export function startProbe(deps: {
     own: input.own,
     at: hitsOf(input, built),
     clues: (element: Element, document: string) =>
-      cluesOf(input, element, document),
+      cluesOf(input, built, element, document),
     /** Whether the mark on an element has nothing to add to the answer: that stands inside the element, or is closer on it,
      *  or the mark names the whole page. */
     isSettled: (marked: Element, answer: Clicked | undefined): boolean => {
