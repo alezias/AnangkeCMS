@@ -5,6 +5,7 @@ import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../api/api.ts';
 import { en } from '../../strings/en.ts';
+import { targetOf } from '../reveal-target.ts';
 import type { FieldProps, FieldServices } from './field-props.ts';
 import { ImageField } from './image-field.tsx';
 
@@ -69,17 +70,21 @@ function choose(root: HTMLElement, file: File): void {
   input.dispatchEvent(new Event('change'));
 }
 
-/** The button with this text. */
+/** The name of a button: its text, or its label where it is an icon. */
+const nameOf = (item: HTMLButtonElement) =>
+  item.getAttribute('aria-label') ?? item.textContent;
+
+/** The button with this name. */
 function button(root: HTMLElement, name: string): HTMLButtonElement {
   const found = [...root.querySelectorAll('button')].find(
-    (item) => item.textContent === name,
+    (item) => nameOf(item) === name,
   );
   if (found === undefined) throw new Error(`no button ${name}`);
   return found;
 }
 
 describe('ImageField: the image widget', () => {
-  it('has one row of buttons, Upload image and Clear, and no visible file box', () => {
+  it('has the file name and the Clear icon in one row, then Upload image alone, and no visible file box', () => {
     const root = mount(
       propsOf({
         value: '/images/a.png',
@@ -87,18 +92,18 @@ describe('ImageField: the image widget', () => {
         services: servicesWith(() => Promise.reject(new Error('unused'))),
       }),
     );
-    const row = root.querySelector('.actions');
-    expect(row?.getAttribute('role')).toBe('group');
+    const row = root.querySelector('[role="group"]');
     expect(row?.getAttribute('aria-label')).toBe('Avatar');
     expect(
       [...(row?.querySelectorAll('button') ?? [])].map((item) => [
-        item.textContent,
+        nameOf(item),
         item.type,
       ]),
     ).toStrictEqual([
-      ['Upload image', 'button'],
       ['Clear', 'button'],
+      ['Upload image', 'button'],
     ]);
+    expect(root.querySelector('.image-line')?.textContent).toBe('a.png');
     const upload = button(root, 'Upload image');
     expect(upload.id).toBe('field-avatar');
     expect(upload.getAttribute('aria-label')).toBe('Upload image');
@@ -109,8 +114,14 @@ describe('ImageField: the image widget', () => {
     expect(input?.accept).toBe(
       'image/png,image/jpeg,image/webp,image/avif,image/gif',
     );
-    // The first control of the field is the button, which a reveal focuses.
-    expect(root.querySelector('input, button')).toBe(upload);
+    // A reveal is answered by Upload image: the Clear icon comes first in the row, but a press of Enter would clear the image.
+    root.setAttribute('data-field-path', '["avatar"]');
+    const form = document.createElement('section');
+    form.append(root);
+    expect(
+      targetOf(form, { kind: 'field', path: ['avatar'], origin: 'form' })
+        ?.focusOn,
+    ).toBe(button(root, 'Upload image'));
   });
 
   it('opens the file box from the Upload image button', () => {
@@ -401,12 +412,52 @@ describe('ImageField: the image widget', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
-  it('has nothing to clear in an empty field', () => {
+  it('shows Upload image alone in an empty field, with no row above it', () => {
     const root = mount(
       propsOf({ services: servicesWith(() => Promise.reject(new Error('x'))) }),
     );
-    expect(button(root, 'Clear').disabled).toBe(true);
+    expect(root.querySelector('.image-line')).toBeNull();
+    expect(
+      [...root.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual(['Upload image']);
     expect(button(root, 'Upload image').disabled).toBe(false);
+  });
+
+  it('puts the focus on Upload image after Clear, since the Clear icon goes with the value', () => {
+    const onChange = vi.fn();
+    const root = mount(
+      propsOf({
+        value: '/images/a.png',
+        onChange,
+        services: servicesWith(() => Promise.reject(new Error('x'))),
+      }),
+    );
+    // The focus can only go to a control of the page.
+    document.body.append(root);
+    button(root, 'Clear').focus();
+    button(root, 'Clear').click();
+    expect(onChange).toHaveBeenLastCalledWith('');
+    expect(document.activeElement).toBe(button(root, 'Upload image'));
+    root.remove();
+  });
+
+  it('has no Clear icon of its own in a list of single images, where the row has the Remove', () => {
+    const root = mount(
+      propsOf({
+        value: '/images/a.png',
+        rowEnd: <u class="buttons" />,
+        services: servicesWith(() => Promise.reject(new Error('x'))),
+      }),
+    );
+    expect(
+      [...root.querySelectorAll('button')].some(
+        (item) => nameOf(item) === 'Clear',
+      ),
+    ).toBe(false);
+    expect(
+      [...root.querySelectorAll('button')].map((item) => nameOf(item)),
+    ).toStrictEqual(['Upload image']);
+    expect(root.querySelector('.image-line')?.textContent).toBe('a.png');
   });
 
   it('takes an optional key away: undefined, for a removable field, also for an empty text', () => {

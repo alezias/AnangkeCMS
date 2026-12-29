@@ -329,7 +329,9 @@ describe('the Undo of a field', () => {
   it('puts back a cleared public image', async () => {
     const { root, draft } = await formOf();
     const clear = [...field(root, 'picture').querySelectorAll('button')].find(
-      (button) => button.textContent === en.clearImage,
+      (button) =>
+        (button.getAttribute('aria-label') ?? button.textContent) ===
+        en.clearImage,
     );
     await press(clear ?? null);
     await press(buttonIn(field(root, 'picture')));
