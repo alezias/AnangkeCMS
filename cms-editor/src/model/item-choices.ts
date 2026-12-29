@@ -10,8 +10,8 @@
 // copy, or a mark of the site names it. Else the person is asked which place to change: one is never chosen for them.
 //
 // Not every document that holds the item is one the click can be about. Documents of one collection are the cards or
-// entries the page draws: such a document, if it is not the page's own, counts only when what stands around the click
-// names it. Then the click is about it: the closest such document counts alone.
+// entries the page draws: such a document, if it is not the page's own, counts only when it is the closest one that
+// holds the item among those that what stands around the click names. Then it counts alone.
 import {
   branchOf,
   collectionOfKey,
@@ -232,14 +232,13 @@ function aboutTheClick(
       collections.indexOf(collection) !== collections.lastIndexOf(collection)
     );
   };
-  const named = near.find((clue) =>
-    found.some(
-      (one) => one.document.key === clue.document && oneOfSeveral(one),
-    ),
+  const closest = near.find((clue) =>
+    found.some((one) => one.document.key === clue.document),
   )?.document;
-  return found.filter((one) =>
-    named === undefined ? !oneOfSeveral(one) : one.document.key === named,
-  );
+  const its = found.filter((one) => one.document.key === closest);
+  return its.some(oneOfSeveral)
+    ? its
+    : found.filter((one) => !oneOfSeveral(one));
 }
 
 /** The place's name, after its document's name when that is not the page's own: its fields by their labels, and its rows

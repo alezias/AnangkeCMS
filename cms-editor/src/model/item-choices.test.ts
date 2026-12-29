@@ -496,8 +496,8 @@ describe('itemChoicesOf, when documents of one collection hold the item', () => 
     const click = {
       near: [
         near('notes/empty', 'title'),
-        near(OWN, 'title'),
         near('notes/delta', 'title'),
+        near(OWN, 'title'),
         near('notes/reef', 'title'),
       ],
     };
@@ -576,5 +576,52 @@ describe('itemChoicesOf, when documents of one collection hold the item', () => 
     expect(holders(documents, {}, 'pages/shelf')).toStrictEqual(
       documents.map(({ key }) => key),
     );
+  });
+});
+
+describe('itemChoicesOf, the closest document decides', () => {
+  const HOME = 'pages/home';
+  const TIDE = 'quotes/tide';
+  const ADA = 'people/ada';
+  const person = { type: 'string', cms: 'reference', collection: 'people' };
+  const home = () =>
+    doc(HOME, { hero: object({ person }) }, { hero: { person: 'ada' } });
+  const quote = (key: string, held: string) =>
+    doc(key, { person }, { person: held });
+  const near = (...documents: string[]) =>
+    documents.map((document) => ({ document, path: [] }));
+  const offered = (documents: ListedDocument[], ...named: string[]) => {
+    const choices = itemChoicesOf({
+      item: ADA,
+      own: HOME,
+      documents,
+      strings: en,
+      near: near(...named),
+    });
+    return (
+      choices.kind === 'ask' &&
+      choices.places.map(({ holder }) => holder.document)
+    );
+  };
+  const documents = () => [
+    home(),
+    quote(TIDE, 'ada'),
+    quote('quotes/reef', 'bo'),
+  ];
+
+  it.each([
+    ['the page’s own document', [HOME, TIDE, 'quotes/reef'], [HOME]],
+    ['an entry', [TIDE, HOME, 'quotes/reef'], [TIDE]],
+    ['an entry that does not hold it', ['quotes/reef', HOME, TIDE], [HOME]],
+  ])('offers the places of %s when it is the closest', (_, named, expected) => {
+    expect(offered(documents(), ...named)).toStrictEqual(expected);
+  });
+
+  it('keeps the settings and the single documents when one of them is closest', () => {
+    const menu = doc('data:menu', { pick: person }, { pick: 'ada' });
+    expect(offered([...documents(), menu], 'data:menu', TIDE)).toStrictEqual([
+      HOME,
+      'data:menu',
+    ]);
   });
 });
