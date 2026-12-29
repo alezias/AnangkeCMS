@@ -1,5 +1,6 @@
-// The empty-image check of a save: an image() field and a field the site marks as a public image (`ui.widget:
-// 'public-image'`) must not be empty. The walk reads the editor's field tree (cms-contract), so the save and the form see the
+// The empty-image check of a save: an image() field must not be empty, and neither must a public-image field (`ui.widget:
+// 'public-image'`) that the schema requires or that is a list item. An optional public image may be empty, and is saved as
+// it is. The walk reads the editor's field tree (cms-contract), so the save and the form see the
 // same fields: a nullable image is its base kind (null passes), a union is followed only through its cmsDiscriminator, and any
 // other shape is json and is not checked. The parse also refuses an empty image() ("image not found"); content-api drops that
 // issue where this walk reports the same field. Keys come from content: the walk reads only the keys the tree names.
@@ -53,8 +54,6 @@ export function emptyPublicImages(
           visitChildren(branch.fields, value, path, blockLabelOf(path, type));
         return;
       }
-      default:
-        return;
     }
   };
   const visitChildren = (
@@ -75,11 +74,14 @@ export function emptyPublicImages(
   return errors;
 }
 
-/** A field that must not be empty: an image(), or a string the site marks as a public image. */
+/** A field that must not be empty: an image(), or a public-image string that the schema requires or that is a list item (it
+ *  has no key). The editor's `refusesEmptyText` (cms-editor/src/model/field-values.ts) has the same rule. */
 function isImageField(node: FieldNode): boolean {
   return (
     node.kind === 'image' ||
-    (node.kind === 'string' && node.publicImage === true)
+    (node.kind === 'string' &&
+      node.publicImage === true &&
+      (node.required === true || node.key === undefined))
   );
 }
 

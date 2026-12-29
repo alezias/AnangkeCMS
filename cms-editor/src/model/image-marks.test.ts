@@ -9,8 +9,20 @@ import {
 
 const base = { path: 'image', label: 'Image', hidden: false };
 const IMAGE: FieldNode = { ...base, kind: 'image' };
-const PUBLIC: FieldNode = { ...base, kind: 'string', publicImage: true };
+const PUBLIC: FieldNode = {
+  ...base,
+  kind: 'string',
+  publicImage: true,
+  key: 'image',
+};
 const PLAIN: FieldNode = { ...base, kind: 'string' };
+const ITEM: FieldNode = {
+  path: 'image[]',
+  label: 'Image',
+  hidden: false,
+  kind: 'string',
+  publicImage: true,
+};
 
 const state = (overrides: Partial<ImageState>): ImageState => ({
   kind: 'placeholder',
@@ -78,7 +90,18 @@ describe('isImageMarked', () => {
 
   it('marks an empty image field when the render used an empty src', () => {
     expect(isImageMarked(IMAGE, '', emptyMarks)).toBe(true);
-    expect(isImageMarked(PUBLIC, '', emptyMarks)).toBe(true);
+  });
+
+  it('marks an empty public image that Save refuses (required, or a list item), and not an optional one', () => {
+    expect(isImageMarked({ ...PUBLIC, required: true }, '', emptyMarks)).toBe(
+      true,
+    );
+    expect(isImageMarked(ITEM, '', emptyMarks)).toBe(true);
+    expect(isImageMarked(PUBLIC, '', emptyMarks)).toBe(false);
+  });
+
+  it('still marks an optional public image whose value is the placeholder src, though it is not empty', () => {
+    expect(isImageMarked(PUBLIC, '/images/missing.png', marks)).toBe(true);
   });
 
   it('does not mark an empty image field when the render used no empty src', () => {

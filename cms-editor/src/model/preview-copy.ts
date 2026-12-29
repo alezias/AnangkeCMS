@@ -7,7 +7,7 @@ import { type AddedRow, addedRowsOf } from './added-rows.ts';
 import { stepNodesOf } from './breadcrumbs.ts';
 import { type DraftEntry, sameValue } from './draft-store.ts';
 import { sameFieldPath } from './field-map.ts';
-import { isMarkdown } from './field-values.ts';
+import { isMarkdown, refusesEmptyText } from './field-values.ts';
 import { type FieldPath, getPath, setPath } from './paths.ts';
 import { withSamples } from './samples.ts';
 
@@ -207,15 +207,17 @@ function pathBefore(
   return found;
 }
 
-/** Whether the check named an empty image, which it does beside any other refusal and which a render draws. */
+/** Whether the check named an empty image, which it does beside any other refusal and which a render draws. The check names
+ *  the fields that `refusesEmptyText` says; an optional public image that is empty is not one of them. */
 function isDrawnImage(
   node: FieldNode | undefined,
   value: unknown,
 ): boolean | undefined {
   return (
     value === '' &&
-    (node?.kind === 'image' ||
-      (node?.kind === 'string' && node.publicImage && !node.minLength))
+    node !== undefined &&
+    refusesEmptyText(node) &&
+    !(node.kind === 'string' && node.minLength)
   );
 }
 

@@ -146,7 +146,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 143658 B, budget 143958 B), because the browser downloads the
+    budget (measured 143758 B, budget 144058 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -426,9 +426,12 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     back arrow above the preview: the list of the pages shown and the parts of an
     address (`page-trail.ts`), the arrow and the link moves in the shell, the
     group in the toolbar and its styles: 1119 B on top of the 142871 B before it.
-    It was set to 143958 B, the measured size plus 300 B, when the switch
+    It was set to 144400 B, the measured size plus 300 B, for the rule that an optional
+    public image may be empty: the form's mark and the preview's count of it both use
+    `refusesEmptyText`: 110 B on top of the 143990 B of origin/main then.
+    It was set to 144058 B, the measured size plus 300 B, when the switch
     between two pages in the form gave way to a link in the document's heading:
-    the editor is 332 B smaller than the 143990 B before it.
+    the editor is 342 B smaller than the 144100 B before it.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

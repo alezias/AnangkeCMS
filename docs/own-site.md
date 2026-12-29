@@ -217,7 +217,7 @@ uiHints: {
 },
 ```
 
-The same hint goes in the `uiHints` of [`anangke.json`](#settings-the-site-keeps-itself-anangkejson). A field so marked must not be empty when it is in the document: a save refuses `""`. A hint names a field of a collection only, not of a data file. An `image()` field of the schema needs no hint.
+The same hint goes in the `uiHints` of [`anangke.json`](#settings-the-site-keeps-itself-anangkejson). A field so marked that the schema requires must not be empty when it is in the document: a save refuses `""`. An optional one may hold `""`, and a save keeps it. An item of a list of such fields is refused empty too, since it has no key. A hint names a field of a collection only, not of a data file. An `image()` field of the schema needs no hint.
 
 ### Say how a document is hidden
 
