@@ -2,6 +2,7 @@
 // Tag pages: /tags/<tag> and /tags/<tag>/2, /tags/<tag>/3 ... A nested dynamic
 // route with Astro's paginate(); each page lists the posts carrying the tag.
 import Post from "@/components/Post.astro";
+import config from "@/config/config.json";
 import Base from "@/layouts/Base.astro";
 import { getSinglePage } from "@/lib/contentParser.astro";
 import { sortByDate } from "@/lib/utils/sortFunctions";
@@ -21,9 +22,10 @@ export const getStaticPaths = (async ({ paginate }) => {
 
 const { tag } = Astro.params;
 const { page } = Astro.props;
+const { labels } = config;
 ---
 
-<Base title={`Posts tagged ${tag}`}>
+<Base title={`${labels.posts_tagged} ${tag}`}>
   <section class="section">
     <div class="container">
       <h1 class="mb-10 text-center font-normal lg:text-[56px]">#{tag}</h1>
@@ -37,9 +39,9 @@ const { page } = Astro.props;
         }
       </div>
       <nav class="mb-4 flex items-center justify-center gap-4" aria-label="Pagination">
-        {page.url.prev ? <a class="btn btn-outline-primary" href={page.url.prev}>Previous</a> : <span />}
-        <span>Page {page.currentPage} of {page.lastPage}</span>
-        {page.url.next ? <a class="btn btn-outline-primary" href={page.url.next}>Next</a> : <span />}
+        {page.url.prev ? <a class="btn btn-outline-primary" href={page.url.prev}>{labels.previous}</a> : <span />}
+        <span>{labels.page} {page.currentPage} {labels.of} {page.lastPage}</span>
+        {page.url.next ? <a class="btn btn-outline-primary" href={page.url.next}>{labels.next}</a> : <span />}
       </nav>
     </div>
   </section>

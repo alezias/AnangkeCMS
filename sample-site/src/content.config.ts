@@ -78,6 +78,13 @@ const contactCollection = defineCollection({
     description: z.string().meta({ title: "Description" }),
     // This site builds the page whatever `draft` says.
     draft: z.boolean().meta({ title: "Draft" }),
+    form: z.object({
+      name_placeholder: z.string().meta({ title: "Name placeholder" }),
+      email_placeholder: z.string().meta({ title: "Email placeholder" }),
+      subject_placeholder: z.string().meta({ title: "Subject placeholder" }),
+      message_placeholder: z.string().meta({ title: "Message placeholder" }),
+      button_label: z.string().meta({ title: "Button" }),
+    }).meta({ title: "Form" }),
     info: z.object({
       title: z.string().meta({ title: "Title" }),
       description: z.string().meta({ title: "Description" }),
@@ -94,6 +101,11 @@ const pricingCollection = defineCollection({
     description: z.string().optional().meta({ title: "Description" }),
     // This site builds the page whatever `draft` says.
     draft: z.boolean().meta({ title: "Draft" }),
+    billing: z.object({
+      monthly: z.string().meta({ title: "Monthly button" }),
+      yearly: z.string().meta({ title: "Yearly button" }),
+      year: z.string().meta({ title: "Unit of a yearly price" }),
+    }).meta({ title: "Billing switch" }),
     plans: z
       .array(
         z.object({

@@ -11,10 +11,23 @@ export interface Plan {
   button: { label: string; link: string };
 }
 
+/** The words of the billing switch, and the unit shown after a yearly price. */
+export interface BillingLabels {
+  monthly: string;
+  yearly: string;
+  year: string;
+}
+
 // Pricing cards with a monthly/yearly switch. Hydrated on the client
 // (`client:visible`), so the switch works without a page reload. Plans without
 // a `price_yearly` keep their monthly price in both modes.
-export default function PricingPlans({ plans }: { plans: Plan[] }) {
+export default function PricingPlans({
+  plans,
+  labels,
+}: {
+  plans: Plan[];
+  labels: BillingLabels;
+}) {
   const [yearly, setYearly] = useState(false);
 
   return (
@@ -30,7 +43,7 @@ export default function PricingPlans({ plans }: { plans: Plan[] }) {
           aria-pressed={!yearly}
           onClick={() => setYearly(false)}
         >
-          Monthly
+          {labels.monthly}
         </button>
         <button
           type="button"
@@ -38,7 +51,7 @@ export default function PricingPlans({ plans }: { plans: Plan[] }) {
           aria-pressed={yearly}
           onClick={() => setYearly(true)}
         >
-          Yearly
+          {labels.yearly}
         </button>
       </div>
       <div className="section row -mt-10 justify-center md:mt-0">
@@ -57,7 +70,7 @@ export default function PricingPlans({ plans }: { plans: Plan[] }) {
                   <span className="text-5xl text-text-dark">
                     ${showYearly ? plan.price_yearly : plan.price}
                   </span>
-                  <span>/ {showYearly ? "year" : plan.type}</span>
+                  <span>/ {showYearly ? labels.year : plan.type}</span>
                 </div>
                 <h6 className="mt-2 font-normal text-text">{plan.subtitle}</h6>
                 <ul className="mt-5">

@@ -1,12 +1,23 @@
 ---
 import PricingPlans from "@/components/PricingPlans";
+import type { CollectionEntry } from "astro:content";
+import { getEntry } from "astro:content";
 
 const { block } = Astro.props;
+// The words of the billing switch are those of the pricing page.
+const pricing = (await getEntry(
+  "pricing",
+  "-index"
+)) as CollectionEntry<"pricing">;
 ---
 
 <section class="section pb-0">
   <div class="container">
     <h2 class="text-center font-normal">{block.title}</h2>
-    <PricingPlans client:visible plans={block.plans} />
+    <PricingPlans
+      client:visible
+      plans={block.plans}
+      labels={pricing.data.billing}
+    />
   </div>
 </section>

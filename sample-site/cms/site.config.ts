@@ -30,8 +30,13 @@ export default {
     'pages.image': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
   },
-  // The homepage's page never shows the Markdown body of its document.
-  body: { homepage: 'hidden' },
+  // These pages never show the Markdown body of their document.
+  body: {
+    homepage: 'hidden',
+    contact: 'hidden',
+    faq: 'hidden',
+    pricing: 'hidden',
+  },
 
   // Pages the site builds from one file each: none can be added, removed or hidden.
   fixedCollections: ['faq', 'contact', 'pricing'],

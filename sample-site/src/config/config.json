@@ -16,6 +16,17 @@
     "summary_length": 200
   },
 
+  "labels": {
+    "read_more": "Read More",
+    "posts_tagged": "Posts tagged",
+    "previous": "Previous",
+    "page": "Page",
+    "of": "of",
+    "next": "Next",
+    "updated": "Updated",
+    "since": "since"
+  },
+
   "nav_button": {
     "enable": true,
     "label": "Get Started",
