@@ -2,7 +2,8 @@ import { type FieldNode, type FieldTree, fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
-import { refusalLine, refusalWords } from './refusal.ts';
+import { errorTreeOf } from './field-errors.ts';
+import { refusalLine, refusalWords, rowRefusal } from './refusal.ts';
 
 const SCHEMA = {
   type: 'object',
@@ -256,5 +257,103 @@ describe('a line of a refused Save, by where its path leads', () => {
         en,
       ).text,
     ).toContain(en.characters(en.atLeast(3)));
+  });
+});
+
+describe('the first refusal inside a row', () => {
+  const card = () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            cards: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['title'],
+                properties: {
+                  title: { type: 'string', maxLength: 5 },
+                  steps: {
+                    type: 'array',
+                    minItems: 3,
+                    items: { type: 'string' },
+                  },
+                  links: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: { label: { type: 'string', maxLength: 2 } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      value: {},
+    });
+    const [cards] = tree.fields;
+    if (cards?.kind !== 'list') throw new Error('no list');
+    return cards.item;
+  };
+  const said = (
+    value: unknown,
+    paths: readonly (readonly (string | number)[])[],
+    strings = en,
+  ) =>
+    rowRefusal(
+      card(),
+      value,
+      errorTreeOf(
+        paths.map((path) => ({ key: 'a', path: [...path], message: LIBRARY })),
+        'a',
+      ),
+      strings,
+    );
+
+  it('names the field and says what it lacks, in the words of the list of Save', () => {
+    expect(said({ title: 'Too long' }, [['title']])).toBe(
+      `Title: ${en.characters(en.atMost(5))}`,
+    );
+    expect(said({ title: 'ok', steps: ['one'] }, [['steps']])).toBe(
+      `Steps: ${en.atLeast(3)}`,
+    );
+    expect(said({ title: 'Too long' }, [['title']], es)).toBe(
+      `Title: ${es.characters(es.atMost(5))}`,
+    );
+  });
+
+  it('finds it at any depth, and names the innermost field', () => {
+    expect(said({ links: [{ label: 'abc' }] }, [['links', 0, 'label']])).toBe(
+      `Label: ${en.characters(en.atMost(2))}`,
+    );
+  });
+
+  it('leaves an empty required field to the count, and says the next refusal', () => {
+    const value = { title: '', steps: ['one'] };
+    expect(said(value, [['title']])).toBeUndefined();
+    expect(said(value, [['title'], ['steps']])).toBe(`Steps: ${en.atLeast(3)}`);
+  });
+
+  it('keeps the key of a field the form does not know, and the site’s own message', () => {
+    expect(
+      rowRefusal(
+        card(),
+        {},
+        errorTreeOf(
+          [{ key: 'a', path: ['constructor'], message: 'Not that one' }],
+          'a',
+        ),
+        en,
+      ),
+    ).toBe('constructor: Not that one');
+  });
+
+  it('says nothing with no refusal', () => {
+    expect(rowRefusal(card(), {}, undefined, en)).toBeUndefined();
+    expect(said({}, [])).toBeUndefined();
   });
 });

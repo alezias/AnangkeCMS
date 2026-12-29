@@ -3,7 +3,7 @@
 // choice is made with "Use this image". The dialog's own behaviour gives the rest: focus moves in, Escape closes it and
 // focus returns to the button that opened it. The thumbnails are read from the preview, which the editor's CSP allows.
 import type { PublicMediaFile } from 'cms-contract';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type FailureWording, failureSentenceOf } from '../../api/messages.ts';
 import {
   fileNameOf,
@@ -46,6 +46,11 @@ export function PublicImagePicker({
   onClose,
 }: PublicImagePickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The part between the search and the buttons: the only one that scrolls.
+  const images = useRef<HTMLDivElement>(null);
+  const toTop = () => {
+    if (images.current !== null) images.current.scrollTop = 0;
+  };
   const [listing, setListing] = useState<Listing>({ state: 'loading' });
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -60,6 +65,15 @@ export function PublicImagePicker({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+
+  // The chosen image is brought into view once it has drawn: as the listing shows the one the field holds, and as the arrow
+  // keys choose another. Its "Selected" line makes its tile taller, so the focus alone would leave it under the edge.
+  useLayoutEffect(() => {
+    images.current
+      ?.querySelector('input:checked')
+      ?.closest('label')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [listing, selected]);
 
   useEffect(() => {
     let live = true;
@@ -110,53 +124,31 @@ export function PublicImagePicker({
       aria-describedby="picker-help"
       onClose={onClose}
     >
-      <h1 id="picker-title">{strings.pickerTitle}</h1>
-      {/* The dialog only chooses: it says where a new picture goes. */}
-      <p id="picker-help" class="field-description">
-        {strings.howToAddImage}
-      </p>
-      <input
-        type="search"
-        class="picker-search"
-        aria-label={strings.searchImages}
-        placeholder={strings.searchImages}
-        value={query}
-        autofocus
-        onInput={(event) => {
-          const text = event.currentTarget.value;
-          setQuery(text);
-          setPage(0);
-          // A choice that the new search leaves off the first page is not on screen, so it is dropped.
-          const first = pageOf(matchingFiles(files, text), 0);
-          if (!first.some((file) => file.path === selected))
-            setSelected(undefined);
-        }}
-      />
-      {listing.state === 'loading' && (
-        <p role="status">{strings.imagesLoading}</p>
-      )}
-      {listing.state === 'failed' && (
-        <div class="picker-failed">
-          <p role="alert">
-            {failureSentenceOf(
-              listing.failure,
-              (text) => strings.imagesFailed(text),
-              strings,
-            )}
-          </p>
-          <button type="button" onClick={() => setAttempt(attempt + 1)}>
-            {strings.tryAgain}
-          </button>
-        </div>
-      )}
-      {listing.state === 'ready' && files.length === 0 && (
-        <p>{strings.noPublicImages}</p>
-      )}
-      {listing.state === 'ready' && files.length > 0 && found.length === 0 && (
-        <p role="status">{strings.noMatchingImages(query.trim())}</p>
-      )}
-      {found.length > 0 && (
-        <>
+      <div class="picker-top">
+        <h1 id="picker-title">{strings.pickerTitle}</h1>
+        {/* The dialog only chooses: it says where a new picture goes. */}
+        <p id="picker-help" class="field-description">
+          {strings.howToAddImage}
+        </p>
+        <input
+          type="search"
+          class="picker-search"
+          aria-label={strings.searchImages}
+          placeholder={strings.searchImages}
+          value={query}
+          autofocus
+          onInput={(event) => {
+            const text = event.currentTarget.value;
+            setQuery(text);
+            setPage(0);
+            toTop();
+            // A choice that the new search leaves off the first page is not on screen, so it is dropped.
+            const first = pageOf(matchingFiles(files, text), 0);
+            if (!first.some((file) => file.path === selected))
+              setSelected(undefined);
+          }}
+        />
+        {found.length > 0 && (
           <p class="picker-count" role="status">
             {strings.showingRange(
               first + 1,
@@ -164,6 +156,35 @@ export function PublicImagePicker({
               found.length,
             )}
           </p>
+        )}
+      </div>
+      <div ref={images} class="picker-images">
+        {listing.state === 'loading' && (
+          <p role="status">{strings.imagesLoading}</p>
+        )}
+        {listing.state === 'failed' && (
+          <div class="picker-failed">
+            <p role="alert">
+              {failureSentenceOf(
+                listing.failure,
+                (text) => strings.imagesFailed(text),
+                strings,
+              )}
+            </p>
+            <button type="button" onClick={() => setAttempt(attempt + 1)}>
+              {strings.tryAgain}
+            </button>
+          </div>
+        )}
+        {listing.state === 'ready' && files.length === 0 && (
+          <p>{strings.noPublicImages}</p>
+        )}
+        {listing.state === 'ready' &&
+          files.length > 0 &&
+          found.length === 0 && (
+            <p role="status">{strings.noMatchingImages(query.trim())}</p>
+          )}
+        {found.length > 0 && (
           <div
             class="picker-grid"
             role="radiogroup"
@@ -193,6 +214,13 @@ export function PublicImagePicker({
               </label>
             ))}
           </div>
+        )}
+        {listing.state === 'ready' && listing.truncated && (
+          <p class="note">{strings.listTruncated(files.length)}</p>
+        )}
+      </div>
+      <div class="picker-bottom">
+        {found.length > 0 && (
           <nav class="picker-pages">
             <button
               type="button"
@@ -200,6 +228,7 @@ export function PublicImagePicker({
               onClick={() => {
                 setPage(here - 1);
                 setSelected(undefined);
+                toTop();
               }}
             >
               {strings.previousPage}
@@ -211,34 +240,32 @@ export function PublicImagePicker({
               onClick={() => {
                 setPage(here + 1);
                 setSelected(undefined);
+                toTop();
               }}
             >
               {strings.nextPage}
             </button>
           </nav>
-        </>
-      )}
-      {listing.state === 'ready' && listing.truncated && (
-        <p class="note">{strings.listTruncated(files.length)}</p>
-      )}
-      <form method="dialog" class="picker-actions">
-        {selected !== undefined && (
-          <span class="picker-pending" role="status">
-            {strings.pendingImage(fileNameOf(selected))}
-          </span>
         )}
-        <button type="submit" class="btn-cta">
-          {strings.cancel}
-        </button>
-        <button
-          type="button"
-          class="btn-cta btn-filled"
-          disabled={selected === undefined}
-          onClick={choose}
-        >
-          {strings.useThisImage}
-        </button>
-      </form>
+        <form method="dialog" class="picker-actions">
+          {selected !== undefined && (
+            <span class="picker-pending" role="status">
+              {strings.pendingImage(fileNameOf(selected))}
+            </span>
+          )}
+          <button type="submit" class="btn-cta">
+            {strings.cancel}
+          </button>
+          <button
+            type="button"
+            class="btn-cta btn-filled"
+            disabled={selected === undefined}
+            onClick={choose}
+          >
+            {strings.useThisImage}
+          </button>
+        </form>
+      </div>
     </dialog>
   );
 }

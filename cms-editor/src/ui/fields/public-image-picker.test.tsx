@@ -625,3 +625,90 @@ describe('PublicImagePicker: the choice', () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 });
+
+describe('PublicImagePicker: only the images scroll', () => {
+  const images = (root: ParentNode): HTMLElement => {
+    const found = root.querySelector<HTMLElement>('.picker-images');
+    if (found === null) throw new Error('no images part');
+    return found;
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the search and the count above the images and the buttons below them', async () => {
+    const { root } = mount([okWith(filesOf(30), true)]);
+    await settled();
+    expect(
+      [...(root.querySelector('dialog')?.children ?? [])].map(
+        (part) => part.className,
+      ),
+    ).toStrictEqual(['picker-top', 'picker-images', 'picker-bottom']);
+    expect(root.querySelector('.picker-top .picker-search')).not.toBeNull();
+    expect(root.querySelector('.picker-top .picker-count')).not.toBeNull();
+    expect(images(root).querySelector('.picker-grid')).not.toBeNull();
+    expect(images(root).querySelector('.note')).not.toBeNull();
+    const bottom = root.querySelector('.picker-bottom');
+    expect(bottom?.querySelector('.picker-pages')).not.toBeNull();
+    expect(bottom?.querySelector('.picker-actions')).not.toBeNull();
+  });
+
+  it.each([
+    ['loading', [okWith([])], 'Loading images…', false],
+    ['nothing in the folder', [okWith([])], 'no images in the public', true],
+  ])(
+    'says %s in the place of the images',
+    async (_name, answers, text, wait) => {
+      const { root } = mount(answers);
+      if (wait) await settled();
+      expect(images(root).textContent).toContain(text);
+    },
+  );
+
+  it.each([
+    ['another page', (root: ParentNode) => button(root, 'Next page').click()],
+    ['a new search', (root: ParentNode) => search(root, 'img')],
+  ])('starts at the top after %s', async (_name, act) => {
+    const { root } = mount([okWith(filesOf(30))]);
+    await settled();
+    images(root).scrollTop = 200;
+    act(root);
+    expect(images(root).scrollTop).toBe(0);
+  });
+
+  it('starts at the top after the page before', async () => {
+    const { root } = mount([okWith(filesOf(30))]);
+    await settled();
+    button(root, 'Next page').click();
+    await settled();
+    images(root).scrollTop = 200;
+    button(root, 'Previous page').click();
+    expect(images(root).scrollTop).toBe(0);
+  });
+
+  it('brings the tile of the chosen image into view, on open and at each new choice', async () => {
+    const into = vi
+      .spyOn(HTMLElement.prototype, 'scrollIntoView')
+      .mockImplementation(() => undefined);
+    const brought = () =>
+      into.mock.contexts.map(
+        (tile) =>
+          (tile as HTMLElement).querySelector('.picker-name')?.textContent,
+      );
+    const { root } = mount([okWith(filesOf(30))], {
+      current: '/images/img-027.png',
+    });
+    await settled();
+    expect(brought().at(-1)).toBe('img-027.png');
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest' });
+    into.mockClear();
+    pick(root, 'img-028.png');
+    await settled();
+    expect(brought()).toStrictEqual(['img-028.png']);
+    into.mockClear();
+    mount([okWith(filesOf(30))], { current: '/images/gone.png' });
+    await settled();
+    expect(into).not.toHaveBeenCalled();
+  });
+});

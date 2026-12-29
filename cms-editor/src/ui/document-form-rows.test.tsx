@@ -1032,3 +1032,119 @@ describe('a row added after one was removed', () => {
     expect(cards.textContent).toContain(en.toFillIn(1));
   });
 });
+
+describe('a closed row with a refused value', () => {
+  const TOO_LONG: FieldError[] = [
+    { key: 'pages/one', path: ['cards', 2, 'title'], message: 'Too long' },
+  ];
+  const lineOf = (row: HTMLElement) =>
+    row.querySelector<HTMLElement>(':scope > .row-refusal');
+
+  it('says it under its heading while closed, and describes the toggle with it', async () => {
+    const { root, show } = await formOf({ errors: TOO_LONG });
+    const [first, , third] = rowsOf(listOf(root, 'Cards')) as HTMLElement[];
+    // The refusal opens the row: the message is at its field.
+    expect(lineOf(third as HTMLElement)).toBeNull();
+    expect(
+      toggleOf(third as HTMLElement).hasAttribute('aria-describedby'),
+    ).toBe(false);
+    await act(() => toggleOf(third as HTMLElement).click());
+    const line = lineOf(third as HTMLElement);
+    expect(line?.textContent).toBe('Title: Too long');
+    expect(line?.id).not.toBe('');
+    expect(
+      toggleOf(third as HTMLElement).getAttribute('aria-describedby'),
+    ).toBe(line?.id);
+    expect(lineOf(first as HTMLElement)).toBeNull();
+    await act(() => show([]));
+    expect(lineOf(third as HTMLElement)).toBeNull();
+  });
+
+  it('stays closed when the click that draws the form says so', async () => {
+    const { root, session, show } = await formOf();
+    await act(() => {
+      session.expand.revealPart(['cards', 2], 'page', true);
+      show(TOO_LONG);
+    });
+    await settled();
+    const third = rowsOf(listOf(root, 'Cards'))[2] as HTMLElement;
+    expect(bodyOf(third).hidden).toBe(true);
+    expect(lineOf(third)?.textContent).toBe('Title: Too long');
+  });
+});
+
+describe('a row that a click on the page shows closed', () => {
+  const tintedOf = (root: HTMLElement) =>
+    [...root.querySelectorAll('.list-row.is-tinted')].map((row) =>
+      row.getAttribute('data-path'),
+    );
+  const shut = async () => {
+    const made = await formOf();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    roots.push(outside);
+    await act(() => made.session.expand.revealPart(['cards', 1], 'page', true));
+    await settled();
+    const row = () => rowsOf(listOf(made.root, 'Cards'))[1] as HTMLElement;
+    return { ...made, row, outside };
+  };
+
+  it('is closed and tinted, with the focus on its heading and no passing wash', async () => {
+    const { root, row } = await shut();
+    expect(bodyOf(row()).hidden).toBe(true);
+    expect(tintedOf(root)).toStrictEqual(['["cards",1]']);
+    expect(document.activeElement).toBe(toggleOf(row()));
+    expect(root.querySelector('[data-arrival]')).toBeNull();
+    await act(() => toggleOf(row()).click());
+    expect(bodyOf(row()).hidden).toBe(false);
+    expect(tintedOf(root)).toStrictEqual(['["cards",1]']);
+  });
+
+  it('keeps the tint on the row that its arrow moves', async () => {
+    const { root, row } = await shut();
+    const up = row().querySelector<HTMLButtonElement>(
+      ':scope > .row-head .row-up',
+    );
+    await act(() => {
+      up?.focus();
+      up?.click();
+    });
+    await settled();
+    expect(tintedOf(root)).toStrictEqual(['["cards",0]']);
+  });
+
+  it.each([
+    [
+      'the focus of another row',
+      (made: Awaited<ReturnType<typeof shut>>) =>
+        toggleOf(rowsOf(listOf(made.root, 'Cards'))[0] as HTMLElement).focus(),
+    ],
+    [
+      'the focus leaving the form',
+      (made: Awaited<ReturnType<typeof shut>>) => made.outside.focus(),
+    ],
+    [
+      'a press elsewhere in the form',
+      (made: Awaited<ReturnType<typeof shut>>) =>
+        made.root
+          .querySelector('[data-document-heading]')
+          ?.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    ],
+  ])('loses the tint at %s', async (_, choose) => {
+    const made = await shut();
+    await act(() => {
+      choose(made);
+    });
+    expect(tintedOf(made.root)).toStrictEqual([]);
+  });
+
+  it('keeps the tint at a press on its own heading', async () => {
+    const { root, row } = await shut();
+    await act(() => {
+      toggleOf(row()).dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      );
+    });
+    expect(tintedOf(root)).toStrictEqual(['["cards",1]']);
+  });
+});

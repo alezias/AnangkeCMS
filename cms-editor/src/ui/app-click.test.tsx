@@ -952,6 +952,41 @@ describe('App click-to-field', () => {
     },
   );
 
+  it('shows a row closed and tinted for a click on its empty space, and open for one a mark names', async () => {
+    const { root, click } = mount(
+      {
+        'menus/nav': {
+          format: 'json',
+          value: { main: [{ name: 'First' }, { name: 'Second' }] },
+        },
+      },
+      ['menus/nav'],
+    );
+    const empty = {
+      ...textClick('Second'),
+      target: 'other' as const,
+      document: 'menus/nav',
+      path: ['main', 1],
+    };
+    const row = () => root.querySelectorAll<HTMLElement>('.list-row')[1];
+    const expanded = () =>
+      row()?.querySelector('.row-toggle')?.getAttribute('aria-expanded');
+    await clickOn(click, empty);
+    await vi.waitFor(() =>
+      expect(document.activeElement?.className).toBe('row-toggle'),
+    );
+    expect(expanded()).toBe('false');
+    expect(row()?.classList.contains('is-tinted')).toBe(true);
+    // Another click, also one that opens nothing, ends the tint.
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() =>
+      expect(row()?.classList.contains('is-tinted')).toBe(false),
+    );
+    await clickOn(click, { ...empty, mark: 'menus/nav#main[1]' });
+    await vi.waitFor(() => expect(expanded()).toBe('true'));
+    expect(row()?.classList.contains('is-tinted')).toBe(false);
+  });
+
   it('notes over the frame that there is nothing to edit, until the next click', async () => {
     const { root, session, click } = mount(
       {
