@@ -50,7 +50,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # The editor's shards are the longest and need more room than the other groups.
+    timeout-minutes: ${{ matrix.group == 'cms-editor-app' && 180 || 120 }}
     strategy:
       fail-fast: false
       matrix:
