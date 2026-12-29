@@ -102,7 +102,7 @@ bundles/<id>/
    ├─ documents.json        every document: key, file, format, editable, buildTime, and its revision at build time
    ├─ schema.json           the collections with their JSON Schema, loader and read-only flag
    ├─ routes.json           the site's routes, for the render route
-   ├─ images.json           every image under src/: its path and a hash of its bytes (D12)
+   ├─ images.json           the images imported from src/: path and a hash of its bytes (D12)
    ├─ client-data.json      the JSON data files that client scripts import
    ├─ build-time.json       the fields that build code reads, per file (read by the `auto` build check)
    ├─ settings.json         what the site's anangke.json says, and the build's warnings (only when the site has it)

@@ -27,7 +27,7 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   - the `<div data-preview-region>` wrappers, by redirecting imports (no site
     change);
   - the bridge script;
-  - a virtual module with the region components, every image under `src/`,
+  - a virtual module with the region components, the images under `src/`,
     the manifest folder and the site's CMS schemas;
   - the build manifests in `.build/<site>/manifest/` (inside the bundle):
     `bundle.json` (the bundle id, `siteCommit` (null outside a git checkout),

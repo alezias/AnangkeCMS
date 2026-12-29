@@ -1,6 +1,6 @@
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { probeToken } from 'preview-protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createProbe,
   isProbeMetadata,
@@ -229,6 +229,81 @@ describe('replaceEntry by kind', () => {
     const cover = (result.data as { cover: unknown }).cover;
     expect(isProbeMetadata(cover)).toBe(true);
     expect((cover as { src: string }).src).toBe('/_image/cover.png#xcms1x');
+  });
+
+  it('tags an svg component on a copy that stays a component with its marks', () => {
+    const factory = vi.fn((name: string) => `<svg data-for="${name}"/>`);
+    const meta = {
+      src: '/_astro/logo.svg',
+      width: 4,
+      height: 2,
+      format: 'svg',
+    };
+    // As Astro makes one: the metadata and its own marks on the function, and a hidden toJSON that gives the metadata.
+    const logo = Object.assign(
+      (name: string) => factory(name),
+      { isAstroComponentFactory: true, moduleId: 'logo' },
+      meta,
+    );
+    Object.defineProperty(logo, 'toJSON', { value: () => meta });
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: { cover: logo },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { cover: { type: 'string', cms: 'image' } },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    const cover = (result.data as { cover: typeof logo }).cover;
+    expect(cover).not.toBe(logo);
+    expect(isProbeMetadata(cover)).toBe(true);
+    expect(cover('header')).toBe('<svg data-for="header"/>');
+    expect(Object.fromEntries(Object.entries(cover))).toStrictEqual({
+      ...meta,
+      src: '/_astro/logo.svg#xcms1x',
+      isAstroComponentFactory: true,
+      moduleId: 'logo',
+    });
+    expect(JSON.parse(JSON.stringify({ cover }))).toStrictEqual({
+      cover: { ...meta, src: '/_astro/logo.svg#xcms1x' },
+    });
+    // As on the copy of an object, `src` can be written, and what is written is what is read.
+    cover.src = '/_astro/other.svg';
+    expect(JSON.parse(JSON.stringify(cover))).toStrictEqual({
+      ...meta,
+      src: '/_astro/other.svg',
+    });
+    // The imported value is the site's: it is not changed.
+    expect(logo.src).toBe('/_astro/logo.svg');
+    expect(meta.src).toBe('/_astro/logo.svg');
+    expect(isProbeMetadata(logo)).toBe(false);
+    expect(probe.entries.get('xcms1x')).toStrictEqual({
+      document: 'a/b',
+      path: ['cover'],
+      kind: 'image',
+    });
+  });
+
+  it('gives a component with no toJSON none', () => {
+    const logo = Object.assign(() => '', { src: '/logo.svg' });
+    const result = replaceEntry(createProbe(), {
+      data: { cover: logo },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { cover: { type: 'string', cms: 'image' } },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    expect('toJSON' in (result.data as { cover: object }).cover).toBe(false);
   });
 
   it('leaves an empty string field unmapped', () => {

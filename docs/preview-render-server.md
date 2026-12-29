@@ -86,7 +86,7 @@ iframe. We skip all of that.
               │     · wraps region components in                   │
               │       <div data-preview-region>                    │
               │     · adds the bridge script to every page         │
-              │     · virtual module: pages, every image under     │
+              │     · virtual module: pages, the images under      │
               │       src/, the CMS schemas, the site's config     │
               │     · scans the site for data files that build     │
               │       code reads (D1)                              │
@@ -654,7 +654,7 @@ What a preview build writes, and what `cms-server` and the node read:
    ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint, visibility
    ├─ routes.json           the site's routes (the render route matches against it)
    │                          Pages injected by site integrations (`injectRoute`) render unsaved changes too: the build imports each one.
-   ├─ images.json           every image under src/: path and a hash of its bytes (D12)
+   ├─ images.json           the images imported from src/: path and a hash of its bytes (D12)
    ├─ client-data.json      the JSON data files that client scripts import;
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it
@@ -763,11 +763,25 @@ file system that ignores case. That affects the preview only, never what is save
 
 ## Images
 
-- **Images in the bundle.** The integration imports every image under `src/`.
+- **Images in the bundle.** The integration imports the images under `src/` of
+  each type that `image()` accepts: every JPEG, PNG, APNG, TIFF, WebP, GIF and
+  AVIF, and the SVGs whose file name a content entry or a data file holds. A
+  path to an SVG that no published content names shows as missing until the next
+  build, and a save refuses it. A file that Astro cannot measure (an SVG sprite
+  with no `viewBox`, a size in per cent, a broken file) is left out of the bundle
+  and of `images.json`, and the build log names it; an entry that names such a
+  file is refused on save, as the site's own build refuses it. The check uses
+  two functions of the site's Astro; where one is missing or does not work, every
+  file the build would import goes in, unchecked or only measured, and the build
+  log says so.
   An image path in the unsaved changes, `"../assets/x.png"`, is resolved against the folder of the file that
   holds the document (D5), looked up in that list and turned into
   `ImageMetadata`; `<Image>` then outputs `/_image?href=…` and the server
   resizes with `sharp`.
+- **SVG drawn as code.** A click on an SVG that the page draws by `<img src>` or
+  `<Image>` opens its field. One drawn into the page as a component
+  (`<Logo />`) has no address, so a click on it finds the block and not the
+  field. An SVG cannot be uploaded.
 - **Images that aren't in the bundle** (images saved since the build; the
   upload route is gone): the editor sends their `{ url, width, height, format }` in
   `media` (D12), and the render uses the URL as is, not resized.
