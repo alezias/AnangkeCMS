@@ -576,8 +576,11 @@ the markers already answered for the others. After one that failed or ran out,
 every value is. This render has no cap and leaves no text out. A value under 4
 characters is ignored, as it turns up by chance, and a value must stand on its
 own: with a letter or a digit right before or after it, it is a part of another
-word. The edge of an element counts as a break. Such a document that no page
-shows costs a second render of every sampled page that reads it.
+word. The edge of an element counts as a break, and so does a letter of a script
+written with no spaces between words (Han, Hiragana, Katakana, Thai, Lao, Khmer,
+Myanmar). A known limit: many words of these scripts have under 4 characters, so
+such a value is not compared. Such a document that no page shows costs a second
+render of every sampled page that reads it.
 
 `shows` is absent on a sample that was not looked at. `partial` is there when the
 markers left values out and the render without markers then failed: what `shows`

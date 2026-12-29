@@ -177,7 +177,14 @@ function holdsFile(images: string, path: string): boolean {
   return name.length >= SHORTEST_VALUE && images.includes(`/${stem}.`);
 }
 
-/** Whether the text has the words on their own, with no letter or digit right before or after them. The edge of an element
+/** A digit, or a letter of a script that is written with spaces between its words: beside a value it makes the value a part
+ *  of another word. The scripts named here have no such spaces, so their letters do not. `scx` also takes the signs that
+ *  Hiragana and Katakana share, such as the long vowel mark. */
+const WORD_SIGN = String.raw`(?:\p{N}|(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}])\p{L})`;
+const ENDS_IN_WORD_SIGN = new RegExp(`${WORD_SIGN}$`, 'u');
+const STARTS_WITH_WORD_SIGN = new RegExp(`^${WORD_SIGN}`, 'u');
+
+/** Whether the text has the words on their own, with no `WORD_SIGN` right before or after them. The edge of an element
  *  parts words too: neighbouring elements are often written with no space between them. */
 function holdsWords({ text, edges }: ShownParts, words: string): boolean {
   if (words.length < SHORTEST_VALUE) return false;
@@ -187,11 +194,11 @@ function holdsWords({ text, edges }: ShownParts, words: string): boolean {
     at = text.indexOf(words, at + 1)
   ) {
     const end = at + words.length;
-    // Two units, as a letter may take both. A class before `$` does not match such a letter in V8, two alternatives do.
+    // Two units, as a letter may take both. A class before `$` does not match such a letter in V8, alternatives do.
     const before = text.slice(Math.max(0, at - 2), at);
     if (
-      (edges.has(at) || !/(?:\p{L}|\p{N})$/u.test(before)) &&
-      (edges.has(end) || !/^[\p{L}\p{N}]/u.test(text.slice(end, end + 2)))
+      (edges.has(at) || !ENDS_IN_WORD_SIGN.test(before)) &&
+      (edges.has(end) || !STARTS_WITH_WORD_SIGN.test(text.slice(end, end + 2)))
     )
       return true;
   }

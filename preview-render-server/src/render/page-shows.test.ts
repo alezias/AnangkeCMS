@@ -285,6 +285,39 @@ describe('shownByValues', () => {
     expect(shown(body || island, 'Low tide')).toStrictEqual(['notes/a']);
   });
 
+  it.each([
+    ['Han', '船'],
+    ['Han, of two units', '𠀀'],
+    ['Hiragana', 'の'],
+    ['Katakana', 'カ'],
+    ['the long vowel mark', 'ー'],
+    ['Thai', 'ก'],
+    ['Lao', 'ກ'],
+    ['Khmer', 'ក'],
+    ['Myanmar', 'က'],
+  ])(
+    'finds a word right beside a letter of a script with no spaces between words: %s',
+    (_name, letter) => {
+      expect(shown(`<p>${letter}Tide</p>`, 'Tide')).toStrictEqual(['notes/a']);
+      expect(shown(`<p>Tide${letter}</p>`, 'Tide')).toStrictEqual(['notes/a']);
+      // A letter of a script with spaces on the other side still makes it a part of a word.
+      expect(shown(`<p>${letter}Tides</p>`, 'Tide')).toStrictEqual([]);
+      expect(shown(`<p>xTide${letter}</p>`, 'Tide')).toStrictEqual([]);
+    },
+  );
+
+  it('finds a value inside a sentence without spaces, but not beside a digit of its script', () => {
+    expect(shown('<p>今日は満潮時刻を見る。</p>', '満潮時刻')).toStrictEqual([
+      'notes/a',
+    ]);
+    expect(shown('<p>๓Tide</p>', 'Tide')).toStrictEqual([]);
+    expect(shown('<p>Tide๓</p>', 'Tide')).toStrictEqual([]);
+  });
+
+  it('does not find a word inside a longer one', () => {
+    expect(shown('<p>The leftover rope</p>', 'left')).toStrictEqual([]);
+  });
+
   it('counts only the fields it is given, when it is given any', () => {
     const tokens = {
       xcms1x: { ...token('notes/a'), path: ['title'] },
