@@ -8,6 +8,7 @@ import {
   type Browser,
   type BrowserContext,
   chromium,
+  type Locator,
   type Page,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
@@ -45,6 +46,8 @@ async function withEditor(
     readonly touch?: boolean;
     /** How many saved changes the server is made to answer with, instead of its own. */
     readonly saved?: number;
+    /** True when the server cannot list the saved changes, so the saved drawer's line says so, with its retry. */
+    readonly failSaved?: boolean;
   },
   check: (page: Page) => Promise<void>,
 ): Promise<void> {
@@ -64,6 +67,13 @@ async function withEditor(
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       const { saved } = options;
+      if (options.failSaved === true) {
+        await page.route('**/api/changes', (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({ status: 500, json: { error: 'unreadable' } })
+            : route.continue(),
+        );
+      }
       if (saved !== undefined) {
         await page.route('**/api/changes', async (route) => {
           if (route.request().method() !== 'GET') return route.continue();
@@ -208,6 +218,114 @@ async function expectSafeAnswer(
   expect(danger.x + danger.width).toBeLessThanOrEqual(pressed.x);
   expect(safe.width).toBeGreaterThanOrEqual(pressed.width);
   await expectWholeQuestion(page);
+}
+
+const LIGHT_BACKGROUND = 'rgb(246, 248, 248)';
+const DARK_BACKGROUND = 'rgb(22, 28, 29)';
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+/** Where a locator is in the window. */
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error('no box');
+  return box;
+}
+
+/**
+ * A drawer's line, in its closed and its open state: the press at the far right of the closed line opens the drawer,
+ * and the button takes the hover colour there; the button ends where the link starts, a press just before the link closes
+ * the drawer, and the link still asks; the ring of the keyboard focus is whole. Ends with the drawer closed.
+ */
+async function expectWholeLine(
+  page: Page,
+  toggle: Locator,
+  line: Locator,
+  link: Locator,
+): Promise<void> {
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const far = await boxOf(line);
+  const press = { x: far.x + far.width - 2, y: far.y + far.height / 2 };
+  await page.mouse.move(1, 1);
+  const resting = await toggle.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await page.mouse.move(press.x, press.y);
+  expect(
+    await toggle.evaluate(
+      (element, at) => element.contains(document.elementFromPoint(at.x, at.y)),
+      press,
+    ),
+  ).toBe(true);
+  expect(
+    await toggle.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).not.toBe(resting);
+  await page.mouse.click(press.x, press.y);
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const button = await boxOf(toggle);
+  const action = await boxOf(link);
+  expect(button.x + button.width).toBeCloseTo(action.x, 0);
+  await page.mouse.click(action.x - 2, action.y + action.height / 2);
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  await link.click();
+  await browserExpect(page.locator('.drawer-ask')).toHaveCount(1);
+  await browserExpect(red(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await browserExpect(page.locator('.drawer-ask')).toHaveCount(0);
+
+  await toggle.focus();
+  expect(
+    await toggle.evaluate((element) => element.matches(':focus-visible')),
+  ).toBe(true);
+  expect(
+    await toggle.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
+    }),
+  ).toStrictEqual(['solid', '2px', '-2px']);
+  await page.keyboard.press('Enter');
+  await browserExpect(toggle).toHaveAttribute('aria-expanded', 'false');
+}
+
+/**
+ * What each element draws, in the window: its height, how many lines its text takes, and whether its box or its text lies
+ * out of the drawers, which hide what is outside them.
+ */
+function measureLines(page: Page, selectors: readonly string[]) {
+  return page.evaluate((targets) => {
+    const drawers = document.querySelector('.drawers');
+    if (drawers === null) throw new Error('no drawers');
+    const around = drawers.getBoundingClientRect();
+    const inside = (box: DOMRect) =>
+      box.left >= around.left - 0.5 &&
+      box.right <= around.right + 0.5 &&
+      box.top >= around.top - 0.5 &&
+      box.bottom <= around.bottom + 0.5;
+    return targets.map((selector) => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`no ${selector}`);
+      const text: DOMRect[] = [];
+      for (const node of element.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        text.push(...range.getClientRects());
+      }
+      const box = element.getBoundingClientRect();
+      return {
+        selector,
+        height: box.height,
+        lines: text.length,
+        cut: !inside(box) || !text.every((rect) => inside(rect)),
+      };
+    });
+  }, selectors);
 }
 
 describe('the two drawers, on the sample site', () => {
@@ -486,4 +604,61 @@ describe('the two drawers, on the sample site', () => {
       );
     });
   });
+
+  it('opens and closes the unsaved drawer from its whole line, up to its link, in both themes; keeps the lines whole at 320 and 390 px with the saved changes unreadable', async () => {
+    await withEditor({}, async (page) => {
+      await browserExpect(saved(page).locator('.drawer-toggle')).toHaveCount(0);
+      await change(page, CONFIG, 'Changed for the whole line');
+      const toggle = toggleOf(page, 'unsaved');
+      const line = unsaved(page).locator('.drawer-line');
+      const link = unsaved(page).locator('.drawer-all');
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        expect(
+          await page.evaluate(
+            () => getComputedStyle(document.body).backgroundColor,
+          ),
+        ).toBe(colorScheme === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND);
+        await expectWholeLine(page, toggle, line, link);
+      }
+    });
+    // At 320 and 390 px, in both languages, with the saved changes unreadable: nothing is cut, the link is one line, the
+    // retry of the saved drawer is whole, and the press of each line works as it does on a wide panel.
+    for (const size of [
+      { locale: 'en-US', width: 320 },
+      { locale: 'en-US', width: 390 },
+      { locale: 'es-ES', width: 320 },
+      { locale: 'es-ES', width: 390 },
+    ]) {
+      await withEditor(
+        { ...size, height: 844, failSaved: true },
+        async (page) => {
+          await change(page, CONFIG, 'Changed at a narrow width');
+          const toggle = toggleOf(page, 'unsaved');
+          const line = unsaved(page).locator('.drawer-line');
+          const link = unsaved(page).locator('.drawer-all');
+          const closed = await measureLines(page, [
+            '.drawer-unsaved > .drawer-line',
+            '.drawer-unsaved .drawer-toggle',
+            '.drawer-saved .drawer-note',
+            '.drawer-saved .drawer-link',
+          ]);
+          expect(closed.some((item) => item.cut)).toBe(false);
+          expect(closed[0]?.height).toBe(36);
+          expect(closed[3]?.lines).toBe(1);
+          if (size.locale === 'es-ES' && size.width === 320)
+            expect(closed[2]?.lines).toBeGreaterThan(1);
+          await toggle.click();
+          const open = await measureLines(page, [
+            '.drawer-unsaved .drawer-all',
+            '.drawer-unsaved .drawer-toggle',
+          ]);
+          expect(open.some((item) => item.cut)).toBe(false);
+          expect(open[0]?.lines).toBe(1);
+          await toggle.click();
+          await expectWholeLine(page, toggle, line, link);
+        },
+      );
+    }
+  }, 360_000);
 });
