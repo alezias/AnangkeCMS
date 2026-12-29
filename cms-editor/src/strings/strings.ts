@@ -453,7 +453,6 @@ export interface Strings {
   readonly newImageNotSaved: string;
   /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
-  readonly useWebAddress: string;
   readonly copyPath: string;
   readonly pathCopied: string;
   readonly pathCopyFailed: string;

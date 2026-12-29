@@ -158,7 +158,7 @@ export function PublicImageField(props: FieldProps) {
               aria-expanded={typing}
               onClick={() => (typing ? closeAddress() : setTyping(true))}
             >
-              {strings.useWebAddress}
+              {strings.webAddressLabel}
             </button>
             {inList && copyButton}
           </div>

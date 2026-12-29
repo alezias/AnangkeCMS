@@ -1211,6 +1211,7 @@ button[aria-disabled="true"] {
     500 0.75rem / 1.2 system-ui,
     sans-serif;
   letter-spacing: normal;
+  direction: ltr;
   white-space: nowrap;
   color: var(--surface);
   background: var(--ink);
@@ -2388,9 +2389,25 @@ footer select:hover {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   white-space: nowrap;
+}
+
+/* A path and a file name are cut at their end. The external line is not cut as a whole, so the focus ring of its link is not
+   clipped: only its host is cut. */
+.field .image-line > .path,
+.field .image-line > .value {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The whole path, or web address, is in its tip. The tip wraps in a box no wider than the window, and `safe` moves it in when
+   its line is at an edge of the window. */
+.field .image-line > [data-tip]:hover::after {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  width: max-content;
+  max-width: min(26rem, calc(100vw - 1rem));
+  place-self: safe center;
 }
 
 .field .image-line > .path {
@@ -2402,7 +2419,14 @@ footer select:hover {
 }
 
 .field .image-line > .external {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+}
+
+/* The badge of a web image gives way before the line does: it is cut, and the line wraps before the link is cut. */
+.field .image-line .external > .badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .field .image-line .external > a {
@@ -2414,6 +2438,67 @@ footer select:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* An image in a list of single images takes its row's place: the picture, then the name with the row's end on the first line,
+   and the buttons of the image on the second, across the text and the end, so an image is as high as its picture. The
+   wrappers between the row and its parts are not boxes of their own. The other rows of one value keep their layout. */
+.list-row.inline > .row-field:has(.image-row) {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+}
+
+.list-row.inline > .row-field:has(.image-row) > .row-control,
+.list-row.inline > .row-field:has(.image-row) .image-row,
+.list-row.inline > .row-field:has(.image-row) .image-row > div {
+  display: contents;
+}
+
+.list-row.inline > .row-field:has(.image-row) .thumbnail {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.list-row.inline > .row-field:has(.image-row) .image-line {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.list-row.inline > .row-field:has(.image-row) > .row-end {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.list-row.inline > .row-field:has(.image-row) .actions {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.25rem;
+  align-items: center;
+}
+
+/* The buttons of an image in a list are small pills, as in the design, and its copy icon is as narrow as the design's, so the
+   three of them fit on one line at the default width. */
+.list-row.inline > .row-field:has(.image-row) .actions button {
+  min-height: 1.75rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.list-row.inline > .row-field:has(.image-row) .actions .btn-icon {
+  width: 1.625rem;
+}
+
+.list-row.inline > .row-field:has(.image-row) .field-description,
+.list-row.inline > .row-field:has(.image-row) > .row-notes {
+  grid-column: 2 / 4;
+}
+
+.list-row.inline > .row-field:has(.image-row) > .row-notes:empty {
+  display: none;
 }
 
 .field .external {
