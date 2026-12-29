@@ -2,8 +2,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHARDS } from './lib/stryker-parts.ts';
 import type { Plan } from './lib/stryker-plan.ts';
-import { parseOptions, runGroups } from './stryker-changed.ts';
+import { computePlan, parseOptions, runGroups } from './stryker-changed.ts';
 
 type Planned = Plan & { base: string; mergeBase: string | undefined };
 
@@ -47,6 +48,7 @@ describe('parseOptions', () => {
       group: undefined,
       split: false,
       part: undefined,
+      shard: undefined,
     });
   });
 
@@ -58,6 +60,7 @@ describe('parseOptions', () => {
       group: undefined,
       split: false,
       part: undefined,
+      shard: undefined,
     });
     expect(parseOptions(['--all', '--group', 'protocol', '--run'])).toEqual({
       base: 'origin/main',
@@ -66,6 +69,7 @@ describe('parseOptions', () => {
       group: 'protocol',
       split: false,
       part: undefined,
+      shard: undefined,
     });
   });
 
@@ -77,8 +81,31 @@ describe('parseOptions', () => {
     });
   });
 
+  it('reads --shard with a split group', () => {
+    expect(
+      parseOptions([
+        '--all',
+        '--group',
+        'cms-editor-app',
+        '--shard',
+        '4',
+        '--run',
+      ]),
+    ).toMatchObject({ group: 'cms-editor-app', shard: 4, run: true });
+  });
+
   it.each([
     [['--base'], '--base needs a value'],
+    [['--shard', '1'], '--shard needs --group, one of cms-editor-app'],
+    [
+      ['--all', '--group', 'protocol', '--shard', '1'],
+      '--shard needs --group, one of cms-editor-app',
+    ],
+    [
+      ['--all', '--group', 'cms-editor-app', '--shard', '5'],
+      '--shard must be from 1 to 4',
+    ],
+    [['--shard', '0'], '--shard must be a number from 1'],
     [['--split', '--run'], '--split goes with --base only'],
     [['--part', '2'], '--part needs --run, and no --all'],
     [['--part', '0', '--run'], '--part must be a number from 1'],
@@ -94,6 +121,26 @@ describe('parseOptions', () => {
   ])('rejects %j', (args, message) => {
     expect(() => parseOptions(args)).toThrow(message);
   });
+});
+
+describe('computePlan of a split group', () => {
+  it.each([...SHARDS])(
+    'gives each file of %s to exactly one shard',
+    (group, shards) => {
+      const filesOf = (args: string[]): string[] =>
+        computePlan(parseOptions(['--all', '--group', group, ...args])).groups[
+          group
+        ] ?? [];
+      const perShard = Array.from({ length: shards }, (_, index) =>
+        filesOf(['--shard', String(index + 1)]),
+      );
+      for (const files of perShard) expect(files.length).toBeGreaterThan(0);
+      // Sorted, not de-duplicated: a file in two shards makes the lists differ.
+      expect(perShard.flat().sort()).toEqual(filesOf([]).sort());
+    },
+    // Each plan lists and reads every source file of the repository.
+    60_000,
+  );
 });
 
 describe('runGroups', () => {

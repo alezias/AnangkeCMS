@@ -2,7 +2,8 @@
 //   node scripts/stryker-changed.ts [--base <ref>]               the plan only: groups and files, no Stryker
 //   node scripts/stryker-changed.ts --run [--base <ref>]         runs each group, then judges the changed set (blocking)
 //   node scripts/stryker-changed.ts --all --run                  every source file, run and judged as a full run
-//   node scripts/stryker-changed.ts --all --group <name> --run   one shard of the nightly run (no judgement)
+//   node scripts/stryker-changed.ts --all --group <name> --run   one group of the nightly run (no judgement)
+//   node scripts/stryker-changed.ts --all --group <name> --shard <n> --run   one shard of a group the nightly splits
 //   node scripts/stryker-changed.ts --split                      the plan as parallel parts (plan.json, parts.json), for CI
 //   node scripts/stryker-changed.ts --part <n> --run             one part of that split (no judgement)
 // --base defaults to origin/main. The changed set is the diff from the merge base to HEAD, so commit first:
@@ -22,6 +23,7 @@ import {
   type KeyEntry,
   keyFiles,
   reuseKey,
+  SHARDS,
   splitPlan,
 } from './lib/stryker-parts.ts';
 import {
@@ -40,6 +42,7 @@ import {
   REPORT_ROOT,
   readParts,
   readWaivers,
+  shardFolder,
   WAIVERS_FILE,
   writePlan,
 } from './lib/stryker-reports.ts';
@@ -56,6 +59,7 @@ interface Options {
   group: string | undefined;
   split: boolean;
   part: number | undefined;
+  shard: number | undefined;
 }
 
 export function parseOptions(args: readonly string[]): Options {
@@ -66,19 +70,27 @@ export function parseOptions(args: readonly string[]): Options {
     group: undefined,
     split: false,
     part: undefined,
+    shard: undefined,
   };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--run') options.run = true;
     else if (arg === '--all') options.all = true;
     else if (arg === '--split') options.split = true;
-    else if (arg === '--base' || arg === '--group' || arg === '--part') {
+    else if (
+      arg === '--base' ||
+      arg === '--group' ||
+      arg === '--part' ||
+      arg === '--shard'
+    ) {
       const value = args[i + 1];
       if (value === undefined) throw new Error(`${arg} needs a value`);
       if (arg === '--base') options.base = value;
       else if (arg === '--group') options.group = value;
-      else if (/^[1-9]\d*$/.test(value)) options.part = Number(value);
-      else throw new Error('--part must be a number from 1');
+      else if (!/^[1-9]\d*$/.test(value))
+        throw new Error(`${arg} must be a number from 1`);
+      else if (arg === '--part') options.part = Number(value);
+      else options.shard = Number(value);
       i += 1;
     } else throw new Error(`unknown option: ${arg ?? ''}`);
   }
@@ -94,6 +106,15 @@ export function parseOptions(args: readonly string[]): Options {
     if (!GROUP_NAMES.includes(options.group)) {
       throw new Error(`--group must be one of ${GROUP_NAMES.join(', ')}`);
     }
+  }
+  if (options.shard !== undefined) {
+    const shards = SHARDS.get(options.group ?? '');
+    if (shards === undefined)
+      throw new Error(
+        `--shard needs --group, one of ${[...SHARDS.keys()].join(', ')}`,
+      );
+    if (options.shard > shards)
+      throw new Error(`--shard must be from 1 to ${shards}`);
   }
   return options;
 }
@@ -135,8 +156,22 @@ function mutateList(): string[] {
 // A plan with the base and merge base it was made from: what the plan file records.
 type Planned = Plan & { base: string; mergeBase: string | undefined };
 
+// The bytes of a source file, which the split balances by.
+function sizeOf(file: string): number {
+  return statSync(join(REPO_ROOT, file)).size;
+}
+
+// The one shard of the plan's only group. Every shard job makes the same split of the same commit.
+function shardOf(planned: Plan, group: string, shard: number): Plan {
+  const parts = splitPlan(planned, sizeOf, SHARDS.get(group));
+  return {
+    groups: parts[shard - 1]?.groups ?? {},
+    dropped: planned.dropped,
+  };
+}
+
 // The plan for the options, read from git: the groups to run and the merge base they were made from. Prints nothing.
-function computePlan(options: Options): Planned {
+export function computePlan(options: Options): Planned {
   let mergeBase: string | undefined;
   let changed: string[];
   if (options.all) {
@@ -174,7 +209,11 @@ function computePlan(options: Options): Planned {
             : {},
           dropped: full.dropped,
         };
-  return { ...selected, base: options.base, mergeBase };
+  const sharded =
+    options.group === undefined || options.shard === undefined
+      ? selected
+      : shardOf(selected, options.group, options.shard);
+  return { ...sharded, base: options.base, mergeBase };
 }
 
 // One line per group: its name, its file count and its files.
@@ -199,11 +238,18 @@ function plan(options: Options): Planned {
   return planned;
 }
 
+// Where a run writes: a shard has a folder of its own, every other run the report root.
+function rootOf({ group, shard }: Options): string {
+  return group === undefined || shard === undefined
+    ? REPORT_ROOT
+    : shardFolder(REPORT_ROOT, group, shard);
+}
+
 function clean(options: Options): void {
-  // A shard clears only its own group; a full or diff run clears every report.
+  // A shard or a group clears only its own folder; a full or diff run clears every report.
   rmSync(
-    options.group === undefined
-      ? REPORT_ROOT
+    options.group === undefined || options.shard !== undefined
+      ? rootOf(options)
       : join(REPORT_ROOT, options.group),
     {
       recursive: true,
@@ -402,10 +448,7 @@ function split(options: Options): number {
   if (planned.mergeBase === undefined) throw new Error('no merge base');
   clean(options);
   writePlan(REPORT_ROOT, planned);
-  const parts = splitPlan(
-    planned,
-    (file) => statSync(join(REPO_ROOT, file)).size,
-  );
+  const parts = splitPlan(planned, sizeOf);
   writeFileSync(PARTS_FILE, `${JSON.stringify(parts, null, 2)}\n`);
   for (const { id, groups } of parts) {
     console.log(`part ${id} of ${parts.length}`);
@@ -462,7 +505,7 @@ function main(args: readonly string[]): number {
   const first = plan(options);
   if (!options.run) return 0;
   const run = runGroups(first, {
-    root: REPORT_ROOT,
+    root: rootOf(options),
     clear: () => clean(options),
     replan: () => computePlan(options),
   });

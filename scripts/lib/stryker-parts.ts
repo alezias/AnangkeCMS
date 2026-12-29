@@ -31,11 +31,18 @@ const GROUP_START_SECONDS = 30;
 const PART_SECONDS = 420;
 // GitHub runs 20 jobs at once for the account, and a pull request already uses about 10.
 export const MAX_PARTS = 6;
+// Groups too slow for one job of mutation-full.yml, and the number of parallel shards each is split into there. The
+// matrix of that workflow lists the same shards.
+export const SHARDS: ReadonlyMap<string, number> = new Map([
+  ['cms-editor-app', 4],
+]);
 
-/** Splits the plan by file. The longest file goes first, each to the part that then ends soonest. No file, no part. */
+/** Splits the plan by file. The longest file goes first, each to the part that then ends soonest. No file, no part.
+ *  `fixed` asks for that many parts instead of as many as the estimated time needs. */
 export function splitPlan(
   plan: Plan,
   bytesOf: (file: string) => number,
+  fixed?: number,
 ): Part[] {
   const jobs = Object.entries(plan.groups)
     .flatMap(([group, files]) =>
@@ -51,9 +58,8 @@ export function splitPlan(
     jobs.reduce((sum, job) => sum + job.seconds, 0) +
     Object.keys(plan.groups).length * GROUP_START_SECONDS;
   const count = Math.min(
-    MAX_PARTS,
+    fixed ?? Math.min(MAX_PARTS, Math.max(1, Math.ceil(total / PART_SECONDS))),
     jobs.length,
-    Math.max(1, Math.ceil(total / PART_SECONDS)),
   );
   const bins = Array.from({ length: count }, () => ({
     seconds: 0,
