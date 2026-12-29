@@ -9513,3 +9513,66 @@ describe('startProbe: the hover', () => {
     expect(outlined.heard).toEqual([answer]);
   });
 });
+
+describe('startProbe: pictures of data files', () => {
+  const DATA = 'data:src/data/place.json';
+  const fields = [{ document: DATA, path: ['emblem'], value: '/a.svg' }];
+
+  const answer = (pictures: unknown) => () =>
+    Response.json({
+      ...probePayload(),
+      probe: { tokens: {}, capped: false, pictures },
+    });
+
+  /** A page with the picture, probed once with edit-clicks on. */
+  const probed = async (pictures: unknown): Promise<Harness> => {
+    const h = setup();
+    h.fetch.mockResolvedValue(answer(pictures)());
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    h.page('<img id="a" src="/docs/a.svg">');
+    h.probe.rendered('/blog/a', [DATA], {
+      documents: { [DATA]: { emblem: '/a.svg' } },
+      media: {},
+    });
+    h.idle();
+    for (let turn = 0; turn < 4; turn++) await Promise.resolve();
+    return h;
+  };
+
+  const clickPicture = (h: Harness): PageMessage | undefined => {
+    document
+      .getElementById('a')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return h.sent.findLast((message) => message.type === 'preview:click');
+  };
+
+  it('answers a click on a picture with the field whose path it has', async () => {
+    const h = await probed({ base: '/docs', fields });
+    expect(clickPicture(h)).toMatchObject({
+      document: DATA,
+      path: ['emblem'],
+    });
+  });
+
+  it('asks nothing of the paths once a change of structure lost the positions', async () => {
+    vi.useFakeTimers();
+    const h = await probed({ base: '/docs', fields });
+    h.fetch.mockResolvedValue(new Response('busy', { status: 503 }));
+    h.probe.rendered('/blog/a', [DATA], {
+      documents: { [DATA]: { emblem: '/b.svg' } },
+      media: {},
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    h.idle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clickPicture(h)).not.toHaveProperty('path');
+    vi.useRealTimers();
+  });
+
+  it('refuses an answer whose paths are malformed', async () => {
+    const h = await probed({ fields: [{ document: DATA }] });
+    expect(h.sent).toContainEqual(
+      expect.objectContaining({ type: 'preview:shown', complete: false }),
+    );
+  });
+});

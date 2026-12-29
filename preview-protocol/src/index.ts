@@ -89,6 +89,23 @@ export interface ProbeResult {
   references?: FieldReference[];
   /** The list items that have an `id`, which a `data-cms` mark can name them by. Absent when there is none. */
   items?: ListItemId[];
+  /** The fields of JSON data files that name a picture by its path. They get no token: the page finds one by its address.
+   *  Absent when there is none, and from a bundle built before it existed. */
+  pictures?: ProbePictures;
+}
+
+/** The picture paths of a probe, and what the page needs to compare them with its addresses. */
+export interface ProbePictures {
+  /** The site's `base`, when it is not at the root. */
+  base?: string;
+  fields: PictureField[];
+}
+
+/** A field whose value is the path of a picture. */
+export interface PictureField {
+  document: string;
+  path: FieldPath;
+  value: string;
 }
 
 /** A list item with an id of its own. */

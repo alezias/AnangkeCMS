@@ -22,6 +22,7 @@ const CMS_DIR = path.resolve(import.meta.dirname, '../..');
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
 const SOCIAL = 'data:src/config/social.json';
+const CONFIG = 'data:src/config/config.json';
 const AUTHOR = 'authors/ana-torres';
 const TITLE = 'What you need to know about Photography';
 const HELP = 'fixtures-help/welcome';
@@ -235,6 +236,38 @@ describe('click-to-field and show in preview in the editor', () => {
           { timeout: 30_000, interval: 500 },
         );
         await waitInViewport(frame, link(0));
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('opens a picture of a settings file from the page, and goes to it from its field', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const frame = await openPage(page, cmsOrigin, previewOrigin, '/faq');
+        const logo = (part: string) => `${part} img[src="/images/logo.png"]`;
+        await openDocument(page, CONFIG);
+        // The path gets no marker: the page knows the field by the address of its pictures.
+        await waitForShowInPreview(page, /^Logo$/);
+        await frame.evaluate(() =>
+          window.scrollTo(0, document.body.scrollHeight),
+        );
+        await fieldRowOf(page, /^Logo$/)
+          .getByRole('button', { name: 'Show in preview' })
+          .click();
+        await waitInViewport(frame, logo('header'));
+
+        await page.locator('.panel-back').click();
+        await frame.locator(logo('footer')).scrollIntoViewIfNeeded();
+        await clickInFrame(page, frame.locator(logo('footer')));
+        await browserExpect(
+          fieldRowOf(page, /^Logo$/)
+            .locator('input')
+            .first(),
+        ).toBeFocused();
       } finally {
         await context.close();
       }

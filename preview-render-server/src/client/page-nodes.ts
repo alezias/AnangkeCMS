@@ -13,8 +13,9 @@ export interface Field {
 export interface Evidence extends Field {
   element: Element;
   presence: Presence;
-  /** A mark is the site's own word. A marker was found in the marker render. */
-  source: 'mark' | 'marker';
+  /** A mark is the site's own word. A marker was found in the marker render. An address is a picture's own, which is the
+   *  value of a field. */
+  source: 'mark' | 'marker' | 'address';
   /** The attribute of a carrier: the values that one attribute carries say together what its element is about. */
   attribute?: string | undefined;
   /** Found by its text alone, no longer at its position: enough to show the field, not to answer a click. */

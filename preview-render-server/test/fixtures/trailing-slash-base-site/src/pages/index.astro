@@ -1,12 +1,37 @@
 ---
+// The pictures are named by paths in a data file, which get no marker: the emblem in the header and the footer, plain and
+// through the image endpoint; one seal path in two fields of different parts; and a path drawn as a background.
 import { getCollection } from 'astro:content';
 import { ClientRouter } from 'astro:transitions';
 
+import place from '../data/place.json';
+
 const posts = await getCollection('posts');
+// Written out: the BASE_URL of a test run reaches the build and would stand in for the site's own.
+const base = '/docs';
+const at = (path: string) => `${base}${path}`;
 ---
 <html lang="en">
   <head><title>Posts</title><ClientRouter /></head>
   <body>
+    <header>
+      <img id="top" src={at(encodeURI(place.emblem))} alt="" width="40" height="40">
+      <p>{place.name}</p>
+    </header>
+    <main>
+      <section>
+        <p>{place.gate.note}</p>
+        <img id="gate-seal" src={at(place.gate.seal)} alt="" width="40" height="40">
+      </section>
+      <section>
+        <p>{place.wall.note}</p>
+        <img id="wall-seal" src={at(place.wall.seal)} alt="" width="40" height="40">
+      </section>
+      <div id="backdrop" style={`width:40px;height:40px;background-image:url(${at(place.backdrop)})`}></div>
+    </main>
+    <footer>
+      <img id="bottom" src={`${base}/_image?href=${encodeURIComponent(at(place.emblem))}&w=40&f=webp`} alt="" width="40" height="40">
+    </footer>
     <h1>Posts</h1>
     <ul>
       {posts.map((post) => (

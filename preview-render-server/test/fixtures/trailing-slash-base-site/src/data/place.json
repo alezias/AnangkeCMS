@@ -1,0 +1,13 @@
+{
+  "name": "Walled garden",
+  "emblem": "/leaf sign.svg",
+  "backdrop": "/tile.svg",
+  "gate": {
+    "note": "Open at dawn",
+    "seal": "/seal.svg"
+  },
+  "wall": {
+    "note": "Built of river stone",
+    "seal": "/seal.svg"
+  }
+}
