@@ -118,9 +118,6 @@ export interface DocumentSession {
   /** The places that name a document, as the server finds them in the saved content: each field of another document that
    *  points at it. Undefined when the server cannot answer. */
   usersOf(key: string): Promise<DocumentUsageBody['places'] | undefined>;
-  /** True while the open document is not among the documents the frame's page read. It follows the page and the open
-   *  document, not an earlier decision, so a reopened draft is still marked. False while the page has not rendered. */
-  readonly offPage: ReadonlySignal<boolean>;
   /** True while the open document has a draft. Read from the draft, so a save or a discard changes it. */
   readonly dirty: ReadonlySignal<boolean>;
   /** True while the open document's draft takes it off the site. */
@@ -151,11 +148,9 @@ export interface DocumentSession {
   removed(key: string): void;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
   close(): void;
-  /** A successful render of the page read these documents. It closes nothing: a reload of a page is not a page change. */
-  pageRead(documents: readonly string[]): void;
   /** The frame shows another page. The open document closes, and an open still waiting for its answer is dropped: the
    *  drafts are kept. A document opened from the content tree (`pinned`) stays, as does everything when the bar `asked` for
-   *  this navigation itself. What the new page reads is unknown until its render. */
+   *  this navigation itself. */
   pageMoved(asked?: boolean): void;
   /** Counts the documents a page change closed, so the panel can go back to the list of the page. */
   readonly closedByPage: ReadonlySignal<number>;
@@ -205,17 +200,10 @@ export function createDocumentSession(
   const { fetchImpl, store, changed } = deps;
   const current = signal<OpenDocument | undefined>(undefined);
   const failure = signal<FailureWording | undefined>(undefined);
-  /** The documents the newest successful render of the page read; undefined before the first one of the page. */
-  const pageDocuments = signal<readonly string[] | undefined>(undefined);
   /** The key of an open still waiting for its answer, or undefined. */
   let pendingKey: string | undefined;
   /** Whether the open still waiting for its answer was opened from the content tree. */
   let pendingPinned = false;
-  const offPage = computed(() => {
-    const open = current.value;
-    const read = pageDocuments.value;
-    return open !== undefined && read !== undefined && !read.includes(open.key);
-  });
   const closedByPage = signal(0);
   const dirty = computed(() => {
     const open = current.value;
@@ -291,7 +279,6 @@ export function createDocumentSession(
     value,
     failure,
     expand,
-    offPage,
     closedByPage,
     dirty,
     removing,
@@ -322,11 +309,7 @@ export function createDocumentSession(
       pendingKey = undefined;
       current.value = undefined;
     },
-    pageRead(documents) {
-      pageDocuments.value = documents;
-    },
     pageMoved(asked = false) {
-      pageDocuments.value = undefined;
       if (asked) return;
       if (pendingKey !== undefined && !pendingPinned) {
         openSeq++;

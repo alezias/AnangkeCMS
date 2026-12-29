@@ -6,9 +6,11 @@ import {
   changesAnswerSchema,
   type DocumentBody,
   type DocumentListBody,
+  type DocumentPageBody,
   type DocumentUsageBody,
   documentAnswerSchema,
   documentListAnswerSchema,
+  documentPageAnswerSchema,
   documentUsageAnswerSchema,
   type ErrorBody,
   type ErrorCode,
@@ -209,6 +211,18 @@ export function getDocument(
     fetchImpl,
     `/api/documents?key=${encodeURIComponent(key)}`,
     editorDocumentSchema,
+  );
+}
+
+/** `GET /api/documents/page?key=`: the page of the site that shows one document, when it is known. */
+export function getDocumentPage(
+  fetchImpl: FetchLike,
+  key: string,
+): Promise<ApiResult<DocumentPageBody>> {
+  return request(
+    fetchImpl,
+    `/api/documents/page?key=${encodeURIComponent(key)}`,
+    documentPageAnswerSchema,
   );
 }
 

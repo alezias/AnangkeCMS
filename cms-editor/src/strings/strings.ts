@@ -309,8 +309,7 @@ export interface Strings {
   readonly syncedMinutes: (iso: string, timeZone?: string) => string;
   readonly neverSynced: string;
   readonly syncFailed: (line: string) => string;
-  readonly notOnThisPage: string;
-  readonly closeDocument: string;
+  readonly noPageShowsThis: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;
   /** The notice on the form of a document that another tab writes while this tab holds it dirty. */

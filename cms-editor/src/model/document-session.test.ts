@@ -801,9 +801,7 @@ describe('createDocumentSession.pageMoved', () => {
     async (key) => {
       const { session } = sessionWith(fakeFetch());
       await session.open(key);
-      session.pageRead([key]);
       session.pageMoved();
-      session.pageRead([key]);
       expect(session.current.value).toBeUndefined();
       expect(session.closedByPage.value).toBe(1);
     },
@@ -828,37 +826,20 @@ describe('createDocumentSession.pageMoved', () => {
     expect(session.closedByPage.value).toBe(0);
   });
 
-  it('keeps the open document on a navigation the bar asked for, and says so when the page does not read it', async () => {
+  it('keeps the open document on a navigation the bar asked for', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
-    session.pageRead(['blog/a']);
     session.pageMoved(true);
     expect(session.current.value?.key).toBe('blog/a');
     expect(session.closedByPage.value).toBe(0);
-    session.pageRead(['blog/other']);
-    expect(session.offPage.value).toBe(true);
-    session.pageRead(['blog/a']);
-    expect(session.offPage.value).toBe(false);
   });
 
-  it('keeps a document opened from the content tree, and says when the new page does not read it', async () => {
+  it('keeps a document opened from the content tree', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a', { pinned: true });
-    session.pageRead(['blog/a']);
-    expect(session.offPage.value).toBe(false);
     session.pageMoved();
     expect(session.current.value?.pinned).toBe(true);
     expect(session.closedByPage.value).toBe(0);
-    session.pageRead(['blog/other']);
-    expect(session.offPage.value).toBe(true);
-  });
-
-  it('makes no claim about the new page before its render', async () => {
-    const { session } = sessionWith(fakeFetch());
-    await session.open('blog/a', { pinned: true });
-    session.pageRead([]);
-    session.pageMoved();
-    expect(session.offPage.value).toBe(false);
   });
 
   it('closes a document once it is opened again from the page list', async () => {
@@ -868,29 +849,6 @@ describe('createDocumentSession.pageMoved', () => {
     expect(session.current.value?.pinned).toBeUndefined();
     session.pageMoved();
     expect(session.current.value).toBeUndefined();
-  });
-});
-
-describe('createDocumentSession.pageRead', () => {
-  it('closes nothing: a reload or a render of the same page keeps the document', async () => {
-    const { session } = sessionWith(fakeFetch());
-    await session.open('blog/a');
-    const open = session.current.value;
-    session.pageRead(['blog/other']);
-    expect(session.current.value).toBe(open);
-    expect(session.offPage.value).toBe(true);
-    session.pageRead(['blog/a']);
-    expect(session.offPage.value).toBe(false);
-  });
-
-  it('drops no open that is still waiting for its answer', async () => {
-    const { fetchImpl, release } = held();
-    const { session } = sessionWith(fetchImpl);
-    const opening = session.open('blog/a');
-    session.pageRead(['blog/other']);
-    release();
-    await opening;
-    expect(session.current.value?.key).toBe('blog/a');
   });
 });
 
@@ -924,10 +882,8 @@ describe('createDocumentSession.close', () => {
     const { session, store } = sessionWith(fakeFetch());
     await session.open('blog/a');
     session.write(['data', 'title'], 'Edited');
-    session.pageRead([]);
     session.close();
     expect(session.current.value).toBeUndefined();
-    expect(session.offPage.value).toBe(false);
     expect(store.dirtyKeys()).toEqual(['blog/a']);
   });
 
@@ -939,36 +895,25 @@ describe('createDocumentSession.close', () => {
     expect(session.current.value).toBeUndefined();
   });
 
-  it('marks a draft that is reopened from its row while the page does not read it', async () => {
+  it('keeps a draft that is reopened from its row', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
     session.write(['data', 'title'], 'Edited');
     session.pageMoved();
-    session.pageRead([]);
     await session.open('blog/a');
     expect(session.current.value?.key).toBe('blog/a');
-    expect(session.offPage.value).toBe(true);
     expect(session.dirty.value).toBe(true);
-  });
-
-  it('is not marked off the page when the page reads the document', async () => {
-    const { session } = sessionWith(fakeFetch());
-    session.pageRead(['blog/a']);
-    await session.open('blog/a');
-    expect(session.offPage.value).toBe(false);
   });
 });
 
 describe('createDocumentSession.dirty', () => {
-  it('follows the draft: clean after a discard, while the form stays off the page', async () => {
+  it('follows the draft: clean after a discard', async () => {
     const { session, store } = sessionWith(fakeFetch());
     await session.open('blog/a');
     session.write(['data', 'title'], 'Edited');
-    session.pageRead([]);
     expect(session.dirty.value).toBe(true);
     session.discarded?.('blog/a');
     store.discard('blog/a');
-    expect(session.offPage.value).toBe(true);
     expect(session.dirty.value).toBe(false);
   });
 });

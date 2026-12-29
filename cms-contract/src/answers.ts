@@ -422,8 +422,13 @@ export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;
 // `unknown`, the preview cannot tell with the build it has. A plain union: a discriminated one adds its own class of zod to
 // the editor's bundle, some 500 bytes, and takes the same answers.
 export const documentPageAnswerSchema = z.union([
-  // The path is without the site's base, as a permalink is.
-  z.object({ state: z.literal('page'), path: z.string() }),
+  // The path is without the site's base, as a permalink is. `own`: it is the document's own page, not one that only shows
+  // it or that belongs to a document that names it.
+  z.object({
+    state: z.literal('page'),
+    path: z.string(),
+    own: z.literal(true).optional(),
+  }),
   z.object({ state: z.literal('none') }),
   z.object({ state: z.literal('pending') }),
   z.object({ state: z.literal('unknown') }),

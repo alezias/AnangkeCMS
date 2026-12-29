@@ -197,9 +197,6 @@ export interface ShellDeps {
   readonly drafts?: Pick<DraftStore, 'entries'>;
   /** Makes the copies of the drafts that the preview is sent. Undefined: the drafts go as they are. */
   readonly copies?: PreviewCopies;
-  /** Called after each newest successful render, with the documents it read. A failed render, and an answer to an older
-   *  draft, do not call it. */
-  readonly pageRendered?: (documents: readonly string[]) => void;
   /** Called when a page other than the one the frame was on announces itself, so also when it then fails to render. The
    *  first page and a reload of the same page do not call it. `asked` is true when the editor asked for this page
    *  (`openPage`). */
@@ -304,6 +301,9 @@ export interface Shell {
   /** `openPage`, unless the frame is on that page, or already on its way to it: the newest page asked for is the one
    *  that loads. */
   showPage(path: string): void;
+  /** How many times the calls above, the reload apart, set the frame on its way to a page. It goes up at once, while
+   *  `view.path` waits for that page's load: who means to move the preview later reads here that another move won. */
+  navigations(): number;
 }
 
 /** The real timer: `setTimeout`, cancelled with `clearTimeout`. */
@@ -870,7 +870,6 @@ export function createShell(deps: ShellDeps): Shell {
           return;
         }
         retry.settled();
-        // The new state is computed first, and the shared state changes only after the last step that can throw.
         const placeholders = event.limits.some(isImagePlaceholderLimit);
         const nextImage: ImageState = placeholders
           ? {
@@ -879,7 +878,6 @@ export function createShell(deps: ShellDeps): Shell {
               srcs: event.placeholders,
             }
           : NO_IMAGE_STATE;
-        deps.pageRendered?.(event.documents);
         readsOfPage = event.documents;
         if (
           shownKey !== undefined &&
@@ -1346,9 +1344,12 @@ export function createShell(deps: ShellDeps): Shell {
   /** The page the frame is on, or the one it is on its way to. */
   const heading = (): string =>
     pendingPreview?.target ?? (askedForPage ? askedPath : path);
+  let navigations = 0;
+
   function followPage(target: string): void {
     if (!nodeReady || view.value.originOnly) return;
     goingBack = undefined;
+    navigations++;
     void openPreview(target, true, true);
   }
 
@@ -1497,6 +1498,7 @@ export function createShell(deps: ShellDeps): Shell {
     openPage(target) {
       if (!nodeReady || view.value.originOnly) return;
       goingBack = undefined;
+      navigations++;
       void openPreview(target, true);
     },
     followPage,
@@ -1511,6 +1513,7 @@ export function createShell(deps: ShellDeps): Shell {
           : backPageOf(wentBackTo(history, goingBack), goingBack);
       if (target === undefined) return;
       goingBack = target;
+      navigations++;
       void openPreview(target, true, true).then((result) => {
         // A page that could not be asked for is asked for again by the next press.
         if (result === 'failed' && goingBack === target) goingBack = undefined;
@@ -1520,7 +1523,9 @@ export function createShell(deps: ShellDeps): Shell {
       if (!nodeReady || view.value.originOnly || samePage(heading(), target))
         return;
       goingBack = undefined;
+      navigations++;
       void openPreview(target, true);
     },
+    navigations: () => navigations,
   };
 }

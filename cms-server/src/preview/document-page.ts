@@ -14,6 +14,8 @@ import type { AddressBook, KnownBooks } from './address-book.ts';
 /** How many pages of a route the node samples, at most: `sampleOf` in preview-render-server/src/book/address-book.ts picks them. */
 const SAMPLES = 3;
 
+type Page = Extract<DocumentPageBody, { state: 'page' }>;
+
 export interface DocumentPageInput {
   readonly key: string;
   readonly books: KnownBooks;
@@ -97,7 +99,7 @@ export async function pageOfDocument({
   referrers,
 }: DocumentPageInput): Promise<DocumentPageBody> {
   const { now, complete, searched } = books;
-  const found = (path: string): DocumentPageBody => ({
+  const found = (path: string): Page => ({
     state: 'page',
     path: withoutBase(base, path),
   });
@@ -122,7 +124,7 @@ export async function pageOfDocument({
     ];
   };
 
-  function ownPageOf(document: string): DocumentPageBody | undefined {
+  function ownPageOf(document: string): Page | undefined {
     for (const path of declaredOf(document)) {
       const address = listed.get(normalizePagePath(path));
       if (address !== undefined) return found(address);
@@ -147,7 +149,7 @@ export async function pageOfDocument({
   }
 
   const own = ownPageOf(key);
-  if (own !== undefined) return own;
+  if (own !== undefined) return { ...own, own: true };
 
   // While the pages are looked at again after a publish, the book before it still says which one shows the document.
   for (const book of [complete, searched]) {
@@ -166,7 +168,7 @@ export async function pageOfDocument({
   const [declared] = declaredOf(key);
   // No book of the document yet: its declared page opens, as it does without a book.
   if (!current && declared !== undefined)
-    return { state: 'page', path: declared };
+    return { state: 'page', path: declared, own: true };
 
   if (searched !== undefined)
     for (const referrer of await referrers()) {

@@ -130,6 +130,7 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
     followPage: vi.fn(),
     back: vi.fn(),
     draftsChanged: vi.fn(),
@@ -271,16 +272,9 @@ describe('App: the link to the document’s page', () => {
     );
     await press('#list-tab-all');
     await press('[data-tree-id="collection:blog"]');
-    await act(async () => {
-      root
-        .querySelector<HTMLElement>('[data-tree-id="document:blog/sleep"]')
-        ?.click();
-      // The preview answers first: the document is still being read.
-      view.value = { ...view.value, path: '/docs/blog/sleep' };
-      await settle();
-    });
-    await settle();
+    await press('[data-tree-id="document:blog/sleep"]');
     expect(asked()).toEqual(['/docs/blog/sleep']);
+    await goTo('/docs/blog/sleep');
     expect(link()).toBeNull();
     expect(back()?.textContent).toBe(en.contentHeading);
     // A link of the address turns the panel to By page: the back button then returns to the page that was left.
