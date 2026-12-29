@@ -187,6 +187,19 @@ describe('the panel when the frame moves to another page', () => {
 
   it('takes the preview to a page of a document opened from the content tree, and keeps it open after', async () => {
     await withEditor(async (page, previewOrigin) => {
+      // Until the preview has looked at the site's pages the answer is `pending`, and nothing moves.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(async () => {
+              const answer = await fetch(
+                '/api/documents/page?key=authors%2Fana-torres',
+              );
+              return ((await answer.json()) as { state: string }).state;
+            }),
+          { timeout: 90_000, interval: 1000 },
+        )
+        .toBe('page');
       await page.getByRole('tab', { name: 'All site content' }).click();
       await page
         .locator('[data-tree-id="collection:authors"] > .tree-row')
@@ -195,6 +208,7 @@ describe('the panel when the frame moves to another page', () => {
         .locator('[data-tree-id="document:authors/ana-torres"]')
         .click();
       await formOf(page, 'authors/ana-torres').waitFor();
+      await renderedAt(page, '/blog').waitFor({ state: 'attached' });
 
       await goTo(page, previewOrigin, '/faq');
       await browserExpect(formOf(page, 'authors/ana-torres')).toBeVisible();
