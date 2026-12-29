@@ -1763,6 +1763,18 @@ describe('a render that says which documents the page shows', () => {
     expect(body).not.toHaveProperty('probe');
   });
 
+  it('by the values of only the fields the request names', async () => {
+    const shows = async (only: unknown) => {
+      const response = await handleRender(
+        post({ documents: {}, shows: true, only }),
+        deps(),
+      );
+      return (await response.json()).shows;
+    };
+    expect(await shows({ 'quote/a': [['title']] })).toStrictEqual(['quote/a']);
+    expect(await shows({ 'quote/a': [['other']] })).toStrictEqual([]);
+  });
+
   it('not by a marker the page rejects: the field is left out and named as skipped', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const rejecting = makeDeps({

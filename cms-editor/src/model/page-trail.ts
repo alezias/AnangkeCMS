@@ -1,8 +1,12 @@
 // The address above the preview and its back arrow: the pages the preview has shown in this session, and the parts of
 // the address of the page on screen. The preview is on another origin, so the editor keeps its own list; nothing is
 // stored. Pure.
-import { withoutBase } from 'cms-contract';
-import { decodeSegment, normalizePagePath, samePage } from './page-owner.ts';
+import {
+  decodeSegment,
+  normalizePagePath,
+  samePage,
+  withoutBase,
+} from 'cms-contract';
 
 /** Paths as the preview names them, with the site's base. */
 export interface PageHistory {

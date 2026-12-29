@@ -1,7 +1,7 @@
 // The switch on top of the form between the page the person was on and the open document's own page. The filled button is
 // the page in the preview. A button that cannot act stays in the tab order (aria-disabled), so a press that starts a page
 // load does not drop the focus.
-import { samePage } from '../model/page-owner.ts';
+import { samePage } from 'cms-contract';
 import { Icon } from './icons.tsx';
 
 export interface PageSwitchProps {
