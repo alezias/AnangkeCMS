@@ -97,7 +97,7 @@ export function createAddressBook(
   const unsearched: PageSample[] = [];
   // The documents an address is about, and those a page is known to show.
   const found = new Set<string>();
-  // Whether the markers of the page in turn failed, so that it is searched for the values themselves.
+  // Whether the markers of the page in turn failed or ran out, so that it is searched for the values themselves.
   let byValues = false;
 
   const complete = () => listed === listing.length && toRender.length === 0;
@@ -194,9 +194,15 @@ export function createAddressBook(
         const shows = answer?.shows;
         if (Array.isArray(shows)) {
           const read = new Set(sample.read);
-          sample.shows = stringsOf(shows).filter((key) => read.has(key));
-          for (const key of sample.shows) found.add(key);
-        } else if (!byValues) {
+          const shown = stringsOf(shows).filter((key) => read.has(key));
+          sample.shows = [...new Set([...(sample.shows ?? []), ...shown])];
+          sample.shows.sort();
+          for (const key of shown) found.add(key);
+        }
+        const probe = answer?.probe;
+        // A render that ran out of markers says nothing of the values that got none.
+        const short = isObject(probe) && probe.capped === true;
+        if (!byValues && (short || !Array.isArray(shows))) {
           byValues = true;
           return;
         }

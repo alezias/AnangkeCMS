@@ -1,5 +1,6 @@
-// Which documents a rendered page shows. Only what is in `body` counts: its text and the addresses of its images. A
-// render with markers is searched for them. A page whose marker render fails is searched for the values themselves.
+// Which documents a rendered page shows. Only what is in `body` counts: its text, with the placeholders and the values of
+// the inputs a person reads, and the addresses of its images. A render with markers is searched for them. A page whose
+// marker render fails or runs out of markers is searched for the values themselves.
 
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import type { ProbeToken } from 'preview-protocol';
@@ -20,6 +21,23 @@ const IMAGE_ATTRIBUTES = new Map([
   ['source', ['src', 'srcset']],
   ['image', ['href']],
   ['video', ['poster']],
+]);
+
+/** The kinds of input whose value a person does not read. Any other kind, and none, is a text. */
+const UNREAD_INPUTS = new Set([
+  'hidden',
+  'password',
+  'date',
+  'month',
+  'week',
+  'time',
+  'datetime-local',
+  'range',
+  'color',
+  'checkbox',
+  'radio',
+  'file',
+  'image',
 ]);
 
 export interface ShownParts {
@@ -47,8 +65,30 @@ function addressesOf({ tagName, attrs }: Element): string[] {
   });
 }
 
+/** The values a person reads that are attributes: a placeholder, and what an input shows. */
+function wordsOf({ tagName, attrs }: Element): string[] {
+  const type = attrs.find(({ name }) => name === 'type')?.value.toLowerCase();
+  const read = tagName === 'input' && !UNREAD_INPUTS.has(type ?? 'text');
+  return attrs.flatMap(({ name, value }) =>
+    name === 'placeholder' || (read && name === 'value') ? [value] : [],
+  );
+}
+
+/** The props of an island that only the browser draws: nothing else of it is in the page. */
+function propsOf({ tagName, attrs }: Element): string[] {
+  const value = (wanted: string) =>
+    attrs.find(({ name }) => name === wanted)?.value;
+  const props = value('props');
+  return tagName === 'astro-island' &&
+    value('client') === 'only' &&
+    props !== undefined
+    ? [props]
+    : [];
+}
+
 export function shownParts(html: string): ShownParts {
   const text: string[] = [];
+  const attributes: string[] = [];
   const images: string[] = [];
   const walk = (nodes: ChildNode[]): void => {
     for (const node of nodes) {
@@ -56,7 +96,9 @@ export function shownParts(html: string): ShownParts {
         if (node.nodeName === '#text' && 'value' in node) text.push(node.value);
         continue;
       }
-      images.push(...addressesOf(node));
+      const props = propsOf(node);
+      attributes.push(...wordsOf(node), ...props);
+      images.push(...addressesOf(node), ...props);
       if (!UNSHOWN.has(node.tagName)) walk(node.childNodes);
     }
   };
@@ -70,8 +112,8 @@ export function shownParts(html: string): ShownParts {
     ),
   );
   return {
-    text: collapse(text.join('')),
-    pieces: text,
+    text: collapse([text.join(''), ...attributes].join(' ')),
+    pieces: [...text, ...attributes],
     images: unescaped(images.join(' ')),
   };
 }
@@ -90,14 +132,15 @@ export function shownByMarkers(
   return [...found].sort();
 }
 
-/** A line of Markdown as the page shows its words. */
+/** A line of Markdown as the page shows its words. Its HTML is read as the page's is: taking tags out by pattern
+ *  leaves the halves of nested ones. */
 function plainLine(line: string): string {
+  const linked = line
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
   return collapse(
-    line
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]*>/g, '')
-      .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+    shownParts(linked)
+      .text.replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
       .replace(/(?<!\\)[*_`~]/g, '')
       .replace(/\\([!-/:-@[-`{-~])/g, '$1'),
   );

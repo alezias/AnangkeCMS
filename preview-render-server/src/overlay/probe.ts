@@ -70,7 +70,8 @@ export interface ProbeSetup {
   after?: number;
   /** Whether the page's address shows the id of this document. */
   shown?: (document: string) => boolean;
-  /** True: the render keeps the site's values, and the probe only records the value of each token. */
+  /** True: the render keeps the site's values, and the probe only records the value of each token. Nothing limits how
+   *  many it records. */
   record?: boolean;
 }
 
@@ -269,9 +270,11 @@ function nextToken(
   probe: ProbeState,
   own: boolean,
 ): { id: number; token: string } | undefined {
+  // A probe that records changes nothing on the page, so it has no cap.
   if (
+    probe.values === undefined &&
     probe.next - probe.after - probe.dataTokens - probe.ownTokens >
-    PROBE_TOKEN_CAP
+      PROBE_TOKEN_CAP
   ) {
     if (!own || probe.ownTokens >= PROBE_OWN_TOKEN_CAP) {
       probe.capped = true;
@@ -618,7 +621,7 @@ export function replaceData(
         isExcluded(probe, document, path) ||
         isStaticSkip(value) ||
         isBuildTimePath(buildTime, node.path) ||
-        probe.dataTokens >= PROBE_DATA_TOKEN_CAP
+        (probe.values === undefined && probe.dataTokens >= PROBE_DATA_TOKEN_CAP)
       )
         return true;
       // The walk gives every text it does not leave alone one token.

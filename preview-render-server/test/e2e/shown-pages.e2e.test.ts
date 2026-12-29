@@ -46,6 +46,7 @@ describe('the address book of a site with documents that no address is about', (
     // The page rendered on demand lists no address, so it has no sample.
     expect([...samples.keys()].sort()).toStrictEqual([
       '/club',
+      '/club/board',
       '/club/crew',
       '/club/notes/note-1',
       '/club/notes/note-3',
@@ -65,6 +66,8 @@ describe('the address book of a site with documents that no address is about', (
       'partners/boathouse',
       'partners/lifeboat',
     ]);
+    // The island that only the browser draws has the event in its props alone.
+    expect(samples.get('/club/board')?.shows).toStrictEqual(['events/regatta']);
     // The marker render of this page fails, so the values are compared.
     expect(samples.get('/club/crew')?.shows).toStrictEqual(['people/ada']);
     // The other author writes a note that is not sampled, and nothing reads the spare blade.

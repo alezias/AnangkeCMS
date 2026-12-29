@@ -65,7 +65,64 @@ describe('shownParts', () => {
   });
 });
 
+describe('shownParts: values in attributes', () => {
+  it('takes placeholders and the values of the inputs a person reads', () => {
+    const html = page(
+      '<textarea placeholder="one"></textarea><input placeholder="two"><input value="three"><input type="SUBMIT" value="four">' +
+        '<input type="other" value="five"><a href="/six" title="seven" aria-label="eight"><img alt="nine"></a>' +
+        '<button value="ten"></button><option value="eleven"></option>',
+    );
+    expect(shownParts(html).text).toBe('one two three four five');
+  });
+
+  it.each([
+    'hidden',
+    'password',
+    'date',
+    'month',
+    'week',
+    'time',
+    'datetime-local',
+    'range',
+    'color',
+    'checkbox',
+    'radio',
+    'file',
+    'image',
+  ])('leaves out the value of an input of type %s', (type) => {
+    expect(shownParts(page(`<input type="${type}" value="word">`)).text).toBe(
+      '',
+    );
+  });
+
+  it('takes the props of an island only the browser draws, and of no other', () => {
+    const island = (client: string, word: string) =>
+      `<astro-island client="${client}" props="{&quot;t&quot;:&quot;${word}&quot;}"></astro-island>`;
+    const html = page(
+      `${island('only', 'drawn')}${island('load', 'served')}<astro-island client="only"></astro-island><div client="only" props="no"></div>`,
+    );
+    expect(shownParts(html)).toStrictEqual({
+      text: '{"t":"drawn"}',
+      pieces: ['{"t":"drawn"}'],
+      images: '{"t":"drawn"}',
+    });
+  });
+});
+
 describe('shownByMarkers', () => {
+  it('finds the markers of a placeholder, an input and the props of a browser-only island', () => {
+    const html = page(
+      '<input placeholder="a xcms1x" value="b xcms2x"><astro-island client="only" props="[&quot;xcms3x&quot;]"></astro-island>',
+    );
+    expect(
+      shownByMarkers(html, {
+        xcms1x: token('notes/a'),
+        xcms2x: token('notes/b'),
+        xcms3x: token('notes/c'),
+      }),
+    ).toStrictEqual(['notes/a', 'notes/b', 'notes/c']);
+  });
+
   it('reads the markers of neighbouring elements apart', () => {
     expect(
       shownByMarkers(page('<h1>a xcms1x</h1><p>xcms2x b</p>'), {
@@ -128,6 +185,18 @@ describe('shownByValues', () => {
     ['a quoted line', '<p>Cast off</p>', '> Cast off', 'markdown'],
     ['an escaped character', '<p>2 * 3 boats</p>', '2 \\* 3 boats', 'markdown'],
     ['a line with HTML', '<p>Cast off</p>', '<b>Cast</b> off', 'markdown'],
+    [
+      'a line with a tag inside a tag',
+      '<p>Cast <<b>b>off</b></p>',
+      'Cast <<b>b>off</b>',
+      'markdown',
+    ],
+    [
+      'a line with a script in it',
+      '<p>Cast off</p>',
+      'Cast <script>haul()</script>off',
+      'markdown',
+    ],
     [
       'a Markdown picture the build renamed',
       '<img src="/_astro/gull.Ab1.webp">',

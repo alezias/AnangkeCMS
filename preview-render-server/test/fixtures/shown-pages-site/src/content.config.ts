@@ -21,5 +21,6 @@ export const collections = {
     loader: from('notes'),
     schema: z.object({ title: z.string(), by: reference('people') }),
   }),
+  events: defineCollection({ loader: from('events'), schema: named }),
   spare: defineCollection({ loader: from('spare'), schema: named }),
 };

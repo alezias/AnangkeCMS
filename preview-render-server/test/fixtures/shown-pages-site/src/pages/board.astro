@@ -1,0 +1,12 @@
+---
+import { getEntry } from 'astro:content';
+import Board from '../components/Board.jsx';
+
+const regatta = await getEntry('events', 'regatta');
+---
+<html lang="en">
+  <head><title>Board</title></head>
+  <body>
+    <Board client:only="react" event={regatta!.data.name} />
+  </body>
+</html>

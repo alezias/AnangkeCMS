@@ -1505,6 +1505,15 @@ describe('a probe render', () => {
     ]);
   });
 
+  it('records past the token cap when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, () => probeApi.getEntry('blog', 'hello'));
+    expect(probe.capped).toBe(false);
+    expect([...probe.values!.values()]).toStrictEqual(['Hello', 'Saved body']);
+  });
+
   it('leaves a body with no plain Markdown line unmarked: no body token', async () => {
     const probe = createProbe();
     const context = createOverlayContext({

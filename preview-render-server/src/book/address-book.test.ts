@@ -344,6 +344,41 @@ describe('createAddressBook: which documents the sampled pages show', () => {
     expect(samplesOf(book)[0]?.shows).toStrictEqual(['quote/a']);
   });
 
+  it.each([
+    ['both show', ['quote/c', 'quote/a'], ['quote/a', 'quote/b', 'quote/c']],
+    ['only the markers show', undefined, ['quote/b', 'quote/c']],
+  ])(
+    'compares the values too after a render that ran out of markers: %s',
+    (_name, byValue, shows) => {
+      const { book } = rendered({
+        '/': { read: ['quote/a', 'quote/b', 'quote/c', 'quote/d'] },
+        '/pier': { read: ['quote/d'] },
+      });
+      book.done(
+        reply({
+          shows: ['quote/c', 'quote/b', 'quote/elsewhere'],
+          probe: { capped: true },
+        }),
+      );
+      expect(book.next()?.page).toBe('/');
+      expect(body(book)).toStrictEqual({ ...bare, shows: true });
+      book.done(byValue === undefined ? undefined : reply({ shows: byValue }));
+      expect(samplesOf(book)[0]?.shows).toStrictEqual(shows);
+      expect(book.next()?.page).toBe('/pier');
+      expect(body(book).probe).toBe(true);
+    },
+  );
+
+  it.each([{ capped: false }, undefined, null])(
+    'compares no values after a marker render whose probe is %j',
+    (probe) => {
+      const { book } = rendered({ '/': { read: ['quote/a'] } });
+      book.done(reply({ shows: [], probe }));
+      expect(book.next()).toBeUndefined();
+      expect(book.read().searched).toBe(true);
+    },
+  );
+
   it('leaves a page both renders of which fail without the field, and goes on', () => {
     const { book } = rendered({
       '/': { read: ['quote/a'] },

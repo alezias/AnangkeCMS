@@ -299,3 +299,16 @@ describe('proxyData in a probe that only records', () => {
     ]);
   });
 });
+
+describe('proxyData in a probe that records past the caps', () => {
+  it('records every value of a data file', () => {
+    const count = PROBE_DATA_TOKEN_CAP + 1;
+    const data = proxyData('data:many.json', {
+      list: Array.from({ length: count }, (_, i) => `item ${i}`),
+    });
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    runWithOverlay(context, () => data.list);
+    expect(probe.values!.size).toBe(count);
+  });
+});
