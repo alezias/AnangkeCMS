@@ -1095,7 +1095,9 @@ describe('the marks of the added items', () => {
     frames.length = 0;
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-    for (const layer of document.querySelectorAll('avc-new,avc-tag,avc-moved'))
+    for (const layer of document.querySelectorAll(
+      'avc-new,avc-tag,avc-moved,avc-outline',
+    ))
       layer.remove();
   });
 
@@ -1172,23 +1174,79 @@ describe('the marks of the added items', () => {
     expect(shown()).toStrictEqual(['none', 'none', 'none']);
   });
 
-  it('draws the outline and the tag over an item with something to fill in, and no tint', () => {
+  it('draws a light tint over an item with something to fill in, with its tag and no outline', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'open' })]);
     const [layer] = layers();
-    expect(geometry(layer!)).toStrictEqual(['193px', '64px']);
-    expect(layer!.getAttribute('style')).toContain('3px solid rgb(242 140 40)');
+    expect(geometry(layer!)).toStrictEqual(['200px', '50px']);
+    expect(layer!.style.border).toBe('');
+    expect(layer!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    expect(layer!.style.display).toBe('block');
     expect(layer!.textContent).toBe('New · 2 to fill in');
-    expect(layer!.style.background).toBe('');
     expect(document.querySelector('avc-moved')).toBeNull();
   });
 
-  it('draws the tag alone over an item with nothing to fill in', () => {
+  it('draws the tint and no tag over an item with nothing to fill in', () => {
     const { outline, layers } = made();
-    outline.added([spot()]);
-    expect(layers()[0]!.style.background).toBe('');
-    expect(layers()[0]!.style.borderColor).toBe('transparent');
-    expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
+    outline.added([spot({ mark: 'open', tag: undefined })]);
+    expect(layers()[0]!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    expect(layers()[0]!.style.display).toBe('block');
+    expect(layers()[0]!.textContent).toBe('');
+    expect(document.querySelector('avc-tag')).toBeNull();
+  });
+
+  it('puts the tint under the edit line and the teal box, with the corners of its item, and lets clicks through', () => {
+    const { outline, layers, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open' })]);
+    expect(layers()[0]!.style.zIndex).toBe('2147483646');
+    expect(layers()[0]!.style.pointerEvents).toBe('none');
+    expect(layers()[0]!.style.borderRadius).toBe('10px');
+    outline.show(items[1]);
+    expect(
+      document.querySelector<HTMLElement>('avc-outline')!.style.zIndex,
+    ).toBe('2147483647');
+  });
+
+  it('puts the tag on the top edge of the tint, and inside its corner when there is no room above', () => {
+    const { outline, items } = made();
+    outline.added([spot({ mark: 'open' })]);
+    const tag = document.querySelector<HTMLElement>('avc-new avc-tag')!;
+    expect(tag.style.left).toBe('0px');
+    expect(tag.style.top).toBe('auto');
+    expect(tag.style.bottom).toBe('calc(100% + 0px)');
+    items[1]!.setAttribute('data-top', '10');
+    outline.added([spot({ mark: 'open' })]);
+    const inside = document.querySelector<HTMLElement>('avc-new avc-tag')!;
+    expect(inside.style.left).toBe('0px');
+    expect(inside.style.top).toBe('0px');
+    expect(inside.style.bottom).toBe('auto');
+  });
+
+  it('tints each of two new items side by side, with the tag of the one that is to fill in', () => {
+    const { outline, layers } = made();
+    outline.added([
+      spot({ mark: 'open' }),
+      spot({ mark: 'open', own: FIRST, other: SECOND, tag: undefined }),
+    ]);
+    expect(layers().map(geometry)).toStrictEqual([
+      ['200px', '50px'],
+      ['100px', '50px'],
+    ]);
+    expect(layers().map((layer) => layer.textContent)).toStrictEqual([
+      'New · 2 to fill in',
+      '',
+    ]);
+  });
+
+  it('takes the corners of the item for the tint of its arrival, and hides it once the item is gone', () => {
+    const { outline, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    expect(tints()[0]!.style.borderRadius).toBe('10px');
+    items[1]!.remove();
+    frames.at(-1)!(0);
+    expect(tints()[0]!.style.display).toBe('none');
   });
 
   it.each([
@@ -1198,6 +1256,7 @@ describe('the marks of the added items', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'line', under })]);
     expect(geometry(layers()[0]!)).toStrictEqual([top, '5px']);
+    expect(layers()[0]!.style.borderRadius).toBe('3px');
     expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
   });
 
@@ -1275,7 +1334,7 @@ describe('the marks of the added items', () => {
       expect(layers().map((layer) => layer.textContent)).toStrictEqual([
         'New · 2 to fill in',
       ]);
-      expect(geometry(layers()[0]!)).toStrictEqual(['193px', '64px']);
+      expect(geometry(layers()[0]!)).toStrictEqual(['200px', '50px']);
       expect(reveal.mock.calls).toStrictEqual([
         [document.querySelectorAll('dt')[1], window],
       ]);
