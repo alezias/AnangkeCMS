@@ -6001,16 +6001,27 @@ describe('what the site refuses of a draft is held back from the preview', () =>
 
 describe('the pages shown, the back arrow and a link of the address', () => {
   /** A started shell on the home page, with a way to announce a page of the frame. */
-  async function onHome() {
+  async function onHome(refused: () => boolean = () => false) {
     const pageChanged = vi.fn<(asked: boolean) => void>();
-    const h = harness({ status: statusBody('ready'), pageChanged });
+    let status: unknown = statusBody('ready');
+    const answered = standardReplies(() => status);
+    const h = harness({
+      replies: (url) =>
+        refused() && url.startsWith('/api/preview-url')
+          ? { status: 500, body: {} }
+          : answered(url),
+      pageChanged,
+    });
+    const setStatus = (next: unknown) => {
+      status = next;
+    };
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     const send = (data: unknown) =>
       h.deliver({ source: h.frame, origin: ORIGIN, data });
     const arrive = (path: string) => send(readyOf(path));
     arrive('/');
-    return { h, pageChanged, send, arrive };
+    return { h, pageChanged, send, arrive, setStatus };
   }
 
   const trailOf = (h: Harness) => h.shell.view.value.history?.trail;
@@ -6069,19 +6080,62 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     expect(trailOf(h)).toStrictEqual(['/']);
   });
 
-  it.each<[string, (shell: Shell) => void]>([
-    ['Reload', (shell) => shell.reload()],
-    ['a page asked for', (shell) => shell.openPage('/c')],
-    ['a page shown', (shell) => shell.showPage('/c')],
-    ['a link of the address', (shell) => shell.followPage('/c')],
-  ])('waits for no page back once %s takes its place', async (_name, move) => {
+  it.each<[string, (shell: Shell) => void, string]>([
+    ['Reload', (shell) => shell.reload(), '/'],
+    ['a page asked for', (shell) => shell.openPage('/c'), '/a'],
+    ['a page shown', (shell) => shell.showPage('/c'), '/a'],
+    ['a link of the address', (shell) => shell.followPage('/c'), '/a'],
+  ])(
+    'waits for no page back once %s takes its place',
+    async (_name, move, next) => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      h.shell.back();
+      move(h.shell);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe(next));
+    },
+  );
+
+  it.each(['the page gone back to redirects', 'a link clicked wins'])(
+    'goes on from the page that arrived when %s',
+    async () => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      arrive('/b');
+      h.shell.back();
+      await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+      arrive('/x');
+      expect(trailOf(h)).toStrictEqual(['/', '/a', '/b', '/x']);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/b'));
+    },
+  );
+
+  it('gets past a page that sends the preview back to the page it was leaving', async () => {
     const { h, arrive } = await onHome();
     arrive('/a');
+    arrive('/b');
     h.shell.back();
-    move(h.shell);
-    arrive('/c');
-    arrive('/');
-    expect(trailOf(h)).toStrictEqual(['/', '/a', '/c', '/']);
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive('/b');
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/']));
+  });
+
+  it('asks again for a page back that could not be asked for', async () => {
+    let refused = false;
+    const { h, arrive } = await onHome(() => refused);
+    arrive('/a');
+    arrive('/b');
+    refused = true;
+    h.shell.back();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.message?.level).toBe('error'),
+    );
+    refused = false;
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/a']));
   });
 
   it('waits for no page back that shows no page any more', async () => {
@@ -6147,9 +6201,9 @@ describe('the pages shown, the back arrow and a link of the address', () => {
   });
 
   it('asks for no page while the node is not ready', async () => {
-    const { h, arrive } = await onHome();
+    const { h, arrive, setStatus } = await onHome();
     arrive('/a');
-    h.setStatus(statusBody('starting'));
+    setStatus(statusBody('starting'));
     await vi.waitFor(() => {
       h.fireTimers();
       expect(h.shell.view.value.frameText).toBeDefined();

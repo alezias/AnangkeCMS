@@ -1214,6 +1214,23 @@ describe('the address above the preview', () => {
     expect(onPage).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['the keyboard', true, [[{ block: 'nearest', inline: 'nearest' }]]],
+    ['a press of the pointer', false, []],
+  ])(
+    'brings a link whole into view when %s gives it the focus',
+    (_name, keyboard, calls) => {
+      const { root } = mount(EMPTY, { address: { parts, onPage: vi.fn() } });
+      const link = buttonNamed(root, 'blog');
+      const scroll = vi.fn();
+      link.scrollIntoView = scroll;
+      link.matches = ((selector: string) =>
+        keyboard && selector === ':focus-visible') as typeof link.matches;
+      link.dispatchEvent(new FocusEvent('focus'));
+      expect(scroll.mock.calls).toStrictEqual(calls);
+    },
+  );
+
   it('draws no address before the first page', () => {
     expect(mount(EMPTY).root.querySelector('.page-trail')).toBeNull();
   });

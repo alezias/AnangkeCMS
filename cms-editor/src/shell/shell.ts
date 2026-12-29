@@ -770,6 +770,15 @@ export function createShell(deps: ShellDeps): Shell {
         if (goingBack !== undefined && samePage(goingBack, event.path)) {
           history = wentBackTo(history, goingBack);
           goingBack = undefined;
+        } else if (
+          goingBack !== undefined &&
+          otherPage &&
+          !stepsAfter(history, goingBack).some((step) =>
+            samePage(step, event.path),
+          )
+        ) {
+          // It led elsewhere, or another move won. A step on the way back, or the page being left, can still arrive.
+          goingBack = undefined;
         }
         update({
           path: event.path,
@@ -1326,6 +1335,10 @@ export function createShell(deps: ShellDeps): Shell {
     });
   }
 
+  /** The pages listed after the one being gone back to. */
+  const stepsAfter = (history: PageHistory, target: string) =>
+    history.trail.slice(wentBackTo(history, target).trail.length);
+
   /** The page the frame is on, or the one it is on its way to. */
   const heading = (): string =>
     pendingPreview?.target ?? (askedForPage ? askedPath : path);
@@ -1485,15 +1498,19 @@ export function createShell(deps: ShellDeps): Shell {
     followPage,
     back() {
       const { history } = view.peek();
-      if (!nodeReady || history === undefined) return;
-      // A second press before the first page arrives goes one step further.
-      const target = backPageOf(
-        goingBack === undefined ? history : wentBackTo(history, goingBack),
-        heading(),
-      );
+      if (!nodeReady || view.value.originOnly || history === undefined) return;
+      // A second press goes one step further than the page still being gone to: one that has not arrived, or that sent
+      // the preview back to the page it was leaving.
+      const target =
+        goingBack === undefined
+          ? backPageOf(history, heading())
+          : backPageOf(wentBackTo(history, goingBack), goingBack);
       if (target === undefined) return;
-      followPage(target);
       goingBack = target;
+      void openPreview(target, true, true).then((result) => {
+        // A page that could not be asked for is asked for again by the next press.
+        if (result === 'failed' && goingBack === target) goingBack = undefined;
+      });
     },
     showPage(target) {
       if (!nodeReady || view.value.originOnly || samePage(heading(), target))

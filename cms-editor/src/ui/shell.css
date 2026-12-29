@@ -876,13 +876,20 @@ button > svg {
 .trail-middle {
   flex: 0 1000 auto;
   min-width: 2rem;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
 }
 
-/* A part that has the focus is shown whole: the last part is cut meanwhile. */
+/* While a part between has the focus, the last part gives way first. Where that is not enough the parts between are
+   still cut, and scroll to the focused one, so nothing spills past the group. */
 .trail-middle:focus-within {
-  flex-shrink: 0;
+  flex-shrink: 1;
+  /* Scrollable only meanwhile: once the focus leaves, the cut address starts at its beginning again. */
+  overflow: hidden;
+}
+
+.trail-middle:focus-within + .trail-last {
+  flex-shrink: 1000;
 }
 
 .trail-last {

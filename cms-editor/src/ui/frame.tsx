@@ -156,6 +156,13 @@ function PageAddress({
         type="button"
         class="trail-link"
         aria-disabled={disabled ? 'true' : undefined}
+        // A link reached with the keyboard is shown from end to end. Not after a press: it would move from under the
+        // pointer.
+        onFocus={(event) => {
+          const button = event.currentTarget;
+          if (button.matches(':focus-visible'))
+            button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }}
         onClick={() => {
           if (!disabled) onPage(page);
         }}
