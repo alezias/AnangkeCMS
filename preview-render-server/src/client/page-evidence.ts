@@ -13,6 +13,7 @@ import {
   resolveLocator,
   samePath,
   shownHash,
+  showsValue,
 } from './locate.ts';
 import {
   type Evidence,
@@ -27,6 +28,8 @@ export interface Positions {
   located: ReadonlyMap<string, LocatedField>;
   /** Whether an element still shows what was located there. */
   trusted(element: Element, locator: Locator, token: ProbeToken): boolean;
+  /** The field's value now, when it was edited after the probe ran; else undefined. */
+  edited?(token: ProbeToken): unknown;
   /** The field that a `data-cms` mark names. */
   marked?(mark: string): Field | undefined;
 }
@@ -65,13 +68,16 @@ function textFinder(
   };
 }
 
-/** Finds the elements with a position's tag name and landmark that show what the probe had there. The elements of a tag
- *  are read once per kind. */
+/** Finds the elements with a position's tag name and landmark that show what the field says now: what the probe had
+ *  there, or for an edited field its new value. For the probe's words the elements of a tag are read once per kind. */
 function twinFinder(
   all: () => readonly Element[],
-): (kind: ProbeKind, locator: Locator) => readonly Element[] {
+): (kind: ProbeKind, locator: Locator, value: unknown) => readonly Element[] {
   const read = new Map<string, Map<number, Element[]>>();
-  return (kind, { tagName, words, landmark }) => {
+  const asProbed = (
+    kind: ProbeKind,
+    { tagName, words }: Locator,
+  ): readonly Element[] => {
     const key = `${kind}:${tagName}`;
     let byWords = read.get(key);
     if (!byWords) {
@@ -82,13 +88,24 @@ function twinFinder(
           push(byWords, shownHash(element, kind), element);
     }
     // A position that showed no text has no words, and no element is kept under none.
+    return byWords.get(words as number) ?? [];
+  };
+  return (kind, locator, value) => {
+    const shows = (element: Element): boolean =>
+      value === undefined
+        ? shownHash(element, kind) === locator.words
+        : showsValue(element, kind, value);
+    const candidates =
+      value === undefined
+        ? asProbed(kind, locator)
+        : all().filter(
+            (element) => element.tagName === locator.tagName && shows(element),
+          );
     // As `textFinder` does, a wrapper is not taken for another element that shows the text of one in it.
-    return (byWords.get(words as number) ?? []).filter(
+    return candidates.filter(
       (element) =>
-        landmarkOf(element) === landmark &&
-        !Array.from(element.children).some(
-          (child) => shownHash(child, kind) === words,
-        ),
+        landmarkOf(element) === locator.landmark &&
+        !Array.from(element.children).some(shows),
     );
   };
 }
@@ -118,7 +135,7 @@ function isUnused(holder: Element, win: Window): boolean {
 /** The evidence that a page holds, by the positions of its last marker render. */
 export function evidenceOf(
   doc: Document,
-  { tokens, located, trusted, marked }: Positions,
+  { tokens, located, trusted, edited, marked }: Positions,
 ): Required<Pick<PageContent, 'evidence' | 'doubted' | 'head' | 'markdown'>> & {
   bodies: Body[];
 } {
@@ -128,7 +145,11 @@ export function evidenceOf(
   const markdown = new Set<string>();
   const bodies: Body[] = [];
   /** The text positions that no longer hold, beside one of their token that does: each is looked for on its own. */
-  const lost: (Field & { kind: ProbeKind; locator: Locator })[] = [];
+  const lost: (Field & {
+    kind: ProbeKind;
+    locator: Locator;
+    value: unknown;
+  })[] = [];
   let elements: Element[] | undefined;
   const all = (): Element[] =>
     (elements ??= Array.from(doc.body.getElementsByTagName('*')));
@@ -170,12 +191,14 @@ export function evidenceOf(
       });
     }
     if (kind !== 'string' && kind !== 'link') continue;
+    const value = edited?.(entry);
     // Positions come in page order: a lost one can stand before the one that holds.
     if (foundText)
       for (const locator of lostTexts)
-        lost.push({ document, path, kind, locator });
-    // A text that is on the page once is found wherever it stands.
-    if (found) continue;
+        lost.push({ document, path, kind, locator, value });
+    // A text that is on the page once is found wherever it stands. The probe's text of an edited field is old, and
+    // another element can show it now.
+    if (found || value !== undefined) continue;
     const [element, other] = find(shown);
     if (element && !other)
       evidence.push({
@@ -195,9 +218,9 @@ export function evidenceOf(
   // A template that compares a value draws another shape around one place in the marker render, and leaves the others
   // as they are.
   const twinsOf = twinFinder(all);
-  for (const { document, path, kind, locator } of lost) {
+  for (const { document, path, kind, locator, value } of lost) {
     // An element where a marker's text holds is that position's place in the marker render, so not the lost one.
-    const [element, other] = twinsOf(kind, locator).filter(
+    const [element, other] = twinsOf(kind, locator, value).filter(
       (twin) =>
         !evidence.some(
           (one) =>

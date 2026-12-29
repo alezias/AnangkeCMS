@@ -470,6 +470,69 @@ describe('evidenceOf', () => {
       ]);
     });
 
+    describe('of a field that was edited after the probe', () => {
+      /** The page after the edit, with the probe's marker render of the old value. `name` is what the field says now. */
+      const afterEdit = (page: string, name: unknown, marked = MARKED) =>
+        compared(page, marked, undefined, {
+          edited: ({ path }) => (path[0] === 'name' ? name : undefined),
+        });
+      const NOW = '<nav><span id="crumb">Osprey</span></nav>';
+
+      it('is found by the new text, and not where the old one stands', () => {
+        const found = afterEdit(
+          `${NOW}<main><div><h1 id="title">Osprey</h1></div><h1>Heron</h1><b>Osprey</b></main><footer><h1>Osprey</h1></footer>`,
+          'Osprey',
+          MARKED.replace(
+            '</main>',
+            '<h1>Heron</h1><b>Osprey</b></main><footer><h1>Osprey</h1></footer>',
+          ),
+        );
+        expect(shownOf(found)).toEqual([
+          ['crumb', false],
+          ['title', true],
+        ]);
+      });
+
+      it('takes the element in a wrapper that shows the new text, and not the wrapper', () => {
+        const found = afterEdit(
+          `${NOW}<main><div><div><h1 id="title">Osprey</h1></div></div></main>`.replace(
+            /h1/g,
+            'div',
+          ),
+          'Osprey',
+          MARKED.replace(/h1/g, 'div'),
+        );
+        expect(shownOf(found)).toEqual([
+          ['crumb', false],
+          ['title', true],
+        ]);
+      });
+
+      it.each([
+        [
+          'two elements show the new value',
+          '<h1>Osprey</h1><h1>Osprey</h1>',
+          'Osprey',
+        ],
+        ['it is empty now', '<h1></h1>', ''],
+        ['only the old text stands there', '<h1>Heron</h1>', 'Osprey'],
+      ])('is not found when %s', (_, main, name) => {
+        expect(shownOf(afterEdit(`${NOW}<main>${main}</main>`, name))).toEqual([
+          ['crumb', false],
+        ]);
+      });
+
+      it('is not looked for by its old text when no position holds', () => {
+        const marked =
+          '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+        const page = '<main><b id="other">Heron</b></main>';
+        expect(shownOf(afterEdit(page, 'Osprey', marked))).toEqual([]);
+        expect(shownOf(afterEdit(page, undefined, marked))).toEqual([
+          ['other', true],
+        ]);
+      });
+    });
+
     it('takes no element that shows the field already', () => {
       const marked =
         '<body><nav><span>xcms1x Heron</span></nav><main><div><span>xcms1x Heron</span><p>xcms2x Main</p></div></main></body>';

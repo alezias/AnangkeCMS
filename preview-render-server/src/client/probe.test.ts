@@ -7111,6 +7111,62 @@ describe('startProbe: the highlight', () => {
     expect(outlined.made).toBe(1);
   });
 
+  describe('for a place that the marker render does not have where the page has it', () => {
+    // The template draws the line under the heading only for some values, and a marker changes what it decides.
+    const MARKED =
+      '<nav><b>xcms1x Heron</b></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main>';
+    const page = (crumb: string, heading: string) =>
+      `<nav><b>${crumb}</b></nav><main><h1>${heading}</h1></main>`;
+    const answer = () =>
+      answerWith(
+        MARKED,
+        { xcms1x: titleToken(['title']), xcms2x: titleToken(['mooring']) },
+        undefined,
+        {},
+        'blog/a',
+      );
+
+    /** The element shown for the title, after a probe with one draft and then a render of another. */
+    async function shownFor(
+      before: Record<string, unknown>,
+      after: Record<string, unknown>,
+      body: string,
+    ): Promise<Element | undefined> {
+      outlined.calls.length = 0;
+      const h = setup();
+      h.fetch.mockResolvedValue(answer());
+      document.body.innerHTML = body.replaceAll('Osprey', 'Heron');
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: before, media: {} });
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      document.body.innerHTML = body;
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: after, media: {} });
+      return (await highlight(h, editing(['title'])))?.[0] as Element;
+    }
+
+    it('looks for it by what the field says now, once that was edited', async () => {
+      const element = await shownFor(
+        { 'blog/a': { title: 'Heron', mooring: 'Main' } },
+        { 'blog/a': { title: 'Osprey', mooring: 'Main' } },
+        page('Osprey', 'Osprey'),
+      );
+      expect(element).toBe(select('h1'));
+    });
+
+    it('looks for a field that was not edited by the text of the probe', async () => {
+      // The page writes the value its own way, and no position holds.
+      const drafts = { 'blog/a': { title: 'heron-1', mooring: 'Main' } };
+      const element = await shownFor(
+        drafts,
+        drafts,
+        '<main><div><h1>Heron</h1></div></main>',
+      );
+      expect(element).toBe(select('h1'));
+    });
+  });
+
   it('shows the text of a value that an attribute before it repeats', async () => {
     outlined.calls.length = 0;
     const h = setup();
