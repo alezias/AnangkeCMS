@@ -122,7 +122,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     raised from 1511 for the blocks of a body that its outline goes round).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 15204 B gzipped (measured 14904 B;
+    first page that takes them, stays under 15319 B gzipped (measured 15019 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
@@ -135,9 +135,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     styles and links after the other children, read once for each pass, and
     from 14422 for looking for each lost text position on its own, from
     14955 for looking for that position of an edited field by its new value, and
-    from 15085 to 15204 for the blocks of a body that the outline is given, and
-    a scroll that waits for them, 119 B on top of the 14785 B of origin/main
-    then).
+    from 15085 to 15204 for the blocks of a body that the outline is given, with
+    a scroll that waits for them, and
+    from 15204 to 15319 for naming a card only from an element that holds it and
+    none of its siblings, and ordering the documents met at one element, 115 B on
+    top of the 14904 B of origin/main then).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
@@ -153,7 +155,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 144100 B, budget 144400 B), because the browser downloads the
+    budget (measured 144239 B, budget 144539 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -436,6 +438,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was set to 144400 B, the measured size plus 300 B, for the rule that an optional
     public image may be empty: the form's mark and the preview's count of it both use
     `refusesEmptyText`: 110 B on top of the 143990 B of origin/main then.
+    It was set to 144539 B, the measured size plus 300 B, for the places a click
+    on a chosen item is about: the other entries of a collection left out unless
+    one is the closest to the click, then that one alone, and the field named also
+    when one place is left: 139 B on top of the 144100 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
