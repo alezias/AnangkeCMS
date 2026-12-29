@@ -40,15 +40,21 @@ const PROBE_TAG = Symbol.for('preview-render-server.probe');
  *  of the built renderer, which would show the saved body. */
 export const PROBED = Symbol.for('preview-render-server.probed');
 
-/** ImageMetadata the probe tagged: its `src` carries the token as a fragment. */
+/** ImageMetadata the probe tagged: its `src` carries the token as a fragment. That of an SVG is a component too. */
 export type TaggedProbeImage = ImageMetadata & { [PROBE_TAG]: true };
 
 /** Whether a value is a probe-tagged image. */
 export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
   return (
-    typeof value === 'object' &&
-    value !== null &&
+    isObjectOrFunction(value) &&
     (value as Record<symbol, unknown>)[PROBE_TAG] === true
+  );
+}
+
+/** Astro gives an SVG as a component: a function that holds the metadata. */
+function isObjectOrFunction(value: unknown): value is object {
+  return (
+    typeof value === 'function' || (typeof value === 'object' && value !== null)
   );
 }
 
@@ -263,10 +269,29 @@ function isObject(value: unknown): value is Obj {
 
 function isImageMetadata(value: unknown): value is ImageMetadata {
   return (
-    typeof value === 'object' &&
-    value !== null &&
+    isObjectOrFunction(value) &&
     typeof (value as { src?: unknown }).src === 'string'
   );
+}
+
+/** A tagged copy of an image, whose `src` is `src`. The image itself is shared with the site's pages, so it is never
+ *  changed. The copy of a component stays one, with every property of Astro's on it. */
+function taggedImage(image: ImageMetadata, src: string): TaggedProbeImage {
+  if (typeof image !== 'function')
+    return { ...(image as ImageMetadata), src, [PROBE_TAG]: true };
+  const component = image as unknown as (...args: unknown[]) => unknown;
+  const copy = (...args: unknown[]) => component(...args);
+  const toJSON = (image as { toJSON?: () => object }).toJSON;
+  Object.defineProperties(copy, {
+    ...Object.getOwnPropertyDescriptors(component),
+    src: { value: src, enumerable: true, configurable: true },
+    [PROBE_TAG]: { value: true, enumerable: true },
+    // An island's props are written through this, which must give the token too.
+    ...(toJSON !== undefined && {
+      toJSON: { value: () => ({ ...toJSON(), src }) },
+    }),
+  });
+  return copy as unknown as TaggedProbeImage;
 }
 
 /** The next id and its token, or undefined past the cap (which is then set). An `own` value has a few more. */
@@ -829,7 +854,7 @@ function walk(
       if (!isImageMetadata(value)) return value;
       const token = allocate(probe, target, path, 'image', value.src);
       if (token === undefined) return value;
-      return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
+      return taggedImage(value, `${value.src}#${token}`);
     }
     case 'list': {
       if (!Array.isArray(value)) return value;

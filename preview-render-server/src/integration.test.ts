@@ -1,10 +1,11 @@
 import fs, { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { stringify } from 'devalue';
-import { bundleJsonSchema, SCHEMA_VERSION } from 'preview-contract';
+import { bundleJsonSchema, revisionOf, SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { type Plugin, parseAst } from 'vite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,13 +39,20 @@ import type { ResolvedSiteConfig } from './types.ts';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-integration-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-// The Astro the site resolves, as the integration is given it. Its package folder is never read here: the hooks these
-// tests run record its version and do not link it (the link is made at build start, which these tests do not run).
+// The Astro the site resolves, as the integration is given it. The setup reads its package folder only to check the
+// pictures under src/; the link to it is made at build start, which these tests do not run.
 const siteAstro: SiteAstro = {
-  packageRoot: path.join(tmp, 'site-astro'),
+  packageRoot: path.dirname(
+    createRequire(import.meta.url).resolve('astro/package.json'),
+  ),
   entry: path.join(tmp, 'site-astro', 'index.js'),
   version: '7.3.1',
 };
+
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpVfwAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 // A tiny site on disk: two regions and some images.
 const root = path.join(tmp, 'site');
@@ -64,7 +72,9 @@ for (const file of [
   'src/content/authors/ana.json',
 ]) {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-  fs.writeFileSync(path.join(root, file), '');
+  // The pictures are real ones, of one pixel: the setup leaves out a file that Astro cannot read.
+  const picture = /\.(png|jpg|webp)$/i.test(file);
+  fs.writeFileSync(path.join(root, file), picture ? PIXEL : '');
 }
 
 const site: ResolvedSiteConfig = {
@@ -717,11 +727,12 @@ describe('previewRenderServer hooks', () => {
   it('lists the images under src/ in path order, relative to the site root', () => {
     const integration = hooksOf(hookSite);
     integration['astro:build:done']!({ logger: { warn: vi.fn() } });
-    // The fixture images are empty files, so they share the hash of "".
+    // The fixture images hold the same bytes, so they share a hash.
+    const hash = revisionOf(PIXEL);
     expect(manifest('images.json')).toEqual([
-      { path: 'src/assets/nested/c.webp', hash: 'e3b0c44298fc1c14' },
-      { path: 'src/content/assets/a.png', hash: 'e3b0c44298fc1c14' },
-      { path: 'src/content/assets/b.JPG', hash: 'e3b0c44298fc1c14' },
+      { path: 'src/assets/nested/c.webp', hash },
+      { path: 'src/content/assets/a.png', hash },
+      { path: 'src/content/assets/b.JPG', hash },
     ]);
   });
 
@@ -1146,7 +1157,7 @@ describe('findAstroConfig', () => {
 });
 
 describe('findImages details', () => {
-  it.each(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'])(
+  it.each(['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'tiff', 'apng'])(
     'finds .%s in any case',
     (ext) => {
       const dir = path.join(tmp, `images-${ext}`);
@@ -1165,7 +1176,7 @@ describe('findImages details', () => {
     const dir = path.join(tmp, 'images-skip');
     fs.mkdirSync(path.join(dir, 'folder.png'), { recursive: true });
     for (const file of [
-      'a.svg',
+      'a.tif',
       'b.bmp',
       'c.png.txt',
       'png',
@@ -1182,6 +1193,129 @@ describe('findImages details', () => {
     fs.mkdirSync(path.join(dir, 'a/b'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'a/b/c.png'), '');
     expect(findImages(dir)).toEqual([path.join(dir, 'a/b/c.png')]);
+  });
+});
+
+describe('the pictures a build imports', () => {
+  const SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"></svg>';
+  const SPRITE = '<svg xmlns="http://www.w3.org/2000/svg"><symbol/></svg>';
+
+  const siteWith = (files: Record<string, string | Buffer>) => {
+    const root = path.join(tmp, `pictures-${extraCount++}`);
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), text);
+    }
+    return root;
+  };
+  const imagesOf = (manifestDir: string) =>
+    (
+      JSON.parse(
+        fs.readFileSync(path.join(manifestDir, 'images.json'), 'utf8'),
+      ) as Array<{ path: string }>
+    ).map((record) => record.path);
+  /** Runs a build's hooks around the content store `store`, when there is one. */
+  const built = async (root: string, store?: Map<string, unknown>) => {
+    const out = outputs();
+    const cacheDir = path.join(out.manifestDir, '..', 'cache');
+    if (store !== undefined) {
+      fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(cacheDir, 'data-store.json'),
+        stringify(store),
+      );
+    }
+    const hooks = previewRenderServer({ ...site, ...out, root }, siteAstro)
+      .hooks as unknown as Record<string, Hook>;
+    hooks['astro:config:done']!({
+      config: {
+        cacheDir: pathToFileURL(`${cacheDir}/`),
+        base: '/',
+        trailingSlash: 'ignore',
+      },
+    });
+    const warn = vi.fn();
+    await hooks['astro:build:start']!({ logger: { warn } });
+    hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
+    return { images: imagesOf(out.manifestDir), warn };
+  };
+
+  it('takes every other picture, and of the SVGs those an entry or its body names', async () => {
+    const root = siteWith({
+      'src/assets/by-data.svg': SVG,
+      'src/assets/by body.svg': SVG,
+      'src/assets/spare.svg': SVG,
+      'src/assets/spare.png': PIXEL,
+    });
+    const { images } = await built(
+      root,
+      new Map([
+        [
+          'notes',
+          new Map([
+            [
+              'one',
+              {
+                id: 'one',
+                data: { seal: '__ASTRO_IMAGE_../../assets/by-data.svg' },
+                body: '![seal](../../assets/by%20body.svg)',
+              },
+            ],
+          ]),
+        ],
+      ]),
+    );
+    expect(images).toStrictEqual([
+      'src/assets/by body.svg',
+      'src/assets/by-data.svg',
+      'src/assets/spare.png',
+    ]);
+  });
+
+  it('takes every SVG when the site has collections and no content store', async () => {
+    const root = siteWith({
+      'src/content.config.ts': 'export const collections = {};',
+      'src/assets/spare.svg': SVG,
+    });
+    expect((await built(root)).images).toStrictEqual(['src/assets/spare.svg']);
+  });
+
+  it('reads the data files, and names once a picture Astro cannot read, only when content names it', async () => {
+    const root = siteWith({
+      'src/pages/index.astro':
+        "---\nimport data from '../data/site.json';\nimport loose from '../data/loose.json';\n---\n",
+      'src/data/site.json': JSON.stringify({
+        badge: '../assets/badge.svg',
+        legend: '../assets/sprite.svg',
+      }),
+      // Not JSON: its text is read as it is.
+      'src/data/loose.json': '// ../assets/loose.svg',
+      'src/assets/badge.svg': SVG,
+      'src/assets/loose.svg': SVG,
+      'src/assets/sprite.svg': SPRITE,
+      'src/assets/unnamed-sprite.svg': SPRITE,
+    });
+    const out = outputs();
+    const { hooks, plugins } = await runSetup({ ...site, ...out, root });
+    const warn = vi.fn();
+    await hooks['astro:build:start']!({ logger: { warn } });
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        '"src/assets/sprite.svg" is left out of the preview: Astro cannot read it as a picture',
+      ],
+    ]);
+    const module = hook(
+      plugins.find(
+        (plugin) => plugin.name === 'preview-render-server:regions',
+      )!,
+      'load',
+    ).call({}, RESOLVED_ID) as string;
+    expect(
+      [...module.matchAll(/"(src\/assets\/[^"]+)": image\d/g)]
+        .map((match) => match[1])
+        .sort(),
+    ).toStrictEqual(['src/assets/badge.svg', 'src/assets/loose.svg']);
   });
 });
 
@@ -2042,12 +2176,12 @@ describe('previewRenderServer build hooks', () => {
     });
     fs.mkdirSync(path.join(outDir, 'server'), { recursive: true });
     fs.writeFileSync(path.join(outDir, 'server', 'old.mjs'), 'old');
-    hooks['astro:build:start']!({});
+    await hooks['astro:build:start']!({});
     // Only the link to the site's Astro is left in the folder (its test is below).
     expect(fs.readdirSync(outDir)).toEqual(['node_modules']);
   });
 
-  it("links the site's astro into the bundle folder at build start, after the clear-out", () => {
+  it("links the site's astro into the bundle folder at build start, after the clear-out", async () => {
     const base = path.join(tmp, `link-hook-${extraCount++}`);
     const outDir = path.join(base, 'site');
     const packageRoot = path.join(base, 'site-astro');
@@ -2055,14 +2189,15 @@ describe('previewRenderServer build hooks', () => {
     fs.writeFileSync(path.join(outDir, 'server', 'old.mjs'), 'old');
     fs.mkdirSync(packageRoot, { recursive: true });
     const hooks = previewRenderServer(
-      { ...site, outDir },
+      // A site with no picture: the Astro here has nothing to check one with.
+      { ...site, root: base, outDir },
       {
         packageRoot,
         entry: path.join(packageRoot, 'index.js'),
         version: '7.3.1',
       },
     ).hooks as unknown as Record<string, (options: object) => unknown>;
-    hooks['astro:build:start']!({});
+    await hooks['astro:build:start']!({});
     expect(fs.readdirSync(outDir)).toEqual(['node_modules']);
     expect(fs.realpathSync(path.join(outDir, 'node_modules', 'astro'))).toBe(
       fs.realpathSync(packageRoot),

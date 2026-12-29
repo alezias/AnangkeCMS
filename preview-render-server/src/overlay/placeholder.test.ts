@@ -55,6 +55,18 @@ describe('placeholderOf', () => {
     ).toBe(small);
   });
 
+  it.each(['svg', 'tiff', 'apng'])(
+    'never takes a %s, however small it is',
+    (format) => {
+      const small = { ...image(1, 1), format } as ImageMetadata;
+      const only = image(40, 30);
+      expect(
+        placeholderOf({ 'src/assets/a': small, 'src/assets/b.png': only }),
+      ).toBe(only);
+      expect(placeholderOf({ 'src/assets/a': small })).toBeUndefined();
+    },
+  );
+
   it('keeps the first path in order on a tie', () => {
     const later = image(10, 20);
     const first = image(20, 10);

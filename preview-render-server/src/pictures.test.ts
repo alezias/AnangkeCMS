@@ -1,0 +1,203 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  loadPictureCheck,
+  namedFiles,
+  PICTURE_EXTENSIONS,
+  unreadablePictures,
+} from './pictures.ts';
+
+const astroRoot = path.dirname(
+  createRequire(import.meta.url).resolve('astro/package.json'),
+);
+
+/** The 60 by 40 TIFF of the pictures fixture. */
+const tiff = () =>
+  fs.readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      '../test/fixtures/picture-site/src/assets/survey.tiff',
+    ),
+  );
+
+const svg = (attributes: string, inner = '') =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${inner}</svg>`,
+  );
+
+let dir: string;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-pictures-'));
+});
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('PICTURE_EXTENSIONS', () => {
+  it('is the list of the types Astro accepts in image(), with the dot', async () => {
+    const consts = (await import(
+      pathToFileURL(path.join(astroRoot, 'dist/assets/consts.js')).href
+    )) as { VALID_INPUT_FORMATS: string[] };
+    expect([...PICTURE_EXTENSIONS].sort()).toStrictEqual(
+      consts.VALID_INPUT_FORMATS.map((format) => `.${format}`).sort(),
+    );
+  });
+});
+
+describe('namedFiles', () => {
+  const logo = 'C:/site/src/assets/logo.svg';
+  const spaced = 'C:/site/src/assets/My Logo.svg';
+
+  it.each([
+    ['its name alone', 'logo.svg'],
+    ['a path to it', '__ASTRO_IMAGE_../../assets/logo.svg'],
+    ['another folder, since only the name counts', '/elsewhere/logo.svg'],
+    ['another case', 'LOGO.SVG'],
+    ['a Markdown picture', 'Text ![a](./logo.svg "t") more.'],
+    ['an escaped letter', 'assets/l%6Fgo.svg'],
+    ['a suffix', 'logo.svg?v=2#mark'],
+    ['a second place in the text', 'a.svg and logo.svg'],
+    ['a longer name, which costs one picture more', 'the-logo.svg'],
+  ])('finds a file by %s', (_case, text) => {
+    expect(namedFiles([logo], text)).toStrictEqual(new Set([logo]));
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['another name', 'logos.svg'],
+    ['the name with no extension', 'logo'],
+    ['another extension', 'logo.png'],
+    ['the end of the name only', 'go.svg'],
+  ])('finds no file in %s', (_case, text) => {
+    expect(namedFiles([logo], text)).toStrictEqual(new Set());
+  });
+
+  it.each(['My Logo.svg', 'assets/My%20Logo.svg', 'assets/my%20logo.svg'])(
+    'finds a name with a space written as %s',
+    (text) => {
+      expect(namedFiles([spaced], text)).toStrictEqual(new Set([spaced]));
+    },
+  );
+
+  it('keeps a name that holds escapes, or a run of them that is no text', () => {
+    const files = ['a%20b.svg', '50%ff.svg'];
+    expect(namedFiles(files, ['a%20b.svg', '50%ff.svg'])).toStrictEqual(
+      new Set(files),
+    );
+  });
+
+  it('finds a name written with the accent apart or joined', () => {
+    const file = 'caf\u00e9.svg';
+    expect(namedFiles([file], 'cafe\u0301.svg')).toStrictEqual(new Set([file]));
+  });
+
+  it('looks at any depth, in lists, maps, sets, URLs and keys, past a value that holds itself', () => {
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => `${n}.svg`);
+    const loop: Record<string, unknown> = { deep: [{ 'g.svg': 1 }] };
+    loop.self = loop;
+    expect(
+      namedFiles(files, [
+        { one: ['a.svg'] },
+        new Map([['b.svg', 'c.svg']]),
+        new Set(['d.svg']),
+        new URL('https://example.test/e.svg'),
+        ['x', ['f.svg']],
+        loop,
+        3,
+        null,
+        undefined,
+      ]),
+    ).toStrictEqual(new Set(files));
+  });
+
+  it('gives every file of one name, and each of two names', () => {
+    const files = ['a/logo.svg', 'b/logo.svg', 'b/x.svg'];
+    expect(namedFiles(files, 'logo.svg x.svg')).toStrictEqual(new Set(files));
+  });
+});
+
+describe('loadPictureCheck', () => {
+  it.each([
+    ['logo.svg', svg('viewBox="0 0 40 20"')],
+    ['logo.SVG', svg('width="40" height="20"')],
+    ['scan.tiff', tiff()],
+  ])('accepts %s', async (name, bytes) => {
+    const check = await loadPictureCheck(astroRoot);
+    await expect(check(name, bytes)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    [
+      'a sprite with no viewBox',
+      'sprite.svg',
+      svg('', '<symbol id="a" viewBox="0 0 1 1"/>'),
+    ],
+    ['a size in per cent', 'wide.svg', svg('width="100%" height="100%"')],
+    ['a viewBox with commas', 'commas.svg', svg('viewBox="0,0,40,20"')],
+    [
+      'an svg element inside another root',
+      'wrapped.svg',
+      Buffer.from('<x><svg width="4" height="2"></svg></x>'),
+    ],
+    ['text with a picture name', 'broken.png', Buffer.from('not a picture')],
+    ['an empty file', 'empty.png', Buffer.alloc(0)],
+  ])('refuses %s', async (_case, name, bytes) => {
+    const check = await loadPictureCheck(astroRoot);
+    await expect(check(name, bytes)).rejects.toThrow();
+  });
+
+  it('reads an svg as a component only under the exact extension Astro does that for', async () => {
+    const check = await loadPictureCheck(astroRoot);
+    const wrapped = Buffer.from('<x><svg width="4" height="2"></svg></x>');
+    await expect(check('wrapped.SVG', wrapped)).resolves.toBeUndefined();
+  });
+
+  it('gives an svg to the site optimizer, and refuses the file it throws on', async () => {
+    const optimize = vi.fn(async () => {
+      throw new Error('cannot optimize');
+    });
+    const check = await loadPictureCheck(astroRoot, {
+      name: 'fails',
+      optimize,
+    });
+    await expect(check('logo.svg', svg('viewBox="0 0 4 2"'))).rejects.toThrow();
+    expect(optimize).toHaveBeenCalledOnce();
+  });
+
+  it('rejects when the folder is not an Astro that has the check, so no picture is judged', async () => {
+    await expect(loadPictureCheck(dir)).rejects.toThrow();
+  });
+});
+
+describe('unreadablePictures', () => {
+  it('gives the files the check rejects, in the order given, each read whole', async () => {
+    const files = ['a.png', 'b.png', 'c.png'].map((name) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, `bytes of ${name}`);
+      return file;
+    });
+    const seen: string[] = [];
+    const rejected = await unreadablePictures(files, async (file, bytes) => {
+      seen.push(bytes.toString());
+      if (!file.endsWith('b.png')) throw new Error('no');
+    });
+    expect(rejected).toStrictEqual([files[0], files[2]]);
+    expect(seen).toStrictEqual([
+      'bytes of a.png',
+      'bytes of b.png',
+      'bytes of c.png',
+    ]);
+  });
+
+  it('rejects for a file it cannot open, which is no verdict on the picture', async () => {
+    const check = vi.fn(async () => {});
+    await expect(
+      unreadablePictures([path.join(dir, 'gone.png')], check),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(check).not.toHaveBeenCalled();
+  });
+});

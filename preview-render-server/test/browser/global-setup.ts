@@ -1,6 +1,6 @@
 // Builds the browser suite's site (site.config.ts) and starts its server; the
-// harness page and the iframe's preview both come from these. A second server
-// runs the fixture served under a base, for the spec of the base.
+// harness page and the iframe's preview both come from these. Two more servers
+// run fixtures: one served under a base, and one whose pictures are SVG and TIFF.
 import type { TestProject } from 'vitest/node';
 import {
   type PreviewServer,
@@ -12,11 +12,13 @@ declare module 'vitest' {
   export interface ProvidedContext {
     baseUrl: string;
     baseSiteUrl: string;
+    pictureSiteUrl: string;
   }
 }
 
 let preview: PreviewServer | undefined;
 let baseSite: PreviewServer | undefined;
+let pictureSite: PreviewServer | undefined;
 
 export async function setup(project: TestProject) {
   // The harness page is an editor for this node: its origin is the only one the bridge accepts.
@@ -37,9 +39,15 @@ export async function setup(project: TestProject) {
     { PREVIEW_EDITOR_ORIGINS: HARNESS_ORIGIN },
   );
   project.provide('baseSiteUrl', baseSite.baseUrl);
+  pictureSite = await startPreviewServer(
+    'test/fixtures/picture-site/site.config.ts',
+    { PREVIEW_EDITOR_ORIGINS: HARNESS_ORIGIN },
+  );
+  project.provide('pictureSiteUrl', pictureSite.baseUrl);
 }
 
 export async function teardown() {
   await preview?.stop();
   await baseSite?.stop();
+  await pictureSite?.stop();
 }

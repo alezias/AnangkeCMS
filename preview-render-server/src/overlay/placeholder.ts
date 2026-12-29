@@ -3,14 +3,19 @@
 import type { ImageMetadata } from 'astro';
 import type { OverlayContext } from './context.ts';
 
-/** The bundle's smallest image by its area; on a tie, the first path in order. Undefined when the bundle has no image. */
+/** The formats no placeholder takes: an SVG is a component, which a copy of its metadata is not; browsers do not show a
+ *  TIFF; and Astro's `<Image>` refuses an APNG. */
+const NOT_A_PLACEHOLDER: ReadonlySet<string> = new Set(['svg', 'tiff', 'apng']);
+
+/** The bundle's smallest image by its area; on a tie, the first path in order. Undefined when the bundle has none that
+ *  can stand in. */
 export function placeholderOf(
   images: Readonly<Record<string, ImageMetadata>>,
 ): ImageMetadata | undefined {
   let smallest: ImageMetadata | undefined;
   for (const path of Object.keys(images).sort()) {
     const image = images[path];
-    if (image === undefined) continue;
+    if (image === undefined || NOT_A_PLACEHOLDER.has(image.format)) continue;
     if (
       smallest === undefined ||
       image.width * image.height < smallest.width * smallest.height
