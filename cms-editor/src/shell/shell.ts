@@ -36,6 +36,14 @@ import type { PageHover } from '../model/hover-name.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { samePage } from '../model/page-owner.ts';
+import {
+  backPageOf,
+  NO_HISTORY,
+  type PageHistory,
+  pageGoneFrom,
+  pageShownIn,
+  wentBackTo,
+} from '../model/page-trail.ts';
 import type { FieldPath } from '../model/paths.ts';
 import type { PreviewCopies } from '../model/preview-copy.ts';
 import { rowNameOf } from '../model/row-title.ts';
@@ -84,6 +92,8 @@ export interface ShellView {
   readonly loading: boolean;
   /** The page the frame showed last, from its `preview:ready`. */
   readonly path: string | undefined;
+  /** The pages the preview has shown, for the address above it and its back arrow. Absent before the first page. */
+  readonly history?: PageHistory | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
   /** The documents the newest successful render of the page the frame is on read. Unlike `documents`, it starts empty when the
@@ -282,6 +292,11 @@ export interface Shell {
   reload(): void;
   /** Loads a path of the site in the frame, as a link click would: the page's own load resets what belongs to the old page. */
   openPage(path: string): void;
+  /** Loads a path of the site as a move of the person's own, as a link of the page does: the open document closes unless
+   *  it was opened from All site content. */
+  followPage(path: string): void;
+  /** The back arrow: `followPage` of the page shown before this one, when there is one. */
+  back(): void;
   /** `openPage`, unless the frame is on that page, or already on its way to it: the newest page asked for is the one
    *  that loads. */
   showPage(path: string): void;
@@ -403,6 +418,8 @@ export function createShell(deps: ShellDeps): Shell {
   let askedForPage = false;
   /** The page last asked for, while `askedForPage` holds. */
   let askedPath = '';
+  /** True when that page was asked for as a move of the person's own: it closes what a link of the page closes. */
+  let askedAsLink = false;
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -726,7 +743,8 @@ export function createShell(deps: ShellDeps): Shell {
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         const otherPage = event.path !== path;
-        if (otherPage && pageAnnounced) deps.pageChanged?.(askedForPage);
+        if (otherPage && pageAnnounced)
+          deps.pageChanged?.(askedForPage && !askedAsLink);
         pageAnnounced = true;
         askedForPage = false;
         if (otherPage) {
@@ -747,6 +765,7 @@ export function createShell(deps: ShellDeps): Shell {
           !otherPage && view.peek().renderFailure !== undefined;
         update({
           path: event.path,
+          history: pageShownIn(view.peek().history ?? NO_HISTORY, event.path),
           noPage: false,
           unanswered: false,
           loading: false,
@@ -935,7 +954,7 @@ export function createShell(deps: ShellDeps): Shell {
   /** Takes the view to a page with no bridge: it holds nothing of the page before it. */
   function leavePage(address: string): void {
     const otherPage = address !== path;
-    const asked = askedForPage;
+    const asked = askedForPage && !askedAsLink;
     askedForPage = false;
     if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
     pageAnnounced = true;
@@ -966,6 +985,9 @@ export function createShell(deps: ShellDeps): Shell {
   /** The frame is on an address that shows no page. */
   function showNoPage(address: string): void {
     frameAnswered();
+    const { history } = view.peek();
+    if (history !== undefined)
+      update({ history: pageGoneFrom(history, address) });
     // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
     if (address === path && view.peek().pageMissing) {
       askedForPage = false;
@@ -1177,6 +1199,7 @@ export function createShell(deps: ShellDeps): Shell {
   async function openPreview(
     target: string = path,
     asked = false,
+    asLink = false,
   ): Promise<'applied' | 'failed' | 'stale'> {
     // The turn starts here, before any read, so that a press shows it at once.
     update({ loading: true });
@@ -1215,6 +1238,7 @@ export function createShell(deps: ShellDeps): Shell {
     awaitingLoad = true;
     watch.answered();
     askedForPage = asked;
+    askedAsLink = asLink;
     askedPath = target;
     frameBundleId = request.bundleId;
     update({
@@ -1289,6 +1313,14 @@ export function createShell(deps: ShellDeps): Shell {
     void openPreview().then((result) => {
       if (result === 'failed') frameAsked = false;
     });
+  }
+
+  /** The page the frame is on, or the one it is on its way to. */
+  const heading = (): string =>
+    pendingPreview?.target ?? (askedForPage ? askedPath : path);
+  function followPage(target: string): void {
+    if (!nodeReady || view.value.originOnly) return;
+    void openPreview(target, true, true);
   }
 
   return {
@@ -1436,10 +1468,17 @@ export function createShell(deps: ShellDeps): Shell {
       if (!nodeReady || view.value.originOnly) return;
       void openPreview(target, true);
     },
+    followPage,
+    back() {
+      const { history } = view.peek();
+      if (!nodeReady || history === undefined) return;
+      const target = backPageOf(history, heading());
+      if (target === undefined) return;
+      update({ history: wentBackTo(history, target) });
+      followPage(target);
+    },
     showPage(target) {
-      const heading =
-        pendingPreview?.target ?? (askedForPage ? askedPath : path);
-      if (!nodeReady || view.value.originOnly || samePage(heading, target))
+      if (!nodeReady || view.value.originOnly || samePage(heading(), target))
         return;
       void openPreview(target, true);
     },

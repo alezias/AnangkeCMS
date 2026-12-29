@@ -14,6 +14,7 @@ const SHAPES = {
   fit: () => (
     <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
   ),
+  back: () => <path d="M19 12H5M11 6l-6 6 6 6" />,
   reload: () => <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />,
   monitor: () => (
     <>

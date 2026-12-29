@@ -145,6 +145,8 @@ function mount(
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
