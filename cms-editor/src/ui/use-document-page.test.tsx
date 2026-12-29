@@ -24,7 +24,11 @@ function requestOf(...answers: ApiResult<DocumentPageBody>[]) {
   return vi.fn<DocumentPageRequest>(async () => answers.shift() ?? failed);
 }
 
-const open = (key: string, generation: number) => ({ key, generation });
+const open = (key: string, opened: number, generation = opened) => ({
+  key,
+  opened,
+  generation,
+});
 
 function mount() {
   const onFirst = vi.fn();
@@ -76,6 +80,18 @@ describe('useDocumentPage', () => {
     expect(request.mock.calls).toStrictEqual([['crew/ana']]);
     expect(probe.onFirst.mock.calls).toStrictEqual([[PAGE]]);
     expect(probe.text()).toBe(JSON.stringify(PAGE));
+  });
+
+  it('keeps the answer while the form of one open is drawn again, and asks for another open', async () => {
+    const request = requestOf(ok(PAGE), ok({ state: 'none' }));
+    const probe = mount();
+    await probe.draw(request, open('crew/ana', 1, 1));
+    await probe.draw(request, open('crew/ana', 1, 2));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(probe.text()).toBe(JSON.stringify(PAGE));
+    await probe.draw(request, open('crew/ana', 2, 3));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(probe.text()).toBe(JSON.stringify({ state: 'none' }));
   });
 
   it('asks again while the answer is pending, through a failed request, and tells only the first answer', async () => {

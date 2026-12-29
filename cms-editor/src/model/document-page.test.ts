@@ -46,18 +46,16 @@ describe('isLocated', () => {
 describe('pageToShow', () => {
   const ask = (overrides: Partial<Parameters<typeof pageToShow>[0]>) =>
     pageToShow({
-      key: 'crew/ana',
       opened: 'content',
       page: '/crew',
+      own: false,
       current: '/about',
-      named: new Map(),
-      permalinks: new Map(),
       shows: false,
       ...overrides,
     });
 
   it('stays on the page it is on', () => {
-    expect(ask({ current: '/crew/' })).toBeUndefined();
+    expect(ask({ current: '/crew/', own: true })).toBeUndefined();
   });
 
   it.each(['content', 'elsewhere'] as const)(
@@ -74,15 +72,10 @@ describe('pageToShow', () => {
     },
   );
 
-  it.each([
-    ['the settings file names', { named: new Map([['/crew', 'crew/ana']]) }],
-    ['its permalink gives', { permalinks: new Map([['crew', '/crew']]) }],
-    ['the names of a fixed page give', { key: 'pages/crew' }],
-  ])(
-    'goes from All site content to the page %s, also from a page that shows it',
-    (_name, own) => {
-      expect(ask({ ...own, shows: true })).toBe('/crew');
-      expect(ask({ ...own, shows: true, opened: 'elsewhere' })).toBeUndefined();
-    },
-  );
+  it('goes from All site content to a page of its own, also from a page that shows it', () => {
+    expect(ask({ own: true, shows: true })).toBe('/crew');
+    expect(
+      ask({ own: true, shows: true, opened: 'elsewhere' }),
+    ).toBeUndefined();
+  });
 });

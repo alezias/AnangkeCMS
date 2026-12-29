@@ -118,16 +118,21 @@ describe('a document opened from All site content', () => {
       await openFromContent(page, 'authors', 'authors/ana-torres');
       await renderedAt(page, '/blog').waitFor({ state: 'attached' });
 
-      await openFromContent(
-        page,
-        'data:src/config',
-        'data:src/config/theme.json',
-      );
+      await openFromContent(page, 'authors', 'authors/kofi-mensah');
       await page.getByRole('heading', { name: NONE }).waitFor();
       await browserExpect(renderedAt(page, '/blog')).toBeAttached();
       await browserExpect(
         page.getByRole('button', { name: 'Close', exact: true }),
       ).toHaveCount(0);
+
+      // A data file that no page shows says that other pages use it, and not also that none shows it.
+      await openFromContent(
+        page,
+        'data:src/config',
+        'data:src/config/theme.json',
+      );
+      await page.locator('.doc-chip').waitFor();
+      await browserExpect(page.getByText(NONE)).toHaveCount(0);
     });
   }, 240_000);
 });

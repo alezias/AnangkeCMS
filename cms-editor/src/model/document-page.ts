@@ -1,8 +1,7 @@
 // Where the preview goes when a document opens, from the server's answer about the document's page. Paths are without the
 // site's base. Pure.
-import { ownDocumentOf, samePage } from 'cms-contract';
+import { samePage } from 'cms-contract';
 import type { ShownFields } from './field-map.ts';
-import { ownPagePathOf } from './page-memory.ts';
 
 /** How a document was opened: from All site content, or from anywhere else that is not the page itself or its list. */
 export type OpenedFrom = 'content' | 'elsewhere';
@@ -36,29 +35,23 @@ export function pageShows(
 }
 
 /**
- * The page to take the preview to when a document opened, or undefined to stay. `page` is the document's page. From All
- * site content a document goes to a page of its own; any other stays on a page that shows it.
+ * The page to take the preview to when a document opened, or undefined to stay. `page` is the document's page and `own`
+ * whether it is its own. From All site content a document goes to a page of its own; any other stays on a page that shows
+ * it.
  */
 export function pageToShow({
-  key,
   opened,
   page,
+  own,
   current,
-  named,
-  permalinks,
   shows,
 }: {
-  readonly key: string;
   readonly opened: OpenedFrom;
   readonly page: string;
+  readonly own: boolean;
   readonly current: string;
-  readonly named: ReadonlyMap<string, string>;
-  readonly permalinks: ReadonlyMap<string, string>;
   readonly shows: boolean;
 }): string | undefined {
   if (samePage(page, current)) return undefined;
-  const own =
-    ownPagePathOf(key, named, permalinks) !== undefined ||
-    ownDocumentOf(page, [key], permalinks) === key;
   return (opened === 'content' && own) || !shows ? page : undefined;
 }

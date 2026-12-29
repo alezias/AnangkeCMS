@@ -173,6 +173,8 @@ const PAGES = {
   // The permalink is of a route rendered on demand, which no book lists.
   'events/regatta': '/live/regatta',
 };
+/** Those whose page is their own, not one that shows them or that belongs to a document that names them. */
+const OWN = new Set(['home/-index', 'notes/note-2', 'events/regatta']);
 const NO_PAGE = [
   // Hidden: its page reads it and does not draw it.
   'partners/quiet',
@@ -200,7 +202,7 @@ describe('GET /api/documents/page with the real preview node', () => {
     for (const [key, page] of Object.entries(PAGES))
       expect([key, await pageOf(key)]).toStrictEqual([
         key,
-        { state: 'page', path: page },
+        { state: 'page', path: page, ...(OWN.has(key) && { own: true }) },
       ]);
     // The site has a route rendered on demand, whose pages the book does not list. Without it, no page is none.
     const listedOnly = path.join(workDir, 'listed-only');
@@ -234,7 +236,7 @@ describe('GET /api/documents/page with the real preview node', () => {
     for (const [key, page] of Object.entries(PAGES))
       expect([key, await pageOf(key, 'club-2')]).toStrictEqual([
         key,
-        { state: 'page', path: page },
+        { state: 'page', path: page, ...(OWN.has(key) && { own: true }) },
       ]);
     for (const key of NO_PAGE)
       expect([key, await pageOf(key, 'club-2')]).toStrictEqual([

@@ -78,11 +78,13 @@ function mount(
     evidence,
     frameText,
     store = createDraftStore(),
+    shared = false,
   }: {
     reads?: readonly string[];
     evidence?: ShownFields;
     frameText?: string;
     store?: DraftStore;
+    shared?: boolean;
   } = {},
 ) {
   const view = signal<ShellView>({ ...VIEW, pageReads: reads, frameText });
@@ -129,6 +131,9 @@ function mount(
       strings={en}
       siteName={signal('Acme')}
       base={signal('/docs/')}
+      entries={signal(
+        new Map(shared ? [['crew', { name: 'crew', shared: true }]] : []),
+      )}
       contentTree={{
         readSchema: async () => ({
           ok: true,
@@ -186,6 +191,41 @@ describe('App: the page of an open document', () => {
     expect(app.showPage.mock.calls).toStrictEqual([['/docs/crew']]);
     expect(app.line()).toBeUndefined();
   });
+
+  it('goes to its own page, as the server says, from a page that shows it', async () => {
+    const app = mount(answering({ ...PAGE, own: true }), {
+      reads: ['crew/ana'],
+    });
+    await app.openFromContent();
+    expect(app.showPage.mock.calls).toStrictEqual([['/docs/crew']]);
+  });
+
+  it.each(['discard alone', 'discard and its Undo'])(
+    'moves nothing again after a %s, and keeps the link',
+    async (what) => {
+      const store = createDraftStore();
+      const request = answering(PAGE);
+      const app = mount(request, { store });
+      await app.openFromContent();
+      await app.moveTo('/docs/crew');
+      await app.moveTo('/docs/about');
+      await act(async () => {
+        app.session.write(['name'], 'Edited');
+      });
+      await act(async () => {
+        app.session.discarded?.('crew/ana');
+        const dropped = store.discard('crew/ana');
+        if (what === 'discard and its Undo') {
+          store.reinstate(dropped);
+          app.session.reinstated?.('crew/ana');
+        }
+      });
+      await settle();
+      expect(app.showPage.mock.calls).toStrictEqual([['/docs/crew']]);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(app.root.querySelector('.see-page-end button')).not.toBeNull();
+    },
+  );
 
   it('stays on a page that reads it', async () => {
     const app = mount(answering(PAGE), { reads: ['crew/ana'] });
@@ -273,6 +313,13 @@ describe('App: the page of an open document', () => {
       expect(app.showPage).not.toHaveBeenCalled();
     },
   );
+
+  it('does not say it beside the chip of a document that other pages use', async () => {
+    const app = mount(answering({ state: 'none' }), { shared: true });
+    await app.openFromContent();
+    expect(app.root.querySelector('.doc-chip')).not.toBeNull();
+    expect(app.line()).toBeUndefined();
+  });
 
   it('says it for none also while the page on screen reads the document', async () => {
     const app = mount(answering({ state: 'none' }), { reads: ['crew/ana'] });

@@ -983,21 +983,21 @@ export function App({
     if (
       openNow === undefined ||
       move === undefined ||
-      move.at !== openNow.opened ||
-      shell.view.peek().frameText !== undefined
+      move.at !== openNow.opened
     )
       return;
+    // The first answer of an open decides for good: no later one moves anything.
+    moving.current = undefined;
+    if (shell.view.peek().frameText !== undefined) return;
     const { key } = openNow;
-    const own = ownPagePathOf(key, namedPages, permalinkMap);
     // With no answer, a document opened from All site content still goes to the page the site declares for it.
-    const page =
-      answer === undefined
-        ? move.how === 'content'
-          ? own
-          : undefined
-        : answer.state === 'page'
-          ? answer.path
-          : undefined;
+    const declared =
+      answer === undefined && move.how === 'content'
+        ? ownPagePathOf(key, namedPages, permalinkMap)
+        : undefined;
+    const page = answer?.state === 'page' ? answer.path : declared;
+    const own =
+      answer === undefined || (answer.state === 'page' && answer.own === true);
     const path = shell.view.peek().path;
     const current =
       path === undefined ? undefined : withoutBase(base?.value, path);
@@ -1007,12 +1007,10 @@ export function App({
       current === undefined
         ? page
         : pageToShow({
-            key,
             opened: move.how,
             page,
+            own,
             current,
-            named: namedPages,
-            permalinks: permalinkMap,
             shows: pageShows(
               key,
               shell.evidence.peek(),
@@ -1408,6 +1406,8 @@ export function App({
                 onOpenPlace={openPlace}
                 noPage={
                   found?.state === 'none' &&
+                  // Not beside the chip that says other pages use it.
+                  !openShared &&
                   !isLocated(openKey ?? '', shell.evidence.value)
                 }
                 errors={view.draftErrors}
