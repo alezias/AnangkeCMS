@@ -73,6 +73,7 @@ function shellOf(view: ShellView): Shell {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
     followPage: vi.fn(),
     back: vi.fn(),
     draftsChanged: vi.fn(),

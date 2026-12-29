@@ -89,6 +89,7 @@ function mount(
 ) {
   const view = signal<ShellView>({ ...VIEW, pageReads: reads, frameText });
   const showPage = vi.fn();
+  let navigations = 0;
   const shell = {
     view,
     imageState: signal(NO_IMAGE_STATE),
@@ -99,6 +100,7 @@ function mount(
     renderFailed: signal([]),
     failedPages: signal(new Map()),
     showPage,
+    navigations: () => navigations,
     openPage: vi.fn(),
     followPage: vi.fn(),
     back: vi.fn(),
@@ -178,7 +180,20 @@ function mount(
     });
   };
   const line = () => root.querySelector('.no-page')?.textContent;
-  return { root, showPage, session, press, openFromContent, moveTo, line };
+  /** The person asks for a page: the frame has not loaded it, so the view still has the page it was on. */
+  const navigate = () => {
+    navigations++;
+  };
+  return {
+    root,
+    showPage,
+    session,
+    press,
+    openFromContent,
+    moveTo,
+    navigate,
+    line,
+  };
 }
 
 const answering = (body: DocumentPageBody) =>
@@ -248,21 +263,25 @@ describe('App: the page of an open document', () => {
     );
   });
 
-  it('stays where the person went while the answer was on its way', async () => {
-    let answer: () => void = () => undefined;
-    const app = mount(
-      vi.fn<DocumentPageRequest>(
-        () =>
-          new Promise((done) => {
-            answer = () => done({ ok: true, body: PAGE });
-          }),
-      ),
-    );
-    await app.openFromContent();
-    await app.moveTo('/docs/news');
-    await act(async () => answer());
-    expect(app.showPage).not.toHaveBeenCalled();
-  });
+  it.each(['has loaded', 'is still loading'])(
+    'stays where the person went while the answer was on its way, a page that %s',
+    async (page) => {
+      let answer: () => void = () => undefined;
+      const app = mount(
+        vi.fn<DocumentPageRequest>(
+          () =>
+            new Promise((done) => {
+              answer = () => done({ ok: true, body: PAGE });
+            }),
+        ),
+      );
+      await app.openFromContent();
+      if (page === 'has loaded') await app.moveTo('/docs/news');
+      else app.navigate();
+      await act(async () => answer());
+      expect(app.showPage).not.toHaveBeenCalled();
+    },
+  );
 
   it('offers a page that is found late, and does not go there', async () => {
     const answers: DocumentPageBody[] = [{ state: 'pending' }, PAGE];

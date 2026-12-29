@@ -4708,6 +4708,22 @@ describe('the shell and a page change', () => {
     expect(urlCalls(h)).toHaveLength(2);
   });
 
+  it('counts each page asked for, at once, and not a reload or a page it is already on its way to', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    send(ready('/blog/b'));
+    h.shell.reload();
+    h.shell.showPage('/blog/b');
+    expect(h.shell.navigations()).toBe(0);
+    h.shell.back();
+    h.shell.openPage('/blog/c');
+    h.shell.followPage('/blog/d');
+    h.shell.showPage('/blog/e');
+    h.shell.showPage('/blog/e');
+    expect(h.shell.navigations()).toBe(4);
+    expect(h.shell.view.value.path).toBe('/blog/b');
+  });
+
   it('loads the newest page asked for, also when it is the one the frame is still on', async () => {
     const { h, send } = await started();
     send(ready('/blog/a'));

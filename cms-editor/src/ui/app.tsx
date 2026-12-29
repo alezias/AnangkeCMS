@@ -281,11 +281,13 @@ export function App({
   const openedFrom = useRef<string | undefined>(undefined);
   // The page the person was on while the document is open: the back button returns there.
   const pageMemory = useRef<PageMemory | undefined>(undefined);
-  /** The last open that may move the preview: its number, how it was made and the page the preview was on. */
+  /** The last open that may move the preview: its number, how it was made, the page the preview was on and the pages
+   *  asked for by then. */
   const moving = useRef<{
     at: number;
     how: OpenedFrom;
     page: string | undefined;
+    navigations: number;
   }>(undefined);
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
@@ -1002,7 +1004,9 @@ export function App({
     const current =
       path === undefined ? undefined : withoutBase(base?.value, path);
     // The person went to another page while the answer was on its way: they stay there.
-    if (page === undefined || current !== move.page) return;
+    const wentElsewhere =
+      current !== move.page || shell.navigations() !== move.navigations;
+    if (page === undefined || wentElsewhere) return;
     const to =
       current === undefined
         ? page
@@ -1162,7 +1166,12 @@ export function App({
   };
   /** Says that the open just started may take the preview to its document's page, once the server names it. */
   const mayMove = (how: OpenedFrom): void => {
-    moving.current = { at: session.openCount(), how, page: sitePath };
+    moving.current = {
+      at: session.openCount(),
+      how,
+      page: sitePath,
+      navigations: shell.navigations(),
+    };
   };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
