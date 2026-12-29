@@ -1426,3 +1426,293 @@ describe('the marks of the added items', () => {
     expect(tints()).toHaveLength(0);
   });
 });
+
+describe('createOutline: the box of a body', () => {
+  const frames: FrameRequestCallback[] = [];
+  let time = 0;
+
+  afterEach(() => {
+    frames.length = 0;
+    time = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    for (const layer of document.querySelectorAll('avc-outline,avc-hover'))
+      layer.remove();
+  });
+
+  /** An outline over a body whose blocks say their own rectangle, with the flashes recorded on the element each ran on. */
+  function made(reduced = false) {
+    withLayout();
+    vi.useFakeTimers();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
+      frames.push(frame),
+    );
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: reduced,
+    } as MediaQueryList);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(800);
+    vi.spyOn(window.performance, 'now').mockImplementation(() => time);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const [left, top, right, bottom] = (
+          this.getAttribute('data-box') ?? '0 0 0 0'
+        )
+          .split(' ')
+          .map(Number) as [number, number, number, number];
+        return { left, top, right, bottom } as DOMRect;
+      },
+    );
+    const flashed: Element[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element) {
+      flashed.push(this);
+    }) as never;
+    document.body.innerHTML =
+      '<p data-box="40 100 300 120">One</p><h5 data-box="20 140 200 160">Two</h5><p data-box="40 180 500 220">Three</p>';
+    const blocks = () => [...document.body.children] as Element[];
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+      elementAt,
+    );
+    const show = (why?: 'field' | 'positions', parts = blocks()): void => {
+      outline.show(parts[0], why, undefined, false, parts);
+    };
+    const drawn = () => document.querySelector<HTMLElement>('avc-outline')!;
+    const geometry = (element: HTMLElement = drawn()): string[] => {
+      const { display, left, top, width, height } = element.style;
+      return [display, left, top, width, height];
+    };
+    const fills = () => [...drawn().querySelectorAll<HTMLElement>('avc-flash')];
+    /** The text of each block that a fill lies over, by where the fill is. */
+    const filled = () =>
+      fills().map((fill) => {
+        const top = Number.parseFloat(fill.style.top) + 93;
+        return blocks().find(
+          (one) => one.getBoundingClientRect().top - 3 === top,
+        )?.textContent;
+      });
+    const later = () => {
+      time += 1500;
+    };
+    return {
+      outline,
+      show,
+      blocks,
+      drawn,
+      geometry,
+      fills,
+      filled,
+      flashed,
+      later,
+    };
+  }
+
+  it('goes from the first block to the last, round their own boxes', () => {
+    const { show, geometry } = made();
+    show('field');
+    expect(geometry()).toEqual(['block', '13px', '93px', '494px', '134px']);
+  });
+
+  it('leaves a block with no size out of the box', () => {
+    const { show, geometry, blocks } = made();
+    blocks()[2]!.setAttribute('data-box', '0 0 0 0');
+    show('field');
+    expect(geometry()).toEqual(['block', '13px', '93px', '294px', '74px']);
+  });
+
+  it('cuts the box to the panel that scrolls the blocks', () => {
+    const { show, geometry } = made();
+    const panel = document.createElement('div');
+    panel.style.overflowX = 'auto';
+    panel.style.overflowY = 'auto';
+    panel.setAttribute('data-box', '0 110 400 190');
+    panel.append(...document.body.children);
+    document.body.append(panel);
+    show('field', [...panel.children]);
+    expect(geometry()).toEqual(['block', '13px', '103px', '394px', '94px']);
+  });
+
+  it.each(['hidden', 'auto'])(
+    'is not cut to a first block whose own overflow is %s, nor are the fills',
+    (overflow) => {
+      const { outline, blocks, geometry, fills } = made();
+      const list = document.createElement('ul');
+      list.style.overflowX = overflow;
+      list.style.overflowY = overflow;
+      list.setAttribute('data-box', '40 100 300 120');
+      list.innerHTML = '<li data-box="60 100 280 120">One</li>';
+      blocks()[0]!.replaceWith(list);
+      const parts = blocks();
+      const draw = (why?: 'field') =>
+        outline.show(list.firstElementChild!, why, undefined, false, parts);
+      draw('field');
+      expect(geometry()).toEqual(['block', '13px', '93px', '494px', '134px']);
+      parts[2]!.textContent = 'New';
+      draw();
+      expect(geometry(fills()[0]!)).toEqual([
+        'block',
+        '24px',
+        '84px',
+        '466px',
+        '46px',
+      ]);
+    },
+  );
+
+  it('flashes the block that changed, and no other', () => {
+    const { show, blocks, filled, flashed, drawn } = made();
+    show('field');
+    blocks()[1]!.textContent = 'Two more';
+    show();
+    expect(filled()).toEqual(['Two more']);
+    expect(flashed).toEqual([...drawn().querySelectorAll('avc-flash')]);
+  });
+
+  it('puts the fill on its block, inside the border of the box', () => {
+    const { show, blocks, fills, geometry } = made();
+    show('field');
+    blocks()[2]!.textContent = 'New';
+    show();
+    expect(geometry(fills()[0]!)).toEqual([
+      'block',
+      '24px',
+      '84px',
+      '466px',
+      '46px',
+    ]);
+  });
+
+  it('flashes a block that was added, and none that it moved down', () => {
+    const { show, blocks, filled } = made();
+    show('field');
+    blocks()[0]!.insertAdjacentHTML(
+      'afterend',
+      '<p data-box="40 125 300 135">Added</p>',
+    );
+    show();
+    expect(filled()).toEqual(['Added']);
+  });
+
+  it.each([
+    ['a block moves', (all: Element[]) => all[2]!.after(all[0]!)],
+    ['a block is taken away', (all: Element[]) => all[1]!.remove()],
+    ['nothing changes', () => {}],
+  ])('flashes nothing when %s', (_name, change) => {
+    const { show, blocks, flashed, fills } = made();
+    show('field');
+    change(blocks());
+    show();
+    expect([flashed.length, fills().length]).toEqual([0, 0]);
+  });
+
+  it('flashes a second block with the same text as the first', () => {
+    const { show, blocks, filled } = made();
+    show('field');
+    blocks()[2]!.after(blocks()[2]!.cloneNode(true));
+    show();
+    expect(filled()).toHaveLength(1);
+  });
+
+  it.each([
+    ['new positions', 'positions' as const, false],
+    ['another field', 'field' as const, false],
+    ['reduced motion', undefined, true],
+  ])('flashes nothing for %s', (_name, why, reduced) => {
+    const { show, blocks, flashed } = made(reduced);
+    show('field');
+    blocks()[0]!.textContent = 'Changed';
+    show(why);
+    expect(flashed).toEqual([]);
+  });
+
+  it('flashes once for changes that follow close on each other, and again after a pause', () => {
+    const { show, blocks, filled, later, flashed } = made();
+    show('field');
+    blocks()[0]!.textContent = 'A';
+    show();
+    blocks()[2]!.textContent = 'B';
+    show();
+    expect(filled()).toEqual(['A']);
+    later();
+    blocks()[2]!.textContent = 'C';
+    show();
+    expect(filled()).toEqual(['C']);
+    expect(flashed).toHaveLength(2);
+  });
+
+  it('takes its fills away when the flash is over, and at another field', () => {
+    const { show, blocks, fills } = made();
+    show('field');
+    blocks()[0]!.textContent = 'A';
+    show();
+    vi.advanceTimersByTime(1399);
+    expect(fills()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(fills()).toEqual([]);
+    blocks()[1]!.textContent = 'B';
+    time += 2000;
+    show();
+    expect(fills()).toHaveLength(1);
+    show('field');
+    expect(fills()).toEqual([]);
+  });
+
+  it('hides the fill of a block that has left the page', () => {
+    const { show, blocks, fills } = made();
+    show('field');
+    const last = blocks()[2]!;
+    last.textContent = 'A';
+    show();
+    last.remove();
+    frames.at(-1)?.(0);
+    expect(fills()[0]!.style.display).toBe('none');
+  });
+
+  it('flashes the box itself for a body of one block', () => {
+    const { show, blocks, flashed, drawn, fills } = made();
+    const [first] = blocks() as [Element];
+    show('field', [first]);
+    first.textContent = 'A';
+    show(undefined, [first]);
+    expect(flashed).toEqual([drawn()]);
+    expect(fills()).toEqual([]);
+  });
+
+  it.each([
+    ['the block under the pointer', 'h5', 0, 'block'],
+    ['none over the block that flashes', 'h5', 1, ''],
+    ['the first block too', 'p', 0, 'block'],
+  ])(
+    'shows %s in a body of several blocks',
+    (_name, selector, flashing, display) => {
+      const { outline, show, blocks } = made();
+      show('field');
+      const target = document.querySelector(selector)!;
+      if (flashing) {
+        blocks()[1]!.textContent = 'Changed';
+        show();
+      } else time += 5000;
+      outline.point(
+        {
+          target,
+          clientX: 45,
+          clientY: target.getBoundingClientRect().top + 1,
+        } as never,
+        () => ({ at: target, document: 'notes/tide', path: ['body'] }),
+      );
+      vi.advanceTimersByTime(100);
+      outline.hear({
+        type: 'preview:hover-name',
+        document: 'notes/tide',
+        path: ['body'],
+        name: 'Body',
+      });
+      expect(
+        document.querySelector<HTMLElement>('avc-hover')?.style.display ?? '',
+      ).toBe(display);
+    },
+  );
+});

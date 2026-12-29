@@ -152,20 +152,65 @@ export function aimClick(
   };
 }
 
+/** The elements in a body's container that Markdown never renders as a block of it, and what the site says is nothing. */
+const NO_BLOCK =
+  'a, button, form, header, nav, main, footer, [data-cms="none"]';
+
 /** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
  *  comes before the first block is the site's own (a title, a date), and so is an element that Markdown never renders
  *  as a block. */
 function bodyOfBlock(
   node: Element,
-  starts: Map<Element, Body>,
+  starts: ReadonlyMap<Element, Body>,
 ): Body | undefined {
-  let block: Element | null = node.matches(
-    'a, button, form, header, nav, main, footer',
-  )
-    ? null
-    : node;
+  let block: Element | null = node.matches(NO_BLOCK) ? null : node;
   while (block && !starts.has(block)) block = block.previousElementSibling;
   return block ? starts.get(block) : undefined;
+}
+
+/** Each body by the top element of its first block. */
+const startsOf = (bodies: readonly Body[]): Map<Element, Body> =>
+  new Map(bodies.map((one) => [firstBlock(one.element, one.list), one]));
+
+/** A body as it stands on the page: where each body starts, the first block of this one, and all its blocks. */
+export interface BodyOnPage {
+  starts: ReadonlyMap<Element, Body>;
+  first: Element;
+  blocks: Element[];
+}
+
+/** The blocks of the body that is a field, found at `box`: the ones that a click opens it from. Without positions for it
+ *  (a change of the page has taken them), `held` says where it was. Undefined for a field that is no body. */
+export function bodyBlocks(
+  { bodies, at }: ClickPage,
+  { document, path }: Pick<Clicked, 'document' | 'path'>,
+  box: Element,
+  held?: BodyOnPage,
+): BodyOnPage | undefined {
+  const found = startsOf(bodies);
+  const here = [...found].find(
+    ([first, one]) =>
+      one.document === document &&
+      String(one.path) === String(path) &&
+      (first.contains(box) || box.contains(first)),
+  );
+  const first = here?.[0] ?? held?.first;
+  const starts = here ? found : held?.starts;
+  if (!first || !starts) return undefined;
+  const body = starts.get(first);
+  const blocks = [first];
+  for (
+    let node = first.nextElementSibling;
+    node;
+    node = node.nextElementSibling
+  ) {
+    const of = bodyOfBlock(node, starts);
+    // Another body starts here.
+    if (of && of !== body) break;
+    // An element that stands for a field of its own is that field's.
+    if (of && at(node)?.element !== node) blocks.push(node);
+  }
+  return { starts, first, blocks };
 }
 
 /** What a click on an element is for: the innermost of what the page map answers and the body whose block was clicked. */
@@ -174,9 +219,7 @@ export function resolveClick(
   element: Element,
   caret: Caret,
 ): Clicked | undefined {
-  const starts = new Map(
-    bodies.map((one) => [firstBlock(one.element, one.list), one]),
-  );
+  const starts = startsOf(bodies);
   const inBody = (
     { document, path }: Body,
     place: Element,
