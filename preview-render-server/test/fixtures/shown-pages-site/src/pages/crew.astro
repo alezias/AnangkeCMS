@@ -1,0 +1,15 @@
+---
+import { getCollection } from 'astro:content';
+
+// The page works with the names as written: a value with a marker in it is refused.
+const people = await getCollection('people');
+for (const { data } of people) {
+  if (!/^[A-Za-z ]+$/.test(data.name)) throw new Error('A name has other signs');
+}
+---
+<html lang="en">
+  <head><title>Crew</title></head>
+  <body>
+    {people.filter((person) => person.id === 'ada').map((person) => <p>{person.data.name}</p>)}
+  </body>
+</html>

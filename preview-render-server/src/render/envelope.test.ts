@@ -186,3 +186,21 @@ describe('parseEnvelope: media refs that are names of Object.prototype', () => {
     expect((result.media as Record<string, unknown>).url).toBeUndefined();
   });
 });
+
+describe('parseEnvelope: "shows"', () => {
+  it('takes true', () => {
+    expect(parseEnvelope({ documents: {}, shows: true })).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      shows: true,
+    });
+  });
+
+  it.each([false, 'markers', 1])('refuses %j', (shows) => {
+    expect(parseEnvelope({ documents: {}, shows })).toStrictEqual({
+      ok: false,
+      message: '"shows" must be true',
+    });
+  });
+});

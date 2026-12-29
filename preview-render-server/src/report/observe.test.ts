@@ -97,11 +97,12 @@ describe('observe', () => {
     ]);
     expect(observed.problems).toStrictEqual([]);
     expect(observed.book.state).toBe('complete');
+    // The page read a document no address is about, and the report renders it once all the same.
     expect(observed.book.routes).toStrictEqual([
       {
         route: '/a',
         pages: 1,
-        samples: [{ path: '/a', named: ['blog/a'] }],
+        samples: [{ path: '/a', named: ['blog/a'], read: ['blog/a'] }],
       },
     ]);
   });

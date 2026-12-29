@@ -29,6 +29,8 @@ export interface RenderJob {
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
+  /** A background job that needs a worker in which no job ran, unless the site keeps no state. */
+  readonly alone?: true;
 }
 
 /** The answer of the site's own route, as a worker gives it back. */
@@ -751,7 +753,11 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   // ---- background work ---------------------------------------------------------------------
 
-  let background: { handle: WorkerHandle; loaded: boolean } | null = null;
+  let background: {
+    handle: WorkerHandle;
+    loaded: boolean;
+    used: boolean;
+  } | null = null;
   let backgroundRunning = false;
   /** Render and warm calls so far. A background job starts only when none came for `quietMs`. */
   let calls = 0;
@@ -809,9 +815,12 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     }
     backgroundRunning = true;
     const seen = calls;
+    if (job.alone && effective !== 'shared' && background?.used)
+      dropBackground();
     const worker = background ?? {
       handle: options.createWorker(true),
       loaded: false,
+      used: false,
     };
     background = worker;
     /** A call came while the worker loaded or waited its turn: the job waits for the next quiet. */
@@ -827,6 +836,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       if (background === worker) {
         putOff = calls !== seen || !quiet();
         if (!putOff) {
+          worker.used = true;
           const reply = await renderIn(worker.handle, job, stepTimeoutMs);
           if (background === worker) {
             unanswered = 0;

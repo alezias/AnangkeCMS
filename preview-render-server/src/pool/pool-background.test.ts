@@ -285,3 +285,38 @@ describe('createRenderPool: background work', () => {
     expect(background[0]!.terminations).toStrictEqual([true]);
   });
 });
+
+describe('createRenderPool: a background job that needs a worker of its own', () => {
+  function alone(mode: 'shared' | 'fresh', count: number) {
+    const done: unknown[] = [];
+    const work: BackgroundWork = {
+      next: () =>
+        done.length < count
+          ? { ...jobFor(`/book-${done.length + 1}`), alone: true }
+          : undefined,
+      done: (reply) => done.push(reply),
+    };
+    return setup({}, { mode, background: work });
+  }
+
+  it('runs each in a new one when the site may keep state', async () => {
+    const { pool, background } = alone('fresh', 3);
+    await pool.render(jobFor('/'));
+    await pass(QUIET);
+    expect(background.map(pages)).toStrictEqual([
+      ['/book-1'],
+      ['/book-2'],
+      ['/book-3'],
+    ]);
+    expect(background[0]!.terminations).toStrictEqual([true]);
+  });
+
+  it('runs them in one when the site keeps no state', async () => {
+    const { pool, background } = alone('shared', 3);
+    await pool.render(jobFor('/'));
+    await pass(QUIET);
+    expect(background.map(pages)).toStrictEqual([
+      ['/book-1', '/book-2', '/book-3'],
+    ]);
+  });
+});

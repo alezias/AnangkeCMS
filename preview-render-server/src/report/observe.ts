@@ -122,7 +122,8 @@ export async function observe({
   let unanswered = 0;
   let stopped: Observed['stopped'];
   try {
-    for (let job = book.next(); job; job = book.next()) {
+    // The book's own search for a page of each document, the jobs that need a worker of their own, is no part of a report.
+    for (let job = book.next(); job && !job.alone; job = book.next()) {
       const listing = job.url.startsWith(LIST_PREFIX);
       // Once stopped, the book still takes each job as unanswered, so every route it did not list is named.
       if (unanswered === UNANSWERED_IN_A_ROW) {

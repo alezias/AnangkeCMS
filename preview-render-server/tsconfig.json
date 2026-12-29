@@ -33,6 +33,7 @@
     "test/fixtures/own-astro-site",
     "test/fixtures/module-state-site",
     "test/fixtures/booked-own-site",
+    "test/fixtures/shown-pages-site",
     "test/fixtures/trailing-slash-site",
     "test/fixtures/trailing-slash-base-site"
   ]
