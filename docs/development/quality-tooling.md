@@ -148,7 +148,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 142994 B, budget 143294 B), because the browser downloads the
+    budget (measured 144128 B, budget 144428 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -424,10 +424,14 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     the copy icon is not drawn in a list, and a web picture in it is its host alone,
     as the link that opens it; and the web address box of a row is in its text
     column: 523 B on top of the 142348 B of the head before them.
-    It was set to 143294 B, the measured size plus 300 B, for the places a click
+    It was set to 144290 B, the measured size plus 300 B, for the address and the
+    back arrow above the preview: the list of the pages shown and the parts of an
+    address (`page-trail.ts`), the arrow and the link moves in the shell, the
+    group in the toolbar and its styles: 1119 B on top of the 142871 B before it.
+    It was set to 144428 B, the measured size plus 300 B, for the places a click
     on a chosen item is about: the other entries of a collection left out unless
     the click is near one, then that one alone, and the field named also when one
-    place is left: 123 B on top of the 142871 B of origin/main then.
+    place is left: 138 B on top of the 143990 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

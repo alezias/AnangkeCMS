@@ -130,6 +130,8 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -429,5 +431,56 @@ describe('App: the page switch', () => {
     ]);
     await press('.see-on button:nth-child(2)');
     expect(asked()).toEqual([]);
+  });
+});
+
+describe('App: the address above the preview', () => {
+  const fixed = signal<readonly string[]>(['/', '/blog']);
+  const PAGE = {
+    path: '/docs/blog/page/2',
+    history: { trail: ['/docs/blog/page/2'], seen: ['/docs/faq/why'] },
+  };
+  const words = (root: HTMLElement) =>
+    [...root.querySelectorAll('.page-trail :is(.trail-link, .trail-text)')].map(
+      (word) => [word.className, word.textContent],
+    );
+
+  it('names the page without the base, and links the fixed pages and the pages shown', () => {
+    const { root } = mount({ fixedPages: fixed }, PAGE);
+    expect(words(root)).toStrictEqual([
+      ['trail-link', en.homeName],
+      ['trail-link', 'blog'],
+      ['trail-text', 'page'],
+    ]);
+    expect(root.querySelector('.trail-current')?.textContent).toBe('2');
+  });
+
+  it('asks for the page of a link under the base, and shows its list', async () => {
+    const { root, shell, press } = mount(
+      { fixedPages: fixed },
+      { ...PAGE, path: '/docs/faq/why/more' },
+    );
+    await press('[role="tab"]:nth-of-type(2)');
+    const selected = () =>
+      root.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+    expect(selected()).toBe(en.contentHeading);
+    await press('.trail-middle button');
+    expect(vi.mocked(shell.followPage).mock.calls).toStrictEqual([
+      ['/docs/faq/why'],
+    ]);
+    expect(selected()).not.toBe(en.contentHeading);
+  });
+
+  it('links only the fixed pages before the shell has a list of pages shown', () => {
+    const { root } = mount({}, { path: '/docs/blog/a' });
+    expect(words(root)).toStrictEqual([
+      ['trail-text', en.homeName],
+      ['trail-text', 'blog'],
+    ]);
+  });
+
+  it('has no address before the first page', () => {
+    const { root } = mount({}, { path: undefined });
+    expect(root.querySelector('.page-trail')).toBeNull();
   });
 });

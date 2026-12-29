@@ -10,6 +10,7 @@ const DRAWN: Record<IconName, { rects: number; paths: number; start: string }> =
     panel: { rects: 1, paths: 1, start: 'M9 4' },
     fit: { rects: 0, paths: 1, start: 'M4 9' },
     reload: { rects: 0, paths: 1, start: 'M20 11' },
+    back: { rects: 0, paths: 1, start: 'M19 12H5' },
     monitor: { rects: 1, paths: 1, start: 'M8 20' },
     target: { rects: 0, paths: 1, start: 'M19 12' },
     caret: { rects: 0, paths: 1, start: 'M6 9' },
