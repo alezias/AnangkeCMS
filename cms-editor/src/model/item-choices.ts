@@ -8,8 +8,13 @@
 // other copy of the item. A copy leads to the place that shares a section (a row of a list, or a named group) with what
 // stands around it. The clicked place is the one the clicked copy leads to, when every other place is led to by some
 // copy, or a mark of the site names it. Else the person is asked which place to change: one is never chosen for them.
+//
+// Not every document that holds the item is one the click can be about. Documents of one collection are the cards or
+// entries the page draws: such a document, if it is not the page's own, counts only when what stands around the click
+// names it, and only the closest one that does.
 import {
   branchOf,
+  collectionOfKey,
   type FieldNode,
   type FieldTree,
   isRefusedKey,
@@ -207,6 +212,36 @@ function placeOf(
   return undefined;
 }
 
+/** The collection of an entry. A data file is none: the menu and the settings stand alone, whatever folder they share. */
+const entryCollectionOf = (key: string): string | undefined =>
+  key.startsWith('data:') ? undefined : collectionOfKey(key);
+
+/** The places the click can be about, of all that hold the item. `keys` are the documents of the page's list. */
+function aboutTheClick(
+  found: readonly Found[],
+  keys: ReadonlySet<string>,
+  own: string | undefined,
+  near: readonly NearTarget[],
+): Found[] {
+  const collections = [...keys].map(entryCollectionOf);
+  const oneOfSeveral = ({ document: { key } }: Found): boolean => {
+    const collection = entryCollectionOf(key);
+    return (
+      key !== own &&
+      collection !== undefined &&
+      collections.indexOf(collection) !== collections.lastIndexOf(collection)
+    );
+  };
+  const named = near.find((clue) =>
+    found.some(
+      (one) => one.document.key === clue.document && oneOfSeveral(one),
+    ),
+  )?.document;
+  return found.filter(
+    (one) => !oneOfSeveral(one) || one.document.key === named,
+  );
+}
+
 /** The place's name, after its document's name when that is not the page's own: its fields by their labels, and its rows
  *  as the form names them. `numbered` adds each row's position, for two places whose names are otherwise the same. */
 function whereOf(
@@ -253,7 +288,8 @@ function changeChoice(place: Place, own: boolean, strings: Strings): Choice {
 
 /** What a click on `item` offers. `own` is the page's own document, if it has one: it opens at once when clicked, and it
  *  is listed first when several documents hold the item. The others follow the order of the list. `near` is what stands
- *  around the clicked copy, the closest first, and `others` the same for the other copies. */
+ *  around the clicked copy, the closest first, and `others` the same for the other copies. Unless the click proves the
+ *  place, each choice says which field it changes. */
 export function itemChoicesOf(input: {
   readonly item: string;
   readonly own: string | undefined;
@@ -265,7 +301,7 @@ export function itemChoicesOf(input: {
 }): ItemChoices {
   const { item, own, documents, strings } = input;
   if (item === own) return { kind: 'open' };
-  const found = [
+  const holding = [
     ...documents.filter((document) => document.key === own),
     ...documents.filter((document) => document.key !== own),
   ].flatMap((document) =>
@@ -273,10 +309,15 @@ export function itemChoicesOf(input: {
       ? []
       : placesInDocument(document, item).map((held) => ({ document, held })),
   );
+  const near = input.near ?? [];
+  // The clicked item is in the page's list too, though nobody reads it as a holder.
+  const keys = new Set([item, ...documents.map((document) => document.key)]);
+  const found = aboutTheClick(holding, keys, own, near);
   if (found.length === 0) return { kind: 'open' };
-  const clicked = placeOf(found, input.near ?? []);
+  const clicked = placeOf(found, near);
+  // Read among all the holders, so that a copy in a document left out still counts for its own place only.
   const reached = new Set(
-    input.others?.map((clues) => placeOf(found, clues)?.held),
+    input.others?.map((clues) => placeOf(holding, clues)?.held),
   );
   const proven =
     clicked &&
@@ -301,7 +342,7 @@ export function itemChoicesOf(input: {
         holder: { document: document.key, path: holder },
         change: {
           ...changeChoice(held.place, document.key === own, strings),
-          ...(listed.length > 1 && {
+          ...(!proven && {
             where:
               wheres.indexOf(wheres[index] as string) ===
               wheres.lastIndexOf(wheres[index] as string)

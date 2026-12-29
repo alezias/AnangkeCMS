@@ -234,6 +234,7 @@ describe('a click on a chosen item', () => {
       'Edit its content',
       'It will change everywhere it appears.',
       'Change this list',
+      'Best',
       'Swap, add, remove or reorder.',
     ]);
     expect(session.current.value).toBeUndefined();
@@ -242,16 +243,34 @@ describe('a click on a chosen item', () => {
     );
   });
 
+  const best = (document: string, row: number) => ({
+    document,
+    path: ['best', row],
+  });
+
+  // The other page is one of two of its collection, so it counts only when the click is near it.
   it.each([
-    ['products/black', 'Only this place will change.'],
-    ['products/oolong', 'It will change everywhere it appears.'],
-  ])('says what changing %s changes: %s', async (item, hint) => {
+    ['products/black', 'Featured', 'Only this place will change.'],
+    [
+      'products/oolong',
+      'Aside › Featured',
+      'It will change everywhere it appears.',
+    ],
+  ])('says what changing %s changes: %s', async (item, where, hint) => {
     const { clickOn, bubble } = mount();
-    await clickOn(item);
-    expect(texts(bubble()).slice(-2)).toStrictEqual([
+    await clickOn(item, { near: [best('pages/aside', 0)] });
+    expect(texts(bubble()).slice(-3)).toStrictEqual([
       'Change which one is shown',
+      where,
       hint,
     ]);
+  });
+
+  it('opens at once an item that only another page holds, away from that page', async () => {
+    const { session, clickOn, bubble } = mount();
+    await clickOn('products/oolong');
+    expect(bubble()).toBeNull();
+    expect(session.current.value?.key).toBe('products/oolong');
   });
 
   it('names one document by the collection’s name when the site gives no singular', async () => {
@@ -278,14 +297,11 @@ describe('a click on a chosen item', () => {
     expect(document.activeElement?.id).toContain('1');
   });
 
-  const best = (document: string, row: number) => ({
-    document,
-    path: ['best', row],
-  });
-
   it('asks which place to change when several hold the item and the click does not say', async () => {
     const { session, clickOn, choice, bubble } = mount();
-    await clickOn('products/chai', { near: [best('pages/home', 2)] });
+    await clickOn('products/chai', {
+      near: [best('pages/home', 2), best('pages/aside', 0)],
+    });
     expect(texts(bubble()).slice(2)).toStrictEqual([
       'Edit its content',
       'It will change everywhere it appears.',
@@ -304,7 +320,7 @@ describe('a click on a chosen item', () => {
     [
       'each other place has its own copy',
       {
-        near: [best('pages/home', 2)],
+        near: [best('pages/home', 2), best('pages/aside', 0)],
         others: [[best('pages/aside', 0)]],
       },
     ],
