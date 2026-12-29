@@ -399,3 +399,135 @@ describe('emptyPublicImages on an optional public image', () => {
     ]);
   });
 });
+
+describe('emptyPublicImages checks only the values the document holds', () => {
+  it('checks nothing in a group, a list or a block whose value is undefined', () => {
+    const page = entry({
+      seo: {
+        type: 'object',
+        properties: { image: PUBLIC_IMAGE },
+        required: ['image'],
+      },
+      images: { type: 'array', items: PUBLIC_IMAGE },
+      hero: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: { type: { const: 'cta' }, image: PUBLIC_IMAGE },
+            required: ['type', 'image'],
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    });
+    expect(
+      emptyPublicImages(
+        { seo: undefined, images: undefined, hero: undefined },
+        page,
+        'json',
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it('skips a list item that is null, and still refuses the empty required image beside it', () => {
+    const page = entry({
+      cards: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { name: { type: 'string' }, image: PUBLIC_IMAGE },
+          required: ['image'],
+        },
+      },
+      blocks: {
+        type: 'array',
+        items: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: { type: { const: 'cta' }, image: PUBLIC_IMAGE },
+              required: ['type', 'image'],
+            },
+          ],
+          cmsDiscriminator: 'type',
+        },
+      },
+    });
+    expect(
+      emptyPublicImages(
+        { cards: [null, { name: 'B', image: '' }], blocks: [null] },
+        page,
+        'json',
+      ),
+    ).toStrictEqual([
+      { path: ['cards', 1, 'image'], message: 'image is missing' },
+    ]);
+  });
+
+  it('names a block by its place in its own list, not by the place of the list above it', () => {
+    const page = entry({
+      sections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            blocks: {
+              type: 'array',
+              items: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    properties: {
+                      type: { const: 'cta' },
+                      image: PUBLIC_IMAGE,
+                    },
+                    required: ['type', 'image'],
+                  },
+                ],
+                cmsDiscriminator: 'type',
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(
+      emptyPublicImages(
+        {
+          sections: [{ blocks: [] }, { blocks: [{ type: 'cta', image: '' }] }],
+        },
+        page,
+        'json',
+      ),
+    ).toStrictEqual([
+      {
+        path: ['sections', 1, 'blocks', 0, 'image'],
+        message: 'Block 1 (cta): image is missing',
+      },
+    ]);
+  });
+
+  it('does not check a text the schema does not mark as a public image, though it is required or a list item', () => {
+    const page = entry(
+      {
+        title: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      { required: ['title'] },
+    );
+    expect(
+      emptyPublicImages({ title: '', tags: [''] }, page, 'json'),
+    ).toStrictEqual([]);
+  });
+
+  it('checks nothing when the document has no value at all', () => {
+    const page = entry({ image: PUBLIC_IMAGE }, { required: ['image'] });
+    expect(emptyPublicImages(undefined, page, 'json')).toStrictEqual([]);
+  });
+
+  it('reads only the values the document owns: a key that only its prototype has is not checked', () => {
+    const page = entry({ image: PUBLIC_IMAGE }, { required: ['image'] });
+    const data = Object.create({ image: '' });
+    expect(emptyPublicImages(data, page, 'json')).toStrictEqual([]);
+  });
+});

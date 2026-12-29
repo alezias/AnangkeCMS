@@ -54,8 +54,6 @@ export function emptyPublicImages(
           visitChildren(branch.fields, value, path, blockLabelOf(path, type));
         return;
       }
-      default:
-        return;
     }
   };
   const visitChildren = (
