@@ -272,6 +272,12 @@ describe('replaceEntry by kind', () => {
     expect(JSON.parse(JSON.stringify({ cover }))).toStrictEqual({
       cover: { ...meta, src: '/_astro/logo.svg#xcms1x' },
     });
+    // As on the copy of an object, `src` can be written, and what is written is what is read.
+    cover.src = '/_astro/other.svg';
+    expect(JSON.parse(JSON.stringify(cover))).toStrictEqual({
+      ...meta,
+      src: '/_astro/other.svg',
+    });
     // The imported value is the site's: it is not changed.
     expect(logo.src).toBe('/_astro/logo.svg');
     expect(meta.src).toBe('/_astro/logo.svg');

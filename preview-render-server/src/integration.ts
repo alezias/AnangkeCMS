@@ -171,10 +171,13 @@ export default function previewRenderServer(
     const unnamed = new Set(svgs.filter((file) => !named.has(file)));
     const imported = pictures.filter((file) => !unnamed.has(file));
     if (imported.length === 0) return unnamed;
-    const unreadable = await unreadablePictures(
-      imported,
-      await loadPictureCheck(siteAstro.packageRoot, svgOptimizer),
+    const check = await loadPictureCheck(
+      siteAstro.packageRoot,
+      warn,
+      svgOptimizer,
     );
+    if (check === undefined) return unnamed;
+    const unreadable = await unreadablePictures(imported, check);
     for (const file of unreadable)
       warn(
         `"${toPosix(path.relative(site.root, file))}" is left out of the preview: Astro cannot read it as a picture`,
@@ -707,9 +710,9 @@ export function siteModule(
       // `lines` collects the import statements; the exports below use them.
       const lines: string[] = [];
       // Importing an image makes Vite emit it and gives back its ImageMetadata.
-      const unreadable = leftOut();
+      const skipped = leftOut();
       const pictures = findImages(path.join(root, 'src')).filter(
-        (file) => !unreadable.has(file),
+        (file) => !skipped.has(file),
       );
       const imageEntries = pictures.map((file, i) => {
         lines.push(`import image${i} from ${importPath(root, file)};`);

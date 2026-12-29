@@ -90,32 +90,58 @@ export function namedFiles(
 /** Rejects when Astro cannot import the file as a picture. */
 export type PictureCheck = (file: string, bytes: Buffer) => Promise<void>;
 
-interface MetadataModule {
-  imageMetadata: (data: Uint8Array, src: string) => Promise<object>;
-}
-interface SvgModule {
-  parseSvgComponentData: (
-    meta: object,
-    contents: string,
-    svgOptimizer: SvgOptimizer,
-  ) => Promise<unknown>;
+type MeasurePicture = (data: Uint8Array, src: string) => Promise<object>;
+type ParseSvgComponentData = (
+  meta: object,
+  contents: string,
+  svgOptimizer: SvgOptimizer,
+) => Promise<unknown>;
+
+/** The function `name` of the module at `file`, or undefined when there is no such module or function. */
+async function functionOf(file: string, name: string): Promise<unknown> {
+  try {
+    const module = (await import(pathToFileURL(file).href)) as Record<
+      string,
+      unknown
+    >;
+    return typeof module[name] === 'function' ? module[name] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The check that the Astro in `packageRoot` makes on an imported picture: it measures it, and reads an SVG as a
- *  component. Those are two of Astro's own modules, loaded here so that an Astro without them fails the build rather than
- *  every picture. */
+ *  component. Those are Astro's own functions, and the Astro a site brings may have moved or renamed one. The check is
+ *  only a safety net, so it then does what is left of it and says so in one call of `warn`. Undefined when nothing is
+ *  left, and every picture is then imported. */
 export async function loadPictureCheck(
   packageRoot: string,
+  warn: (message: string) => void,
   svgOptimizer?: SvgOptimizer,
-): Promise<PictureCheck> {
-  const load = (file: string) =>
-    import(pathToFileURL(path.join(packageRoot, 'dist/assets', file)).href);
-  const { imageMetadata } = (await load('utils/metadata.js')) as MetadataModule;
-  const { parseSvgComponentData } = (await load('svg/utils.js')) as SvgModule;
+): Promise<PictureCheck | undefined> {
+  const assets = path.join(packageRoot, 'dist/assets');
+  const imageMetadata = (await functionOf(
+    path.join(assets, 'utils/index.js'),
+    'imageMetadata',
+  )) as MeasurePicture | undefined;
+  if (imageMetadata === undefined) {
+    warn(
+      "The pictures under src/ are not checked before the build: the site's Astro has no imageMetadata where one is expected",
+    );
+    return undefined;
+  }
+  const parseSvgComponentData = (await functionOf(
+    path.join(assets, 'svg/utils.js'),
+    'parseSvgComponentData',
+  )) as ParseSvgComponentData | undefined;
+  if (parseSvgComponentData === undefined)
+    warn(
+      "The SVG pictures under src/ are only measured before the build: the site's Astro has no parseSvgComponentData where one is expected",
+    );
   return async (file, bytes) => {
     const metadata = await imageMetadata(bytes, file);
     // Astro makes a component of a file whose name ends in this exact spelling, and of no other.
-    if (file.endsWith('.svg'))
+    if (parseSvgComponentData !== undefined && file.endsWith('.svg'))
       await parseSvgComponentData(
         { ...metadata, fsPath: file },
         bytes.toString('utf8'),

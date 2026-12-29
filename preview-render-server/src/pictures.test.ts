@@ -8,6 +8,7 @@ import {
   loadPictureCheck,
   namedFiles,
   PICTURE_EXTENSIONS,
+  type SvgOptimizer,
   unreadablePictures,
 } from './pictures.ts';
 
@@ -121,12 +122,32 @@ describe('namedFiles', () => {
 });
 
 describe('loadPictureCheck', () => {
+  /** The check of an Astro that has it, which says nothing. */
+  const checkOf = async (svgOptimizer?: SvgOptimizer) => {
+    const warn = vi.fn();
+    const check = await loadPictureCheck(astroRoot, warn, svgOptimizer);
+    expect(warn).not.toHaveBeenCalled();
+    if (check === undefined) throw new Error('no check');
+    return check;
+  };
+
+  /** A package folder that holds `files` under dist/assets. */
+  const astroWith = (files: Record<string, string>) => {
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+    for (const [file, text] of Object.entries(files)) {
+      const full = path.join(dir, 'dist/assets', file);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, text);
+    }
+    return dir;
+  };
+
   it.each([
     ['logo.svg', svg('viewBox="0 0 40 20"')],
     ['logo.SVG', svg('width="40" height="20"')],
     ['scan.tiff', tiff()],
   ])('accepts %s', async (name, bytes) => {
-    const check = await loadPictureCheck(astroRoot);
+    const check = await checkOf();
     await expect(check(name, bytes)).resolves.toBeUndefined();
   });
 
@@ -146,12 +167,12 @@ describe('loadPictureCheck', () => {
     ['text with a picture name', 'broken.png', Buffer.from('not a picture')],
     ['an empty file', 'empty.png', Buffer.alloc(0)],
   ])('refuses %s', async (_case, name, bytes) => {
-    const check = await loadPictureCheck(astroRoot);
+    const check = await checkOf();
     await expect(check(name, bytes)).rejects.toThrow();
   });
 
   it('reads an svg as a component only under the exact extension Astro does that for', async () => {
-    const check = await loadPictureCheck(astroRoot);
+    const check = await checkOf();
     const wrapped = Buffer.from('<x><svg width="4" height="2"></svg></x>');
     await expect(check('wrapped.SVG', wrapped)).resolves.toBeUndefined();
   });
@@ -160,17 +181,61 @@ describe('loadPictureCheck', () => {
     const optimize = vi.fn(async () => {
       throw new Error('cannot optimize');
     });
-    const check = await loadPictureCheck(astroRoot, {
-      name: 'fails',
-      optimize,
-    });
+    const check = await checkOf({ name: 'fails', optimize });
     await expect(check('logo.svg', svg('viewBox="0 0 4 2"'))).rejects.toThrow();
     expect(optimize).toHaveBeenCalledOnce();
   });
 
-  it('rejects when the folder is not an Astro that has the check, so no picture is judged', async () => {
-    await expect(loadPictureCheck(dir)).rejects.toThrow();
-  });
+  it.each<[string, Record<string, string>]>([
+    ['has none of the files', {}],
+    [
+      'has no imageMetadata in its module',
+      {
+        'utils/index.js': 'export const measure = () => {};',
+        'svg/utils.js': 'export const parseSvgComponentData = () => {};',
+      },
+    ],
+    [
+      'has a module that does not load',
+      { 'utils/index.js': "import './gone.js';" },
+    ],
+  ])(
+    'gives no check for an Astro that %s, and says so once',
+    async (_case, files) => {
+      const warn = vi.fn();
+      await expect(
+        loadPictureCheck(astroWith(files), warn),
+      ).resolves.toBeUndefined();
+      expect(warn.mock.calls).toStrictEqual([
+        [expect.stringContaining('are not checked before the build')],
+      ]);
+    },
+  );
+
+  it.each<[string, Record<string, string>]>([
+    ['has no module for it', {}],
+    ['has no such function', { 'svg/utils.js': 'export const parse = 1;' }],
+  ])(
+    'only measures when the Astro that reads an SVG %s, and says so once',
+    async (_case, files) => {
+      const warn = vi.fn();
+      const check = await loadPictureCheck(
+        astroWith({
+          'utils/index.js': `export const imageMetadata = async (bytes) => {
+          if (bytes.length === 0) throw new Error('empty');
+          return {};
+        };`,
+          ...files,
+        }),
+        warn,
+      );
+      await expect(check?.('a.svg', svg(''))).resolves.toBeUndefined();
+      await expect(check?.('a.svg', Buffer.alloc(0))).rejects.toThrow('empty');
+      expect(warn.mock.calls).toStrictEqual([
+        [expect.stringContaining('are only measured before the build')],
+      ]);
+    },
+  );
 });
 
 describe('unreadablePictures', () => {

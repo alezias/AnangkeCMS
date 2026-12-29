@@ -284,11 +284,21 @@ function taggedImage(image: ImageMetadata, src: string): TaggedProbeImage {
   const toJSON = (image as { toJSON?: () => object }).toJSON;
   Object.defineProperties(copy, {
     ...Object.getOwnPropertyDescriptors(component),
-    src: { value: src, enumerable: true, configurable: true },
+    src: {
+      value: src,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    },
     [PROBE_TAG]: { value: true, enumerable: true },
     // An island's props are written through this, which must give the token too.
     ...(toJSON !== undefined && {
-      toJSON: { value: () => ({ ...toJSON(), src }) },
+      toJSON: {
+        value: () => ({
+          ...toJSON(),
+          src: (copy as unknown as { src: string }).src,
+        }),
+      },
     }),
   });
   return copy as unknown as TaggedProbeImage;

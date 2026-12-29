@@ -1216,7 +1216,11 @@ describe('the pictures a build imports', () => {
       ) as Array<{ path: string }>
     ).map((record) => record.path);
   /** Runs a build's hooks around the content store `store`, when there is one. */
-  const built = async (root: string, store?: Map<string, unknown>) => {
+  const built = async (
+    root: string,
+    store?: Map<string, unknown>,
+    astro: SiteAstro = siteAstro,
+  ) => {
     const out = outputs();
     const cacheDir = path.join(out.manifestDir, '..', 'cache');
     if (store !== undefined) {
@@ -1226,7 +1230,7 @@ describe('the pictures a build imports', () => {
         stringify(store),
       );
     }
-    const hooks = previewRenderServer({ ...site, ...out, root }, siteAstro)
+    const hooks = previewRenderServer({ ...site, ...out, root }, astro)
       .hooks as unknown as Record<string, Hook>;
     hooks['astro:config:done']!({
       config: {
@@ -1272,6 +1276,31 @@ describe('the pictures a build imports', () => {
       'src/assets/spare.png',
     ]);
   });
+
+  it.each<[string, Record<string, string>]>([
+    ['has none of the files of the check', {}],
+    [
+      'has no such function in its module',
+      { 'dist/assets/utils/index.js': 'export const measure = () => {};' },
+    ],
+  ])(
+    'leaves no picture out and says so in one line when the Astro %s',
+    async (_case, files) => {
+      const packageRoot = siteWith({
+        'package.json': '{"type":"module"}',
+        ...files,
+      });
+      const root = siteWith({ 'src/assets/broken.png': 'not a picture' });
+      const { images, warn } = await built(root, undefined, {
+        ...siteAstro,
+        packageRoot,
+      });
+      expect(images).toStrictEqual(['src/assets/broken.png']);
+      expect(warn.mock.calls).toStrictEqual([
+        [expect.stringContaining('are not checked before the build')],
+      ]);
+    },
+  );
 
   it('takes every SVG when the site has collections and no content store', async () => {
     const root = siteWith({
