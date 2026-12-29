@@ -1,8 +1,9 @@
 // cms-server's client of the preview node: the check of a save's values
-// (POST /__preview/validate) and the warm-up (POST /__preview/warm), over 127.0.0.1 with the internal bearer.
+// (POST /__preview/validate), the warm-up (POST /__preview/warm) and the address book (GET /__preview/addresses), over 127.0.0.1 with the internal bearer.
 // The node state and the status snapshot are injected readers, and fetch is injected too; the defaults are the real ones.
 import { z } from 'zod';
 import type { PreviewClient } from '../save/context.ts';
+import { type AddressBook, addressBookSchema } from './address-book.ts';
 import type { StatusSource } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
 
@@ -10,6 +11,8 @@ import type { Supervisor } from './supervisor.ts';
 const VALIDATE_TIMEOUT_MS = 10_000;
 /** The most a warm-up may take. */
 const WARM_TIMEOUT_MS = 10_000;
+/** The most the address book may take. The node has it in memory, and a person waits for the answer. */
+const ADDRESSES_TIMEOUT_MS = 5_000;
 
 /** The text of a 503 when the node cannot check a save and the status names no build or node error. */
 export const PREVIEW_UNAVAILABLE_TEXT =
@@ -18,6 +21,10 @@ export const PREVIEW_UNAVAILABLE_TEXT =
 /** The same for a warm-up, which saves nothing; the log gets it. */
 export const WARM_UNAVAILABLE_TEXT =
   'The preview node did not answer the warm-up.';
+
+/** The same for the address book. */
+export const ADDRESSES_UNAVAILABLE_TEXT =
+  'The preview node did not give its address book.';
 
 /**
  * The node cannot answer: it is not ready, the connection was refused, it timed out, or it answered with a status
@@ -33,10 +40,12 @@ export class PreviewUnavailableError extends Error {
   }
 }
 
-/** The client of the node: `validate` for a save, and `warm` for the warm-up that calls. */
+/** The client of the node: `validate` for a save, `warm` for the warm-up that calls, and `addresses` for the page of a document. */
 interface PreviewNodeClient extends PreviewClient {
   /** Resolves when the node answers 204. `limitMs` is the longest the call may take, never more than the warm-up limit. */
   warm(limitMs?: number): Promise<void>;
+  /** The node's address book as it is now, building or not. */
+  addresses(): Promise<AddressBook>;
 }
 
 /** The options of the client. Every outside call is a field, and the real one is the default. */
@@ -74,7 +83,8 @@ const invalidBodySchema = z.object({
 
 /**
  * Creates the client of the preview node. `validate` resolves with the node's errors (empty when the values are valid),
- * and rejects with a PreviewUnavailableError when the node cannot answer. `warm` resolves on 204.
+ * and rejects with a PreviewUnavailableError when the node cannot answer. `warm` resolves on 204. No error of the client
+ * names an address of the site or the bearer.
  */
 export function createPreviewClient(
   options: PreviewClientOptions,
@@ -91,19 +101,20 @@ export function createPreviewClient(
     return fallback;
   }
 
-  /** POSTs to the node. A node that is not ready is refused at once. A refused connection or a timeout is no answer;
+  /** Calls the node, with POST unless `method` says otherwise. A node that is not ready is refused at once. A refused connection or a timeout is no answer;
    *  `unavailable` is the text of that. */
   async function callNode(
     path: string,
     body: string | null,
     timeoutMs: number,
     unavailable: string,
+    method: 'GET' | 'POST' = 'POST',
   ): Promise<Response> {
     if (nodeState() !== 'ready')
       throw new PreviewUnavailableError(await notReadyText(unavailable));
     try {
       const response = await send(`http://127.0.0.1:${port}${path}`, {
-        method: 'POST',
+        method,
         headers: {
           Authorization: `Bearer ${secret}`,
           'Content-Type': 'application/json',
@@ -126,15 +137,13 @@ export function createPreviewClient(
   async function bodyOf<T>(
     response: Response,
     schema: z.ZodType<T>,
+    unavailable: string = PREVIEW_UNAVAILABLE_TEXT,
   ): Promise<T> {
     const parsed = schema.safeParse(
       await response.json().catch(() => undefined),
     );
     if (!parsed.success)
-      throw new PreviewUnavailableError(
-        PREVIEW_UNAVAILABLE_TEXT,
-        response.status,
-      );
+      throw new PreviewUnavailableError(unavailable, response.status);
     return parsed.data;
   }
 
@@ -170,6 +179,21 @@ export function createPreviewClient(
           WARM_UNAVAILABLE_TEXT,
           response.status,
         );
+    },
+    async addresses() {
+      const response = await callNode(
+        '/__preview/addresses',
+        null,
+        ADDRESSES_TIMEOUT_MS,
+        ADDRESSES_UNAVAILABLE_TEXT,
+        'GET',
+      );
+      if (response.status !== 200)
+        throw new PreviewUnavailableError(
+          ADDRESSES_UNAVAILABLE_TEXT,
+          response.status,
+        );
+      return bodyOf(response, addressBookSchema, ADDRESSES_UNAVAILABLE_TEXT);
     },
   };
 }

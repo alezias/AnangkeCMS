@@ -2,7 +2,9 @@
 // `{ documents, media }`. Checked before anything else; a
 // failure names the part that is wrong and becomes a 400.
 import {
+  type FieldPath,
   isOwnRule,
+  isPathLists,
   isProbeOptions,
   type OwnRule,
   type ProbeOptions,
@@ -38,6 +40,8 @@ export interface Envelope {
   /** The address book's renders only: answer which documents the page shows. With `probe` by the markers in the page,
    *  without it by the values of the documents. */
   shows?: true;
+  /** With `shows` and no `probe`: the fields whose values count, by document. Absent: all of them. */
+  only?: Record<string, FieldPath[]>;
 }
 
 export type EnvelopeResult =
@@ -102,6 +106,12 @@ const envelopeSchema = z.object(
     kept: z.array(z.string({ error: KEPT }), { error: KEPT }).optional(),
     booked: bookedSchema.optional(),
     shows: z.literal(true, { error: '"shows" must be true' }).optional(),
+    // Checked in place, not with `z.record`, to keep a `__proto__` document key.
+    only: z
+      .custom<Record<string, FieldPath[]>>(isPathLists, {
+        error: '"only" must list field paths by document',
+      })
+      .optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -141,5 +151,6 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     ...(parsed.data.kept === undefined ? {} : { kept: parsed.data.kept }),
     ...(parsed.data.booked === undefined ? {} : { booked: parsed.data.booked }),
     ...(parsed.data.shows === undefined ? {} : { shows: parsed.data.shows }),
+    ...(parsed.data.only === undefined ? {} : { only: parsed.data.only }),
   };
 }

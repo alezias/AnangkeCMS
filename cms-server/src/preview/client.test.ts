@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ADDRESSES_UNAVAILABLE_TEXT,
   createPreviewClient,
   PREVIEW_UNAVAILABLE_TEXT,
   PreviewUnavailableError,
@@ -292,6 +293,54 @@ describe('warm', () => {
     expect(await errorOf(clientOf(refused).warm())).toStrictEqual(
       new PreviewUnavailableError(WARM_UNAVAILABLE_TEXT),
     );
+  });
+});
+
+describe('addresses', () => {
+  const book = { state: 'building', addresses: [], routes: [], failed: [] };
+
+  it('gets the book with the internal bearer, in at most 5 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetch = vi.fn<Fetch>(async () => answer(200, book));
+    expect(await clientOf(fetch).addresses()).toStrictEqual(book);
+    expect(fetch).toHaveBeenCalledWith(
+      `http://127.0.0.1:${PORT}/__preview/addresses`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${SECRET}`,
+          'Content-Type': 'application/json',
+        },
+        body: null,
+        signal: expect.any(AbortSignal) as AbortSignal,
+      },
+    );
+    expect(timeout).toHaveBeenCalledWith(5_000);
+  });
+
+  it.each<[string, Fetch, number | null]>([
+    ['another status', async () => answer(401, book), 401],
+    ['another shape', async () => answer(200, { state: 'building' }), 200],
+    [
+      'no answer',
+      () => Promise.reject(new Error(`refused: Bearer ${SECRET} /a`)),
+      null,
+    ],
+  ])(
+    'rejects %s with a text that names no address and no bearer',
+    async (_name, fetch, status) => {
+      expect(await errorOf(clientOf(fetch).addresses())).toStrictEqual(
+        new PreviewUnavailableError(ADDRESSES_UNAVAILABLE_TEXT, status),
+      );
+    },
+  );
+
+  it('does not ask a node that is not ready', async () => {
+    const fetch = vi.fn<Fetch>(async () => answer(200, book));
+    expect(
+      await errorOf(clientOf(fetch, 'starting').addresses()),
+    ).toStrictEqual(new PreviewUnavailableError(ADDRESSES_UNAVAILABLE_TEXT));
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

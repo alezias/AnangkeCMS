@@ -1,7 +1,11 @@
 // The switch between the page the person was on and the open document's own page: which page is the document's own, which
 // page the person was on while the document is open, and the two names the switch shows. Pure.
-import { normalizePagePath, pageTitleOf, samePage } from './page-owner.ts';
-import { pagePathOfKey } from './permalink.ts';
+import {
+  normalizePagePath,
+  pagePathOfKey,
+  pageTitleOf,
+  samePage,
+} from 'cms-contract';
 
 /** A page the preview showed: its path without the site's base, and the document that is that page, when one is. */
 export interface SeenPage {

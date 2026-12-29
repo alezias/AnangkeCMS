@@ -22,6 +22,7 @@ describe('shownParts', () => {
     ).toStrictEqual({
       text: 'Fish & tides',
       pieces: ['  ', 'Fish &\n  ', 'tides'],
+      edges: new Set([0, 7, 12]),
       images: '',
     });
   });
@@ -34,6 +35,7 @@ describe('shownParts', () => {
     expect(shownParts(html)).toStrictEqual({
       text: 'f',
       pieces: ['f'],
+      edges: new Set([1]),
       images: '',
     });
   });
@@ -54,6 +56,7 @@ describe('shownParts', () => {
     expect(shownParts(html)).toStrictEqual({
       text: '',
       pieces: [],
+      edges: new Set(),
       images: "/a.png /b.png 2x /c.webp /d.jpg /e.svg url('/f g.png')",
     });
   });
@@ -61,7 +64,7 @@ describe('shownParts', () => {
   it('gives nothing for a page of frames', () => {
     expect(
       shownParts('<html><frameset><frame></frameset></html>'),
-    ).toStrictEqual({ text: '', pieces: [], images: '' });
+    ).toStrictEqual({ text: '', pieces: [], edges: new Set(), images: '' });
   });
 });
 
@@ -104,8 +107,21 @@ describe('shownParts: values in attributes', () => {
     expect(shownParts(html)).toStrictEqual({
       text: '{"t":"drawn"}',
       pieces: ['{"t":"drawn"}'],
+      edges: new Set([0, 13]),
       images: '{"t":"drawn"}',
     });
+  });
+
+  it('reads the escapes of those props, a line break as a space', () => {
+    const props = JSON.stringify('a\nb\rc\td "e" \\f').replaceAll(
+      '"',
+      '&quot;',
+    );
+    expect(
+      shownParts(
+        page(`<astro-island client="only" props="${props}"></astro-island>`),
+      ).text,
+    ).toBe('"a b c d "e" \\f"');
   });
 });
 
@@ -241,6 +257,93 @@ describe('shownByValues', () => {
     ],
   ] as const)('does not find %s', (_name, body, value, kind) => {
     expect(shown(body, value, kind)).toStrictEqual([]);
+  });
+
+  it.each([
+    ['a letter before', '<p>xLow tide</p>'],
+    ['a letter with an accent before', '<p>éLow tide</p>'],
+    ['a letter of two units before', '<p>a𐐀Low tide</p>'],
+    ['a digit before', '<p>High 1Low tide</p>'],
+    ['a letter after', '<p>Low tides</p>'],
+    ['a letter of two units after', '<p>Low tide𐐀</p>'],
+    ['a digit after', '<p>Low tide2</p>'],
+    ['a letter on each side, twice', '<p>xLow tide Low tidex</p>'],
+  ])('does not find a text with %s', (_name, body) => {
+    expect(shown(body, 'Low tide')).toStrictEqual([]);
+    expect(shown(body, '## Low tide', 'markdown')).toStrictEqual([]);
+  });
+
+  it.each([
+    ['signs around it', '<p>High (Low tide), noon</p>'],
+    ['neighbouring elements with no space', '<b>x</b><i>Low tide</i><b>x</b>'],
+    ['a part of it in an element', '<b>x</b>Low <i>tide</i><b>x</b>'],
+    ['another place where it is part of a word', '<p>Low tides, Low tide</p>'],
+    ['a word before a line break in props', ''],
+  ])('finds a text with %s', (_name, body) => {
+    const island =
+      '<astro-island client="only" props="{&quot;t&quot;:&quot;High\\nLow tide&quot;}"></astro-island>';
+    expect(shown(body || island, 'Low tide')).toStrictEqual(['notes/a']);
+  });
+
+  it.each([
+    ['Han', '船'],
+    ['Han, of two units', '𠀀'],
+    ['Hiragana', 'の'],
+    ['Katakana', 'カ'],
+    ['the long vowel mark', 'ー'],
+    ['Thai', 'ก'],
+    ['Lao', 'ກ'],
+    ['Khmer', 'ក'],
+    ['Myanmar', 'က'],
+  ])(
+    'finds a word right beside a letter of a script with no spaces between words: %s',
+    (_name, letter) => {
+      expect(shown(`<p>${letter}Tide</p>`, 'Tide')).toStrictEqual(['notes/a']);
+      expect(shown(`<p>Tide${letter}</p>`, 'Tide')).toStrictEqual(['notes/a']);
+      // A letter of a script with spaces on the other side still makes it a part of a word.
+      expect(shown(`<p>${letter}Tides</p>`, 'Tide')).toStrictEqual([]);
+      expect(shown(`<p>xTide${letter}</p>`, 'Tide')).toStrictEqual([]);
+    },
+  );
+
+  it('finds a value inside a sentence without spaces, but not beside a digit of its script', () => {
+    expect(shown('<p>今日は満潮時刻を見る。</p>', '満潮時刻')).toStrictEqual([
+      'notes/a',
+    ]);
+    expect(shown('<p>๓Tide</p>', 'Tide')).toStrictEqual([]);
+    expect(shown('<p>Tide๓</p>', 'Tide')).toStrictEqual([]);
+  });
+
+  it('does not find a word inside a longer one', () => {
+    expect(shown('<p>The leftover rope</p>', 'left')).toStrictEqual([]);
+  });
+
+  it('counts only the fields it is given, when it is given any', () => {
+    const tokens = {
+      xcms1x: { ...token('notes/a'), path: ['title'] },
+      xcms2x: { ...token('notes/a'), path: ['list', 0] },
+      xcms3x: { ...token('notes/b'), path: ['title'] },
+      xcms4x: { ...token('constructor'), path: ['title'] },
+    };
+    const values = new Map([
+      ['xcms1x', 'first'],
+      ['xcms2x', 'second'],
+      ['xcms3x', 'third'],
+      ['xcms4x', 'fourth'],
+    ]);
+    const found = (body: string, only: Record<string, (string | number)[][]>) =>
+      shownByValues(page(body), tokens, values, only);
+    const all = '<p>first second third fourth</p>';
+    expect(found(all, { 'notes/a': [['list', 0]] })).toStrictEqual(['notes/a']);
+    expect(
+      found('<p>first third</p>', { 'notes/a': [['list', 0]] }),
+    ).toStrictEqual([]);
+    // The step of a list is a number, not its text.
+    expect(found(all, { 'notes/a': [['list', '0']] })).toStrictEqual([]);
+    expect(
+      found(all, { 'notes/a': [['x'], ['title']], 'notes/b': [['title']] }),
+    ).toStrictEqual(['notes/a', 'notes/b']);
+    expect(found(all, {})).toStrictEqual([]);
   });
 
   it('is short under four characters', () => {

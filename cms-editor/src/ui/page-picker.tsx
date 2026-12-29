@@ -2,9 +2,9 @@
 // address. In the list, the arrow keys move and wrap, Home and End go to the ends, and only one page is in the tab order.
 // Escape, or focus leaving the picker, closes the popup.
 
+import { normalizePagePath } from 'cms-contract';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sitePathOf } from '../model/address.ts';
-import { normalizePagePath } from '../model/page-owner.ts';
 import type { Strings } from '../strings/strings.ts';
 
 export interface PagePickerProps {

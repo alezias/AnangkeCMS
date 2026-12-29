@@ -6,8 +6,7 @@
 // several segments also needs the collection to be one of the earlier segments, or the id to be the whole path. Rules 2 and
 // 3 skip an entry, other than an index entry, whose permalink gives another path. A rule with two matches decides nothing.
 // Pure: it reads only the path, the keys and the permalinks.
-import { collectionOfKey } from 'cms-contract';
-import type { OwnDocument } from 'preview-protocol';
+import { collectionOfKey } from './display-name.ts';
 import { pagePathOfKey } from './permalink.ts';
 
 /** The collections whose index entry is the home page. */
@@ -74,7 +73,7 @@ export function ownDocumentOf(
  * the names. An answer from a bundle without the field gets the names' answer, as it always did.
  */
 export function pageOwnOf(
-  rendered: OwnDocument | undefined,
+  rendered: { readonly document: string; readonly rule?: string } | undefined,
   path: string,
   documents: readonly string[],
   permalinks: ReadonlyMap<string, string>,

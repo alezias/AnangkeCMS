@@ -377,11 +377,80 @@ describe('createAddressBook: which documents the sampled pages show', () => {
         probe: { capped: false, skipped: { 'quote/a': [['title']] } },
       }),
     );
-    expect(body(book)).toStrictEqual({ ...bare, shows: true });
+    expect(body(book)).toStrictEqual({
+      ...bare,
+      shows: true,
+      only: { 'quote/a': [['title']] },
+    });
     book.done(reply({ shows: ['quote/a'] }));
-    expect(samplesOf(book)[0]?.shows).toStrictEqual(['quote/a', 'quote/b']);
+    expect(samplesOf(book)[0]).toStrictEqual({
+      path: '/',
+      named: [],
+      read: ['quote/a', 'quote/b'],
+      shows: ['quote/a', 'quote/b'],
+    });
     expect(book.read().searched).toBe(true);
   });
+
+  it('asks only for the left out fields of documents the page read and no page shows', () => {
+    const { book } = rendered({
+      '/': { read: ['quote/a', 'quote/b', 'quote/c'] },
+      '/pier': { read: ['quote/c'] },
+    });
+    const skipped = {
+      'quote/a': [['title']],
+      'quote/b': [['title'], ['list', 0]],
+      'quote/elsewhere': [['title']],
+    };
+    book.done(reply({ shows: ['quote/a'], probe: { capped: false, skipped } }));
+    expect(body(book).only).toStrictEqual({
+      'quote/b': [['title'], ['list', 0]],
+    });
+    book.done(reply({ shows: [] }));
+    // The next page starts again with its markers.
+    expect(book.next()?.page).toBe('/pier');
+    expect(body(book)).toStrictEqual({ ...bare, probe: true, shows: true });
+  });
+
+  it('compares every value after a render that ran out of markers, whatever it left out', () => {
+    const { book } = rendered({ '/': { read: ['quote/a'] } });
+    const skipped = { 'quote/a': [['title']] };
+    book.done(reply({ shows: [], probe: { capped: true, skipped } }));
+    expect(body(book)).toStrictEqual({ ...bare, shows: true });
+  });
+
+  it.each([
+    ['ran out of markers', { capped: true }],
+    [
+      'left a field out',
+      { capped: false, skipped: { 'quote/a': [['title']] } },
+    ],
+  ])(
+    'flags a page whose marker render %s and whose values could not be compared',
+    (_name, probe) => {
+      const { book } = rendered({
+        '/': { read: ['quote/a'] },
+        '/pier': { read: ['quote/a'] },
+      });
+      book.done(reply({ shows: [], probe }));
+      book.done(reply('Page render failed', 500));
+      expect(samplesOf(book)[0]).toStrictEqual({
+        path: '/',
+        named: [],
+        read: ['quote/a'],
+        shows: [],
+        partial: true,
+      });
+      book.done(reply({ shows: [], probe }));
+      book.done(reply({ shows: [] }));
+      expect(samplesOf(book)[1]).toStrictEqual({
+        path: '/pier',
+        named: [],
+        read: ['quote/a'],
+        shows: [],
+      });
+    },
+  );
 
   it.each([
     { capped: false },
