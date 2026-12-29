@@ -37,7 +37,7 @@ const revealed = vi.hoisted(() => ({
   /** Whether each reveal was of a whole list item or group. */
   whole: [] as (boolean | undefined)[],
   /** What the view check answers, and what it was asked about. */
-  inView: false,
+  inView: false as boolean | ((element: Element) => boolean),
   checked: [] as Element[],
 }));
 vi.mock('./landing.ts', async (importOriginal) => ({
@@ -45,7 +45,9 @@ vi.mock('./landing.ts', async (importOriginal) => ({
   boxOf: (await importOriginal<typeof import('./landing.ts')>()).boxOf,
   isInView: (element: Element) => {
     revealed.checked.push(element);
-    return revealed.inView;
+    return typeof revealed.inView === 'function'
+      ? revealed.inView(element)
+      : revealed.inView;
   },
   revealElement: (element: Element, _win: unknown, whole?: boolean) => {
     revealed.sink?.push(element);
@@ -62,6 +64,8 @@ const outlined = vi.hoisted(() => ({
   texts: [] as (string | undefined)[],
   /** Whether each show was for a field that nobody sees, in the order of `calls`. */
   broken: [] as (boolean | undefined)[],
+  /** The blocks of a body each show was given, in the order of `calls`. */
+  blocks: [] as (readonly Element[] | undefined)[],
   /** The text each corner tag shows after a call: undefined for a hide. */
   corners: [] as (string | undefined)[],
   /** The text the corner tag shows now, which a call keeps through a change of text, as outline.ts does. */
@@ -86,7 +90,9 @@ vi.mock('./outline.ts', async (importOriginal) => {
           why?: 'field' | 'positions',
           text?: string,
           broken?: boolean,
+          blocks?: readonly Element[],
         ) => {
+          outlined.blocks.push(blocks);
           outlined.calls.push([next, why]);
           outlined.texts.push(text);
           outlined.broken.push(broken);
@@ -7097,6 +7103,127 @@ describe('startProbe: the highlight', () => {
     path,
   });
 
+  describe('the body', () => {
+    const PAGE = '<h1>Hello</h1><p>Low water</p><h3>Rope</h3><p>Wind</p>';
+    const PROBE =
+      '<h1>xcms1x Hello</h1><p>xcms2x Low water</p><h3>Rope</h3><p>Wind</p>';
+    const body = {
+      ...tokens,
+      xcms2x: { document: 'blog/a', path: ['body'], kind: 'markdown' as const },
+    };
+    const blocks = () => [...document.body.children].slice(1);
+
+    async function shown(
+      editClicks: boolean,
+      loadClick?: Parameters<typeof startProbe>[0]['loadClick'],
+    ): Promise<Harness> {
+      outlined.calls.length = 0;
+      outlined.blocks.length = 0;
+      const h = setup(loadClick ? { loadClick } : {});
+      h.fetch.mockResolvedValue(answerWith(PROBE, body));
+      document.body.innerHTML = PAGE;
+      if (editClicks) h.probe.handle({ type: 'preview:edit-clicks', on: true });
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      return h;
+    }
+
+    it.each([true, false])(
+      'gives the outline every block of it, with edit clicks %s',
+      async (editClicks) => {
+        const h = await shown(editClicks);
+        h.probe.handle({ type: 'preview:highlight', ...editing(['body']) });
+        await vi.waitFor(() =>
+          expect(outlined.blocks.at(-1)).toStrictEqual(blocks()),
+        );
+      },
+    );
+
+    it('takes a block that was just typed in, while the new positions are not back', async () => {
+      const h = await shown(true);
+      await highlight(h, editing(['body']));
+      document.body.insertAdjacentHTML('beforeend', '<p>Tide</p>');
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { data: {}, body: 'Low water\n\nTide' } },
+        media: {},
+      });
+      expect(outlined.blocks.at(-1)).toStrictEqual(blocks());
+      expect(blocks()).toHaveLength(4);
+    });
+
+    /** Asks to come back to the body, and answers where the page went and what was answered. */
+    async function comeBack(h: Harness, requestId: number) {
+      const scrolled: Element[] = [];
+      revealed.sink = scrolled;
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId,
+        document: 'blog/a',
+        path: ['body'],
+        ifAway: true,
+      });
+      const answers = () =>
+        h.sent.filter((m) => m.type === 'preview:scroll-result');
+      await vi.waitFor(() => expect(answers()).not.toHaveLength(0));
+      return { scrolled, answers: answers() };
+    }
+
+    it('stays where it is for a later block in view also before edit clicks were ever on', async () => {
+      const h = await shown(false);
+      // Only the last block is in view.
+      revealed.inView = (element: Element) => element === blocks().at(-1);
+      const { scrolled, answers } = await comeBack(h, 8);
+      revealed.inView = false;
+      expect(scrolled).toEqual([]);
+      expect(answers).toEqual([
+        { type: 'preview:scroll-result', requestId: 8, found: 'yes' },
+      ]);
+    });
+
+    it('goes to the first block when the click module does not load', async () => {
+      const h = await shown(false, () =>
+        Promise.reject(new Error('no module')),
+      );
+      const { scrolled, answers } = await comeBack(h, 9);
+      expect(scrolled).toEqual([blocks()[0]]);
+      expect(answers).toEqual([
+        { type: 'preview:scroll-result', requestId: 9, found: 'yes' },
+      ]);
+    });
+
+    it('gives no blocks for a field that is no body', async () => {
+      const h = await shown(true);
+      await highlight(h, editing(['title']));
+      expect(outlined.blocks.at(-1)).toBeUndefined();
+    });
+
+    it.each([
+      ['stays where it is when a later block of it is in view', true, 0],
+      ['goes to its first block when no block of it is in view', false, 1],
+    ])('%s', async (_name, inView, scrolls) => {
+      const h = await shown(true);
+      await highlight(h, editing(['body']));
+      const scrolled: Element[] = [];
+      revealed.sink = scrolled;
+      revealed.checked.length = 0;
+      revealed.inView = inView;
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId: 7,
+        document: 'blog/a',
+        path: ['body'],
+        ifAway: true,
+      });
+      revealed.inView = false;
+      expect(scrolled).toHaveLength(scrolls);
+      if (scrolls) expect(scrolled[0]).toBe(blocks()[0]);
+      expect(revealed.checked).toStrictEqual(inView ? [blocks()[0]] : blocks());
+    });
+  });
+
   it('loads the outline on the first highlight only, and shows the element of the field', async () => {
     const h = await probed();
     expect(outlined.made).toBe(0);
@@ -7109,6 +7236,62 @@ describe('startProbe: the highlight', () => {
       'field',
     ]);
     expect(outlined.made).toBe(1);
+  });
+
+  describe('for a place that the marker render does not have where the page has it', () => {
+    // The template draws the line under the heading only for some values, and a marker changes what it decides.
+    const MARKED =
+      '<nav><b>xcms1x Heron</b></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main>';
+    const page = (crumb: string, heading: string) =>
+      `<nav><b>${crumb}</b></nav><main><h1>${heading}</h1></main>`;
+    const answer = () =>
+      answerWith(
+        MARKED,
+        { xcms1x: titleToken(['title']), xcms2x: titleToken(['mooring']) },
+        undefined,
+        {},
+        'blog/a',
+      );
+
+    /** The element shown for the title, after a probe with one draft and then a render of another. */
+    async function shownFor(
+      before: Record<string, unknown>,
+      after: Record<string, unknown>,
+      body: string,
+    ): Promise<Element | undefined> {
+      outlined.calls.length = 0;
+      const h = setup();
+      h.fetch.mockResolvedValue(answer());
+      document.body.innerHTML = body.replaceAll('Osprey', 'Heron');
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: before, media: {} });
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      document.body.innerHTML = body;
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: after, media: {} });
+      return (await highlight(h, editing(['title'])))?.[0] as Element;
+    }
+
+    it('looks for it by what the field says now, once that was edited', async () => {
+      const element = await shownFor(
+        { 'blog/a': { title: 'Heron', mooring: 'Main' } },
+        { 'blog/a': { title: 'Osprey', mooring: 'Main' } },
+        page('Osprey', 'Osprey'),
+      );
+      expect(element).toBe(select('h1'));
+    });
+
+    it('looks for a field that was not edited by the text of the probe', async () => {
+      // The page writes the value its own way, and no position holds.
+      const drafts = { 'blog/a': { title: 'heron-1', mooring: 'Main' } };
+      const element = await shownFor(
+        drafts,
+        drafts,
+        '<main><div><h1>Heron</h1></div></main>',
+      );
+      expect(element).toBe(select('h1'));
+    });
   });
 
   it('shows the text of a value that an attribute before it repeats', async () => {

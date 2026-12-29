@@ -28,7 +28,13 @@ import {
   type RenderResponse,
 } from 'preview-protocol';
 
-import type { aimClick, Clicked, resolveClick } from './click.ts';
+import type {
+  aimClick,
+  BodyOnPage,
+  bodyBlocks,
+  Clicked,
+  resolveClick,
+} from './click.ts';
 import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
@@ -144,6 +150,7 @@ export function startProbe(deps: {
   loadClick: () => PromiseLike<{
     aimClick: typeof aimClick;
     resolveClick: typeof resolveClick;
+    bodyBlocks: typeof bodyBlocks;
   }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
@@ -243,6 +250,28 @@ export function startProbe(deps: {
       ? (parent as Record<string | number, unknown>)[part]
       : undefined;
 
+  /** The token's field in the draft, beside what the probe ran with. Undefined for a document that is not in the draft.
+   *  `value` is undefined where the draft does not set the field, and `parent` then is what would hold it. */
+  const draftOf = ({ document, path }: ProbeToken) => {
+    let value: unknown = overlay.documents[document];
+    if (value === undefined) return undefined;
+    let probed: unknown = probeDocuments[document];
+    let parent: unknown;
+    for (const part of path) {
+      parent = value;
+      value = childOf(parent, part);
+      probed = childOf(probed, part);
+      if (value === undefined) break;
+    }
+    return { value, probed, parent };
+  };
+
+  /** The field's value in the draft when it differs from the one the probe ran with. */
+  const edited = (token: ProbeToken): unknown => {
+    const draft = draftOf(token);
+    return draft && draft.value !== draft.probed ? draft.value : undefined;
+  };
+
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
    *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
    *  of a sorted list. That text is never old, since a document that leaves the draft starts a new probe. A value that is
@@ -255,15 +284,10 @@ export function startProbe(deps: {
     locator: Locator,
   ): boolean => {
     const asProbed = () => showsProbeText(element, token.kind, locator);
-    let value: unknown = overlay.documents[token.document];
-    if (value === undefined) return asProbed();
-    let probed: unknown = probeDocuments[token.document];
-    for (const part of token.path) {
-      const parent: unknown = value;
-      value = childOf(parent, part);
-      probed = childOf(probed, part);
-      if (value === undefined) return !Array.isArray(parent);
-    }
+    const draft = draftOf(token);
+    if (draft === undefined) return asProbed();
+    const { value, probed, parent } = draft;
+    if (value === undefined) return !Array.isArray(parent);
     return (
       showsValue(element, token.kind, value, locator.attribute) ||
       (value === probed && asProbed())
@@ -964,7 +988,7 @@ export function startProbe(deps: {
     own: input.own,
     at: hitsOf(input, built),
     clues: (element: Element, document: string) =>
-      cluesOf(input, element, document),
+      cluesOf(input, built, element, document),
     /** Whether the mark on an element has nothing to add to the answer: that stands inside the element, or is closer on it,
      *  or the mark names the whole page. */
     isSettled: (marked: Element, answer: Clicked | undefined): boolean => {
@@ -998,6 +1022,7 @@ export function startProbe(deps: {
       tokens: tokens ?? {},
       located: now,
       trusted,
+      edited,
       marked: markedField,
     });
     const input: MapInput = {
@@ -1047,6 +1072,8 @@ export function startProbe(deps: {
    *  whole page would mark nothing. */
   interface Place extends Answer {
     box: Element | undefined;
+    /** The body it is, when it is one. */
+    body?: BodyOnPage | undefined;
   }
   const placeOf = (document: string, path: FieldPath): Place => {
     const answer = pageMap().resolve(document, path);
@@ -1055,6 +1082,23 @@ export function startProbe(deps: {
       answer.step === 'near' && isLost() ? { step: 'none' } : answer;
     const box = element && hidden ? visibleAncestor(element) : element;
     return { ...answer, box: box === doc.body ? undefined : box };
+  };
+
+  /** The blocks of the body that a field is, when it is one that is seen. */
+  const blocksOf = (
+    document: string,
+    path: FieldPath,
+    place: Place,
+  ): Element[] | undefined => {
+    const { box, hidden } = place;
+    if (!box || hidden || !clicks || !clicksOf) return undefined;
+    place.body = clicks.bodyBlocks(
+      clicksOf,
+      { document, path },
+      box,
+      place.body,
+    );
+    return place.body?.blocks;
   };
 
   /** Whether the element shows the field itself. */
@@ -1106,7 +1150,15 @@ export function startProbe(deps: {
     }
     const target = box && boxOf(box, true);
     // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
-    if (target && !(ifAway && isInView(target, win)))
+    if (
+      target &&
+      !(
+        ifAway &&
+        (blocksOf(document, path, place) ?? [target]).some((one) =>
+          isInView(one, win),
+        )
+      )
+    )
       revealElement(target, win, !!(node?.target || node?.children.size));
     sendScroll(
       requestId,
@@ -1148,7 +1200,13 @@ export function startProbe(deps: {
       marked?.tag && drawn && drawn.step !== 'own'
         ? `${marked.tag}${word ? ` · ${word}` : ''}`
         : undefined;
-    outline?.show(box, why, tag, hidden);
+    outline?.show(
+      box,
+      why,
+      tag,
+      hidden,
+      drawn && marked && blocksOf(marked.document, marked.path, drawn),
+    );
     // A field with no place: its tag stands alone on the corner, once the page reads its document. Its positions are
     // known once a probe has answered for the render (`located`), with none due; the outline waits for them only for a
     // new field.
@@ -1400,7 +1458,15 @@ export function startProbe(deps: {
       if (isScrollToMessage(data)) {
         // One request waits at a time, and each gets its answer: the editor waits for every one.
         release('scroll', true);
-        scrollTo(data, true);
+        // Whether any block of a body is in view is the click module's to say, so the request waits for it. After a load
+        // that fails it is answered without.
+        if (data.ifAway && !clicks && String(data.path) === 'body') {
+          hold('scroll', (dropped) => {
+            if (dropped) sendScroll(data.requestId, 'no');
+            else scrollTo(data, true);
+          });
+          void loadClick().then(() => release('scroll'));
+        } else scrollTo(data, true);
         return;
       }
       if (isHighlightMessage(data)) {
@@ -1431,9 +1497,11 @@ export function startProbe(deps: {
               }
             : undefined;
         // Clearing a mark that was never drawn loads nothing.
-        if (marked !== undefined)
+        if (marked !== undefined) {
           void loadOutline().then(() => mark(again ? undefined : 'field'));
-        else void loading?.then(() => mark('field'));
+          // The blocks of a body are the click module's to say.
+          if (!clicks) void loadClick().then(() => mark('positions'));
+        } else void loading?.then(() => mark('field'));
         return;
       }
       if (isFieldsMessage(data)) {

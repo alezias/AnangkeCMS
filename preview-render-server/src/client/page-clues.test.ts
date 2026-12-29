@@ -2,6 +2,7 @@
 import type { FieldPath } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { cluesOf } from './page-clues.ts';
+import { buildPageMap } from './page-map.ts';
 import type { Evidence, Field, PageContent } from './page-nodes.ts';
 
 describe('what stands around a click', () => {
@@ -30,8 +31,19 @@ describe('what stands around a click', () => {
       })),
     };
   };
-  const clues = (page: PageContent, id: string, item = TEA) => {
-    const { near, others } = cluesOf(page, at(id), item);
+  const clues = (
+    page: PageContent,
+    id: string,
+    item = TEA,
+    own: string = HOME,
+  ) => {
+    const map = buildPageMap({
+      ...page,
+      own,
+      doubted: [],
+      hidden: () => false,
+    });
+    const { near, others } = cluesOf({ ...page, own }, map, at(id), item);
     return { near, others };
   };
   const near = (path: FieldPath, doc = HOME) => ({ document: doc, path });
@@ -375,6 +387,186 @@ describe('what stands around a click', () => {
         ],
       );
       expect(clues(page, 'x', NOTE).near).toEqual([near(['picks', 'title'])]);
+    });
+  });
+
+  describe('documents the page draws as cards', () => {
+    const TOPIC = 'topics/tides';
+    const OWN = 'notes/harbour';
+    const REEF = 'notes/reef';
+    const DELTA = 'notes/delta';
+    const CRUMB = '<nav><a id="crumb">Tides</a><b id="own">Harbour</b></nav>';
+    const own: [Field, string][] = [
+      [of(TOPIC, 'name'), 'crumb'],
+      [of(OWN, 'title'), 'own'],
+    ];
+    const card = (id: string, note: string): [Field, string][] => [
+      [of(note, 'title'), `${id}-title`],
+      [of(note, 'summary'), `${id}-summary`],
+    ];
+    const cardHtml = (id: string, topic: boolean) =>
+      `<li><h3 id="${id}-title">t</h3><p id="${id}-summary">s</p>${topic ? `<a id="${id}-topic">Tides</a>` : ''}</li>`;
+    const pageWith = (topic: boolean, ids = ['reef', 'delta']) =>
+      pageOf(
+        `<main>${CRUMB}<ul>${ids.map((id) => cardHtml(id, topic)).join('')}</ul></main>`,
+        [
+          ...own,
+          ...ids.flatMap((id): [Field, string][] => [
+            ...card(id, `notes/${id}`),
+            ...(topic
+              ? [[of(TOPIC, 'name'), `${id}-topic`] as [Field, string]]
+              : []),
+          ]),
+        ],
+      );
+    const documents = (places: ReturnType<typeof clues>['near']) =>
+      places?.map((place) => ('document' in place ? place.document : ''));
+
+    it('names no card for a click outside all of them', () => {
+      const page = pageWith(false);
+      expect(clues(page, 'crumb', TOPIC, OWN).near).toEqual([
+        near(['title'], OWN),
+      ]);
+    });
+
+    it('names the card a click is inside, and each copy its own card', () => {
+      const page = pageWith(true);
+      const { near: clicked, others } = clues(page, 'delta-topic', TOPIC, OWN);
+      // The list holds the item twice, so nothing from there out speaks of the clicked copy.
+      expect(documents(clicked)).toEqual([DELTA]);
+      expect(others?.map(documents)).toEqual([
+        [OWN],
+        [REEF, OWN],
+        [DELTA, OWN],
+      ]);
+    });
+
+    it('names a document that stands alone of its collection from anywhere', () => {
+      const page = pageOf(`<main>${CRUMB}${cardHtml('reef', false)}</main>`, [
+        ...own.slice(0, 1),
+        [of(HOME, 'title'), 'own'],
+        ...card('reef', REEF),
+      ]);
+      expect(documents(clues(page, 'crumb', TOPIC, HOME).near)).toEqual([
+        HOME,
+        REEF,
+      ]);
+    });
+
+    it('takes a mark that names a card only from inside it', () => {
+      const page = pageWith(false);
+      at('crumb').setAttribute('data-cms', `${REEF}#topics`);
+      expect(documents(clues(page, 'crumb', TOPIC, OWN).near)).toEqual([OWN]);
+    });
+  });
+
+  describe('which of the documents met at one element comes first', () => {
+    const ADA = 'people/ada';
+    const TIDE = 'quotes/tide';
+    const REEF = 'quotes/reef';
+    const HERO =
+      '<section><h1 id="heading">Harbour</h1><p id="name">Ada</p></section>';
+    const hero: [Field, string][] = [
+      [of(HOME, 'hero', 'title'), 'heading'],
+      [of(ADA, 'name'), 'name'],
+    ];
+    // The featured quote is drawn alone, without its person's name; the other one is drawn elsewhere, with another shape.
+    const featured: [Field, string][] = [
+      [of(TIDE, 'quote'), 'quote'],
+      [of(ADA, 'role'), 'role'],
+    ];
+    const FEATURED =
+      '<section><blockquote id="quote">q</blockquote><p id="role">Pilot</p></section>';
+    const FULL = `<main>${HERO}${FEATURED}</main>`;
+    const documents = (places: ReturnType<typeof clues>['near']) =>
+      places?.map((place) => ('document' in place ? place.document : ''));
+
+    it('names the closer document first, for two entries of one collection that are not alike', () => {
+      const page = pageOf(`${FULL}<footer><b id="other">o</b></footer>`, [
+        [of(REEF, 'credit'), 'other'],
+        ...featured,
+        ...hero,
+      ]);
+      expect(documents(clues(page, 'name', ADA).near)).toEqual([
+        HOME,
+        TIDE,
+        REEF,
+      ]);
+      expect(documents(clues(page, 'role', ADA).near)).toEqual([
+        TIDE,
+        HOME,
+        REEF,
+      ]);
+    });
+
+    it('puts the page’s own document before another one met at the same element', () => {
+      const page = pageOf(
+        `<main><section><p id="name">Ada</p></section>${FEATURED}<h2 id="more">More</h2></main>`,
+        [...featured, [of(ADA, 'name'), 'name'], [of(HOME, 'more'), 'more']],
+      );
+      expect(documents(clues(page, 'name', ADA).near)).toEqual([HOME, TIDE]);
+    });
+
+    it('puts a card that holds the click before the page’s own document met at the same element', () => {
+      const card = (id: string, role = '') =>
+        `<li><blockquote id="${id}">q</blockquote>${role}<a id="${id}-more">Read more</a></li>`;
+      const page = pageOf(
+        `<main>${HERO}<ul>${card('tide', '<p id="role">Pilot</p>')}${card('reef')}</ul></main>`,
+        [
+          ...hero,
+          [of(HOME, 'more'), 'tide-more'],
+          [of(HOME, 'more'), 'reef-more'],
+          [of(TIDE, 'quote'), 'tide'],
+          [of(REEF, 'quote'), 'reef'],
+          [of(ADA, 'role'), 'role'],
+        ],
+      );
+      expect(documents(clues(page, 'role', ADA).near)).toEqual([TIDE, HOME]);
+      expect(documents(clues(page, 'name', ADA).near)).toEqual([HOME]);
+    });
+  });
+
+  describe('a card that the page’s own document names and writes in', () => {
+    const ADA = 'people/ada';
+    const TIDE = 'quotes/tide';
+    const REEF = 'quotes/reef';
+    const card = (id: string, role = '') =>
+      `<li><blockquote id="${id}">q</blockquote>${role}<a id="${id}-more">Read more</a></li>`;
+    const list = `<ul>${card('tide', '<p id="role">Pilot</p>')}${card('reef')}</ul>`;
+    const fields: [Field, string][] = [
+      [of(HOME, 'more'), 'tide-more'],
+      [of(HOME, 'more'), 'reef-more'],
+      [of(TIDE, 'quote'), 'tide'],
+      [of(REEF, 'quote'), 'reef'],
+      [of(ADA, 'role'), 'role'],
+    ];
+    const references = [TIDE, REEF].map((target, index) => ({
+      document: HOME,
+      path: ['featured', index],
+      target,
+    }));
+    const documents = (places: ReturnType<typeof clues>['near']) =>
+      places?.map((place) => ('document' in place ? place.document : ''));
+
+    it('names it for a click on what it shows of another document', () => {
+      const page = pageOf(`<main>${list}</main>`, fields);
+      expect(
+        documents(clues({ ...page, references }, 'role', ADA).near),
+      ).toEqual([TIDE, HOME]);
+    });
+
+    it('names it beside a hero that shows the same person, and not for a click in the hero', () => {
+      const page = pageOf(
+        `<main><section><h1 id="heading">Harbour</h1><p id="name">Ada</p></section>${list}</main>`,
+        [
+          ...fields,
+          [of(HOME, 'hero', 'title'), 'heading'],
+          [of(ADA, 'name'), 'name'],
+        ],
+      );
+      const named = { ...page, references };
+      expect(documents(clues(named, 'role', ADA).near)).toEqual([TIDE, HOME]);
+      expect(documents(clues(named, 'name', ADA).near)).toEqual([HOME]);
     });
   });
 });
