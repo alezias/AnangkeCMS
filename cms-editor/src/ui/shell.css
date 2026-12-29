@@ -2559,6 +2559,12 @@ footer select:hover {
   gap: 0.25rem;
 }
 
+/* The web address box of a list row is drawn in the text column, under the name and up to the row's end, and not in the
+   picture's column. It comes after the rules of the box, which it must win over in its grid. */
+.list-row.inline > .row-field:has(.image-row) .address {
+  grid-column: 2 / 4;
+}
+
 dialog.picker {
   box-sizing: border-box;
   width: min(44rem, calc(100vw - 2rem));
