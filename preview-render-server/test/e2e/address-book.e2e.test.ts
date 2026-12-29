@@ -18,6 +18,7 @@ afterAll(async () => {
 
 interface Book {
   state: string;
+  searched?: true;
   addresses: { path: string; route: string; own?: unknown }[];
   routes: { route: string; samples: { path: string; named: string[] }[] }[];
 }
@@ -36,7 +37,13 @@ async function completeBook(): Promise<Book> {
   for (;;) {
     const response = await fetch(`${preview.baseUrl}/__preview/addresses`);
     const book = (await response.json()) as Book;
-    if (book.state !== 'building' || Date.now() > end) return book;
+    // `complete` comes before the search for the documents the pages show, which gives the samples their `shows`.
+    if (
+      book.searched === true ||
+      book.state === 'unavailable' ||
+      Date.now() > end
+    )
+      return book;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
@@ -45,6 +52,7 @@ describe('the address book of the built sample site', () => {
   it('lists the addresses with their documents, and samples what the pages read', async () => {
     const book = await completeBook();
     expect(book.state).toBe('complete');
+    expect(book.searched).toBe(true);
     expect(
       book.addresses.filter(({ route }) => route === '/blog/[...single]'),
     ).toStrictEqual(
