@@ -14,7 +14,8 @@ import { runReport } from './run.ts';
 
 let dir: string;
 
-const worker = (): WorkerHandle => ({
+/** A worker whose one page, `/`, reads `document` by name. */
+const worker = (document = 'blog/a'): WorkerHandle => ({
   load: async () => undefined,
   warm: async () => undefined,
   render: async (job) => ({
@@ -24,7 +25,7 @@ const worker = (): WorkerHandle => ({
       JSON.stringify(
         job.url.startsWith('/__preview/addresses')
           ? { addresses: [{ path: '/', render: false }] }
-          : { documents: ['blog/a'], named: ['blog/a'] },
+          : { documents: [document], named: [document] },
       ),
     ),
   }),
@@ -78,7 +79,7 @@ const run = (
 ) =>
   runReport({
     bundleDir: dir,
-    createWorker: worker,
+    createWorker: () => worker(),
     ownDocument: (_, documents) => documents[0],
     ...options,
   });
@@ -97,6 +98,22 @@ describe('runReport', () => {
     );
     expect(lines).not.toContain('Fixed pages with no document of their own');
     expect(existsSync(path.join(dir, 'site', 'anangke.json'))).toBe(false);
+  });
+
+  it("pairs a fixed page by the editor's rule when it is given none", async () => {
+    bundle();
+    const guess = '  pages: `/` may be about `home/index`.';
+    const named = await runReport({
+      bundleDir: dir,
+      createWorker: () => worker('home/index'),
+    });
+    expect(named.lines).not.toContain(guess);
+    const unnamed = await runReport({
+      bundleDir: dir,
+      createWorker: () => worker('home/index'),
+      ownDocument: () => undefined,
+    });
+    expect(unnamed.lines).toContain(guess);
   });
 
   it('ends with the guesses, each on its own indented line', async () => {

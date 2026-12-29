@@ -1,7 +1,6 @@
 // The pages of the open document: which page is its own, and which page the person was on while the document is open, where
 // the back button returns. Paths are without the site's base. Pure.
-import { samePage } from './page-owner.ts';
-import { pagePathOfKey } from './permalink.ts';
+import { pagePathOfKey, samePage } from 'cms-contract';
 
 /** What is remembered of the open document. */
 export interface PageMemory {

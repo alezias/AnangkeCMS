@@ -4,12 +4,14 @@ import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { DiagnosticsInput } from '../diagnostics/report.ts';
 import type { Repo } from '../git/ops.ts';
+import type { AddressBooks } from '../preview/address-book.ts';
 import type { StatusSource } from '../preview/status.ts';
 import type { PollLoop } from '../sync/poll.ts';
 import { type Actor, actorMiddleware } from './actor.ts';
 import { registerBundleRoutes } from './bundle-routes.ts';
 import { registerChangeRoutes, type SaveRouteDeps } from './changes-routes.ts';
 import { registerDiagnosticsRoutes } from './diagnostics-routes.ts';
+import { registerDocumentPageRoutes } from './document-page-routes.ts';
 import { registerDocumentUsageRoutes } from './document-usage-routes.ts';
 import { type EditorRouteDeps, editorRoutes } from './editor-routes.ts';
 import { errorJson } from './errors.ts';
@@ -57,6 +59,8 @@ export interface AppDeps {
   readonly save?: SaveRouteDeps | undefined;
   // The preview status that GET /api/status adds beside the bundle. Registered with `bundle` and `workingCopy`.
   readonly status?: StatusSource | undefined;
+  // The address books of the preview node: GET /api/documents/page reads them. Registered with `bundle` and `workingCopy`.
+  readonly addressBooks?: AddressBooks | undefined;
   // The site config's collections: GET /api/schema names the format a configured collection creates. Registered with `bundle`.
   readonly collections?: CmsConfig['collections'] | undefined;
   // GET /api/overlay. Registered with `bundle`, `workingCopy` and `repo`. `mediaFolder` is config.media.folder.
@@ -121,6 +125,19 @@ export function createApp(deps: AppDeps): Hono {
       deps.collections,
       deps.repo,
     );
+  // GET /api/documents/page: the page that shows one document.
+  if (
+    deps.bundle !== undefined &&
+    deps.workingCopy !== undefined &&
+    deps.addressBooks !== undefined
+  )
+    registerDocumentPageRoutes(app, {
+      store: deps.bundle,
+      books: deps.addressBooks,
+      siteFolder: deps.workingCopy,
+      collections: deps.collections,
+      repo: deps.repo,
+    });
   if (
     deps.bundle !== undefined &&
     deps.workingCopy !== undefined &&

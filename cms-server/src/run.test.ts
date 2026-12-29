@@ -640,6 +640,7 @@ describe('run', () => {
             publish: expect.any(Function) as () => Promise<PublishAnswer>,
           },
           activity: { touch: expect.any(Function) as () => void },
+          addressBooks: { read: expect.any(Function) as never },
           overlay: { mediaFolder: 'src/assets/uploads', log: h.log },
           previewUrl: {
             cmsOrigin: CMS_ORIGIN,
@@ -1166,17 +1167,21 @@ describe('run: the preview client', () => {
     server: Server;
     port: number;
     bearers: (string | undefined)[];
+    /** The body of the next answers. */
+    answer: string;
   }> {
     const bearers: (string | undefined)[] = [];
     const server = createServer((request, response) => {
       bearers.push(request.headers.authorization);
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end('{"valid":true}');
+      response.end(node.answer);
     });
+    const node = { server, port: 0, bearers, answer: '{"valid":true}' };
     await new Promise<void>((resolve) =>
       server.listen(0, '127.0.0.1', resolve),
     );
-    return { server, port: portOfServer(server), bearers };
+    node.port = portOfServer(server);
+    return node;
   }
 
   it('asks the node on the preview port with the internal bearer when the supervisor says it is ready', async () => {
@@ -1200,6 +1205,42 @@ describe('run: the preview client', () => {
         expect(node.bearers).toStrictEqual([
           `Bearer ${SECRETS.previewInternalSecret}`,
         ]);
+      } finally {
+        await running.stop();
+      }
+    } finally {
+      node.server.close();
+    }
+  });
+
+  it('asks the node for its address book with the same bearer, and keeps none that is not one', async () => {
+    const node = await fakeNode();
+    try {
+      const h = harness({
+        config: {
+          ...configOf(),
+          origins: {
+            cms: CMS_ORIGIN,
+            preview: `http://127.0.0.1:${node.port}`,
+          },
+        },
+      });
+      const running = await run(['cms.config.ts'], {}, h.deps);
+      try {
+        const appDeps = vi.mocked(h.deps.startServer).mock.calls[0]?.[0];
+        expect(await appDeps?.addressBooks?.read()).toStrictEqual({
+          now: undefined,
+          complete: undefined,
+          searched: undefined,
+        });
+        node.answer =
+          '{"state":"complete","addresses":[],"routes":[],"failed":[]}';
+        expect((await appDeps?.addressBooks?.read())?.now).toStrictEqual({
+          bundleId: running.supervisor.status().bundleId,
+          book: { state: 'complete', addresses: [], routes: [], failed: [] },
+        });
+        const bearer = `Bearer ${SECRETS.previewInternalSecret}`;
+        expect(node.bearers).toStrictEqual([bearer, bearer]);
       } finally {
         await running.stop();
       }

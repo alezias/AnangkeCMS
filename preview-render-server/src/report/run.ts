@@ -1,4 +1,5 @@
 // One run of the site report over a built bundle: read it, observe it, print, and draft the settings file when asked.
+import { ownDocumentOf } from 'cms-contract';
 import type { WorkerHandle } from '../pool/pool.ts';
 import { readBundle } from './bundle.ts';
 import type * as Counter from './coverage.ts';
@@ -15,8 +16,8 @@ export interface RunOptions {
   /** Fail on a name in the settings file that matches nothing. */
   strict?: boolean | undefined;
   createWorker(): WorkerHandle;
-  /** The editor's rule for a fixed page's document. */
-  ownDocument: OwnDocumentRule;
+  /** The rule for a fixed page's document. */
+  ownDocument?: OwnDocumentRule;
   /** Loads what counts the fields. It reads the pages with a development package. */
   loadCounter?: () => Promise<Pick<typeof Counter, 'countFields'>>;
 }
@@ -37,7 +38,7 @@ export async function runReport({
   draftFolder,
   strict = false,
   createWorker,
-  ownDocument,
+  ownDocument = ownDocumentOf,
   loadCounter = () => import('./coverage.ts'),
 }: RunOptions): Promise<RunResult> {
   const facts = readBundle(bundleDir);
