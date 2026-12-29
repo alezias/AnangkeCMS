@@ -140,6 +140,44 @@ describe('the name of the field under the pointer', () => {
     expect(await at('Home', 'other')).toBe('Home');
   });
 
+  it('is none on the whole text of a link or a button that is a part, which a click says is not editable', async () => {
+    const at = (text: string, whole = false) =>
+      hoverNameOf(
+        post(['data', 'links', 0], {
+          text,
+          target: 'text',
+          ...(whole && { whole: true as const }),
+        }),
+        context(),
+      );
+    expect(await at('Read more', true)).toBeUndefined();
+    expect(await at('Hello', true)).toBeUndefined();
+    // Not the whole text, a number in it, and a field's own path keep the box.
+    expect(await at('Read more')).toBe('Home');
+    expect(await at('Read 5 more', true)).toBe('Home');
+    expect(
+      await hoverNameOf(
+        post(['data', 'title'], { text: 'Hello', target: 'text', whole: true }),
+        context(),
+      ),
+    ).toBe('Headline');
+  });
+
+  it('names the part a mark names on the whole text of a link or a button, which a click opens', async () => {
+    const at = (mark?: string) =>
+      hoverNameOf(
+        post(['data', 'links', 0], {
+          text: 'Read more',
+          target: 'text',
+          whole: true,
+          ...(mark === undefined ? {} : { mark }),
+        }),
+        context(),
+      );
+    expect(await at('posts/a#links[0]')).toBe('Home');
+    expect(await at()).toBeUndefined();
+  });
+
   it('reads the document the page names, and no other', async () => {
     const read = vi.fn(async () => loadedPost());
     await hoverNameOf(

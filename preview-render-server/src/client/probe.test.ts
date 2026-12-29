@@ -268,6 +268,7 @@ describe('startProbe: edit-clicks and clicks', () => {
         x: 12,
         y: 34,
         target: 'text',
+        whole: true,
       },
     ]);
   });
@@ -412,6 +413,7 @@ describe('startProbe: the picker pointer', () => {
         x: 0,
         y: 0,
         target: 'text',
+        whole: true,
       },
     ]);
   });
@@ -1494,12 +1496,13 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     );
     for (const item of Array.from(document.querySelectorAll('a'))) click(item);
     expect(clicksOf(h)).toEqual([
-      { type: 'preview:click', text: 'Go', tag: 'A' },
-      { type: 'preview:click', text: 'Go', tag: 'A' },
+      { type: 'preview:click', text: 'Go', tag: 'A', whole: true },
+      { type: 'preview:click', text: 'Go', tag: 'A', whole: true },
       {
         type: 'preview:click',
         text: 'Go',
         tag: 'A',
+        whole: true,
         document: 'b/c',
         path: ['url'],
       },
@@ -1910,7 +1913,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
     expect(onEvent.defaultPrevented).toBe(true);
     expect(bubbled).toBe(0);
     expect(clicksOf(h)).toEqual([
-      { type: 'preview:click', text: 'Read More', tag: 'BUTTON' },
+      { type: 'preview:click', text: 'Read More', tag: 'BUTTON', whole: true },
     ]);
 
     h.probe.handle({ type: 'preview:edit-clicks', on: false });
@@ -3811,6 +3814,7 @@ describe('startProbe: stale map validation and structural re-probe', () => {
         path: ['link'],
         text: 'Read More',
         tag: 'A',
+        whole: true,
       },
     ]);
   });

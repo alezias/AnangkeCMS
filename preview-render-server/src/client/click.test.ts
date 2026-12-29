@@ -455,6 +455,57 @@ describe('the mark at a click', () => {
     });
   });
 
+  it.each([
+    [
+      'a link whose text is all its text',
+      '<a id="a" href="/x"><span id="w">Read more</span></a>',
+      'w',
+      { href: '/x' },
+    ],
+    [
+      'a button with an icon beside its words',
+      '<button id="a"><svg id="s"></svg><span id="w">Add</span></button>',
+      'w',
+      {},
+    ],
+    [
+      'a button whose own text is its words',
+      '<button id="a">Save</button>',
+      'a',
+      {},
+    ],
+  ])('marks a click on the whole text of %s', (_, html, id, address) => {
+    document.body.innerHTML = html;
+    expect(aimClick(at(id), 0, 0)).toEqual({
+      element: at(id),
+      onText: true,
+      ...address,
+      whole: true,
+    });
+  });
+
+  it.each([
+    [
+      'a card whose link has more text than the clicked title',
+      '<a id="a" href="/post"><h3 id="w">Title</h3><p>Summary</p></a>',
+      'w',
+    ],
+    [
+      'a link round a picture, for a click on the picture',
+      '<a id="a" href="/x"><img id="w"><span>Read more</span></a>',
+      'w',
+    ],
+    ['text outside any link or button', '<p id="w">Read more</p>', 'w'],
+    [
+      'a link with no text, for a click on its own padding',
+      '<a id="a" href="/x"><span id="w"></span>Read more</a>',
+      'w',
+    ],
+  ])('does not mark a click on %s', (_, html, id) => {
+    document.body.innerHTML = html;
+    expect(aimClick(at(id), 0, 0)).not.toHaveProperty('whole');
+  });
+
   it('is read at each click, and kept when it is empty', () => {
     document.body.innerHTML = '<p id="p" data-cms="none">x</p>';
     expect(aimClick(at('p'), 0, 0).mark).toBe('none');

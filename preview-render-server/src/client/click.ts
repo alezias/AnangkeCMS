@@ -141,13 +141,30 @@ function aimInLink(
     : target;
 }
 
-/** The element a click is aimed at, the address of the link the click is on, what the site marks there, and whether the
- *  click is on a text that the element holds itself. An element with no other in it is all text. */
+/** Whether the element's text is all the text of the link or button it is in, so that the words are the site's own: a
+ *  card's link has more text than any one of its parts. */
+function isWholeControl(element: Element): boolean {
+  const words = fold(element.textContent);
+  return (
+    words !== '' &&
+    fold(element.closest('a[href], button')?.textContent ?? null) === words
+  );
+}
+
+/** The element a click is aimed at, the address of the link the click is on, what the site marks there, whether the
+ *  click is on a text that the element holds itself, and whether that text is all of a link or button. An element with no
+ *  other in it is all text. */
 export function aimClick(
   target: Element,
   x: number,
   y: number,
-): { element: Element; href?: string; mark?: string; onText: boolean } {
+): {
+  element: Element;
+  href?: string;
+  mark?: string;
+  onText: boolean;
+  whole?: true;
+} {
   const link = target.closest('a[href]');
   const element = link ? aimInLink(link, target, x, y) : target;
   // Read at each click, since a script may write it.
@@ -157,6 +174,7 @@ export function aimClick(
     onText: !element.children.length || onOwnText(element, x, y),
     ...(link && { href: link.getAttribute('href') as string }),
     ...(mark != null && { mark }),
+    ...(isWholeControl(element) && { whole: true as const }),
   };
 }
 
