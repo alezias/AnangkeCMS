@@ -1,6 +1,6 @@
 // Browser. Chromium opens the editor at /editor/ on cms.localhost and checks the two rows of an image field, on the banner
 // of landing/product (a public image) and the cover of a blog post (an image()): the order of the Tab key, the focus after
-// Clear, the room at a larger text. With IMAGE_FIELD_CAPTURES set to a folder, it also saves screenshots of both fields in
+// Clear, the focus of a click on the banner in the preview, the room at a larger text. With IMAGE_FIELD_CAPTURES set to a folder, it also saves screenshots of both fields in
 // both themes and of the banner in Spanish. The texts are the English ones of cms-editor/src/strings/en.ts; this test does
 // not import cms-editor (a cms-server test never does).
 import {
@@ -13,6 +13,8 @@ import {
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { ROW_WORDS } from './block-words.ts';
+import { waitForChoice } from './clicks-choice.ts';
+import { clickInFrame } from './frame-click.ts';
 import { chooseImage } from './public-image.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
@@ -195,6 +197,30 @@ describe('The two rows of an image field, at /editor/ on the CMS origin', () => 
           };
         });
         expect(measured).toStrictEqual({ sideways: 0, outside: 0 });
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('is answered by Choose image when the banner in the preview is clicked, and not by the Clear icon that comes first', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const field = await openBanner(page, cmsOrigin, previewOrigin);
+        await chooseImage(
+          field.getByRole('button', { name: 'Choose image' }),
+          BANNER_IMAGE,
+        );
+        await waitForChoice(page, 'Edit');
+        await clickInFrame(
+          page,
+          frameOf(page, previewOrigin).locator(`img[src$="${BANNER_IMAGE}"]`),
+        );
+        await browserExpect(
+          field.getByRole('button', { name: 'Choose image' }),
+        ).toBeFocused();
       } finally {
         await context.close();
       }

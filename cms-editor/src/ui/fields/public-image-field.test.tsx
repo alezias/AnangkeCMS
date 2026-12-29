@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en.ts';
 import { es } from '../../strings/es.ts';
+import { targetOf } from '../reveal-target.ts';
 import type { FieldProps } from './field-props.ts';
 import { PublicImageField } from './public-image-field.tsx';
 
@@ -495,7 +496,11 @@ describe('PublicImageField: the two rows', () => {
     const line = root.querySelector('.image-line');
     expect(
       [...(line?.children ?? [])].map((item) => item.className || item.tagName),
-    ).toStrictEqual(['path', 'btn-icon', 'btn-icon-danger']);
+    ).toStrictEqual([
+      'path',
+      'btn-icon image-icon',
+      'btn-icon-danger image-icon',
+    ]);
     expect(
       [...root.querySelectorAll('button')].map((item) => nameOf(item)),
     ).toStrictEqual(['Copy path', 'Clear', 'Choose image', 'Web address']);
@@ -508,6 +513,23 @@ describe('PublicImageField: the two rows', () => {
     button(root, 'Clear').click();
     expect(onChange).toHaveBeenLastCalledWith('');
     expect(document.activeElement).toBe(button(root, 'Choose image'));
+  });
+
+  it('is answered by Choose image on a reveal, not by the copy icon or the Clear icon before it', () => {
+    const form = document.createElement('section');
+    const holder = document.createElement('div');
+    holder.setAttribute('data-field-path', '["image"]');
+    form.append(holder);
+    document.body.append(form);
+    roots.push(form);
+    render(
+      <PublicImageField {...propsOf({ value: '/images/a.png' })} />,
+      holder,
+    );
+    expect(
+      targetOf(form, { kind: 'field', path: ['image'], origin: 'form' })
+        ?.focusOn,
+    ).toBe(button(form, 'Choose image'));
   });
 
   it('keeps the whole of a long path in its tooltip, and the file name is the end of the text', () => {

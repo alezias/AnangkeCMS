@@ -63,7 +63,7 @@ export function ImageField(props: FieldProps) {
   const clearButton = clearable ? (
     <button
       type="button"
-      class="btn-icon-danger"
+      class="btn-icon-danger image-icon"
       aria-label={props.strings.clearImage}
       data-tip={props.strings.clearImage}
       disabled={props.disabled || uploading}

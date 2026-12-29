@@ -5,6 +5,7 @@ import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../api/api.ts';
 import { en } from '../../strings/en.ts';
+import { targetOf } from '../reveal-target.ts';
 import type { FieldProps, FieldServices } from './field-props.ts';
 import { ImageField } from './image-field.tsx';
 
@@ -113,8 +114,14 @@ describe('ImageField: the image widget', () => {
     expect(input?.accept).toBe(
       'image/png,image/jpeg,image/webp,image/avif,image/gif',
     );
-    // The first control of the field is the Clear icon, which is first in the row; a reveal takes it (see reveal-target.ts).
-    expect(root.querySelector('input, button')).toBe(button(root, 'Clear'));
+    // A reveal is answered by Upload image: the Clear icon comes first in the row, but a press of Enter would clear the image.
+    root.setAttribute('data-field-path', '["avatar"]');
+    const form = document.createElement('section');
+    form.append(root);
+    expect(
+      targetOf(form, { kind: 'field', path: ['avatar'], origin: 'form' })
+        ?.focusOn,
+    ).toBe(button(root, 'Upload image'));
   });
 
   it('opens the file box from the Upload image button', () => {

@@ -50,7 +50,7 @@ export function PublicImageField(props: FieldProps) {
     text === '' ? undefined : (
       <button
         type="button"
-        class="btn-icon"
+        class="btn-icon image-icon"
         aria-label={strings.copyPath}
         data-tip={strings.copyPath}
         onClick={() => {
@@ -63,7 +63,7 @@ export function PublicImageField(props: FieldProps) {
   const clearButton = clearable ? (
     <button
       type="button"
-      class="btn-icon-danger"
+      class="btn-icon-danger image-icon"
       aria-label={strings.clearImage}
       data-tip={strings.clearImage}
       disabled={props.disabled}
