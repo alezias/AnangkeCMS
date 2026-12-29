@@ -411,6 +411,65 @@ describe('evidenceOf', () => {
       expect(alone('<b id="other">Heron</b>')).toEqual([['other', true]]);
     });
 
+    const TWO = {
+      xcms1x: token(['boats', 0, 'name']),
+      xcms2x: token(['mooring']),
+      xcms3x: token(['boats', 1, 'name']),
+    };
+
+    it('takes no element where the text of another field holds', () => {
+      const found = compared(
+        '<nav><b id="a">Heron</b><b id="b">Heron</b></nav><main><section></section><article><h2 id="second">Heron</h2></article></main>',
+        '<body><nav><b>xcms1x Heron</b><b>xcms3x Heron</b></nav><main><section><h2>xcms1x Heron</h2><p>xcms2x Main</p></section><article><h2>xcms3x Heron</h2></article></main></body>',
+        TWO,
+      );
+      expect(shownOf(found)).toEqual([
+        ['a', false],
+        ['b', false],
+        ['second', false],
+      ]);
+    });
+
+    it('is found for each of two fields that are lost together in one element', () => {
+      const found = compared(
+        '<nav><b id="a">Heron</b><b id="b">Grey</b></nav><main><div><h1 id="title">Heron Grey</h1></div></main>',
+        '<body><nav><b>xcms1x Heron</b><b>xcms3x Grey</b></nav><main><div><h1>xcms1x Heron xcms3x Grey</h1><p>xcms2x Main</p></div></main></body>',
+        TWO,
+      );
+      expect(found.evidence.slice(2).map(({ path }) => path)).toEqual([
+        ['boats', 0, 'name'],
+        ['boats', 1, 'name'],
+      ]);
+      expect(shownOf(found).slice(2)).toEqual([
+        ['title', true],
+        ['title', true],
+      ]);
+    });
+
+    it('takes an element where only an attribute of another field holds', () => {
+      const found = compared(
+        `${CRUMB}<main><div></div><h1 id="title" title="Grey">Heron</h1></main>`,
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div><h1 title="xcms3x Grey">Heron</h1></main></body>',
+        TWO,
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is found once when two positions of the field are lost and one element could be them', () => {
+      const found = compared(
+        `${CRUMB}<main><div><h1 id="title">Heron</h1></div></main>`,
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><h1>xcms1x Heron</h1></div></main></body>',
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
     it('takes no element that shows the field already', () => {
       const marked =
         '<body><nav><span>xcms1x Heron</span></nav><main><div><span>xcms1x Heron</span><p>xcms2x Main</p></div></main></body>';

@@ -196,13 +196,16 @@ export function evidenceOf(
   // as they are.
   const twinsOf = twinFinder(all);
   for (const { document, path, kind, locator } of lost) {
+    // An element where a marker's text holds is that position's place in the marker render, so not the lost one.
     const [element, other] = twinsOf(kind, locator).filter(
       (twin) =>
         !evidence.some(
           (one) =>
             one.element === twin &&
-            one.document === document &&
-            samePath(one.path, path),
+            ((one.source === 'marker' &&
+              one.presence === 'text' &&
+              !one.searched) ||
+              (one.document === document && samePath(one.path, path))),
         ),
     );
     if (element && !other)
