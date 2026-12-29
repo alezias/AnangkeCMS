@@ -34,10 +34,7 @@ function shownOf(slot: HTMLElement): Shown {
   const top = slot.getBoundingClientRect().top;
   // A heading that is not laid out has not scrolled away.
   if (!form || !title?.height || title.top > top - 1) return undefined;
-  const covered = Math.max(
-    top + BAR_HEIGHT,
-    form.querySelector('.see-on')?.getBoundingClientRect().bottom ?? 0,
-  );
+  const covered = top + BAR_HEIGHT;
   // The pane's bottom, or the window's where the page is what scrolls.
   const bottom = Math.min(
     window.innerHeight,

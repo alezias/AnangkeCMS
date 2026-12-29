@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'preact';
-import { describe, expect, it } from 'vitest';
+import { act } from 'preact/test-utils';
+import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
 import { DocumentHeading } from './document-heading.tsx';
 
@@ -37,13 +38,14 @@ describe('DocumentHeading', () => {
     expect(root.lastElementChild?.id).toBe('extra');
   });
 
-  it('puts the switch under the name, before what it ends with', () => {
+  it('has under the name a line with the chip, then the link to its page', () => {
     const root = document.createElement('div');
     render(
       <DocumentHeading
-        documentKey="data:src/config/site.json"
+        documentKey="blog/a"
+        shared
+        onSeePage={vi.fn()}
         strings={en}
-        pageSwitch={<span id="switch" />}
       >
         <span id="extra" />
       </DocumentHeading>,
@@ -51,21 +53,100 @@ describe('DocumentHeading', () => {
     );
     expect(
       [...root.children].map((child) => child.id || child.className),
-    ).toEqual(['doc-title', 'switch', 'extra']);
+    ).toEqual(['doc-title', 'extra']);
+    expect(
+      [...(root.querySelector('.doc-title')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toEqual(['', 'doc-id', 'doc-more']);
+    expect(
+      [...(root.querySelector('.doc-more')?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toEqual(['doc-chip', 'see-page-end']);
+    const link = root.querySelector<HTMLButtonElement>(
+      '.see-page-end > button.see-page',
+    );
+    expect([link?.textContent, link?.type]).toEqual([en.seeItsPage, 'button']);
+  });
+
+  it('has no link without a page to go to', () => {
+    const root = document.createElement('div');
+    render(<DocumentHeading documentKey="blog/a" strings={en} />, root);
+    expect(root.querySelector('.doc-more')).toBeNull();
+  });
+
+  /** The heading with its link, and what takes the link away again. */
+  function linked() {
+    const root = document.body.appendChild(document.createElement('div'));
+    const onSeePage = vi.fn();
+    const draw = (link: boolean): void => {
+      void act(() => {
+        render(
+          <DocumentHeading
+            documentKey="blog/a"
+            onSeePage={link ? onSeePage : undefined}
+            strings={en}
+          >
+            <button type="button" id="other" />
+          </DocumentHeading>,
+          root,
+        );
+      });
+    };
+    draw(true);
+    const link = root.querySelector('button.see-page') as HTMLButtonElement;
+    const heading = root.querySelector('h2') as HTMLElement;
+    const focus = vi.spyOn(heading, 'focus');
+    return { root, onSeePage, draw, link, heading, focus };
+  }
+
+  it('asks for the page on a press, and a pointer press does not take the focus', () => {
+    const { root, onSeePage, link } = linked();
+    const down = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+    });
+    link.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    link.click();
+    expect(onSeePage).toHaveBeenCalledTimes(1);
+    root.remove();
+  });
+
+  it('gives the focus of a link that goes to the heading, without a scroll', () => {
+    const { root, draw, link, heading, focus } = linked();
+    link.focus();
+    draw(false);
+    expect(focus.mock.calls).toStrictEqual([[{ preventScroll: true }]]);
+    expect(document.activeElement).toBe(heading);
+    root.remove();
+  });
+
+  it('leaves the focus where it is when a link without it goes', () => {
+    const { root, draw, focus } = linked();
+    const other = root.querySelector('#other') as HTMLElement;
+    other.focus();
+    draw(false);
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(other);
+    root.remove();
   });
 
   it.each([
     [true, 'Also used on other pages'],
     [false, undefined],
   ])(
-    'with shared %s ends the line of the key with %s, which describes the heading',
+    'with shared %s has on the line under the name %s, which describes the heading',
     (shared, text) => {
       const root = document.createElement('div');
       render(
         <DocumentHeading documentKey="blog/a" shared={shared} strings={en} />,
         root,
       );
-      const chip = root.querySelector('.doc-title > p.doc-id + .doc-chip');
+      const chip = root.querySelector(
+        '.doc-title > p.doc-id + .doc-more > .doc-chip',
+      );
       expect(chip?.textContent).toBe(text);
       expect(root.querySelector('h2')?.getAttribute('aria-describedby')).toBe(
         chip === null ? null : chip.id,

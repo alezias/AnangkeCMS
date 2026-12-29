@@ -1,6 +1,6 @@
 // The switch of the open document's heading that shows it on the site: on while the document is visible. It is the
 // document's own field, drawn here and not in the form's body. What the state means, with the field's help text, is in a
-// bubble above the switch: on hover, on keyboard focus and for a few seconds after a press, so touch gets it too. The text
+// bubble under the switch: on hover, on keyboard focus and for a few seconds after a press, so touch gets it too. The text
 // stays in the page for a screen reader. A switch the site cannot turn off stays focusable, so its reason can be read.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { pathKeyOf } from '../model/expand-state.ts';
