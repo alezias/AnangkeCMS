@@ -23,6 +23,7 @@ const ACTIONS = /^(Show in preview|Go to this page)$/;
 /**
  * The labels of the fields with neither a mark nor an action, per document, in form order. Each has a reason:
  * - Pagination and Summary length are skipped by the probe: code outside the probe reads them.
+ * - The labels (Read more to Since) are on other pages: the post lists, the tag pages and the landing pages.
  * - Meta image is an image field, which has no mark.
  * - Meta description is skipped by the probe too, so it has no mark even though the head of the page reads it.
  * Trailing slash and Enable are booleans that the page shows nowhere. They have the button, as the part of the page that
@@ -34,6 +35,14 @@ const UNMARKED: Record<string, string[]> = {
   'data:src/config/config.json': [
     'Pagination',
     'Summary length',
+    'Read more',
+    'Posts tagged',
+    'Previous',
+    'Page',
+    'Of',
+    'Next',
+    'Updated',
+    'Since',
     'Meta image',
     'Meta description',
   ],

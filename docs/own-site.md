@@ -206,6 +206,19 @@ The form of a Markdown or MDX document offers a body field. If a collection's pa
 
 The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
+### Mark the fields that hold a picture of `public/`
+
+A text field that holds a path such as `/images/logo.png` shows as a plain text box. Give it the `public-image` widget, and the form shows the picture with **Choose image**. `[]` marks the items of a list:
+
+```ts
+uiHints: {
+  'pages.image': { widget: 'public-image' },
+  'services.items[].images[]': { widget: 'public-image' },
+},
+```
+
+The same hint goes in the `uiHints` of [`anangke.json`](#settings-the-site-keeps-itself-anangkejson). A field so marked must not be empty when it is in the document: a save refuses `""`. A hint names a field of a collection only, not of a data file. An `image()` field of the schema needs no hint.
+
 ### Say how a document is hidden
 
 A document of a collection with a top-level boolean `draft` field gets a switch in the editor's heading, **Show this page on the site** when the document has a page of its own and **Show on the site** when it has none: on writes `draft: false`, off writes `draft: true`. The CMS does not hide anything itself. **Make the collection's pages leave out a document with `draft: true`** (in `getStaticPaths` and in every list), or turn the convention off for that collection. `visibility` in the preview site config says which, keyed by collection name:

@@ -1,5 +1,7 @@
 ---
 // Lists the `partners` collection (YAML documents), lowest `order` first.
+import Marked from "@/components/Marked.astro";
+import config from "@/config/config.json";
 import { Image } from "astro:assets";
 import { getCollection } from "astro:content";
 
@@ -20,7 +22,10 @@ const partners = (await getCollection("partners")).sort(
               <Image src={p.data.logo} alt={p.data.name} width={120} />
             </a>
             <span class="block text-sm">
-              {p.data.name}, since {p.data.since.getUTCFullYear()}
+              {p.data.name}, {config.labels.since}{" "}
+              <Marked mark={`partners/${p.id}#since`}>
+                {p.data.since.getUTCFullYear()}
+              </Marked>
             </span>
           </li>
         ))

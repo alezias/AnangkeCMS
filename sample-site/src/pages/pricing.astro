@@ -9,14 +9,21 @@ const entry = (await getEntry(
   "pricing",
   "-index"
 )) as CollectionEntry<"pricing">;
-const { title, description, plans, call_to_action } = entry.data;
+const { title, description, billing, plans, call_to_action } = entry.data;
 ---
 
 <Base title={title} description={description}>
   <section class="section pb-0">
     <div class="container">
       <h1 class="text-center font-normal">{title}</h1>
-      {plans && <PricingPlans client:visible plans={plans} />}
+      {plans && <PricingPlans
+        client:visible
+        plans={plans}
+        labels={billing}
+        {...(import.meta.env.CMS_PREVIEW
+          ? { mark: "pricing/-index#plans" }
+          : {})}
+      />}
     </div>
   </section>
   <Cta cta={call_to_action} />

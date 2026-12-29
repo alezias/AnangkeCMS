@@ -37,18 +37,21 @@ const render = (path_: string, documents: Record<string, unknown>) =>
 const failures = (json: { errors: { key: string; path: string[] }[] }) =>
   json.errors.map((e) => `${e.key}:${e.path.join('.')}`);
 
-// The stats entries of the home page, in order.
+// The stats entries of the home page, in order. A preview build wraps the date of a stat and the year of a partner in an
+// element that names its field.
 const statsOf = (html: string) =>
   [
     ...html.matchAll(
-      /<dt>([^<]*)<\/dt>\s*<dd class="h2">([^<]*)<\/dd>\s*<dd class="text-sm">\s*Updated (\d{4}-\d{2}-\d{2})/g,
+      /<dt>([^<]*)<\/dt>\s*<dd class="h2">([^<]*)<\/dd>\s*<dd class="text-sm">\s*Updated <span data-cms="stats\/[\w-]+#updated">\s*(\d{4}-\d{2}-\d{2})/g,
     ),
   ].map(([, label, value, updated]) => ({ label, value, updated }));
 
 // The partner names of the home page, in order.
 const partnersOf = (html: string) =>
   [
-    ...html.matchAll(/<span class="block text-sm">\s*([^<]*?), since \d{4}/g),
+    ...html.matchAll(
+      /<span class="block text-sm">\s*([^<]*?), since <span data-cms="partners\/[\w-]+#since">\s*\d{4}/g,
+    ),
   ].map(([, name]) => name);
 
 const builtPage = (urlPath: string) =>

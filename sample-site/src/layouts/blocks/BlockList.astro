@@ -12,7 +12,7 @@ import Stats from "./Stats.astro";
 import Testimonials from "./Testimonials.astro";
 import Workflow from "./Workflow.astro";
 
-const { blocks } = Astro.props;
+const { blocks, document } = Astro.props;
 ---
 
 {
@@ -23,7 +23,9 @@ const { blocks } = Astro.props;
       {block.type === "services" && <Services block={block} index={index} />}
       {block.type === "workflow" && <Workflow block={block} />}
       {block.type === "cta" && <CallToAction block={block} />}
-      {block.type === "pricing" && <PricingBlock block={block} />}
+      {block.type === "pricing" && (
+        <PricingBlock block={block} mark={`${document}#blocks[${index}].plans`} />
+      )}
       {block.type === "faq" && <Faq block={block} />}
       {block.type === "highlight" && <Highlight block={block} />}
       {block.type === "partners" && <Partners block={block} />}

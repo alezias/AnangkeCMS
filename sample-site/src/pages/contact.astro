@@ -10,7 +10,7 @@ const entry = (await getEntry(
   "-index"
 )) as CollectionEntry<"contact">;
 const { contact_form_action } = config.params;
-const { title, description, info } = entry.data;
+const { title, description, form, info } = entry.data;
 ---
 
 <Base title={title} description={description}>
@@ -25,7 +25,7 @@ const { title, description, info } = entry.data;
                 class="form-input w-full rounded"
                 name="name"
                 type="text"
-                placeholder="Name"
+                placeholder={form.name_placeholder}
                 required
               />
             </div>
@@ -34,7 +34,7 @@ const { title, description, info } = entry.data;
                 class="form-input w-full rounded"
                 name="email"
                 type="email"
-                placeholder="Your email"
+                placeholder={form.email_placeholder}
                 required
               />
             </div>
@@ -43,7 +43,7 @@ const { title, description, info } = entry.data;
                 class="form-input w-full rounded"
                 name="subject"
                 type="text"
-                placeholder="Subject"
+                placeholder={form.subject_placeholder}
                 required
               />
             </div>
@@ -51,9 +51,9 @@ const { title, description, info } = entry.data;
               <textarea
                 class="form-textarea w-full rounded-md"
                 rows="5"
-                placeholder="Your message"></textarea>
+                placeholder={form.message_placeholder}></textarea>
             </div>
-            <button type="submit" class="btn btn-primary"> Send Now</button>
+            <button type="submit" class="btn btn-primary"> {form.button_label}</button>
           </form>
         </div>
         <div class="content col-12 md:col-6 lg:col-5">

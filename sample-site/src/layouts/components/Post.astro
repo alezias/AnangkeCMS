@@ -6,6 +6,7 @@ import { plainify } from "@/lib/utils/textConverter";
 
 const { post, index } = Astro.props;
 const { summary_length } = config.settings;
+const { read_more } = config.labels;
 // cover (image() field) wins over the older string `image`
 const picture = post.data.cover ?? post.data.image;
 ---
@@ -29,5 +30,5 @@ const picture = post.data.cover ?? post.data.image;
   </h2>
   <AuthorCard author={post.data.author} compact />
   <p set:html={plainify(post.body.slice(0, summary_length))} />
-  <a class="btn btn-primary mt-4" href={`/blog/${post.id}`}> Read More </a>
+  <a class="btn btn-primary mt-4" href={`/blog/${post.id}`}> {read_more} </a>
 </div>
