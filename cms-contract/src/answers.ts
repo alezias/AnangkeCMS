@@ -419,8 +419,9 @@ export type DocumentUsageBody = z.infer<typeof documentUsageAnswerSchema>;
 
 // GET /api/documents/page?key=: the page of the site that shows a document. `none`: the site's pages were looked at and none
 // shows it. The other two say it is not known: `pending`, the preview is still finding out, so a later request may know;
-// `unknown`, the preview cannot tell with the build it has.
-export const documentPageAnswerSchema = z.discriminatedUnion('state', [
+// `unknown`, the preview cannot tell with the build it has. A plain union: a discriminated one adds its own class of zod to
+// the editor's bundle, some 500 bytes, and takes the same answers.
+export const documentPageAnswerSchema = z.union([
   // The path is without the site's base, as a permalink is.
   z.object({ state: z.literal('page'), path: z.string() }),
   z.object({ state: z.literal('none') }),
