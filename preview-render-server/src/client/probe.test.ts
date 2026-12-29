@@ -7137,6 +7137,18 @@ describe('startProbe: the highlight', () => {
       },
     );
 
+    it('takes a block that was just typed in, while the new positions are not back', async () => {
+      const h = await shown(true);
+      await highlight(h, editing(['body']));
+      document.body.insertAdjacentHTML('beforeend', '<p>Tide</p>');
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { data: {}, body: 'Low water\n\nTide' } },
+        media: {},
+      });
+      expect(outlined.blocks.at(-1)).toStrictEqual(blocks());
+      expect(blocks()).toHaveLength(4);
+    });
+
     it('gives no blocks for a field that is no body', async () => {
       const h = await shown(true);
       await highlight(h, editing(['title']));
