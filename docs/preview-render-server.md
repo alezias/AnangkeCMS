@@ -338,7 +338,7 @@ Known limits:
 
 - A path the site builds, hashes or rewrites (`/_astro/logo.x1y2.png`, another host, an added query, an image service other than `_image`) is not matched.
 - A CSS background picture, an SVG drawn into the page as code, a picture a script loads later from a `data-*` attribute and a link to the file have no place.
-- A path inside a value the form edits as JSON is not named.
+- A path inside a value the form edits as JSON is not named, nor is a value longer than 2,000 characters (an inline image).
 - Another picture of the page with the same address counts for the field too, also when the site did not take it from the field.
 
 ### The page map

@@ -1818,6 +1818,18 @@ describe('picture paths of data files', () => {
     expect(marked({ base: '/' }).pictures).toStrictEqual({ fields });
   });
 
+  it.each([
+    [2000, 1],
+    [2001, 0],
+  ])('names a value of %i characters %i times', (length, times) => {
+    const probe = createProbe();
+    const value = 'data:image/png;base64,'.padEnd(length, 'A');
+    const file = { emblem: value };
+    replaceData(probe, { document: DOCUMENT, built: file, shown: file });
+    expect(probeResult(probe).pictures?.fields ?? []).toHaveLength(times);
+    expect(probeResult(probe).skipped).toEqual({ [DOCUMENT]: [['emblem']] });
+  });
+
   it('names the value of the draft', () => {
     const probe = createProbe();
     replaceData(probe, {

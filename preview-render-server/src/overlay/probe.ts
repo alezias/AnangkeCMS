@@ -32,6 +32,10 @@ export const PROBE_OWN_TOKEN_CAP = 500;
  *  a large data file takes no token from the entries of the page. */
 export const PROBE_DATA_TOKEN_CAP = 2000;
 
+/** The longest picture path the probe names for the page to find by address. A longer one is an inline image, which every
+ *  answer of the probe would carry whole. */
+const PICTURE_PATH_CAP = 2000;
+
 /** Marks a probe-tagged ImageMetadata, so the image service passes it through
  *  unchanged instead of optimizing it. */
 const PROBE_TAG = Symbol.for('preview-render-server.probe');
@@ -970,7 +974,8 @@ export function replaceData(
       // A probe that records changes nothing on the page, so it leaves no text out.
       if (probe.values !== undefined) return false;
       // Named whether it gets a token or not: the page finds a picture by its address, which changes nothing.
-      if (isImagePath(value)) probe.pictures.push({ document, path, value });
+      if (value.length <= PICTURE_PATH_CAP && isImagePath(value))
+        probe.pictures.push({ document, path, value });
       if (
         !probe.json ||
         // Asked here too, so that an excluded field takes no place in the count of the data tokens.

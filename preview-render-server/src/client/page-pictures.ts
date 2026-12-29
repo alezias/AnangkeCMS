@@ -2,14 +2,13 @@
 // code may look the file up by it, so the field is found by address: a picture of the page whose own address is the
 // field's value. A path that the site builds or hashes is not found.
 import {
-  type FieldPath,
   isFieldPath,
   isObject,
   type PictureField,
   type ProbePictures,
 } from 'preview-protocol';
 
-import type { Evidence, Field } from './page-nodes.ts';
+import { type Evidence, type Field, once, push, upFrom } from './page-nodes.ts';
 
 /** A picture of the page that shows a field: the element that has the address, and the one a person sees. */
 export interface AddressedPicture extends Field {
@@ -56,8 +55,7 @@ function byAddress({
     const value = decoded(field.value.trim());
     const addresses = new Set([value]);
     if (!ABSOLUTE.test(value)) addresses.add(root + value.replace(/^\//, ''));
-    for (const address of addresses)
-      found.set(address, [...(found.get(address) ?? []), field]);
+    for (const address of addresses) push(found, address, field);
   }
   return found;
 }
@@ -89,45 +87,90 @@ function writtenOn(holder: Element): { attribute: string; written: string }[] {
 
 const LANDMARKS = 'header, nav, main, aside, footer';
 
-const startsWith = (path: FieldPath, part: FieldPath): boolean =>
-  part.every((key, index) => path[index] === key);
+/** The key of the part at the first `length` steps of a path. */
+const partKey = ({ document, path }: Field, length = path.length - 1): string =>
+  JSON.stringify([document, path.slice(0, length)]);
+
+/** The elements that show something under each of these parts, read in one pass over the evidence. */
+function shownUnder(
+  parts: ReadonlySet<string>,
+  evidence: readonly Evidence[],
+): Map<string, Evidence[]> {
+  const found = new Map<string, Evidence[]>();
+  for (const one of evidence) {
+    if (one.presence === 'carrier') continue;
+    for (let length = 0; length <= one.path.length; length++) {
+      const key = partKey(one, length);
+      if (parts.has(key)) push(found, key, one);
+    }
+  }
+  return found;
+}
+
+/** By element, the field whose part is all that it shows of these fields' parts, or null for several. A piece of the page
+ *  counts for the deepest of the parts it is in. */
+function ownersOf(
+  fields: readonly PictureField[],
+  under: ReadonlyMap<string, readonly Evidence[]>,
+  body: Element,
+): Map<Element, PictureField | null> {
+  const parts = new Map<string, PictureField[]>();
+  for (const field of fields) push(parts, partKey(field), field);
+  const owners = new Map<Element, PictureField | null>();
+  for (const [key, [first, second]] of parts) {
+    const owner = second ? null : (first as PictureField);
+    const depth = (first as PictureField).path.length - 1;
+    for (const piece of under.get(key) ?? []) {
+      let deeper = piece.path.length;
+      while (deeper > depth && !parts.has(partKey(piece, deeper))) deeper--;
+      if (deeper > depth) continue;
+      let mark = owner;
+      for (const node of upFrom(piece.element, body)) {
+        const now = owners.get(node);
+        // What is around an element shows all that it shows, so nothing changes further out.
+        if (now === mark || now === null) break;
+        if (now !== undefined) mark = null;
+        owners.set(node, mark);
+      }
+    }
+  }
+  return owners;
+}
 
 /** Of fields with one value, the only one whose part (the list item, group or document that holds it) shows something
- *  around the picture: in the nearest element around it that shows any of their parts, no further out than its outermost
- *  landmark. A piece of the page counts for the deepest of the parts it is in. */
-function fieldAround(
+ *  around a picture: in the nearest element around it that shows any of their parts, no further out than its outermost
+ *  landmark. The evidence is read once for all pictures and fields. */
+function fieldFinder(
+  body: Element,
+  byValue: ReadonlyMap<string, readonly PictureField[]>,
+  evidence: readonly Evidence[],
+): (
   fields: readonly PictureField[],
   element: Element,
-  body: Element,
-  evidence: readonly Evidence[],
-): PictureField | undefined {
-  if (fields.length === 1) return fields[0];
-  const pieces = evidence.flatMap((one) => {
-    if (one.presence === 'carrier') return [];
-    const holding = fields.filter(
-      ({ document, path }) =>
-        document === one.document && startsWith(one.path, path.slice(0, -1)),
-    );
-    const deepest = Math.max(...holding.map(({ path }) => path.length));
-    return holding
-      .filter(({ path }) => path.length === deepest)
-      .map((field) => ({ field, element: one.element }));
-  });
-  for (
-    let node: Element | null = element;
-    node && node !== body;
-    node = node.parentElement
-  ) {
-    const found = new Set(
-      pieces.flatMap((piece) =>
-        node?.contains(piece.element) ? [piece.field] : [],
+) => PictureField | undefined {
+  const under = once<void, Map<string, Evidence[]>>(() =>
+    shownUnder(
+      new Set(
+        [...byValue.values()].flatMap((fields) =>
+          fields.length > 1 ? fields.map((field) => partKey(field)) : [],
+        ),
       ),
-    );
-    if (found.size > 0) return found.size === 1 ? [...found][0] : undefined;
-    if (node.matches(LANDMARKS) && !node.parentElement?.closest(LANDMARKS))
-      return undefined;
-  }
-  return undefined;
+      evidence,
+    ),
+  );
+  const owners = once((fields: readonly PictureField[]) =>
+    ownersOf(fields, under(), body),
+  );
+  return (fields, element) => {
+    if (fields.length === 1) return fields[0];
+    for (const node of upFrom(element, body)) {
+      const owner = owners(fields).get(node);
+      if (owner !== undefined) return owner ?? undefined;
+      if (node.matches(LANDMARKS) && !node.parentElement?.closest(LANDMARKS))
+        break;
+    }
+    return undefined;
+  };
 }
 
 /** The pictures of the page that show one of these fields. A picture that already has a field by its position keeps only
@@ -140,6 +183,7 @@ export function addressedPictures(
 ): AddressedPicture[] {
   if (!pictures) return [];
   const fields = byAddress(pictures);
+  const fieldAround = fieldFinder(body, fields, evidence);
   const taken = new Set(
     evidence.flatMap((one) =>
       one.presence === 'picture' ? [one.element] : [],
@@ -153,7 +197,7 @@ export function addressedPictures(
     const found = new Map<PictureField, string>();
     for (const { attribute, written } of writtenOn(holder)) {
       const same = fields.get(addressOf(written, pictures.base ?? '/'));
-      const field = same && fieldAround(same, element, body, evidence);
+      const field = same && fieldAround(same, element);
       if (field && !found.has(field)) found.set(field, attribute);
     }
     return Array.from(found, ([{ document, path }, attribute]) => ({

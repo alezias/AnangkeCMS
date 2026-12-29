@@ -218,6 +218,54 @@ describe('addressedPictures', () => {
     ).toHaveLength(1);
   });
 
+  it('reads the paths once, however many pictures share one', () => {
+    let reads = 0;
+    const counted = <Value extends { path: PictureField['path'] }>(
+      value: Value,
+    ): Value => {
+      const { path } = value;
+      return Object.defineProperty(value, 'path', {
+        get: () => {
+          reads += 1;
+          return path;
+        },
+      });
+    };
+    const readsFor = (count: number): number => {
+      page(
+        `<main>${'<section><img src="/s.svg"><p></p><p></p></section>'.repeat(count)}</main>`,
+      );
+      const items = Array.from(document.querySelectorAll('section'));
+      const evidence = items.flatMap((item, index) =>
+        Array.from(item.querySelectorAll('p'), (element, at) =>
+          counted<Evidence>({
+            document: DOCUMENT,
+            path: ['items', index, `text${at}`],
+            element,
+            presence: 'text',
+            source: 'marker',
+          }),
+        ),
+      );
+      const fields = items.map((_, index) =>
+        counted(field('/s.svg', ['items', index, 'seal'])),
+      );
+      reads = 0;
+      expect(
+        addressedPictures(
+          document.body,
+          { fields },
+          evidence,
+          (holder) => holder,
+        ),
+      ).toHaveLength(count);
+      return reads;
+    };
+    // Four times the items, so about four times the reads: a pass over the fields for each picture or each piece of
+    // evidence gives sixteen times or more.
+    expect(readsFor(80)).toBeLessThan(5 * readsFor(20));
+  });
+
   describe('of fields with one path', () => {
     const SEALS = [
       field('/s.svg', ['gate', 'seal']),
@@ -288,6 +336,35 @@ describe('addressedPictures', () => {
       expect(found(nested, undefined, [piece('g', ['name'])])).toEqual([
         ['a', 'src', 'seal'],
       ]);
+    });
+
+    it('takes the field of the part when a part around it holds another', () => {
+      page(
+        '<main><section><p id="g">a</p><img id="a" src="/s.svg"></section><p id="n">b</p></main>',
+      );
+      const nested = [
+        field('/s.svg', ['seal']),
+        field('/s.svg', ['gate', 'seal']),
+      ];
+      expect(
+        found(nested, undefined, [
+          piece('n', ['name']),
+          piece('g', ['gate', 'note']),
+        ]),
+      ).toEqual([['a', 'src', 'gate.seal']]);
+    });
+
+    it('takes none where two parts are around, whatever order they are read in', () => {
+      page(
+        '<div><div><p id="g">a</p><p id="h">a</p></div><p id="w">b</p><img id="a" src="/s.svg"></div>',
+      );
+      const pieces = [
+        piece('g', ['gate', 'note']),
+        piece('h', ['gate', 'words']),
+        piece('w', ['wall', 'note']),
+      ];
+      expect(found(SEALS, undefined, pieces)).toEqual([]);
+      expect(found(SEALS, undefined, [...pieces].reverse())).toEqual([]);
     });
 
     it('tells documents apart', () => {
