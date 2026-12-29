@@ -214,6 +214,9 @@ describe('pageOfDocument: the own page', () => {
       await ask('notes/hidden', { ...notes, failed: ['/pier/[id]'] }, more),
     ).toStrictEqual({ state: 'unknown' });
     expect(await ask('notes/hidden', notes, more)).toStrictEqual({
+      state: 'unknown',
+    });
+    expect(await ask('notes/hidden', notes, { permalinks })).toStrictEqual({
       state: 'none',
     });
   });
@@ -401,6 +404,18 @@ describe('pageOfDocument: no page', () => {
     ['a page did not render', sampled({ read, shows: [] }, 2)],
   ])('is unknown when %s', async (_name, books) => {
     expect(await ask('spare/oar', books)).toStrictEqual({ state: 'unknown' });
+  });
+
+  it('is unknown when the pages of a route are rendered on demand, which no book lists', async () => {
+    const onDemand = ['/live/[id]'];
+    expect(await ask('spare/oar', bookOf(whole), { onDemand })).toStrictEqual({
+      state: 'unknown',
+    });
+    expect(
+      await ask('spare/oar', bookOf(whole, { searched: undefined }), {
+        onDemand,
+      }),
+    ).toStrictEqual({ state: 'pending' });
   });
 
   it('is known with three samples of a longer route, and with a page in part that did not read it', async () => {

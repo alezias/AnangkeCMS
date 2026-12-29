@@ -39,8 +39,8 @@ const route = (pattern: string, more = {}) => ({
   ...more,
 });
 
-/** The bundle of a rowing club under a base. */
-const clubBundle = (withSettings = true) =>
+/** The bundle of a rowing club under a base. `onDemand`: one of its routes is rendered on demand. */
+const clubBundle = ({ withSettings = true, onDemand = true } = {}) =>
   bundleFolder({
     'bundle.json': JSON.stringify({
       bundleId: BUNDLE_ID,
@@ -73,8 +73,11 @@ const clubBundle = (withSettings = true) =>
     ),
     'routes.json': JSON.stringify([
       route('/'),
-      route('/events/[id]'),
+      route('/events/[id]', { hasStaticPaths: !onDemand }),
+      // Fixed, so the book lists it however it is rendered.
+      route('/contact'),
       route('/__inner/[id]'),
+      route('/_server-islands/[name]'),
       route('/boats/[id]', { hasStaticPaths: true }),
       route('/docks/[id]', { type: 'endpoint' }),
     ]),
@@ -199,12 +202,16 @@ describe('GET /api/documents/page', () => {
       path: '/events/regatta',
     });
     // An endpoint, a route that lists its pages, and a route that is not of the site are none.
-    expect(await pageOf('docks/north', { collections })).toStrictEqual({
+    const bundle = await clubBundle({ onDemand: false });
+    expect(await pageOf('docks/north', { bundle, collections })).toStrictEqual({
       state: 'none',
     });
-    expect(await pageOf('boats/four')).toStrictEqual({ state: 'none' });
+    expect(await pageOf('boats/four', { bundle })).toStrictEqual({
+      state: 'none',
+    });
     expect(
       await pageOf('events/regatta', {
+        bundle,
         collections: { events: { permalink: '/__inner/{id}' } },
       }),
     ).toStrictEqual({ state: 'none' });
@@ -216,7 +223,13 @@ describe('GET /api/documents/page', () => {
   });
 
   it('answers what is known when there is no page', async () => {
-    expect(await pageOf('docks/north')).toStrictEqual({ state: 'none' });
+    expect(
+      await pageOf('docks/north', {
+        bundle: await clubBundle({ onDemand: false }),
+      }),
+    ).toStrictEqual({ state: 'none' });
+    // The book does not list the pages of the route rendered on demand.
+    expect(await pageOf('docks/north')).toStrictEqual({ state: 'unknown' });
     expect(
       await pageOf('docks/north', { books: booksOf(book(), 'club-0') }),
     ).toStrictEqual({ state: 'pending' });
@@ -228,7 +241,10 @@ describe('GET /api/documents/page', () => {
   });
 
   it('works for a bundle with no settings file', async () => {
-    const bundle = await clubBundle(false);
+    const bundle = await clubBundle({
+      withSettings: false,
+      onDemand: false,
+    });
     expect(await pageOf('pages/about', { bundle })).toStrictEqual({
       state: 'none',
     });

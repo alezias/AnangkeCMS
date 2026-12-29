@@ -62,13 +62,14 @@ export function registerDocumentPageRoutes(
               permalink === undefined ? [] : [[name, permalink] as const],
             ),
           ),
+          // Astro's own routes, such as the one of its server islands, and the preview's start with `/_`: no page of a site does.
           onDemand: bundle.routes
             .filter(
               ({ type, dynamic, hasStaticPaths, pattern }) =>
                 type === 'page' &&
                 dynamic &&
                 !hasStaticPaths &&
-                !pattern.startsWith('/__'),
+                !pattern.startsWith('/_'),
             )
             .map(({ pattern }) => pattern),
           referrers: async () => {

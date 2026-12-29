@@ -11,7 +11,7 @@ import {
 } from 'cms-contract';
 import type { AddressBook, KnownBooks } from './address-book.ts';
 
-/** How many pages of a route the node samples, at most. */
+/** How many pages of a route the node samples, at most: `sampleOf` in preview-render-server/src/book/address-book.ts picks them. */
 const SAMPLES = 3;
 
 export interface DocumentPageInput {
@@ -60,11 +60,18 @@ function samplesOf(book: AddressBook) {
     .sort((a, b) => rank(a.route) - rank(b.route));
 }
 
-/** Whether a book has looked at every page that could show the document, so that finding none means there is none. */
-function lookedEverywhere(book: AddressBook, key: string): boolean {
+/**
+ * Whether a book has looked at every page that could show the document, so that finding none means there is none.
+ * `unlisted` are the routes whose pages are not in the book.
+ */
+function lookedEverywhere(
+  book: AddressBook,
+  unlisted: readonly string[],
+  key: string,
+): boolean {
   return (
     book.searched === true &&
-    book.failed.length === 0 &&
+    unlisted.length === 0 &&
     book.routes.every(
       ({ pages, samples }) =>
         // A page that did not render has no sample.
@@ -170,5 +177,8 @@ export async function pageOfDocument({
   if (now?.book.state === 'unavailable' || !built.has(key))
     return { state: 'unknown' };
   if (!current || !now.book.searched) return { state: 'pending' };
-  return { state: lookedEverywhere(now.book, key) ? 'none' : 'unknown' };
+  const unlisted = [...now.book.failed, ...onDemand];
+  return {
+    state: lookedEverywhere(now.book, unlisted, key) ? 'none' : 'unknown',
+  };
 }

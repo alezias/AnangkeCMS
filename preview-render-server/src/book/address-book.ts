@@ -68,7 +68,10 @@ function listedOf(value: unknown): ListedAddress | undefined {
   };
 }
 
-/** The first, the middle and the last: at most three pages of a route, as far apart as its list allows. */
+/**
+ * The first, the middle and the last: at most three pages of a route, as far apart as its list allows.
+ * `SAMPLES` in cms-server/src/preview/document-page.ts repeats the three, to tell when a sample is missing.
+ */
 function sampleOf<T>(pages: readonly T[]): T[] {
   const last = pages.length - 1;
   return [...new Set([0, Math.floor(last / 2), last])].flatMap(

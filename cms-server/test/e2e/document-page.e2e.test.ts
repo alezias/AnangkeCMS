@@ -141,12 +141,11 @@ afterAll(async () => {
 async function pageOf(
   key: string,
   bundleId = 'club-1',
+  manifest = path.join(bundleOf(bundleId).dir, 'manifest'),
 ): Promise<DocumentPageBody> {
   const app = createTestApp({
     ...fakeAppDeps(),
-    bundle: createBundleStore(
-      directoryBundleSource(path.join(bundleOf(bundleId).dir, 'manifest')),
-    ),
+    bundle: createBundleStore(directoryBundleSource(manifest)),
     workingCopy: SITE_DIR,
     addressBooks: books,
     collections: { events: { permalink: '/live/{id}' } },
@@ -203,8 +202,25 @@ describe('GET /api/documents/page with the real preview node', () => {
         key,
         { state: 'page', path: page },
       ]);
+    // The site has a route rendered on demand, whose pages the book does not list. Without it, no page is none.
+    const listedOnly = path.join(workDir, 'listed-only');
+    fs.cpSync(path.join(bundleOf('club-1').dir, 'manifest'), listedOnly, {
+      recursive: true,
+    });
+    const file = path.join(listedOnly, 'routes.json');
+    const routes: { pattern: string }[] = JSON.parse(
+      fs.readFileSync(file, 'utf8'),
+    );
+    fs.writeFileSync(
+      file,
+      JSON.stringify(routes.filter(({ pattern }) => pattern !== '/live/[id]')),
+    );
     for (const key of NO_PAGE)
-      expect([key, await pageOf(key)]).toStrictEqual([key, { state: 'none' }]);
+      expect([
+        key,
+        await pageOf(key),
+        await pageOf(key, 'club-1', listedOnly),
+      ]).toStrictEqual([key, { state: 'unknown' }, { state: 'none' }]);
   }, 180_000);
 
   it('keeps the pages when the node starts on a new bundle, and does not say that there is none', async () => {
