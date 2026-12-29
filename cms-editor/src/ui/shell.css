@@ -1547,6 +1547,26 @@ footer .language {
   border-top: 1px solid var(--rule);
 }
 
+/* A row that a click on the page shows closed: tinted with the orange of the preview's outline while it is chosen. The
+   quieter texts do not keep their contrast on it, so they are in the text color. */
+.list-row.is-tinted > .row-head {
+  --ink-muted: var(--ink);
+  border-radius: 6px;
+  background: rgb(242 140 40 / 0.24);
+  box-shadow: 0 0 0 1px #f28c28;
+}
+
+/* The first refusal inside a closed row, under its heading: one line, cut with an ellipsis. */
+.row-refusal {
+  margin: 0;
+  padding-inline: 2rem 0.375rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--danger);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .row-head {
   display: flex;
   align-items: center;

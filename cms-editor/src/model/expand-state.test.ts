@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ancestorsOf, createExpandState, pathKeyOf } from './expand-state.ts';
+import {
+  ancestorsOf,
+  createExpandState,
+  type ExpandState,
+  pathKeyOf,
+} from './expand-state.ts';
 
 describe('the key of a path', () => {
   it('keeps the segments apart, whatever characters a key holds', () => {
@@ -264,5 +269,65 @@ describe('a request from the page', () => {
     state.reveal(['a', 1], 'page');
     expect(isOpen(['a', 0])).toBe(false);
     expect(isOpen(['b', 1])).toBe(true);
+  });
+
+  it('leaves a row closed and tints it when nothing in it was aimed at', () => {
+    const { state, isOpen } = openRows([
+      ['a', 0],
+      ['a', 1],
+      ['a', 1, 'b', 0],
+    ]);
+    state.set(['a'], false);
+    state.revealPart(['a', 1, 'b', 0], 'page', true);
+    expect(isOpen(['a'])).toBe(true);
+    expect(isOpen(['a', 1])).toBe(true);
+    expect(isOpen(['a', 1, 'b', 0])).toBe(false);
+    expect(isOpen(['a', 0])).toBe(false);
+    expect(state.tinted.value).toStrictEqual(['a', 1, 'b', 0]);
+    expect(state.request.value).toStrictEqual({
+      kind: 'field',
+      path: ['a', 1, 'b', 0],
+      origin: 'page',
+      part: true,
+      shut: true,
+    });
+  });
+
+  it('opens a part that is no row, with nothing tinted', () => {
+    const { state, isOpen } = openRows([]);
+    state.set(['a'], false);
+    state.revealPart(['a'], 'page', true);
+    expect(isOpen(['a'])).toBe(true);
+    expect(state.tinted.value).toBeUndefined();
+  });
+
+  const tintedSecond = () => {
+    const state = createExpandState();
+    state.entryOf(['a', 1], false);
+    state.revealPart(['a', 1], 'page', true);
+    return state;
+  };
+
+  it.each([
+    ['another field', (s: ExpandState) => s.reveal(['b'], 'form')],
+    ['another part', (s: ExpandState) => s.revealPart(['b'], 'page')],
+    ['the body', (s: ExpandState) => s.revealBody('page')],
+    ['the end of the choice', (s: ExpandState) => s.untint()],
+    ['another document', (s: ExpandState) => s.reset()],
+    ['the removal of the row', (s: ExpandState) => s.moveRows(['a'], [0])],
+    ['the loss of the list', (s: ExpandState) => s.moveRows(['a'], [])],
+  ])('drops the tint with %s', (_, act) => {
+    const state = tintedSecond();
+    act(state);
+    expect(state.tinted.value).toBeUndefined();
+  });
+
+  it('moves the tint with its row, and leaves it when another list is edited', () => {
+    const state = tintedSecond();
+    state.moveRows(['b'], [1, 0]);
+    expect(state.tinted.value).toStrictEqual(['a', 1]);
+    state.moveRows(['a'], [1, 0]);
+    expect(state.tinted.value).toStrictEqual(['a', 0]);
+    expect(state.entryOf(['a', 0]).value.open).toBe(false);
   });
 });

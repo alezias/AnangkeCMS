@@ -1,6 +1,6 @@
 // Browser. A click on the empty space of a section in the preview, driven through the editor and the real preview of the
 // sample site: the box under the pointer names the section, and the click opens it at its heading row, with no field
-// chosen and the page where it was. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
+// chosen and the page where it was. The row is shown closed and tinted. The texts are the English ones of cms-editor/src/strings/en.ts; this test does not
 // import cms-editor.
 import { type Browser, chromium, type Page } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
@@ -39,7 +39,7 @@ const hoverName = async (page: Page, previewOrigin: string) =>
     });
 
 describe('a click on the empty space of a section', () => {
-  it('names the section under the pointer, and opens it at its heading row', async () => {
+  it('names the section under the pointer, and shows it closed at its heading row', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context = await (browser as Browser).newContext({
         viewport: { width: 1440, height: 900 },
@@ -117,6 +117,9 @@ describe('a click on the empty space of a section', () => {
           '.list-row[data-path=\'["blocks",1]\'] > .row-head',
         );
         await browserExpect(row).toHaveText(/Why teams switch/);
+        await browserExpect(
+          row.locator(':scope > .row-toggle'),
+        ).toHaveAttribute('aria-expanded', 'false');
         // The heading of the section has the focus, and no field.
         await expect
           .poll(
@@ -124,15 +127,12 @@ describe('a click on the empty space of a section', () => {
             { timeout: 10_000 },
           )
           .toBe(true);
-        await expect
-          .poll(
-            () =>
-              page.evaluate(
-                () => (window as unknown as { washed: unknown[] }).washed,
-              ),
-            { timeout: 10_000 },
-          )
-          .toEqual(['["blocks",1]']);
+        // It is tinted while it is chosen, so no passing wash marks it.
+        expect(
+          await page.evaluate(
+            () => (window as unknown as { washed: unknown[] }).washed,
+          ),
+        ).toEqual([]);
         expect(
           await page.evaluate(() =>
             document.activeElement?.matches('input, textarea, select'),

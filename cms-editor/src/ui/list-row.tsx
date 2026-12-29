@@ -78,6 +78,8 @@ export interface ListRowProps {
   readonly framed?: boolean;
   /** How many fields are to fill in, or that an added item needs a Save: of a row with a body. */
   readonly chip?: string | undefined;
+  /** What a refused Save or render says of a field inside, shown under the heading while a row with a body is closed. */
+  readonly refusal?: string | undefined;
   /** The row's fields. */
   readonly children: ComponentChildren;
 }
@@ -197,14 +199,23 @@ export function ListRow(props: ListRowProps) {
     [documentKey, generation, pathKey, item, index, blockTag, strings],
   );
   const bodyId = idOfRowBody(id);
+  const refusal = open ? undefined : props.refusal;
+  const refusalId = `${bodyId}-refusal`;
+  const held = expand.tinted.value;
+  const tinted = held !== undefined && pathKeyOf(held) === pathKey;
   return (
-    <div class="list-row" data-field-path={pathKey} data-path={pathKey}>
+    <div
+      class={tinted ? 'list-row is-tinted' : 'list-row'}
+      data-field-path={pathKey}
+      data-path={pathKey}
+    >
       <div class="row-head">
         <button
           type="button"
           class="row-toggle"
           aria-expanded={open}
           aria-controls={bodyId}
+          aria-describedby={refusal === undefined ? undefined : refusalId}
           onClick={() => expand.set(path, !open)}
         >
           <Icon name="chevron" class="chevron" />
@@ -216,6 +227,11 @@ export function ListRow(props: ListRowProps) {
         </button>
         <RowButtons {...props} />
       </div>
+      {refusal !== undefined && (
+        <p class="row-refusal" id={refusalId}>
+          {refusal}
+        </p>
+      )}
       {/* A fieldset, so that a blocked list disables every control in the body, also those of a widget that ignores its own prop. */}
       <fieldset
         class="row-body"

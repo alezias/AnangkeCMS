@@ -307,7 +307,8 @@ export function textIsIn(
 /**
  * The fields a click in a part leads to, where the page knows no closer field. A click on a text there looks for the text in
  * the part, then for a field that is the whole text and that the page shows nowhere else. On anything else, and for a text
- * that is in neither, it is the part.
+ * that is in neither, it is the part. A click on its empty space aims at no value, and says so; one on a text or an image
+ * does, also when no field is found for it.
  */
 async function targetsInPart(
   click: PageClick,
@@ -316,6 +317,7 @@ async function targetsInPart(
   path: readonly FieldSegment[],
 ): Promise<readonly ClickTarget[]> {
   const part = { document: document.key, path, part: true } as const;
+  if (click.target === 'other') return [{ ...part, shut: true }];
   if (click.target !== 'text' || !hasWords(click.text)) return [part];
   const { targets = [] } = matchesIn(
     [document],

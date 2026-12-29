@@ -420,7 +420,7 @@ export function App({
     restoration === undefined || restoration.ready.peek();
   /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
-    { document: documentKey, path, part }: ClickTarget,
+    { document: documentKey, path, part, shut }: ClickTarget,
     seq: number,
     origin: Origin,
     entriesOf: (open: OpenDocument) => readonly AlsoEntry[],
@@ -441,7 +441,7 @@ export function App({
     });
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody(origin);
-    else if (part) session.expand.revealPart([...path], origin);
+    else if (part) session.expand.revealPart([...path], origin, shut);
     else session.expand.reveal([...path], origin);
   }
   /** Opens a document from a click on a mark that names no field of it, at its top. */
@@ -557,6 +557,7 @@ export function App({
     if (click === undefined) return;
     const seq = ++clickSeq.current;
     forgetClick();
+    session.expand.untint();
     void (async () => {
       if (!canOpen()) return;
       // The site's mark comes before everything else the click says.
@@ -613,10 +614,12 @@ export function App({
         await openTop(seq);
         return;
       }
-      // What a mark names opens whatever text is at the place.
+      // What a mark names opens whatever text is at the place, and counts as aimed at: a row it names opens.
       const { mark: _, ...unmarked } = click;
       targets = await targetsOfClick(
-        marked === undefined ? click : { ...unmarked, ...marked, text: '' },
+        marked === undefined
+          ? click
+          : { ...unmarked, ...marked, text: '', target: 'text' },
         {
           documents: view.documents,
           read: (key) => session.searchable(key),

@@ -328,8 +328,14 @@ describe('a click in a part', () => {
       contextOf([one(), other()], context),
     );
 
+  it('says of its empty space that nothing was aimed at', async () => {
+    await expect(
+      clicked('Blue boat 12', { target: 'other' }),
+    ).resolves.toStrictEqual([{ ...part, shut: true }]);
+  });
+
   it.each([
-    ['empty space', 'Blue boat 12', { target: 'other' as const }],
+    ['a price with no field', '14 EUR', {}],
     ['a picture', 'Blue boat', { target: 'image' as const }],
     ['a sign', '→', {}],
     ['a text that no field holds', 'Read more', {}],
