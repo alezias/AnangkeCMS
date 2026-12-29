@@ -20,13 +20,17 @@ export interface BillingLabels {
 
 // Pricing cards with a monthly/yearly switch. Hydrated on the client
 // (`client:visible`), so the switch works without a page reload. Plans without
-// a `price_yearly` keep their monthly price in both modes.
+// a `price_yearly` keep their monthly price in both modes. `mark`, given in a
+// preview build only, names the list of plans, so that a click on a price opens
+// the field of the price that is shown.
 export default function PricingPlans({
   plans,
   labels,
+  mark,
 }: {
   plans: Plan[];
   labels: BillingLabels;
+  mark?: string;
 }) {
   const [yearly, setYearly] = useState(false);
 
@@ -55,7 +59,7 @@ export default function PricingPlans({
         </button>
       </div>
       <div className="section row -mt-10 justify-center md:mt-0">
-        {plans.map((plan) => {
+        {plans.map((plan, index) => {
           const showYearly = yearly && plan.price_yearly !== undefined;
           return (
             <div
@@ -67,7 +71,13 @@ export default function PricingPlans({
               <div className="card text-center">
                 <h4>{plan.title}</h4>
                 <div className="mt-5">
-                  <span className="text-5xl text-text-dark">
+                  <span
+                    className="text-5xl text-text-dark"
+                    data-cms={
+                      mark &&
+                      `${mark}[${index}].${showYearly ? "price_yearly" : "price"}`
+                    }
+                  >
                     ${showYearly ? plan.price_yearly : plan.price}
                   </span>
                   <span>/ {showYearly ? labels.year : plan.type}</span>

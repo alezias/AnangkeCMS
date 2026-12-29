@@ -1,0 +1,9 @@
+---
+// A value the page formats, such as a date: in a preview build a click on it opens its field. The live page gets the value
+// alone, with no element around it.
+import { cmsMark } from "@/lib/utils/cmsMark";
+
+const { mark } = Astro.props;
+---
+
+{import.meta.env.CMS_PREVIEW ? <span {...cmsMark(mark)}><slot /></span> : <slot />}

@@ -3,7 +3,7 @@ import PricingPlans from "@/components/PricingPlans";
 import type { CollectionEntry } from "astro:content";
 import { getEntry } from "astro:content";
 
-const { block } = Astro.props;
+const { block, mark } = Astro.props;
 // The words of the billing switch are those of the pricing page.
 const pricing = (await getEntry(
   "pricing",
@@ -18,6 +18,7 @@ const pricing = (await getEntry(
       client:visible
       plans={block.plans}
       labels={pricing.data.billing}
+      {...(import.meta.env.CMS_PREVIEW ? { mark } : {})}
     />
   </div>
 </section>
