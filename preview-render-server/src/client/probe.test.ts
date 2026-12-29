@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 
 import {
+  createMarkdownProcessor,
+  type RemarkPlugin,
+} from '@astrojs/markdown-remark';
+import {
   type AddedItem,
   type PageMessage,
   PROBE_KINDS,
   type ProbeToken,
 } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createProbe, probeResult, replaceEntry } from '../overlay/probe.ts';
 import * as clickModule from './click.ts';
 import type { HoverAsk, Spot } from './outline.ts';
 import type { ProbeBridge } from './probe.ts';
@@ -512,6 +517,40 @@ describe('startProbe: a probe render', () => {
           media: {},
           probe: true,
         }),
+      }),
+    );
+  });
+
+  it('takes the mark of the end of a body for no place that shows it', async () => {
+    harness = setup();
+    harness.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>Two xcms2x</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+              end: 'last',
+            },
+          },
+          capped: false,
+        },
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.find((m) => m.type === 'preview:shown'),
+      ).toMatchObject({
+        documents: { 'blog/a': { body: [], allocated: [['body']] } },
       }),
     );
   });
@@ -7191,6 +7230,100 @@ describe('startProbe: the highlight', () => {
       expect(scrolled).toEqual([blocks()[0]]);
       expect(answers).toEqual([
         { type: 'preview:scroll-result', requestId: 9, found: 'yes' },
+      ]);
+    });
+
+    it('does not answer a newer request, waiting for its probe, when the click module arrives', async () => {
+      let load = () => {};
+      const h = await shown(
+        false,
+        () =>
+          new Promise((resolve) => {
+            load = () => resolve(clickModule);
+          }),
+      );
+      // A render makes a probe due, which a request without a position waits for.
+      h.probe.rendered('/blog/a', ['blog/a'], {
+        documents: { 'blog/a': { data: {}, body: 'Tide' } },
+        media: {},
+      });
+      const ask = (requestId: number, path: string[]) =>
+        h.probe.handle({
+          type: 'preview:scroll-to',
+          requestId,
+          document: 'blog/a',
+          path,
+          ifAway: true,
+        });
+      const answered = () =>
+        h.sent.flatMap((m) =>
+          m.type === 'preview:scroll-result' ? [m.requestId] : [],
+        );
+      ask(1, ['body']);
+      ask(2, ['mooring']);
+      load();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(answered()).toStrictEqual([1]);
+      h.fetch.mockResolvedValue(answerWith(PROBE, body));
+      h.idle();
+      await vi.waitFor(() => expect(answered()).toStrictEqual([1, 2]));
+    });
+
+    it('keeps the blocks and the clicks of a body that ends in a lone picture which a plugin makes a figure', async () => {
+      // A plugin of a common kind: a picture alone in its paragraph becomes a figure.
+      const figures: RemarkPlugin = () => (tree) => {
+        for (const node of tree.children)
+          if (
+            node.type === 'paragraph' &&
+            node.children.every(
+              (child: { type: string }) => child.type === 'image',
+            )
+          )
+            node.data = { hName: 'figure' };
+      };
+      const processor = await createMarkdownProcessor({
+        syntaxHighlight: false,
+        remarkPlugins: [figures],
+      });
+      const page = async (markdown: string) =>
+        `<h1>Hello</h1>${(await processor.render(markdown, { frontmatter: {} })).code}`;
+      const source = 'Low water.\n\nRope.\n\n![A boat](/boat.png)';
+      const probe = createProbe();
+      const { body: probed = '' } = replaceEntry(probe, {
+        data: {},
+        body: source,
+        entry: { schema: { type: 'object', properties: {} } },
+        format: 'md',
+        document: 'blog/a',
+      });
+      outlined.blocks.length = 0;
+      const h = setup();
+      h.fetch.mockResolvedValue(
+        answerWith(await page(probed), probeResult(probe).tokens),
+      );
+      document.body.innerHTML = await page(source);
+      h.probe.handle({ type: 'preview:edit-clicks', on: true });
+      h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
+      h.idle();
+      await vi.waitFor(() =>
+        expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+      );
+      h.probe.handle({ type: 'preview:highlight', ...editing(['body']) });
+      await vi.waitFor(() =>
+        expect(outlined.blocks.at(-1)).toStrictEqual(blocks()),
+      );
+      expect(blocks().map((block) => block.tagName)).toStrictEqual([
+        'P',
+        'P',
+        'FIGURE',
+      ]);
+      document
+        .querySelector('img')
+        ?.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true }),
+        );
+      expect(h.sent.filter((m) => m.type === 'preview:click')).toMatchObject([
+        { document: 'blog/a', path: ['body'] },
       ]);
     });
 

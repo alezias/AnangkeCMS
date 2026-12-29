@@ -39,6 +39,11 @@ export interface Body extends Field {
   element: Element;
   /** The body starts with a list. */
   list?: true | undefined;
+  /** The body starts with a quote. */
+  quote?: true | undefined;
+  /** The elements that show a mark of the document's end of body, and whether the body shows nothing after each one's
+   *  block. */
+  ends?: readonly { element: Element; last: boolean }[] | undefined;
 }
 
 /** Finds the deepest elements that show a text, as `matchText` does. The texts are read once, for the first one. */
@@ -144,6 +149,7 @@ export function evidenceOf(
   const head: Field[] = [];
   const markdown = new Set<string>();
   const bodies: Body[] = [];
+  const ends: { document: string; element: Element; last: boolean }[] = [];
   /** The text positions that no longer hold, beside one of their token that does: each is looked for on its own. */
   const lost: (Field & {
     kind: ProbeKind;
@@ -158,7 +164,16 @@ export function evidenceOf(
   for (const [token, { locators, shown, head: isHead }] of located) {
     const entry = tokens[token];
     if (!entry) continue;
-    const { document, path, kind } = entry;
+    const { document, path, kind, end } = entry;
+    // The mark at the end of a body says where the body stops, and is no position of it.
+    if (end) {
+      for (const locator of locators) {
+        const element = resolveLocator(doc, locator, childrenOf);
+        if (element && !locator.attribute && trusted(element, locator, entry))
+          ends.push({ document, element, last: end === 'last' });
+      }
+      continue;
+    }
     const isBody = kind === 'markdown' && String(path) === 'body';
     if (entry.frontmatter || isBody) markdown.add(document);
     if (isHead) head.push({ document, path });
@@ -178,7 +193,13 @@ export function evidenceOf(
       foundText ||= isText;
       const { presence = 'text', attribute } = locator;
       if (isBody && !attribute)
-        bodies.push({ document, path, element, list: entry.list });
+        bodies.push({
+          document,
+          path,
+          element,
+          list: entry.list,
+          quote: entry.quote,
+        });
       evidence.push({
         document,
         path,
@@ -240,6 +261,10 @@ export function evidenceOf(
         source: 'marker',
         searched: true,
       });
+  }
+  for (const body of bodies) {
+    const own = ends.filter((one) => one.document === body.document);
+    if (own.length > 0) body.ends = own;
   }
   return { evidence, doubted, head, markdown, bodies };
 }

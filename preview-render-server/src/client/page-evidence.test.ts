@@ -104,6 +104,46 @@ describe('evidenceOf', () => {
     expect([...found.markdown]).toEqual([DOCUMENT]);
   });
 
+  it('gives each body the marks of its end and whether it starts with a quote, and takes a mark for no position', () => {
+    const found = evidence(
+      '<p id="a">One</p><p id="b" title="x">Two</p><p id="c">Three</p>',
+      '<body><p>xcms1x One</p><p title="xcms2x">Two xcms2x</p><p>Three xcms3x</p></body>',
+      {
+        xcms1x: token(['body'], 'markdown', { quote: true }),
+        xcms2x: token(['body'], 'markdown', { end: 'last' }),
+        xcms3x: token(['body'], 'markdown', {
+          end: 'more',
+          document: 'blog/b',
+        }),
+      },
+    );
+    expect(found.bodies).toStrictEqual([
+      {
+        document: DOCUMENT,
+        path: ['body'],
+        element: byId('a'),
+        list: undefined,
+        quote: true,
+        ends: [{ document: DOCUMENT, element: byId('b'), last: true }],
+      },
+    ]);
+    expect(found.evidence.map((one) => one.element)).toStrictEqual([byId('a')]);
+    expect([...found.markdown]).toStrictEqual([DOCUMENT]);
+  });
+
+  it('takes no mark of an end from a position that shows something else now', () => {
+    const found = evidence(
+      '<p id="a">One</p><p id="b" class="changed">Two</p>',
+      '<body><p>xcms1x One</p><p>Two xcms2x</p></body>',
+      {
+        xcms1x: token(['body'], 'markdown'),
+        xcms2x: token(['body'], 'markdown', { end: 'more' }),
+      },
+    );
+    expect(found.bodies).toHaveLength(1);
+    expect(found.bodies[0]).not.toHaveProperty('ends');
+  });
+
   it('names the fields in the head and the Markdown documents', () => {
     const found = evidence(
       '',

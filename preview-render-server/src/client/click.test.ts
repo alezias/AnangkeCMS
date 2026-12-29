@@ -52,6 +52,19 @@ describe('the blocks of a body', () => {
     expect(firstBlock(from, true)).toBe(at('want'));
   });
 
+  it.each([
+    ['<blockquote id="want"><p id="from">x</p></blockquote>'],
+    [
+      '<blockquote id="want"><blockquote><p id="from">x</p></blockquote></blockquote>',
+    ],
+    ['<blockquote id="want"><ul><li id="from">x</li></ul></blockquote>'],
+    ['<p id="want">x</p>'],
+  ])('starts at the quote for a body that starts with one: %s', (html) => {
+    document.body.innerHTML = html;
+    const from = document.getElementById('from') ?? at('want');
+    expect(firstBlock(from, undefined, true)).toBe(at('want'));
+  });
+
   it('finds the block around a click, no larger than the given element', () => {
     document.body.innerHTML =
       '<ul id="list"><li id="item"><b id="bold">x</b></li></ul><li id="site"><div id="body"><i id="plain">y</i></div></li>';
@@ -471,18 +484,31 @@ describe('the blocks of a body, for its outline', () => {
   /** A page with a body at each element, and the elements that stand for a field of their own. */
   const pageOf = (
     html: string,
-    bodies: { id: string; list?: true; document?: string }[],
+    bodies: {
+      id: string;
+      list?: true;
+      quote?: true;
+      document?: string;
+      /** The element that shows the mark of the end. */
+      end?: string;
+      /** The body shows something after the block of the mark. */
+      more?: true;
+    }[],
     fields: string[] = [],
   ): ClickPage => {
     document.body.innerHTML = html;
     return {
       body: document.body,
-      bodies: bodies.map(({ id, list, document: key = DOC }) => ({
-        document: key,
-        path: ['body'],
-        element: at(id),
-        list,
-      })),
+      bodies: bodies.map(
+        ({ id, list, quote, document: key = DOC, end, more }) => ({
+          document: key,
+          path: ['body'],
+          element: at(id),
+          list,
+          quote,
+          ...(end && { ends: [{ element: at(end), last: !more }] }),
+        }),
+      ),
       at: (element) =>
         fields.includes(element.id)
           ? {
@@ -521,13 +547,70 @@ describe('the blocks of a body, for its outline', () => {
     },
   );
 
-  it('takes the blocks of the quote alone for a body that starts with one, as a click does', () => {
+  it('takes a quote that a body starts with as its first block, and the blocks after it', () => {
     const page = pageOf(
-      '<article><blockquote><p id="a">Wait</p><p id="b">Still</p></blockquote><p id="c">Two</p></article>',
-      [{ id: 'a' }],
+      '<article><blockquote id="q"><p id="a">Wait</p><p id="b">Still</p></blockquote><p id="c">Two</p></article>',
+      [{ id: 'a', quote: true }],
+    );
+    expect(ids(page, 'q')).toEqual(['q', 'c']);
+    expect(resolveClick(page, at('b'), null)).toMatchObject({ path: ['body'] });
+    expect(resolveClick(page, at('c'), null)).toMatchObject({ path: ['body'] });
+  });
+
+  const AFTER =
+    '<article><h1 id="t">Title</h1><p id="a">One</p><nav id="n">In</nav><h2 id="b">Two <i id="end">.</i></h2><p id="c">By Ana</p><pre id="d">x</pre></article>';
+
+  it('ends at the block with the mark of its end, and takes every element up to it', () => {
+    const page = pageOf(AFTER, [{ id: 'a', end: 'end' }]);
+    expect(ids(page, 'a')).toEqual(['a', 'n', 'b']);
+    expect(resolveClick(page, at('b'), null)).toMatchObject({ path: ['body'] });
+    expect(resolveClick(page, at('c'), null)).toBeUndefined();
+    expect(resolveClick(page, at('d'), null)).toBeUndefined();
+  });
+
+  it('is one block with the mark in it, without what the site shows after it', () => {
+    const page = pageOf('<p id="a">One</p><p id="s">By Ana</p>', [
+      { id: 'a', end: 'a' },
+    ]);
+    expect(ids(page, 'a')).toEqual(['a']);
+    expect(resolveClick(page, at('s'), null)).toBeUndefined();
+  });
+
+  it('goes on after the mark as without one, when the body shows more', () => {
+    const page = pageOf(AFTER, [{ id: 'a', end: 'end', more: true }]);
+    expect(ids(page, 'a')).toEqual(['a', 'n', 'b', 'c', 'd']);
+  });
+
+  it('does not take the mark of a body from past the start of the next one', () => {
+    const page = pageOf(
+      '<p id="a">One</p><p id="c">Two</p><p id="d">Three <i id="end">.</i></p>',
+      [
+        { id: 'a', end: 'end' },
+        { id: 'c', document: 'notes/wind' },
+      ],
+    );
+    expect(ids(page, 'a')).toEqual(['a']);
+  });
+
+  it('has no end where the site wraps the parts of a body', () => {
+    const page = pageOf(
+      '<div><section><h2 id="a">One</h2><p id="b">More</p></section><section><h2 id="c">Two <i id="end">.</i></h2></section></div>',
+      [{ id: 'a', end: 'end' }],
     );
     expect(ids(page, 'a')).toEqual(['a', 'b']);
     expect(resolveClick(page, at('c'), null)).toBeUndefined();
+  });
+
+  it('keeps to the end there was while a change of the page has no positions', () => {
+    const page = pageOf(AFTER, [{ id: 'a', end: 'end' }]);
+    const held = bodyBlocks(page, FIELD, at('a'))!;
+    expect(held.stop).toBe(at('c'));
+    at('end').remove();
+    at('a').insertAdjacentHTML('afterend', '<p id="new">New</p>');
+    const lost = { ...page, bodies: [] };
+    const after = bodyBlocks(lost, FIELD, at('a'), held)!;
+    expect(after.blocks.map((one) => one.id)).toEqual(['a', 'new', 'b']);
+    expect(bodyBlocks(lost, FIELD, at('a'), after)?.stop).toBe(at('c'));
   });
 
   it('is the one block of a body of one paragraph, without the title beside it', () => {
