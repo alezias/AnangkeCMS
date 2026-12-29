@@ -37,9 +37,17 @@ const TEXT_NODE = 3;
 const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, th, td, pre';
 
 /** The top element of a rendered body's first block, from the element that shows its text: the list of an item, the table
- *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs. The
- *  element's parent is the body's container. */
-export function firstBlock(element: Element, list?: boolean): Element {
+ *  of a cell, or the block itself. With `list`, the body starts with a list, whose items can hold paragraphs, and with
+ *  `quote` with a quote, whose paragraphs can be more than one. The element's parent is the body's container. */
+export function firstBlock(
+  element: Element,
+  list?: boolean,
+  quote?: boolean,
+): Element {
+  let around = quote ? element.closest('blockquote') : null;
+  while (around?.parentElement?.matches('blockquote'))
+    around = around.parentElement;
+  if (around) return around;
   const block = element.closest(list ? 'li' : TEXT_BLOCKS) ?? element;
   return (
     (block.matches('li, th, td') && block.closest('ul, ol, table')) || block
@@ -152,31 +160,62 @@ export function aimClick(
   };
 }
 
-/** The elements in a body's container that Markdown never renders as a block of it, and what the site says is nothing. */
-const NO_BLOCK =
-  'a, button, form, header, nav, main, footer, [data-cms="none"]';
+/** What the site says is nothing. */
+const NOTHING = '[data-cms="none"]';
+/** The elements in a body's container that Markdown never renders as a block of it. */
+const NO_BLOCK = 'a, button, form, header, nav, main, footer';
+
+/** The block of a body that holds the mark of its end: its first block or a sibling after it. Undefined without a mark
+ *  among them, as where the site puts the blocks in wrappers of its own. */
+function endOf(
+  first: Element,
+  body: Body,
+  starts: ReadonlyMap<Element, Body>,
+): { block: Element; last: boolean } | undefined {
+  for (
+    let block: Element | null = first;
+    block && (block === first || !starts.has(block));
+    block = block.nextElementSibling
+  ) {
+    const mark = body.ends?.find(({ element }) => block?.contains(element));
+    if (mark) return { block, last: mark.last };
+  }
+  return undefined;
+}
 
 /** The body that `node` is a block of: the nearest one that starts at it or before it in the same container. What
- *  comes before the first block is the site's own (a title, a date), and so is an element that Markdown never renders
- *  as a block. */
+ *  comes before the first block is the site's own (a title, a date). Up to the block with the mark of its end every
+ *  element is the body's. After it, nothing is when the body shows no more; else, as for a body with no mark, all but an
+ *  element that Markdown never renders as a block. */
 function bodyOfBlock(
   node: Element,
   starts: ReadonlyMap<Element, Body>,
 ): Body | undefined {
-  let block: Element | null = node.matches(NO_BLOCK) ? null : node;
-  while (block && !starts.has(block)) block = block.previousElementSibling;
-  return block ? starts.get(block) : undefined;
+  let first: Element | null = node;
+  while (first && !starts.has(first)) first = first.previousElementSibling;
+  if (!first || node.matches(NOTHING)) return undefined;
+  const body = starts.get(first) as Body;
+  const end = endOf(first, body, starts);
+  const isAfter =
+    end &&
+    end.block.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING;
+  if (end && !isAfter) return body;
+  return end?.last || node.matches(NO_BLOCK) ? undefined : body;
 }
 
 /** Each body by the top element of its first block. */
 const startsOf = (bodies: readonly Body[]): Map<Element, Body> =>
-  new Map(bodies.map((one) => [firstBlock(one.element, one.list), one]));
+  new Map(
+    bodies.map((one) => [firstBlock(one.element, one.list, one.quote), one]),
+  );
 
 /** A body as it stands on the page: where each body starts, the first block of this one, and all its blocks. */
 export interface BodyOnPage {
   starts: ReadonlyMap<Element, Body>;
   first: Element;
   blocks: Element[];
+  /** The element the body stops before, when its end is known. */
+  stop?: Element | undefined;
 }
 
 /** The blocks of the body that is a field, found at `box`: the ones that a click opens it from. Without positions for it
@@ -197,11 +236,13 @@ export function bodyBlocks(
   const first = here?.[0] ?? held?.first;
   const starts = here ? found : held?.starts;
   if (!first || !starts) return undefined;
+  // A change of the page has taken the marks of the ends too: the walk stops where the body did.
+  const stop = here ? undefined : held?.stop;
   const body = starts.get(first);
   const blocks = [first];
   for (
     let node = first.nextElementSibling;
-    node;
+    node && node !== stop;
     node = node.nextElementSibling
   ) {
     const of = bodyOfBlock(node, starts);
@@ -210,7 +251,15 @@ export function bodyBlocks(
     // An element that stands for a field of its own is that field's.
     if (of && at(node)?.element !== node) blocks.push(node);
   }
-  return { starts, first, blocks };
+  if (!here) return { starts, first, blocks, stop };
+  const end = body && endOf(first, body, starts);
+  return {
+    // Kept without the marks: they say where the ends are on this page, not after its next change.
+    starts: new Map([...starts].map(([at, { ends: _, ...one }]) => [at, one])),
+    first,
+    blocks,
+    stop: (end?.last && end.block.nextElementSibling) || undefined,
+  };
 }
 
 /** What a click on an element is for: the innermost of what the page map answers and the body whose block was clicked. */
@@ -247,7 +296,10 @@ export function resolveClick(
     )
       break;
     if (start)
-      return inBody(start, blockOf(element, firstBlock(node, start.list)));
+      return inBody(
+        start,
+        blockOf(element, firstBlock(node, start.list, start.quote)),
+      );
     const block = isHit ? undefined : bodyOfBlock(node, starts);
     if (block) return inBody(block, blockOf(element, node));
     if (node === element) {

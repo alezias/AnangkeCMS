@@ -416,7 +416,7 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
     });
     expect(result.data).toEqual({ title: 'Hello xcms1x' });
-    expect(result.body).toBe('xcms2x First paragraph.\n\nSecond.');
+    expect(result.body).toBe('xcms2x First paragraph.\n\nSecond. xcms3x');
     expect(probeResult(probe).tokens.xcms2x).toEqual({
       document: 'blog/a',
       path: ['body'],
@@ -456,7 +456,7 @@ describe('replaceEntry by kind', () => {
         title: 'Post xcms1x',
         body: 'Frontmatter body xcms2x',
       });
-      expect(result.body).toBe('xcms3x Rendered paragraph.');
+      expect(result.body).toBe('xcms3x Rendered paragraph. xcms4x');
       expect(probeResult(probe).tokens).toMatchObject({
         xcms1x: {
           document: 'posts/a',
@@ -510,7 +510,7 @@ describe('replaceEntry by kind', () => {
       });
       return { body: result.body ?? '', tokens: probeResult(probe).tokens };
     };
-    expect(probedBody('Some text.').body).toBe('xcms1x Some text.');
+    expect(probedBody('Some text.').body).toBe('xcms1x Some text. xcms2x');
     // A JSX-only MDX body has no plain content line: no token, no mark.
     const jsx = probedBody('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.body).toBe('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
@@ -795,17 +795,27 @@ describe('replaceEntry by kind', () => {
   });
 });
 
+/** `body` as the probe renders it, and the tokens in it. */
+const probedMarkdownBody = (body: string) => {
+  const probe = createProbe();
+  const result = replaceEntry(probe, {
+    data: {},
+    body,
+    entry: { schema: { type: 'object', properties: {} } },
+    format: 'md',
+    document: 'blog/a',
+  });
+  return { body: result.body ?? '', tokens: probeResult(probe).tokens };
+};
+
 describe('the body token in Markdown', () => {
+  // These are about the token at the start: the mark of the end is taken out, and has tests of its own.
   const probedBody = (body: string) => {
-    const probe = createProbe();
-    const result = replaceEntry(probe, {
-      data: {},
-      body,
-      entry: { schema: { type: 'object', properties: {} } },
-      format: 'md',
-      document: 'blog/a',
-    });
-    return result.body ?? '';
+    const probed = probedMarkdownBody(body);
+    return Object.entries(probed.tokens).reduce(
+      (text, [token, { end }]) => (end ? text.replace(` ${token}`, '') : text),
+      probed.body,
+    );
   };
 
   it.each([
@@ -910,7 +920,7 @@ describe('the body token in Markdown', () => {
     const probe = createProbe();
     const result = readEntry(probe, { title: 'In front' }, 'Body text.');
     expect(result.data).toEqual({ title: 'In front xcms1x' });
-    expect(result.body).toBe('xcms2x Body text.');
+    expect(result.body).toBe('xcms2x Body text. xcms3x');
   });
 
   it.each([
@@ -951,6 +961,152 @@ describe('the body token in Markdown', () => {
       expect(probeHtml).toMatch(tokenElement);
     },
   );
+});
+
+describe('the mark of the end of a body', () => {
+  /** The line that takes the mark, or nothing, and what it says follows. */
+  const marked = (body: string) => {
+    const probed = probedMarkdownBody(body);
+    const end = Object.entries(probed.tokens).find(([, entry]) => entry.end);
+    if (!end) return undefined;
+    const [token, entry] = end;
+    const line = probed.body.split(/\r?\n/).find((one) => one.includes(token));
+    return [line?.replace(/xcms\w+?x ?/g, '').trim(), entry.end];
+  };
+
+  it.each([
+    ['one line', 'Some text.', 'Some text.'],
+    ['two paragraphs', 'One.\n\nTwo.', 'Two.'],
+    ['a line that goes on', 'One\ntwo', 'two'],
+    ['a heading', 'One.\n\n## Two', '## Two'],
+    ['a list', 'One.\n\n- two\n- three', '- three'],
+    ['a quote', 'One.\n\n> two', '> two'],
+    ['a link reference', 'See [it][a].\n\n[a]: /url', 'See [it][a].'],
+    ['its title below', 'Text.\n\n[a]: /url\n  "Title"', 'Text.'],
+    ['its address below', 'Text.\n\n[a]:\n/url', 'Text.'],
+    ['a heading with a line under it', 'Text.\n\nTitle\n---', 'Title'],
+    ['a comment', 'Text.\n\n<!-- note -->', 'Text.'],
+    ['a long comment', 'Text.\n\n<!--\nnote\n-->', 'Text.'],
+    ['a directive', ':::note\nHeld.\n:::', 'Held.'],
+  ])('is last, after %s', (_label, body, line) => {
+    expect(marked(body)).toStrictEqual([line, 'last']);
+  });
+
+  it.each([
+    ['a fence', '```\ncode\n```'],
+    ['indented code', '    code'],
+    ['HTML', '<div>\nheld\n</div>'],
+    ['HTML with blank lines', '<pre>\n\nraw\n\n</pre>'],
+    ['a table', '| a | b |\n|---|---|\n| 1 | 2 |'],
+    ['a table without edges', 'a | b\n--|--\n1 | 2'],
+    ['a table row alone', '| 1 | 2 |'],
+    ['a rule', '***'],
+    ['display maths', '$$\nx\n$$'],
+    ['an import', "import A from './a'"],
+    ['an export over lines', 'export const a = {\n  b: 1,\n}'],
+    ['a component', '<Box\n  a="1"\n/>'],
+    ['an expression', '{/*\nnote\n*/}'],
+    ['a footnote', '[^1]: Foot.'],
+    ['a footnote over paragraphs', '[^1]: Foot\n\n    more\nand more'],
+    ['a line under a footnote', '[^1]: Foot\nand more'],
+    ['a closed heading', '## Two ##'],
+    ['the first line of a notice', '> [!NOTE]'],
+    ['an open tag', 'Some <span'],
+    ['an open link', 'Some [link]('],
+    ['an open expression', 'Some {a'],
+    ['a line break', 'Broken\\\n    here'],
+  ])('is before %s, which shows more', (_label, after) => {
+    expect(marked(`Text.\n\n${after}`)).toStrictEqual(['Text.', 'more']);
+  });
+
+  it('takes a row of dashes under a line of a list for a rule', () => {
+    expect(marked('- one\ntwo\n---')).toStrictEqual(['two', 'more']);
+  });
+
+  it('leaves out the line that turns out to be the head of a table', () => {
+    expect(marked('Text.\n\na | b\n--|--')).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a table', '| a |\n|---|\n| b |'],
+    ['footnotes alone', '[^1]: Foot.'],
+  ])('is not made for %s', (_label, body) => {
+    expect(marked(body)).toBeUndefined();
+  });
+
+  it('is a token of the body that is no place of it, after the line', () => {
+    const { body, tokens } = probedMarkdownBody('One.\r\n\r\nTwo.');
+    expect(body).toBe('xcms1x One.\r\n\r\nTwo. xcms2x');
+    expect(tokens.xcms2x).toStrictEqual({
+      document: 'blog/a',
+      path: ['body'],
+      kind: 'markdown',
+      end: 'last',
+    });
+  });
+
+  it.each([['md'], ['mdx']] as const)(
+    'says that a %s body starts with a quote',
+    (format) => {
+      const probe = createProbe();
+      replaceEntry(probe, {
+        data: {},
+        body: '> One.\n>\n> Two.',
+        entry: undefined,
+        format,
+        document: 'blog/a',
+        named: true,
+      });
+      expect(probeResult(probe).tokens.xcms1x?.quote).toBe(true);
+      expect(probeResult(probe).tokens.xcms2x).not.toHaveProperty('quote');
+    },
+  );
+
+  it('takes no place of a field under the cap', () => {
+    const probe = createProbe();
+    // Room for the two bodies and no more.
+    probe.next = PROBE_TOKEN_CAP - 1;
+    for (const document of ['blog/a', 'blog/b'])
+      replaceEntry(probe, {
+        data: {},
+        body: 'Text.',
+        entry: undefined,
+        format: 'md',
+        document,
+      });
+    expect(probeResult(probe).capped).toBe(false);
+    expect(probe.endTokens).toBe(2);
+  });
+
+  it('is not made by a probe that records', () => {
+    const probe = createProbe({ record: true });
+    replaceEntry(probe, {
+      data: {},
+      body: 'Text.',
+      entry: undefined,
+      format: 'md',
+      document: 'blog/a',
+      named: true,
+    });
+    expect(probe.endTokens).toBe(0);
+  });
+
+  it.each([
+    ['a list, a fence and a quote', '- one\n- two\n\n```\na\n```\n\n> three'],
+    ['a table and a line break', '| a |\n|---|\n| b |\n\nBroken  \nline'],
+    ['a heading with a line under it', 'Title\n===\n\n[a]: /url'],
+  ])('leaves %s as the elements they are', async (_label, body) => {
+    const processor = await createMarkdownProcessor({ syntaxHighlight: false });
+    const tagsOf = async (markdown: string) =>
+      [
+        ...(
+          await processor.render(markdown, { frontmatter: {} })
+        ).code.matchAll(/<\/?[a-z][\w-]*/g),
+      ].map(String);
+    expect(await tagsOf(probedMarkdownBody(body).body)).toStrictEqual(
+      await tagsOf(body),
+    );
+  });
 });
 
 describe('the token cap', () => {
@@ -1075,7 +1231,8 @@ describe('the token cap', () => {
       document: 'blog/a',
       named: true,
     });
-    expect(result.body).toBe(`xcms${(PROBE_TOKEN_CAP + 1).toString(36)}x Text`);
+    const id = (n: number) => `xcms${(PROBE_TOKEN_CAP + n).toString(36)}x`;
+    expect(result.body).toBe(`${id(1)} Text ${id(2)}`);
     expect(probeResult(probe).capped).toBe(false);
   });
 

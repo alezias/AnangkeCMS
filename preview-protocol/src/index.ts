@@ -67,6 +67,12 @@ export interface ProbeToken {
   kind: ProbeKind;
   /** A body that starts with a list: its first block is the list around its token, not the item or the paragraph. */
   list?: true;
+  /** A body that starts with a quote: its first block is the quote around its token, not the paragraph in it. */
+  quote?: true;
+  /** The mark at the end of a body, in its last line that can take one, beside the token of the field. It is no position of
+   *  the field. `last`: the body shows nothing after the block that holds it. `more`: it does (a code block, HTML, a table),
+   *  so only the blocks up to the mark are known to be the body's. */
+  end?: 'last' | 'more';
   /** A field of a Markdown frontmatter: the `data` its path starts with is no group of the document. */
   frontmatter?: true;
 }

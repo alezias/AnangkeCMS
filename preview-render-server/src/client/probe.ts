@@ -415,8 +415,10 @@ export function startProbe(deps: {
       fields.set(key, field);
       return field;
     };
+    // The mark at the end of a body is no position of the field.
     for (const [token, entry] of Object.entries(nextTokens))
-      fieldOf(entry).found.push(nextLocated.get(token) as LocatedField);
+      if (!entry.end)
+        fieldOf(entry).found.push(nextLocated.get(token) as LocatedField);
     const left = new Set(
       Object.entries(skipped).flatMap(([document, paths]) =>
         paths.map((path) => fieldOf({ document, path })),

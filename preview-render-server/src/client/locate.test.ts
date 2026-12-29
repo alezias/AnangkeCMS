@@ -800,6 +800,21 @@ describe('excludeUnlocated', () => {
   const PROBE = '<body><h1>xcms1x Hello</h1><p>Icon not found</p></body>';
   const RENDER = '<body><h1>Hello</h1><svg></svg></body>';
 
+  it('asks nothing for the mark of the end of a body', () => {
+    const keys: Record<string, ProbeToken> = {
+      xcms1x: { ...token(['body'], 'markdown'), end: 'last' },
+    };
+    const found = excluded(
+      '<body><p>xcms1x</p></body>',
+      '<body></body>',
+      undefined,
+      keys,
+    );
+    expect(found).toStrictEqual(
+      excluded('<body></body>', '<body></body>', undefined, {}),
+    );
+  });
+
   it('excludes the fields found nowhere when the elements differ', () => {
     expect(excluded(PROBE, RENDER)).toEqual({
       exclude: { 'blog/a': [['icon']] },

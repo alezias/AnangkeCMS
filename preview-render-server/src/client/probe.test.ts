@@ -516,6 +516,40 @@ describe('startProbe: a probe render', () => {
     );
   });
 
+  it('takes the mark of the end of a body for no place that shows it', async () => {
+    harness = setup();
+    harness.fetch.mockResolvedValue(
+      Response.json({
+        ...probePayload(),
+        html: '<html><head><title>T</title></head><body><p>Two xcms2x</p></body></html>',
+        probe: {
+          tokens: {
+            xcms1x: { document: 'blog/a', path: ['body'], kind: 'markdown' },
+            xcms2x: {
+              document: 'blog/a',
+              path: ['body'],
+              kind: 'markdown',
+              end: 'last',
+            },
+          },
+          capped: false,
+        },
+      }),
+    );
+    harness.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    harness.idle();
+    await vi.waitFor(() =>
+      expect(
+        harness?.sent.find((m) => m.type === 'preview:shown'),
+      ).toMatchObject({
+        documents: { 'blog/a': { body: [], allocated: [['body']] } },
+      }),
+    );
+  });
+
   it('reports a token the probe allocated even when the page did not locate it', async () => {
     harness = setup();
     harness.fetch.mockResolvedValue(

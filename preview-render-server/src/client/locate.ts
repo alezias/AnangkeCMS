@@ -452,7 +452,8 @@ export function excludeUnlocated(
   options: ProbeOptions | undefined,
 ): ProbeOptions | undefined {
   if (tagsOf(win, html.probe) === tagsOf(win, html.render)) return undefined;
-  const entries = Object.entries(tokens);
+  // The mark at the end of a body says nothing of whether the field is shown.
+  const entries = Object.entries(tokens).filter(([, { end }]) => !end);
   const fieldOf = ({ document, path }: ProbeToken): string =>
     JSON.stringify([document, path]);
   // By field: a field with several tokens is located when any of them is.
