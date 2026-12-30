@@ -9,6 +9,7 @@ import { describe, expect, inject, it, vi } from 'vitest';
 import { mergeDeployment } from '../../src/config/deployment.ts';
 import { parseConfig } from '../../src/config/schema.ts';
 import { type Running, realDeps, run } from '../../src/run.ts';
+import type { ServerLock } from '../../src/server-lock.ts';
 import { makeTestRoot, removeTestRoot, seedRemote } from '../helpers/git.ts';
 import { rawRequest, statusOf } from '../helpers/raw-http.ts';
 
@@ -82,6 +83,8 @@ describe('run() in hosted mode with the real parts', () => {
     const siteConfig = 'preview-render-server/sites/sample-site.config.ts';
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     let running: Running | undefined;
+    // The start keeps its lock, so the test frees it before it removes the folder.
+    const locks: ServerLock[] = [];
     try {
       running = await run(
         ['--bundle', BUNDLE, path.join(root, 'cms.config.ts')],
@@ -95,6 +98,11 @@ describe('run() in hosted mode with the real parts', () => {
         {
           ...realDeps,
           previewNodePort: nodePort,
+          lockServer: async (folder) => {
+            const lock = await realDeps.lockServer(folder);
+            locks.push(lock);
+            return lock;
+          },
           // As in the other end-to-end start: the site config lies outside the config's folder.
           loadConfig: (_path, overrides = { origins: {} }) =>
             Promise.resolve({
@@ -191,6 +199,7 @@ describe('run() in hosted mode with the real parts', () => {
       expect(report.body).not.toContain(path.basename(root));
     } finally {
       await running?.stop();
+      for (const lock of locks) lock.release();
       await removeTestRoot(root);
     }
   });

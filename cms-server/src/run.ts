@@ -75,6 +75,7 @@ import {
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
 import { type PreviewSide, startServer } from './server.ts';
+import { lockServer, type ServerLock } from './server-lock.ts';
 import { readReloadPages } from './site/reload-pages.ts';
 import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
@@ -104,6 +105,8 @@ export interface RunDeps {
   loadConfig: (path: string, overrides?: ConfigOverrides) => Promise<CmsConfig>;
   /** Whether DATA_DIR can hold the state, for hosted mode. */
   checkDataDir: CheckDataDir;
+  /** Takes the lock of a data folder, for hosted mode. */
+  lockServer: (folder: string) => Promise<ServerLock>;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
@@ -130,6 +133,7 @@ export interface RunDeps {
 export const realDeps: RunDeps = {
   loadConfig,
   checkDataDir: (path) => checkDataDir(path),
+  lockServer,
   loadSecrets,
   ensureRepo,
   openEditorDist: () => openEditorDist(),
@@ -243,6 +247,26 @@ export async function run(
   env: Env,
   deps: RunDeps = realDeps,
 ): Promise<Running> {
+  let lock: ServerLock | undefined;
+  const takeLock = async (folder: string): Promise<ServerLock> => {
+    lock = await deps.lockServer(folder);
+    return lock;
+  };
+  try {
+    return await start(argv, env, deps, takeLock);
+  } catch (error) {
+    // A failed start holds nothing: a later one must get the lock.
+    lock?.release();
+    throw error;
+  }
+}
+
+async function start(
+  argv: readonly string[],
+  env: Env,
+  deps: RunDeps,
+  takeLock: (folder: string) => Promise<ServerLock>,
+): Promise<Running> {
   const args = parseArgs(argv);
   // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work.
   const editorDist = await deps.openEditorDist();
@@ -275,14 +299,22 @@ export async function run(
   const configDir = dirname(args.configPath);
   const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
+  // Before anything in the folder is read or written. The stop does not free it, since a request handler can still
+  // be writing then: the end of the process does.
+  const lock = hosted && (await takeLock(siteDir));
   const secrets = await deps.loadSecrets(siteDir, env);
   // With a credential, the clone, every fetch and every push go through it.
   const credential = hosted?.credential;
-  const git = credential && { exec: withCredential(realExec, credential) };
+  const git = credential && {
+    exec: withCredential(realExec, credential),
+    signIn: credential.variable,
+  };
   const repo = await deps.ensureRepo({
     config,
     cmsDir,
     log: deps.logger,
+    // With the lock held no other server uses the clone, so a lock file of git is from one that died.
+    removeLeftoverLocks: lock !== undefined,
     ...git,
   });
   // One set of repo operations per start, so the lock covers every save of this start.

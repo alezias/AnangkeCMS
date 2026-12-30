@@ -41,9 +41,13 @@ vi.mock('node:module', async (importOriginal) => {
 });
 
 // A folder per test, in the OS temp folder: no node_modules above it, so a site folder there resolves no astro.
+// The real path, because Node gives a module its real address, and the temp folder can sit behind a link (on macOS
+// /var is a link to /private/var).
 const folders: string[] = [];
 function tempFolder(): string {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'site-astro-'));
+  const folder = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'site-astro-')),
+  );
   folders.push(folder);
   return folder;
 }

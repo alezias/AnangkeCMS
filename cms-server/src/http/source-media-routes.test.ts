@@ -121,6 +121,27 @@ describe('GET /api/media/source', () => {
     });
   });
 
+  // The same numbers an upload of these files is answered with; a TIFF cannot be uploaded.
+  it.each(['png', 'webp', 'avif', 'tiff'] as const)(
+    'gives a turned %s its stored size',
+    async (format) => {
+      const bytes = await sharp({
+        create: { width: 5, height: 2, channels: 3, background: '#000' },
+      })
+        .withMetadata({ orientation: 6 })
+        [format]()
+        .toBuffer();
+      const file = `src/assets/uploads/turned.${format}`;
+      await put(file, bytes);
+      expect((await entryOf(file))?.media).toStrictEqual({
+        url: urlOf(file, bytes),
+        width: 5,
+        height: 2,
+        format,
+      });
+    },
+  );
+
   it('keeps the form of the value the field holds', async () => {
     const body = await listed({
       document: 'authors/ana-torres',

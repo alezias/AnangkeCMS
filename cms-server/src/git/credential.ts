@@ -29,8 +29,12 @@ export type CredentialSpec =
   | { readonly kind: 'token'; readonly token: string; readonly url: URL }
   | { readonly kind: 'ssh'; readonly key: string; readonly knownHosts: string };
 
+/** The variable a credential comes from. */
+export type CredentialVariable = 'GIT_SSH_KEY' | 'GIT_TOKEN';
+
 /** A credential ready for git. */
 export interface GitCredential {
+  readonly variable: CredentialVariable;
   /** The texts that must not show anywhere: the token and its encoded forms, or the lines of the key. */
   readonly secrets: readonly string[];
   /** `args` of a git call with the credential's options before them, and the variables the call needs. */
@@ -255,6 +259,7 @@ function tokenCredential({
   ].flatMap((option) => ['-c', option]);
   const name = url.username === '' ? TOKEN_USER : decoded(url.username);
   return {
+    variable: 'GIT_TOKEN',
     secrets: [
       ...new Set([
         token,
@@ -327,6 +332,7 @@ function sshCredential(
     '-o UpdateHostKeys=no',
   ].join(' ');
   return {
+    variable: 'GIT_SSH_KEY',
     secrets: key
       .split('\n')
       .filter((line) => line.length >= 16 && !line.startsWith('-----')),

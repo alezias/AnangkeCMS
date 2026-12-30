@@ -7,14 +7,13 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import type { MediaInfo } from 'preview-protocol';
-import sharp from 'sharp';
 import type { Bundle } from '../bundle/read.ts';
 import { collectionOf } from '../documents/paths.ts';
 import { realPathInside } from '../documents/read.ts';
 import { relativeFilesOf } from '../references/image-usage.ts';
 import { dataOf } from '../save/markdown.ts';
 import { walkMarkers } from '../schema/walk.ts';
-import { MAX_PIXELS } from './measure.ts';
+import { measureSourceImage } from './measure.ts';
 import { SCHEMA_IMAGE_EXTENSION } from './public-images.ts';
 import { svgSizeOf } from './svg-size.ts';
 
@@ -64,33 +63,6 @@ export async function readSourceImage(
   }
 }
 
-/** The size and format of a raster image, or undefined when it cannot be read. The size is the one it is shown at. */
-async function rasterOf(
-  bytes: Uint8Array,
-): Promise<Omit<MediaInfo, 'url'> | undefined> {
-  try {
-    const found = await sharp(bytes, {
-      limitInputPixels: MAX_PIXELS,
-    }).metadata();
-    const name =
-      found.format === 'heif' && found.compression === 'av1'
-        ? 'avif'
-        : found.format === 'jpeg'
-          ? 'jpg'
-          : found.format;
-    const { width, height, orientation = 1 } = found;
-    if (name === undefined || name === 'svg' || !width || !height)
-      return undefined;
-    if (!SOURCE_CONTENT_TYPE.has(name)) return undefined;
-    // EXIF orientations 5 to 8 turn the picture on its side.
-    return orientation >= 5
-      ? { width: height, height: width, format: name }
-      : { width, height, format: name };
-  } catch {
-    return undefined;
-  }
-}
-
 /** The media entry of the source image `file`, or undefined when it cannot be shown: it is gone, outside `src/`, or
  *  not a readable picture. */
 export async function sourceMediaEntry(
@@ -104,7 +76,7 @@ export async function sourceMediaEntry(
   if (image.extension === 'svg') {
     const size = svgSizeOf(image.bytes);
     measures = size && { ...size, format: 'svg' };
-  } else measures = await rasterOf(image.bytes);
+  } else measures = await measureSourceImage(image.bytes);
   if (measures === undefined) return undefined;
   const url = `${cmsOrigin}/media/source/${image.hash}?path=${encodeURIComponent(file)}`;
   return { url, ...measures };
