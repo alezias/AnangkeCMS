@@ -82,6 +82,17 @@ export interface Strings {
   /** The reason line of the new document form: the named collections have a fixed set of documents, so none is offered. */
   readonly newDocumentFixed: (collections: string) => string;
   readonly createDocument: string;
+  /** The row of the page menu and the heading of its small form. */
+  readonly newPage: string;
+  readonly newPageKind: string;
+  readonly newPageAddress: (address: string) => string;
+  readonly changeAddress: string;
+  /** Over the form of a new page until its first save. */
+  readonly newPageMenuHint: string;
+  /** Over the preview of a new page that it cannot draw yet. */
+  readonly newPageFillIn: (fields: string) => string;
+  /** Over the preview of a new page that it cannot show before a publish. */
+  readonly newPageAfterPublish: string;
   /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
   readonly deleteDocument: string;
   readonly confirmDelete: (name: string) => string;

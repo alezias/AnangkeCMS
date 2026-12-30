@@ -1,0 +1,315 @@
+// @vitest-environment happy-dom
+// New page as the App wires it: the row of the page menu, and what follows Create. The shell is a stub: a test moves the
+// preview by writing its view.
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
+import type { Shell, ShellView } from '../shell/shell.ts';
+import { en } from '../strings/en.ts';
+import { App } from './app.tsx';
+
+const NEW = '/club/walks/long-way';
+
+const VIEW: ShellView = {
+  originOnly: false,
+  frameSrc: 'http://localhost:4330/club/',
+  frameLoads: 1,
+  frameText: undefined,
+  frameWaits: false,
+  firstBuild: false,
+  unanswered: false,
+  loading: false,
+  path: '/club/',
+  documents: [],
+  pageReads: [],
+  collections: [],
+  lastValid: false,
+  draftErrors: [],
+  placeholder: undefined,
+  markdownPlugins: undefined,
+  pageMissing: false,
+  status: undefined,
+  updating: false,
+  message: undefined,
+};
+
+const collections = (permalink: string | undefined, required: string[]) => [
+  {
+    name: 'walks',
+    ...(permalink === undefined ? {} : { permalink }),
+    loader: { kind: 'glob' as const, pattern: '**/*.json' },
+    schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        place: { type: 'string' },
+        draft: { type: 'boolean' },
+      },
+      required,
+    },
+  },
+];
+
+afterEach(() => document.body.replaceChildren());
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+function mount({
+  permalink = '/walks/{id}' as string | null,
+  required = ['title', 'place'],
+} = {}) {
+  const entries = collections(permalink ?? undefined, required);
+  const fetchImpl: FetchLike = async () =>
+    Response.json({ collections: entries });
+  const view = signal<ShellView>(VIEW);
+  const patch = async (next: Partial<ShellView>) => {
+    await act(async () => {
+      view.value = { ...view.peek(), ...next };
+    });
+    await settle();
+  };
+  let navigations = 0;
+  const openPage = vi.fn((_path: string) => {
+    navigations += 1;
+  });
+  const showPage = vi.fn();
+  const shell = {
+    view,
+    imageState: signal(NO_IMAGE_STATE),
+    shown: signal(undefined),
+    evidence: signal(undefined),
+    click: signal(undefined),
+    clickToField: signal(false),
+    renderFailed: signal([]),
+    failedPages: signal(new Map()),
+    showPage,
+    openPage,
+    navigations: () => navigations,
+    followPage: vi.fn(),
+    back: vi.fn(),
+    onShortcut: () => () => undefined,
+    onHover: () => () => undefined,
+    showFields: vi.fn(),
+    noteOpened: vi.fn(),
+    highlight: vi.fn(),
+    scrollTo: vi.fn(async () => 'yes' as const),
+    frameLoaded: vi.fn(),
+    previewStatus: () => undefined,
+  } as unknown as Shell;
+  const store = createDraftStore();
+  const session = createDocumentSession({
+    fetchImpl,
+    store,
+    changed: () => undefined,
+  });
+  const root = document.createElement('div');
+  render(
+    <App
+      shell={shell}
+      session={session}
+      drafts={store}
+      services={{
+        uploadImage: vi.fn(),
+        listPublicImages: vi.fn(),
+        listCollection: vi.fn(),
+      }}
+      strings={en}
+      siteName={signal('Acme')}
+      base={signal('/club')}
+      permalinks={signal(
+        new Map(permalink === null ? [] : [['walks', permalink]]),
+      )}
+      entries={signal(new Map(entries.map((entry) => [entry.name, entry])))}
+      contentTree={{
+        readSchema: async () => ({
+          ok: true,
+          body: { collections: entries },
+        }),
+        listCollection: async () => ({ ok: true, body: { documents: [] } }),
+      }}
+    />,
+    root,
+  );
+  root.querySelector('iframe')?.remove();
+  document.body.append(root);
+  const press = async (selector: string) => {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element === null) throw new Error(`no ${selector}`);
+    await act(async () => element.click());
+    await settle();
+  };
+  const write = async (selector: string, value: string) => {
+    const box = root.querySelector<HTMLInputElement>(selector);
+    if (box === null) throw new Error(`no ${selector}`);
+    await act(async () => {
+      box.value = value;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+  };
+  const create = async () => {
+    await settle();
+    await press('.page-button');
+    await press('.page-action button');
+    await write('.new-page input', 'Long way');
+    await press('.new-page [type="submit"]');
+    await settle();
+  };
+  const text = (selector: string) =>
+    root.querySelector(selector)?.textContent ?? undefined;
+  return {
+    root,
+    view,
+    patch,
+    press,
+    write,
+    create,
+    openPage,
+    showPage,
+    store,
+    session,
+    navigate: () => {
+      navigations += 1;
+    },
+    cover: () => text('.preview-cover p'),
+    hint: () => text('.new-page-hint'),
+  };
+}
+
+/** The preview's view once a load has ended on an address other than the new page. */
+const ELSEWHERE = { frameLoads: 2, path: '/club/' };
+
+describe('New page in the App', () => {
+  it.each([['no kind has a permalink', { permalink: null }]])(
+    'has no row when %s',
+    async (_case, options) => {
+      const app = mount(options);
+      await settle();
+      await app.press('.page-button');
+      expect(app.root.querySelector('[data-page="/"]')).not.toBeNull();
+      expect(app.root.querySelector('.page-action')).toBeNull();
+    },
+  );
+
+  it('opens the new page, and asks the preview for it once nothing is left to fill in', async () => {
+    const app = mount();
+    await app.create();
+    expect(app.store.entry('walks/long-way')).toBeDefined();
+    expect(app.root.querySelector('.page-menu')).toBeNull();
+    expect(app.hint()).toBe(en.newPageMenuHint);
+    expect(app.cover()).toBe(en.newPageFillIn('Place'));
+    expect(app.openPage).not.toHaveBeenCalled();
+    await app.write('#field-place', 'Gate');
+    expect(app.openPage.mock.calls).toEqual([[NEW]]);
+    expect(app.cover()).toBeUndefined();
+    await app.patch({ frameLoads: 2, path: NEW, renderedPath: NEW });
+    expect(app.cover()).toBeUndefined();
+    expect(app.openPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks at once for a page with nothing to fill in', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    expect(app.openPage.mock.calls).toEqual([[NEW]]);
+    expect(app.cover()).toBeUndefined();
+  });
+
+  it('waits while the preview cannot be asked for a page', async () => {
+    const app = mount({ required: ['title'] });
+    await app.patch({ frameText: 'Starting' });
+    await app.press('#list-tab-all');
+    await app.patch({ frameText: undefined });
+    await app.press('#list-tab-page');
+    await app.create();
+    expect(app.openPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that a publish comes first when the load ends elsewhere, and asks again on each new load', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    await app.patch(ELSEWHERE);
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+    expect(app.openPage).toHaveBeenCalledTimes(1);
+    // The frame is loaded again, as after a publish and its build.
+    await app.patch({ frameLoads: 3 });
+    expect(app.openPage.mock.calls).toEqual([[NEW], [NEW]]);
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+    await app.patch({ frameLoads: 4, path: NEW, renderedPath: NEW });
+    expect(app.cover()).toBeUndefined();
+  });
+
+  it('says that a hidden page is hidden, since a publish does not show it', async () => {
+    const app = mount({ required: ['title', 'draft'] });
+    await app.create();
+    await act(async () => app.session.setShown(false));
+    await app.patch(ELSEWHERE);
+    expect(app.cover()).toBe(en.pageHidden);
+  });
+
+  it('keeps "There is no page" out of the way of its own line', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    await app.patch({ frameLoads: 2, path: NEW, noPage: true });
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+    // The status bar does not say it; the page list, which also does, is hidden under the form.
+    expect(app.root.querySelector('footer')?.textContent).not.toContain(
+      en.noPageAt,
+    );
+  });
+
+  it('takes the fields to fill in from a draft that the preview refuses', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    await app.patch({
+      frameLoads: 2,
+      path: NEW,
+      lastValid: true,
+      draftErrors: [
+        { key: 'walks/long-way', path: ['place'], message: 'too short' },
+        { key: 'walks/other', path: ['title'], message: 'bad' },
+      ],
+    });
+    expect(app.cover()).toBe(en.newPageFillIn('Place'));
+    await app.patch({ draftErrors: [], lastValid: false, renderedPath: NEW });
+    expect(app.cover()).toBeUndefined();
+  });
+
+  it('leaves the preview to a person who asks for another page', async () => {
+    const app = mount();
+    await app.create();
+    app.navigate();
+    await app.patch({ path: '/club/contact' });
+    expect(app.cover()).toBeUndefined();
+    await app.write('#field-place', 'Gate');
+    expect(app.openPage).not.toHaveBeenCalled();
+    expect(app.hint()).toBe(en.newPageMenuHint);
+  });
+
+  it('keeps the line about menus until the first save, and asks again from See its page', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    app.navigate();
+    await app.patch({ frameLoads: 2 });
+    await act(async () => {
+      app.store.saved(
+        'walks/long-way',
+        'r1',
+        app.store.entry('walks/long-way')?.peek().value,
+      );
+    });
+    await app.patch({ updating: false });
+    expect(app.hint()).toBeUndefined();
+    await app.press('.see-page-end button');
+    expect(app.openPage.mock.calls).toEqual([[NEW], [NEW]]);
+    expect(app.showPage).not.toHaveBeenCalled();
+  });
+});

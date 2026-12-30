@@ -51,6 +51,8 @@ export interface FrameProps {
   readonly openDocument?: OpenDocumentControl;
   /** True while the site has no build yet: its first build can take minutes, and the wait says so. */
   readonly firstBuild?: boolean | undefined;
+  /** The line that takes the preview's place while a new page cannot be shown. */
+  readonly newPageLine?: string | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -209,6 +211,7 @@ export function Frame({
   firstBuild = false,
   note,
   question,
+  newPageLine,
 }: FrameProps) {
   const { change } = preview;
   const settings = preview.settings.value;
@@ -431,7 +434,7 @@ export function Frame({
             // The page whose newest render answered, for the browser tests that wait on a render.
             data-rendered={view.renderedPath}
             // Under the cover nobody sees the page, so Tab must not enter it.
-            inert={view.pageMissing || waiting}
+            inert={view.pageMissing || waiting || newPageLine !== undefined}
             style={{
               width: `${box.frameWidth}px`,
               height: `${box.frameHeight}px`,
@@ -500,7 +503,12 @@ export function Frame({
               )}
             </div>
           )}
-          {view.pageMissing && (
+          {newPageLine !== undefined && (
+            <PreviewCover>
+              <p role="status">{newPageLine}</p>
+            </PreviewCover>
+          )}
+          {view.pageMissing && newPageLine === undefined && (
             <PreviewCover>
               <p role="status">
                 {openDocument.showAgain === undefined
