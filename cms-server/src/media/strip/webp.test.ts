@@ -84,25 +84,50 @@ describe('cleanWebp', () => {
     expect(cleanWebp(file)).toEqual(webp(picture()));
   });
 
-  it('refuses a file cut anywhere', () => {
-    const file = webp(header(0x08), chunk('VP8L', 'even'), chunk('EXIF', 'ab'));
-    for (let length = 0; length < file.length; length += 1)
-      expect(() => cleanWebp(file.subarray(0, length))).toThrow();
-  });
-
-  const resized = (size: number) => {
-    const file = webp(picture());
+  const resized = (size: number, ...chunks: Buffer[]) => {
+    const file = webp(...chunks);
     file.writeUInt32LE(size, 4);
     return file;
   };
 
+  it.each([0, 3, 4, 12, 1000, 0xffffffff])(
+    'reads what is there when the stated size is %i',
+    (size) => {
+      const file = resized(size, header(0), picture());
+      expect(cleanWebp(file)).toEqual(webp(header(0), picture()));
+    },
+  );
+
+  it('drops fewer bytes than a chunk at the end, whatever the size says', () => {
+    const file = resized(1000, picture(), Buffer.from('abc'));
+    expect(cleanWebp(file)).toEqual(webp(picture()));
+  });
+
+  it('refuses a file that stops inside a chunk', () => {
+    const chunks = [header(0x08), chunk('VP8L', 'even'), chunk('EXIF', 'ab')];
+    const file = webp(...chunks);
+    const whole = chunks.map((_part, index) =>
+      Buffer.concat(chunks.slice(0, index + 1)),
+    );
+    // A file may stop after a chunk, or a few bytes into the next one.
+    const readable = whole.flatMap((part) =>
+      [0, 1, 2, 3, 4, 5, 6, 7].map((more) => 12 + part.length + more),
+    );
+    for (let length = 0; length < file.length; length += 1)
+      if (!readable.includes(length))
+        expect(() => cleanWebp(file.subarray(0, length))).toThrow();
+  });
+
   it.each([
     ['another container', chunk('RIFX', 'WEBP')],
     ['another form', chunk('RIFF', 'WAVE')],
-    ['a container size under 4', resized(3)],
-    ['a container size past the end', resized(0xffffffff)],
+    ['no chunk at all', webp()],
     ['a chunk past the end', webp(chunk('VP8 ', 'abcd').subarray(0, 10))],
     ['a frame shorter than its header', webp(chunk('ANMF', 'short'))],
+    [
+      'a chunk past the end of its frame',
+      webp(frame(picture().subarray(0, 10))),
+    ],
     ['a VP8X shorter than 10 bytes', webp(chunk('VP8X', 'short'))],
   ])('refuses %s', (_name, file) => {
     expect(() => cleanWebp(file)).toThrow(Unparsable);

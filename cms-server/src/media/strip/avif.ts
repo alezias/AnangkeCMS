@@ -2,11 +2,14 @@
 // is overwritten with zeros where it lies. A box that is not part of the picture becomes a `free` box. An item that is
 // not an image (EXIF, XMP and anything else) has its data zeroed and its type changed, so no reader finds it. The
 // colour profile (`colr`) and the rotation and mirroring of the picture (`irot`, `imir`) are properties and stay. An
-// EXIF orientation is not kept: in AVIF only `irot` and `imir` turn a picture.
+// EXIF orientation is not kept: in AVIF only `irot` and `imir` turn a picture. Every item loses its name, which can
+// be a file name. Bytes after the last box that are not one are cut off. Bytes of `mdat` that no item names stay.
 import { counter, take, Unparsable } from './bytes.ts';
 
 /** The item types that are pictures, or make one from other items. */
 const IMAGE_ITEMS = new Set(['av01', 'grid', 'iovl', 'iden', 'tmap']);
+/** The top-level boxes a picture is made of. */
+const PICTURE_BOXES = new Set(['meta', 'mdat', 'moov']);
 const META_BOXES = new Set([
   'hdlr',
   'pitm',
@@ -82,24 +85,45 @@ interface File {
   removed: Range[];
 }
 
-function boxesIn(file: File, start: number, end: number): Box[] {
+/** The box that starts at `at` and ends by `end`, or undefined when no whole box does. */
+function boxAt(data: Buffer, at: number, end: number): Box | undefined {
+  if (at + 8 > end) return undefined;
+  let size = data.readUInt32BE(at);
+  let header = 8;
+  if (size === 1) {
+    if (at + 16 > end) return undefined;
+    size = Number(data.readBigUInt64BE(at + 8));
+    header = 16;
+  } else if (size === 0) {
+    size = end - at;
+  }
+  if (size < header || at + size > end) return undefined;
+  const type = data.toString('latin1', at + 4, at + 8);
+  return { type, start: at, payload: at + header, end: at + size };
+}
+
+/**
+ * The boxes from `start` to `end`. With `loose`, bytes after `meta` that are no box end the list, unless they are
+ * a box of the picture that is cut short.
+ */
+function boxesIn(file: File, start: number, end: number, loose = false): Box[] {
   const boxes: Box[] = [];
-  const data = file.input.subarray(0, end);
   let at = start;
   while (at < end) {
     file.count();
-    let size = data.readUInt32BE(at);
-    let header = 8;
-    if (size === 1) {
-      size = Number(data.readBigUInt64BE(at + 8));
-      header = 16;
-    } else if (size === 0) {
-      size = end - at;
+    const box = boxAt(file.input, at, end);
+    if (box === undefined) {
+      const type = file.input.toString('latin1', at + 4, at + 8);
+      if (
+        !loose ||
+        PICTURE_BOXES.has(type) ||
+        !boxes.some((seen) => seen.type === 'meta')
+      )
+        throw new Unparsable();
+      break;
     }
-    if (size < header || at + size > end) throw new Unparsable();
-    const type = data.toString('latin1', at + 4, at + 8);
-    boxes.push({ type, start: at, payload: at + header, end: at + size });
-    at += size;
+    boxes.push(box);
+    at = box.end;
   }
   return boxes;
 }
@@ -127,7 +151,7 @@ function readerOf(data: Buffer) {
   return read;
 }
 
-/** The type of each item. The name and content type of an item that is not an image are zeroed, its type too. */
+/** The type of each item. Every item's name and what follows it are zeroed, and the type of one that is no image. */
 function itemTypes(file: File, iinf: Box): Map<number, string> {
   const version = file.input.readUInt8(iinf.payload);
   const first = iinf.payload + (version === 0 ? 6 : 8);
@@ -144,10 +168,8 @@ function itemTypes(file: File, iinf: Box): Map<number, string> {
     const typeAt = infe.payload + (itemVersion === 2 ? 8 : 10);
     const type = take(file.input, typeAt, 4).toString('latin1');
     types.set(id, type);
-    if (!IMAGE_ITEMS.has(type)) {
-      file.output.write('skip', typeAt, 'latin1');
-      file.output.fill(0, typeAt + 4, infe.end);
-    }
+    if (!IMAGE_ITEMS.has(type)) file.output.write('skip', typeAt, 'latin1');
+    file.output.fill(0, typeAt + 4, infe.end);
   }
   return types;
 }
@@ -281,7 +303,7 @@ export function cleanAvif(data: Buffer): Buffer {
     kept: [],
     removed: [],
   };
-  const boxes = boxesIn(file, 0, data.length);
+  const boxes = boxesIn(file, 0, data.length, true);
   if (boxes[0]?.type !== 'ftyp' || !boxes.some((box) => box.type === 'meta'))
     throw new Unparsable();
   for (const box of boxes)
@@ -293,5 +315,5 @@ export function cleanAvif(data: Buffer): Buffer {
     else if (box.type !== 'ftyp' && box.type !== 'mdat') blank(file, box);
   }
   zeroRemoved(file);
-  return file.output;
+  return file.output.subarray(0, boxes.at(-1)?.end);
 }

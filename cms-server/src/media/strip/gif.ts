@@ -1,6 +1,7 @@
 // GIF without its hidden data. The frames are copied byte for byte. Kept are the frames, their timing, the loop count
 // and the colour profile: comments, plain text, XMP and every other application block go, and so does everything after
-// the trailer. A GIF has no orientation.
+// the trailer. A GIF has no orientation. A file that stops between two blocks, or holds something else after a frame,
+// ends there, as decoders end it, and gets its trailer.
 import { counter, take, Unparsable } from './bytes.ts';
 
 const EXTENSION = 0x21;
@@ -40,7 +41,8 @@ export function cleanGif(data: Buffer): Buffer {
   // A graphic control block belongs to the next thing drawn, so it waits for it.
   let control: Buffer | undefined;
   let at = header.length;
-  for (;;) {
+  let frames = 0;
+  while (at < data.length) {
     count();
     const kind = data.readUInt8(at);
     if (kind === TRAILER) break;
@@ -51,10 +53,14 @@ export function cleanGif(data: Buffer): Buffer {
       if (control !== undefined) parts.push(control);
       control = undefined;
       parts.push(data.subarray(at, end));
+      frames += 1;
       at = end;
       continue;
     }
-    if (kind !== EXTENSION) throw new Unparsable();
+    if (kind !== EXTENSION) {
+      if (frames > 0) break;
+      throw new Unparsable();
+    }
     const label = data.readUInt8(at + 1);
     const end = subBlocksEnd(data, at + 2);
     const block = data.subarray(at, end);

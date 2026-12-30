@@ -227,8 +227,10 @@ describe('POST /api/media: hidden data', () => {
   });
 
   it('refuses a file that can be measured but not cleaned, and stores nothing', async () => {
-    const cut = (await turned()).subarray(0, -2);
-    const response = await upload(cut, 'image/jpeg');
+    // A PNG that stops inside its picture data: its header can be read, the rest cannot be followed.
+    const whole = await solid('png');
+    const cut = whole.subarray(0, whole.indexOf('IDAT') + 6);
+    const response = await upload(cut, 'image/png');
     expect(response.status).toBe(415);
     expect(await response.json()).toEqual({
       error: 'media-unreadable',

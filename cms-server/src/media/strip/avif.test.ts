@@ -31,6 +31,8 @@ const infe = (id: number, type: string, name = 'name\0') =>
   full('infe', 2, u16(id), u16(0), text(type), text(name));
 const iinf = (...entries: Buffer[]) =>
   full('iinf', 0, u16(entries.length), ...entries);
+// An entry as it is written back: the name and what follows it are zeros.
+const unnamed = (id: number, type: string) => infe(id, type, '\0'.repeat(5));
 // An item with one extent, in a version 1 `iloc` with 4-byte offsets and lengths.
 const located = (id: number, offset: number, length: number, method = 0) =>
   Buffer.concat([
@@ -63,13 +65,7 @@ const usual = () => [
 describe('cleanAvif', () => {
   it('zeroes the data of an item that is not a picture, renames it, and moves nothing', () => {
     const expected = avif(
-      [
-        iinf(
-          infe(1, 'av01'),
-          full('infe', 2, u16(2), u16(0), text('skip'), Buffer.alloc(5)),
-        ),
-        usual()[1] as Buffer,
-      ],
+      [iinf(unnamed(1, 'av01'), unnamed(2, 'skip')), usual()[1] as Buffer],
       `pixels..${'\0'.repeat(DATA.length - 8)}`,
     );
     const input = avif(usual());
@@ -79,10 +75,31 @@ describe('cleanAvif', () => {
   });
 
   it.each(['av01', 'grid', 'iovl', 'iden', 'tmap'])(
-    'keeps the data of a %s item',
+    'keeps the data and type of a %s item, and clears its name',
     (type) => {
-      const file = avif([iinf(infe(1, type)), iloc(located(1, PICTURE, 8))]);
-      expect(cleanAvif(file)).toEqual(file);
+      const file = (entry: Buffer) =>
+        avif([iinf(entry), iloc(located(1, PICTURE, 8))]);
+      expect(cleanAvif(file(infe(1, type, 'me.jpg\0')))).toEqual(
+        file(infe(1, type, '\0'.repeat(7))),
+      );
+    },
+  );
+
+  it.each([
+    ['fewer bytes than a box header', text('end')],
+    ['a box longer than the rest', Buffer.concat([u32(99), text('junk')])],
+    ['a box smaller than its header', Buffer.concat([u32(4), text('junk')])],
+    ['a cut 64-bit size', Buffer.concat([u32(1), text('junk'), u32(0)])],
+  ])('cuts off %s after the last box', (_name, junk) => {
+    const whole = avif([]);
+    expect(cleanAvif(Buffer.concat([whole, junk]))).toEqual(whole);
+  });
+
+  it.each(['meta', 'mdat', 'moov'])(
+    'refuses a %s box that is cut short',
+    (type) => {
+      const file = Buffer.concat([avif([]), u32(99), text(type)]);
+      expect(() => cleanAvif(file)).toThrow(Unparsable);
     },
   );
 
@@ -90,10 +107,7 @@ describe('cleanAvif', () => {
     const meta = (data: string, type: Buffer) =>
       avif([iinf(type), iloc(located(2, 2, 3, 1)), box('idat', text(data))]);
     expect(cleanAvif(meta('abGPScd', infe(2, 'mime')))).toEqual(
-      meta(
-        'ab\0\0\0cd',
-        full('infe', 2, u16(2), u16(0), text('skip'), Buffer.alloc(5)),
-      ),
+      meta('ab\0\0\0cd', unnamed(2, 'skip')),
     );
   });
 
@@ -247,7 +261,7 @@ describe('cleanAvif', () => {
     );
   });
 
-  it('refuses a file cut anywhere', () => {
+  it('refuses a file cut anywhere in its boxes', () => {
     const file = avif(usual());
     for (let length = 0; length < file.length; length += 1)
       expect(() => cleanAvif(file.subarray(0, length))).toThrow();

@@ -85,10 +85,19 @@ describe('cleanPng', () => {
     expect(cleanPng(file)).toEqual(png(head(), data(), end()));
   });
 
-  it('refuses a file cut anywhere', () => {
+  it.each([
+    ['its picture data', [head(), data()]],
+    ['its header', [head()]],
+  ])('writes the IEND of a file that stops after %s', (_name, chunks) => {
+    expect(cleanPng(png(...chunks))).toEqual(png(...chunks, end()));
+  });
+
+  it('refuses a file that stops inside a chunk or before its header', () => {
     const file = png(head(), data(), end());
+    const whole = [png(head()).length, png(head(), data()).length];
     for (let length = 0; length < file.length; length += 1)
-      expect(() => cleanPng(file.subarray(0, length))).toThrow();
+      if (!whole.includes(length))
+        expect(() => cleanPng(file.subarray(0, length))).toThrow();
   });
 
   it.each([

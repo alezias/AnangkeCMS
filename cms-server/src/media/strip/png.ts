@@ -1,6 +1,7 @@
 // PNG (and APNG) without its hidden data. Chunks are copied byte for byte. Only the chunks a picture is drawn with are
 // kept, colour profile and colour space included: EXIF (eXIf), every text chunk (tEXt, zTXt, iTXt, which is where
-// XMP and IPTC live), the time (tIME) and any private chunk go, and so does everything after IEND.
+// XMP and IPTC live), the time (tIME) and any private chunk go, and so does everything after IEND. A file that stops
+// between two chunks without an IEND gets one.
 import { crc32 } from 'node:zlib';
 import { counter, take, Unparsable } from './bytes.ts';
 import { orientationOf, orientationTiff } from './exif.ts';
@@ -49,6 +50,10 @@ export function cleanPng(data: Buffer): Buffer {
   let type = '';
   let at = 8;
   while (type !== 'IEND') {
+    if (at === data.length && chunks.length > 0) {
+      chunks.push(chunkOf('IEND', Buffer.alloc(0)));
+      break;
+    }
     count();
     const chunk = take(data, at, data.readUInt32BE(at) + 12);
     type = chunk.toString('latin1', 4, 8);

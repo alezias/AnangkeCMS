@@ -65,6 +65,50 @@ describe('stripMetadata', () => {
     },
   );
 
+  const restated = (bytes: Buffer) => {
+    const copy = Buffer.from(bytes);
+    copy.writeUInt32LE(copy.length + 100, 4);
+    return copy;
+  };
+  const strayed = (bytes: Buffer) => {
+    // After the first segment, whose length follows the two markers.
+    const at = 4 + bytes.readUInt16BE(4);
+    return Buffer.concat([
+      bytes.subarray(0, at),
+      Buffer.from('stray'),
+      bytes.subarray(at),
+    ]);
+  };
+
+  it.each([
+    [
+      'a JPEG without its end marker',
+      'jpg',
+      'jpeg',
+      (b: Buffer) => b.subarray(0, -2),
+    ],
+    ['a JPEG with stray bytes', 'jpg', 'jpeg', strayed],
+    ['a PNG without IEND', 'png', 'png', (b: Buffer) => b.subarray(0, -12)],
+    [
+      'a GIF without its trailer',
+      'gif',
+      'gif',
+      (b: Buffer) => b.subarray(0, -1),
+    ],
+    ['a WebP with a wrong size', 'webp', 'webp', restated],
+    [
+      'an AVIF with bytes after it',
+      'avif',
+      'avif',
+      (b: Buffer) => Buffer.concat([b, Buffer.from('end')]),
+    ],
+  ] as const)('completes %s', async (_name, format, encoder, loosen) => {
+    const source = await picture()[encoder]().toBuffer();
+    const clean = stripMetadata(loosen(source), format) as Buffer;
+    expect(await pixels(clean)).toEqual(await pixels(source));
+    expect(clean).toEqual(stripMetadata(source, format));
+  });
+
   it('keeps the frames, timing and loop count of an animated GIF', async () => {
     const frames = Buffer.alloc(8 * 16 * 3, 0).fill(200, 8 * 8 * 3);
     const source = await sharp(frames, {

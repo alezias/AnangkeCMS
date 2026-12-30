@@ -81,15 +81,30 @@ describe('cleanGif', () => {
     expect(cleanGif(file)).toEqual(gif(image()));
   });
 
-  it('refuses a file cut anywhere before its trailer', () => {
-    const file = gif(comment(), control(), image(true));
+  it('writes the trailer of a file that stops after a block', () => {
+    const file = Buffer.concat([header(), image(), comment()]);
+    expect(cleanGif(file)).toEqual(gif(image()));
+  });
+
+  it('ends a picture at what is no block after a frame, and writes the trailer', () => {
+    const file = Buffer.concat([header(), image(), bytes(0, 0x41, 0x42)]);
+    expect(cleanGif(file)).toEqual(gif(image()));
+  });
+
+  it('refuses a file that stops inside a block', () => {
+    const blocksOf = [header(), comment(), control(), image(true)];
+    const whole = blocksOf.map(
+      (_part, index) => Buffer.concat(blocksOf.slice(0, index + 1)).length,
+    );
+    const file = Buffer.concat(blocksOf);
     for (let length = 0; length < file.length; length += 1)
-      expect(() => cleanGif(file.subarray(0, length))).toThrow();
+      if (!whole.includes(length))
+        expect(() => cleanGif(file.subarray(0, length))).toThrow();
   });
 
   it.each([
     ['another signature', Buffer.from('GIF88a\x01\0\x01\0\0\0\0;')],
-    ['an unknown block', gif(bytes(0x99))],
+    ['an unknown block before any frame', gif(bytes(0x99))],
     ['a colour table past the end', header().subarray(0, 15)],
   ])('refuses %s', (_name, file) => {
     expect(() => cleanGif(file)).toThrow(Unparsable);

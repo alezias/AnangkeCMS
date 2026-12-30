@@ -1,6 +1,7 @@
 // WebP without its hidden data. The image chunks are copied byte for byte. Kept are the chunks of the picture, its
 // animation and its colour profile (ICCP): EXIF, XMP and any unknown chunk go, also inside an animation frame, and so
-// does everything after the end of the RIFF container.
+// does everything after the end of the RIFF container. The size the container states may be wrong: whole chunks are
+// read whatever it says.
 import { counter, hasText, take, Unparsable } from './bytes.ts';
 import { orientationOf, orientationTiff } from './exif.ts';
 
@@ -18,12 +19,18 @@ interface Chunk {
   payload: Buffer;
 }
 
-function chunksOf(data: Buffer, count: () => void): Chunk[] {
+/**
+ * The chunks of `data`, up to where no further one fits. Before `statedEnd` a chunk that is longer than the file is a
+ * broken file; after it, it is not a chunk but bytes that follow the container.
+ */
+function chunksOf(data: Buffer, statedEnd: number, count: () => void): Chunk[] {
   const chunks: Chunk[] = [];
   let at = 0;
-  while (at < data.length) {
+  // Fewer than 8 bytes hold no chunk.
+  while (at + 8 <= data.length) {
     count();
     const size = data.readUInt32LE(at + 4);
+    if (at + 8 + size > data.length && at >= statedEnd) break;
     chunks.push({
       type: data.toString('latin1', at, at + 4),
       payload: take(data, at + 8, size),
@@ -44,8 +51,9 @@ function written({ type, payload }: Chunk): Buffer {
 
 function cleanFrame(payload: Buffer, count: () => void): Buffer {
   const header = take(payload, 0, FRAME_HEADER);
-  const inner = chunksOf(payload.subarray(FRAME_HEADER), count).filter(
-    (chunk) => FRAME_KEPT.has(chunk.type),
+  const rest = payload.subarray(FRAME_HEADER);
+  const inner = chunksOf(rest, rest.length, count).filter((chunk) =>
+    FRAME_KEPT.has(chunk.type),
   );
   return Buffer.concat([header, ...inner.map(written)]);
 }
@@ -53,10 +61,11 @@ function cleanFrame(payload: Buffer, count: () => void): Buffer {
 export function cleanWebp(data: Buffer): Buffer {
   if (!hasText(data, 0, 'RIFF') || !hasText(data, 8, 'WEBP'))
     throw new Unparsable();
-  const size = data.readUInt32LE(4);
-  if (size < 4) throw new Unparsable();
+  // The stated size counts the four bytes of `WEBP`.
+  const statedEnd = data.readUInt32LE(4) - 4;
   const count = counter();
-  const chunks = chunksOf(take(data, 12, size - 4), count);
+  const chunks = chunksOf(data.subarray(12), statedEnd, count);
+  if (chunks.length === 0) throw new Unparsable();
   const exif = chunks.find((chunk) => chunk.type === 'EXIF')?.payload;
   // Only an extended file (VP8X) may hold EXIF, so only there is there an orientation to keep.
   const extended = chunks.some((chunk) => chunk.type === 'VP8X');

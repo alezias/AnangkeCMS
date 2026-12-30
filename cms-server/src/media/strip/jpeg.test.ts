@@ -110,34 +110,66 @@ describe('cleanJpeg', () => {
     expect(cleanJpeg(file)).toEqual(jpeg(scan()));
   });
 
-  it('refuses a file cut anywhere before its end marker', () => {
-    const file = jpeg(jfif(), exif(6), table(), scan());
-    for (let length = 0; length < file.length; length += 1)
-      expect(() => cleanJpeg(file.subarray(0, length))).toThrow();
+  it('drops bytes between segments, and escaped bytes, where a marker should be', () => {
+    const file = jpeg(
+      Buffer.from('xx'),
+      table(),
+      Buffer.from([0x00, 0xff, 0x00, 0x41]),
+      scan(),
+    );
+    expect(cleanJpeg(file)).toEqual(jpeg(table(), scan()));
   });
 
   it.each([
-    ['no start marker', Buffer.from([0xff, 0xd9, 0xff, 0xd9])],
-    ['another first byte', Buffer.from([0x00, 0xd8, 0xff, 0xd9])],
-    ['bytes where a marker should be', jpeg(Buffer.from('xx'))],
-    ['a second start marker', jpeg(SOI)],
-    ['a zero marker', jpeg(Buffer.from([0xff, 0x00]))],
-    ['a length under 2', jpeg(Buffer.from([0xff, 0xdb, 0x00, 0x01]))],
-    ['a length past the end', jpeg(Buffer.from([0xff, 0xdb, 0xff, 0xff]))],
-  ])('refuses %s', (_name, file) => {
-    expect(() => cleanJpeg(file)).toThrow(Unparsable);
+    ['between two segments', [table(), scan()], []],
+    ['inside compressed data', [table(), scan()], [0x44, 0x55]],
+    ['after a 0xFF inside compressed data', [table(), scan()], [0x44]],
+  ])('adds the end marker to a file that stops %s', (_name, parts, more) => {
+    const stops = Buffer.concat([SOI, ...parts, Buffer.from(more)]);
+    const file = Buffer.concat([
+      stops,
+      Buffer.from(more.length === 1 ? [0xff] : []),
+    ]);
+    expect(cleanJpeg(file)).toEqual(Buffer.concat([stops, EOI]));
   });
 
-  it('refuses compressed data that never ends', () => {
+  it('adds the end marker when the data has no 0xFF at all', () => {
     const file = Buffer.concat([
       SOI,
       segment(0xda, 'scan'),
       Buffer.from('abc'),
     ]);
-    expect(() => cleanJpeg(file)).toThrow(Unparsable);
+    expect(cleanJpeg(file)).toEqual(Buffer.concat([file, EOI]));
   });
 
-  it('refuses a JFIF header too short to hold its fields', () => {
-    expect(() => cleanJpeg(jpeg(segment(0xe0, 'JFIF\0')))).toThrow(Unparsable);
+  it.each([
+    ['JFIF header', segment(0xe0, 'JFIF\0\x01\x02')],
+    ['Adobe segment', segment(0xee, 'Adobe\0d')],
+  ])('drops a %s too short for its fields', (_name, short) => {
+    expect(cleanJpeg(jpeg(short, table()))).toEqual(jpeg(table()));
+  });
+
+  it('refuses a file that stops inside a segment', () => {
+    const whole = Buffer.concat([SOI, jfif(), exif(6), table()]);
+    const ends = [SOI, jfif(), exif(6), table()].map(
+      (_part, index, all) => Buffer.concat(all.slice(0, index + 1)).length,
+    );
+    for (let length = 0; length < whole.length; length += 1) {
+      // Between two segments, or with no more of the next than its first byte or two.
+      const between = ends.some((end) => length === end || length === end + 1);
+      const cut = () => cleanJpeg(whole.subarray(0, length));
+      if (between) expect(cut).not.toThrow();
+      else expect(cut).toThrow();
+    }
+  });
+
+  it.each([
+    ['no start marker', Buffer.from([0xff, 0xd9, 0xff, 0xd9])],
+    ['another first byte', Buffer.from([0x00, 0xd8, 0xff, 0xd9])],
+    ['a second start marker', jpeg(SOI)],
+    ['a length under 2', jpeg(Buffer.from([0xff, 0xdb, 0x00, 0x01]))],
+    ['a length past the end', jpeg(Buffer.from([0xff, 0xdb, 0xff, 0xff]))],
+  ])('refuses %s', (_name, file) => {
+    expect(() => cleanJpeg(file)).toThrow(Unparsable);
   });
 });

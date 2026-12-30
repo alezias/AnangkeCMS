@@ -1,7 +1,8 @@
 // JPEG without its hidden data. The compressed picture is copied byte for byte. Kept are the segments the picture is
 // decoded with, the JFIF header (without its thumbnail), the colour profile (APP2 ICC_PROFILE) and Adobe's colour
 // transform (APP14). Every other APPn and every comment goes, and so does everything after the end of the image
-// (extra pictures, gain maps and videos that a camera appends, each with metadata of its own).
+// (extra pictures, gain maps and videos that a camera appends, each with metadata of its own). Bytes where a marker
+// should be are dropped and a missing end marker is added, as decoders draw such a file.
 import { counter, hasText, take, Unparsable } from './bytes.ts';
 import { orientationOf, orientationTiff } from './exif.ts';
 
@@ -28,27 +29,33 @@ function segmentOf(marker: number, payload: Buffer): Buffer {
 /** Where the compressed data that starts at `start` ends: at the next marker that is not part of it. */
 function scanEnd(data: Buffer, start: number): number {
   let at = data.indexOf(0xff, start);
-  while (at >= 0) {
+  while (at >= 0 && at + 1 < data.length) {
     const next = data.readUInt8(at + 1);
     if (next !== 0 && !isRestart(next)) return at;
     at = data.indexOf(0xff, at + 2);
   }
-  throw new Unparsable();
+  // A file that stops inside its data: all that is left is data, but for a last 0xFF.
+  return at < 0 ? data.length : at;
 }
 
 /** What is kept of one segment that is not part of the codec: the segment, rebuilt, or nothing. */
 function keptApp(marker: number, segment: Buffer): Buffer | undefined {
   const payload = segment.subarray(4);
-  if (marker === APP0 && hasText(payload, 0, 'JFIF\0')) {
+  // A JFIF or Adobe segment too short for its fields says nothing to a decoder either: it goes.
+  if (
+    marker === APP0 &&
+    payload.length >= 14 &&
+    hasText(payload, 0, 'JFIF\0')
+  ) {
     // Version and density stay; the two thumbnail sizes are zero, so no thumbnail follows.
     return segmentOf(
       APP0,
-      Buffer.concat([take(payload, 0, 12), Buffer.alloc(2)]),
+      Buffer.concat([payload.subarray(0, 12), Buffer.alloc(2)]),
     );
   }
   if (marker === APP2 && hasText(payload, 0, 'ICC_PROFILE\0')) return segment;
-  if (marker === APP14 && hasText(payload, 0, 'Adobe'))
-    return segmentOf(APP14, take(payload, 0, 12));
+  if (marker === APP14 && payload.length >= 12 && hasText(payload, 0, 'Adobe'))
+    return segmentOf(APP14, payload.subarray(0, 12));
   return undefined;
 }
 
@@ -61,15 +68,21 @@ export function cleanJpeg(data: Buffer): Buffer {
   let hasJfif = false;
   let at = 2;
   for (;;) {
-    if (data.readUInt8(at) !== 0xff) throw new Unparsable();
+    at = data.indexOf(0xff, at);
+    if (at < 0 || at + 1 >= data.length) break;
     const marker = data.readUInt8(at + 1);
     // A fill byte before a marker.
     if (marker === 0xff) {
       at += 1;
       continue;
     }
+    // An escaped 0xFF, which outside compressed data is one more stray pair.
+    if (marker === 0) {
+      at += 2;
+      continue;
+    }
     if (marker === END) break;
-    if (marker === 0 || marker === START) throw new Unparsable();
+    if (marker === START) throw new Unparsable();
     count();
     // TEM and a restart marker have no length, and mean nothing outside compressed data.
     if (marker === 0x01 || isRestart(marker)) {
