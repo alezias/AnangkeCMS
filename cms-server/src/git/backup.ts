@@ -119,7 +119,9 @@ export function createBackup({
     try {
       const tip = (await git(['rev-parse', '--verify', WORK_REF])).trim();
       if (keep !== null) await keepBackup(keep);
-      if (tip !== backed) {
+      // A push with no answer may have landed, so what the remote holds is not known: push even when the tip is
+      // the one it held before.
+      if (tip !== backed || sent.size > 0) {
         if (shown.state === 'ok') show('pending');
         sent.add(tip);
         await git([

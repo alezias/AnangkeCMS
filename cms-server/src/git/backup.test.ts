@@ -539,6 +539,49 @@ describe('the pushes of a running server', () => {
     expect(one.log.error).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { push: 'landed with the answer lost', lands: true },
+    { push: 'never landed', lands: false },
+  ])(
+    'leaves the backup at the tip of cms/work when work is back there after a push that $push',
+    async ({ lands }) => {
+      const site = await newSite();
+      const hand = handClock();
+      let fail = false;
+      let pushes = 0;
+      const exec: ExecFn = async (file, args, options) => {
+        if (!isPush(args)) return realExec(file, args, options);
+        pushes += 1;
+        if (!fail) return realExec(file, args, options);
+        fail = false;
+        if (lands) await realExec(file, args, options);
+        throw Object.assign(new Error('lost'), { killed: true });
+      };
+      const one = await install(site, { exec, clock: hand.clock });
+      const before = await save(one, 'first');
+      await backedUp(one, site, before);
+      fail = true;
+      const undone = await save(one, 'second');
+      await vi.waitFor(
+        () => expect(one.backup.status().state).toBe('failed'),
+        WAIT,
+      );
+      expect(await backupOf(site)).toBe(lands ? undone : before);
+      pushes = 0;
+
+      // As a publish puts cms/work back on its base.
+      await one.repo.locked('publish', (tx) => tx.resetWork(before));
+      await backedUp(one, site, before);
+      const settled = pushes;
+      // With nothing left unanswered, a later call pushes nothing.
+      await one.repo.locked('build head', async () => undefined);
+      await stopped(one);
+
+      expect(pushes).toBe(settled);
+      expect(one.log.error).not.toHaveBeenCalled();
+    },
+  );
+
   it('waits at stop for a running push, up to a limit', async () => {
     const site = await newSite();
     let release: () => void = () => undefined;
