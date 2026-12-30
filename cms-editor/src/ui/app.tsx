@@ -71,6 +71,7 @@ import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import { linkedDocumentOf } from '../model/linked-document.ts';
+import { isKnownAddress, pageKindsOf } from '../model/new-page.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -109,6 +110,7 @@ import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 import { type ClickPoint, Frame, keepPlaceShown } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
+import { NewPageForm } from './new-page-form.tsx';
 import { PagePicker } from './page-picker.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { SaveMessages } from './save-messages.tsx';
@@ -119,6 +121,7 @@ import {
   type DocumentPageRequest,
   useDocumentPage,
 } from './use-document-page.ts';
+import { useNewPage } from './use-new-page.ts';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
 interface AlsoState {
@@ -977,6 +980,16 @@ export function App({
     drafts?.entry(openKey)?.value.baseRevision !== null;
   const showPage = (path: string): void =>
     shell.showPage(withBase(base?.value, path));
+  const newPage = useNewPage({ session, shell, view, saved, strings });
+  /** The address above the preview: the new page's while a line stands for it, else that of the page on screen. */
+  const shownPath =
+    newPage.address === undefined
+      ? sitePath
+      : withoutBase(base?.value, newPage.address);
+  const pageKinds = useMemo(
+    () => pageKindsOf([...(schemaEntries?.values() ?? [])]),
+    [schemaEntries],
+  );
   // Saving a new document later is no open: it moves nothing.
   if (!saved && openNow !== undefined && moving.current?.at === openNow.opened)
     moving.current = undefined;
@@ -1038,12 +1051,17 @@ export function App({
     itsPage,
   );
   // The heading offers the document's own page while the preview is on another one and can be asked for it.
+  // A new page the preview could not show is asked for from here too; one with fields to fill in is not.
   const seeItsPage =
+    newPage.cover?.kind !== 'fill' &&
     itsPage !== undefined &&
     sitePath !== undefined &&
     view.frameText === undefined &&
     !samePage(sitePath, itsPage)
-      ? () => showPage(itsPage)
+      ? () => {
+          if (!newPage.seeAgain(withBase(base?.value, itsPage)))
+            showPage(itsPage);
+        }
       : undefined;
   // On the page's tab the back button goes to the page the person was on; All site content stays as it is.
   const returnTo = listTab === 'page' ? pageMemory.current?.from : undefined;
@@ -1335,6 +1353,42 @@ export function App({
                 liveOrigin={liveOrigin?.value}
                 disabled={view.frameText !== undefined}
                 strings={strings}
+                actions={
+                  contentTree === undefined || pageKinds.length === 0
+                    ? undefined
+                    : [
+                        {
+                          id: 'new',
+                          label: strings.newPage,
+                          panel: (close) => (
+                            <NewPageForm
+                              strings={strings}
+                              kinds={pageKinds}
+                              base={base?.value}
+                              isTaken={(address) =>
+                                isKnownAddress(address, {
+                                  fixed: fixedList ?? [],
+                                  seen: view.history?.seen ?? [],
+                                  base: base?.value,
+                                })
+                              }
+                              listCollection={contentTree.listCollection}
+                              openCount={() => session.openCount()}
+                              onCancel={close}
+                              onCreate={({ key, title, type, path }) => {
+                                close();
+                                // A new document waits for the draft restoration, as in All site content.
+                                if (!canOpen()) return;
+                                invalidateSearch();
+                                openedFrom.current = undefined;
+                                newPage.start(key, path);
+                                void session.create(key, title, type);
+                              }}
+                            />
+                          ),
+                        },
+                      ]
+                }
                 onChoose={(path, typed) => {
                   // A chosen page shows that page's list.
                   setTab('page');
@@ -1413,7 +1467,9 @@ export function App({
                     : (key) => void workflow.remove(key)
                 }
                 onOpenPlace={openPlace}
+                hint={newPage.hint ? strings.newPageMenuHint : undefined}
                 noPage={
+                  newPage.cover === undefined &&
                   found?.state === 'none' &&
                   // Not beside the chip that says other pages use it.
                   !openShared &&
@@ -1618,11 +1674,12 @@ export function App({
         }}
         preview={preview}
         address={
-          sitePath === undefined
+          shownPath === undefined
             ? undefined
             : {
+                path: newPage.address,
                 parts: trailOf(
-                  sitePath,
+                  shownPath,
                   knownPagesOf(
                     fixedList ?? [],
                     view.history?.seen ?? [],
@@ -1638,6 +1695,16 @@ export function App({
               }
         }
         firstBuild={view.firstBuild}
+        newPageLine={
+          newPage.cover === undefined
+            ? undefined
+            : newPage.cover.kind === 'fill'
+              ? strings.newPageFillIn(newPage.cover.fields)
+              : // A hidden page does not show after a publish either: the cover says what it says of any hidden one.
+                session.hidden.value
+                ? strings.pageHidden
+                : strings.newPageAfterPublish
+        }
         note={note}
         question={
           question === undefined
@@ -1661,7 +1728,11 @@ export function App({
         reportProblem={strings.reportProblem}
         reportProblemHint={strings.reportProblemHint}
         reportDisclosureLabel={strings.reportDisclosureLabel}
-        noPageLine={view.noPage === true ? strings.noPageAt : undefined}
+        noPageLine={
+          view.noPage === true && newPage.cover === undefined
+            ? strings.noPageAt
+            : undefined
+        }
         saveWaitLine={
           workflow?.saveState.value !== 'running'
             ? undefined

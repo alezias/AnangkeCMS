@@ -12,8 +12,12 @@ const TEMP_ROOT = fileURLToPath(new URL('../../.test-tmp/', import.meta.url));
 // use the main checkout, and a test could switch its branch or change its config. Set before any git call.
 process.env.GIT_CEILING_DIRECTORIES = TEMP_ROOT;
 // The folders seedRemote can commit: sample-site (the default), the git-site fixture for the git tests, and the walks-site
-// fixture of the preview node.
-export type SeedSource = 'sample-site' | 'git-site' | 'walks-site';
+// and club-site fixtures of the preview node.
+export type SeedSource =
+  | 'sample-site'
+  | 'git-site'
+  | 'walks-site'
+  | 'club-site';
 const SITES: Record<SeedSource, string> = {
   'sample-site': fileURLToPath(
     new URL('../../../sample-site/', import.meta.url),
@@ -22,6 +26,12 @@ const SITES: Record<SeedSource, string> = {
   'walks-site': fileURLToPath(
     new URL(
       '../../../preview-render-server/test/fixtures/walks-site/',
+      import.meta.url,
+    ),
+  ),
+  'club-site': fileURLToPath(
+    new URL(
+      '../../../preview-render-server/test/fixtures/club-site/',
       import.meta.url,
     ),
   ),

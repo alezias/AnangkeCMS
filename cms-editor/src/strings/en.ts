@@ -80,6 +80,13 @@ export const en: Strings = {
   newDocumentFixed: (collections) =>
     `Not offered, because their documents are a fixed set: ${collections}.`,
   createDocument: 'Create',
+  newPage: 'New page',
+  newPageKind: 'Kind',
+  newPageAddress: (address) => `Address: ${address}`,
+  changeAddress: 'Change',
+  newPageMenuHint: 'To put this page in a menu, add a link to it there.',
+  newPageFillIn: (fields) => `To see this page, fill in: ${fields}`,
+  newPageAfterPublish: 'You will see this page here after you publish it.',
   deleteDocument: 'Delete',
   confirmDelete: (name) => `Delete ${name}? Its file is removed from the site.`,
   confirmDeleteAction: 'Delete it',

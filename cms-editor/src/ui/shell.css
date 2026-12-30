@@ -1981,6 +1981,7 @@ footer .language {
 /* A label is 14 px, medium weight and muted, so it reads as part of its own input. */
 .label-line,
 .content-create > label,
+.new-page > label > span,
 .field .label {
   font-size: 0.875rem;
   font-weight: 500;
@@ -1989,6 +1990,7 @@ footer .language {
 
 .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
 .content-create :where(input, select),
+.new-page :where(input, select),
 .content-search input {
   font: inherit;
   box-sizing: border-box;
@@ -2010,6 +2012,7 @@ footer .language {
 .field
   :where(input:not([type="checkbox"], [type="radio"]), textarea, select):hover,
 .content-create :where(input, select):hover,
+.new-page :where(input, select):hover,
 .content-search input:where(:hover) {
   border-color: var(--ink);
 }
@@ -2017,6 +2020,7 @@ footer .language {
 @media (pointer: coarse) {
   .field :where(input:not([type="checkbox"], [type="radio"]), textarea, select),
   .content-create :where(input, select),
+  .new-page :where(input, select),
   .content-search input {
     min-height: 2.5rem;
   }
@@ -3724,7 +3728,7 @@ dialog.picker p {
   outline-offset: -2px;
 }
 
-.page-menu form {
+.page-menu .page-typed {
   display: grid;
   gap: 0.25rem;
   margin-top: 0.25rem;
@@ -3735,6 +3739,47 @@ dialog.picker p {
 .page-menu label {
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.page-menu li.page-action + li:not(.page-action) {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+/* The form that takes the popup's place. */
+.page-menu .new-page {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0.5rem;
+}
+
+.new-page h2 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.new-page label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.new-page > p {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.new-page > p[role="alert"] {
+  color: var(--danger);
+}
+
+.new-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .page-address {
@@ -3751,10 +3796,17 @@ dialog.picker p {
   border: 2px solid var(--danger);
 }
 
-.page-menu form > p {
+.page-menu .page-typed > p {
   margin: 0;
   font-size: 0.75rem;
   color: var(--danger);
+}
+
+.new-page-hint {
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid var(--accent);
+  font-size: 0.8125rem;
 }
 
 .no-page {
