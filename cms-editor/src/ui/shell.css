@@ -189,18 +189,15 @@ section.save-bar[aria-label] {
   grid-row: 4;
 }
 
-/* The title takes the width it needs on one line; the link at the end takes what is left and wraps before the title does. */
+/* The title's button takes the line up to the link at its end, or the whole line when there is no link, so the line has no
+   padding and no gap: the button keeps the room at its left and the link the room at its right. The link takes the width
+   it needs on one line; the title and a note take the rest, and wrap when there is not room for both. */
 .drawer-line {
   display: grid;
-  grid-template-columns: minmax(min-content, max-content) minmax(
-      min-content,
-      1fr
-    );
+  grid-template-columns: minmax(min-content, 1fr) auto;
   align-items: center;
-  gap: 0.25rem;
   min-width: 0;
   min-height: var(--drawer-line);
-  padding: 0 1rem 0 0.5rem;
 }
 
 .editor-pane .drawer-heading {
@@ -219,7 +216,8 @@ section.save-bar[aria-label] {
   gap: 0.5rem;
   min-width: 0;
   min-height: var(--drawer-line);
-  padding: 0.25rem 0.5rem;
+  /* The left room is the line's indent, which the button and the note now carry. */
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
   font-size: 0.875rem;
   text-align: left;
 }
@@ -230,6 +228,11 @@ section.save-bar[aria-label] {
   color: var(--ink);
   font-weight: 600;
   border-radius: 6px;
+}
+
+/* The button reaches the drawers' edges, so its ring sits inside them, where they do not cut it. */
+.drawer-toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 .drawer-note {
@@ -298,6 +301,7 @@ section.save-bar[aria-label] {
 /* The link at the end of the line keeps the end of the line, where the question's red button must not reach. */
 .drawer-line > .drawer-link {
   justify-self: end;
+  margin-right: 1rem;
 }
 
 .drawer-link.is-gone {
