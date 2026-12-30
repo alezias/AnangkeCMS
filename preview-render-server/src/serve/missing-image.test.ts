@@ -72,6 +72,23 @@ describe('the redirect of a missing image', () => {
     expect(res.end).not.toHaveBeenCalled();
   });
 
+  it('does nothing once the answer has begun', () => {
+    const res = { headersSent: true, writeHead: vi.fn(), end: vi.fn() };
+    const { redirect } = createMissingImageRedirect({
+      cmsOrigin: CMS,
+      routes: [],
+    });
+
+    expect(
+      redirect(
+        { url: '/a.png', method: 'GET' } as IncomingMessage,
+        res as unknown as ServerResponse,
+      ),
+    ).toBe(false);
+    expect(res.writeHead).not.toHaveBeenCalled();
+    expect(res.end).not.toHaveBeenCalled();
+  });
+
   it('does nothing without the address of the CMS', () => {
     const res = { writeHead: vi.fn(), end: vi.fn() };
     const { redirect } = createMissingImageRedirect({
@@ -94,6 +111,9 @@ describe('the own routes of a site', () => {
     route('/[...path]', 'page'),
     route('/og/[slug].png', 'endpoint'),
     route('/old.png', 'redirect'),
+    route('/badge.svg', 'page'),
+    route('/cards/[name].png', 'page'),
+    route('/png', 'page'),
   ];
 
   const own = (url: string | undefined, base?: string) =>
@@ -104,6 +124,9 @@ describe('the own routes of a site', () => {
   it.each([
     ['/og/hello.png', true],
     ['/old.png', true],
+    ['/badge.svg', true],
+    ['/cards/a.png', true],
+    ['/png', false],
     ['/images/a.png', false],
     ['http://[', false],
     [undefined, false],

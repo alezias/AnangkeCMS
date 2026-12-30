@@ -883,15 +883,16 @@ Limits:
 ## Images the build does not hold
 
 The redirect of step 3 (`serve/missing-image.ts`) keeps no list and no state. A navigation (`Accept: text/html`) and a
-path that one of the site's endpoints or redirects takes (`og/[slug].png`) go to the handler first; a page route does
-not count, so a catch-all page does not answer the path of a picture. When no route takes a path, it is redirected in
+path that one of the site's own files makes go to the handler first: an endpoint (`og/[slug].png`), a redirect, or a
+page whose pattern ends in an image extension (`badge.svg.astro`). Any other page does not count, so a catch-all page
+does not answer the path of a picture. When no route takes a path, it is redirected in
 place of the 404. Without `PREVIEW_EDITOR_ORIGINS` there is no redirect. Limits:
 
 - `/_image?href=` of such a file answers `404` until the next build: Astro's Node endpoint reads the file from the
   build's folder, not through the front server.
 - An image the site's own code reads from disk or through `fetch` on the server does not follow it either.
-- A browser `fetch` or a `crossorigin` image of such a path is refused: the answer of the CMS is on another origin
-  and carries no CORS header.
+- A `crossorigin="use-credentials"` picture, or a `fetch` with `credentials: 'include'`, is refused: the CMS allows
+  the preview's origin with no credentials.
 - An endpoint with a catch-all pattern takes every image path, so none is redirected on that site.
 
 ## What needs a rebuild

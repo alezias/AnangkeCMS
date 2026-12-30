@@ -749,6 +749,23 @@ describe('createFrontServer with an image the build lacks', () => {
     expect(response.status).toBe(302);
   });
 
+  it('ends an answer the handler began before it called next', async () => {
+    const origin = await start({
+      ...origins,
+      handler: (_req, res, next) => {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        next();
+      },
+    });
+
+    const response = await ask(`${origin}/images/new.png`, {
+      accept: 'text/html',
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('Not Found');
+  });
+
   it('answers 404 without an editor origin', async () => {
     const origin = await start();
 

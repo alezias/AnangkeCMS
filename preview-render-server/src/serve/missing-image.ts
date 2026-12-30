@@ -34,8 +34,8 @@ function pathnameOf(url: string): string | undefined {
 
 /**
  * The redirect for the images the build lacks. `ownRoute` says whether the site has a route of its own that makes this
- * file (an endpoint such as `og/[slug].png`, or a redirect): such a request is the site's to answer. A page is not one,
- * since it makes HTML.
+ * file (an endpoint such as `og/[slug].png`, a redirect, or a page whose pattern ends in an image extension, such as
+ * `badge.svg.astro`): such a request is the site's to answer. Any other page is not one, since it makes HTML.
  */
 export function createMissingImageRedirect({
   cmsOrigin,
@@ -46,12 +46,14 @@ export function createMissingImageRedirect({
   ownRoute: (req: IncomingMessage) => boolean;
 } {
   // matchRoutes looks at pages only, so the other routes are asked for as pages.
-  const others = routes
-    .filter((route) => route.type !== 'page')
+  const own = routes
+    .filter((route) => route.type !== 'page' || IMAGE_PATH.test(route.pattern))
     .map((route): RouteRecord => ({ ...route, type: 'page' }));
   return {
     redirect(req, res) {
-      if (cmsOrigin === undefined || req.method !== 'GET') return false;
+      // An answer that has begun cannot become a redirect.
+      if (res.headersSent || cmsOrigin === undefined || req.method !== 'GET')
+        return false;
       const pathname = pathnameOf(req.url ?? '/');
       if (pathname === undefined || !IMAGE_PATH.test(pathname)) return false;
       res.writeHead(302, {
@@ -65,7 +67,7 @@ export function createMissingImageRedirect({
       const pathname = pathnameOf(req.url ?? '/');
       return (
         pathname !== undefined &&
-        matchRoutes(others, pathname, {
+        matchRoutes(own, pathname, {
           base: base ?? '/',
           trailingSlash: 'ignore',
         }).length > 0
