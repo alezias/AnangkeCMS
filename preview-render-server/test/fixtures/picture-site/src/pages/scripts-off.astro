@@ -1,0 +1,33 @@
+---
+// A page with something in a `noscript` in each place one can stand: in the head, in the body and in a region. Each
+// holds what would show if a reader took it for elements: a style, an image, a frame, a script or a meta refresh.
+import { ClientRouter } from 'astro:transitions';
+import weather from '../data/scripts-off.json';
+---
+
+<html lang="en">
+  <head>
+    <title>Weather posts</title>
+    <ClientRouter />
+    <noscript><meta http-equiv="refresh" content="0; url=/?left-from=head" /></noscript>
+    <noscript><style is:inline>#head-styled { display: none; }</style></noscript>
+    <noscript><script is:inline>window.noscriptRan = 'head';</script></noscript>
+    <noscript><img src="/unwanted-head-image.png" alt="" /></noscript>
+    <noscript><iframe src="/unwanted-head-frame" title="Head"></iframe></noscript>
+  </head>
+  <body>
+    <noscript><style is:inline>#body-styled { display: none; }</style></noscript>
+    <noscript><img src="/unwanted-body-image.png" alt="" /></noscript>
+    <noscript><iframe src="/unwanted-body-frame" title="Body"></iframe></noscript>
+    <noscript><script is:inline>window.noscriptRan = 'body';</script></noscript>
+    <noscript><meta http-equiv="refresh" content="0; url=/?left-from=body" /></noscript>
+    <h1 id="outside">{weather.outside}</h1>
+    <p id="head-styled">Styled from the head</p>
+    <p id="body-styled">Styled from the body</p>
+    <div data-preview-region="post">
+      <noscript><style is:inline>#region-styled { display: none; }</style><img src="/unwanted-region-image.png" alt="" /><iframe src="/unwanted-region-frame" title="Region"></iframe><script is:inline>window.noscriptRan = 'region';</script></noscript>
+      <p id="inside">{weather.inside}</p>
+      <p id="region-styled">Styled from the region</p>
+    </div>
+  </body>
+</html>

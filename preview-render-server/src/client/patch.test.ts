@@ -1177,3 +1177,33 @@ describe('the cms:updated event', () => {
     }
   });
 });
+
+describe('a noscript of the live page', () => {
+  const kept = '<noscript>Turn scripts on</noscript>';
+  // A render has no noscript: the server cuts them.
+  const render = (outside: string, inside: string) =>
+    page('<title>t</title>', `${outside}${region('a', inside)}`);
+
+  beforeEach(() => {
+    load(
+      '<title>t</title>',
+      `${kept}<p>out</p>${region('a', `${kept}<p>in</p>`)}`,
+    );
+  });
+
+  it('is not a change outside the regions', () => {
+    const before = document.querySelector('noscript');
+    expect(patcher.patch(render('<p>out</p>', '<p>new</p>')).changed).toEqual([
+      'region:a',
+    ]);
+    expect(document.querySelector('noscript')).toBe(before);
+  });
+
+  it('stays through a morph of the body and of a region', () => {
+    const before = Array.from(document.querySelectorAll('noscript'));
+    patcher.patch(render('<p>out 2</p>', '<p>in 2</p>'));
+    expect(Array.from(document.querySelectorAll('noscript'))).toEqual(before);
+    expect(before.map((element) => element.isConnected)).toEqual([true, true]);
+    expect(live('a').querySelector('p')!.textContent).toBe('in 2');
+  });
+});

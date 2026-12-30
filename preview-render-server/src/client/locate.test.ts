@@ -343,12 +343,12 @@ describe('resolveLocator', () => {
     },
   );
 
-  it('counts the scripts, styles and links after the other children, in their own order', () => {
+  it('counts the scripts, styles, links and noscripts after the other children, in their own order', () => {
     document.body.innerHTML =
       '<link id="a"><noscript id="b"></noscript><script id="c"></script><template id="d"></template><style id="e"></style><p id="f"></p>';
     expect(
       [0, 1, 2, 3, 4, 5, 6].map((index) => elementAt(document, [index])?.id),
-    ).toStrictEqual(['b', 'd', 'f', 'a', 'c', 'e', undefined]);
+    ).toStrictEqual(['d', 'f', 'a', 'b', 'c', 'e', undefined]);
     expect(elementAt(document, [9, 0])).toBeUndefined();
     expect(elementAt(document, [])).toBe(document.body);
   });

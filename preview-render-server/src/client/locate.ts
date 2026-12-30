@@ -233,12 +233,12 @@ export function elementKey(tagName: string, indexes: number[]): string {
 /** Whether an element is one that a patch leaves where it is on the live page: a render has it at another place among
  *  its siblings. */
 export const isApart = ({ tagName }: Pick<Element, 'tagName'>): boolean =>
-  /^(script|style|link)$/i.test(tagName);
+  /^(script|style|link|noscript)$/i.test(tagName);
 
 type ChildrenOf = (element: Element) => readonly Element[];
 
-/** Reads the child elements in the order that every position counts them: the scripts, styles and links come after all
- *  the others, so that where they stand moves no other element's index. Each element is read once, since the positions of
+/** Reads the child elements in the order that every position counts them: the scripts, styles, links and `noscript`s come
+ *  after all the others, so that where they stand moves no other element's index. Each element is read once, since the positions of
  *  a page share most of their way: a reader is for one pass over a page that does not change meanwhile. */
 export function childReader(): ChildrenOf {
   const read = new WeakMap<Element, readonly Element[]>();
