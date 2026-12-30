@@ -282,6 +282,18 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     }
   }
 
+  // What stays is removed after a later build or at the next start. The site's own build error must still be reported.
+  async function removeFailedBundle(bundleId: string): Promise<void> {
+    try {
+      await removeBundle(bundlesDir, bundleId, deleteFolder);
+    } catch (error: unknown) {
+      log.warn('Could not remove the bundle of the failed build', {
+        bundleId,
+        error: messageOf(error),
+      });
+    }
+  }
+
   // The site's user can make nothing beside the other bundles, so both folders of a build are there before it.
   async function makeBundleFolders(dir: string): Promise<void> {
     for (const folder of [dir, `${dir}-regions`])
@@ -301,7 +313,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
         (error: unknown): Outcome =>
           failure(messageOf(error), { file: null, message: messageOf(error) }),
       );
-    if (!outcome.ok) await removeBundle(bundlesDir, bundleId, deleteFolder);
+    if (!outcome.ok) await removeFailedBundle(bundleId);
     await mkdir(logsDir, { recursive: true, mode: 0o700 });
     await writeFile(path.join(logsDir, `${bundleId}.log`), logOf(job, outcome));
     try {

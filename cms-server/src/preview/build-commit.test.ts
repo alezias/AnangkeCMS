@@ -1348,6 +1348,29 @@ describe('a build with a user of its own', () => {
     ]);
   });
 
+  it("reports the site's own error when the bundle of a failed build cannot be deleted, and logs why", async () => {
+    const siteUser: SiteUser = {
+      ...fakeSiteUser(),
+      deleteFolder: async (folder) => {
+        if (folder === bundleDir('b1')) throw new Error('not empty');
+        await rm(folder, { recursive: true, force: true });
+      },
+    };
+    const build = builderWith({
+      siteUser,
+      spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
+    });
+    const result = await build(JOB);
+    expect(result.ok).toBe(false);
+    expect(result.firstError?.message).toContain('boom');
+    expect(await readFile(logPath('b1'), 'utf8')).toContain('Error: boom');
+    expect(logged[0]).toStrictEqual({
+      level: 'warn',
+      message: 'Could not remove the bundle of the failed build',
+      fields: { bundleId: 'b1', error: 'not empty' },
+    });
+  });
+
   it('is stopped with all it started at the timeout, when it left its process group', async () => {
     await builderWith({
       siteUser: fakeSiteUser(),
