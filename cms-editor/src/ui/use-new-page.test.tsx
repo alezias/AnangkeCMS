@@ -204,6 +204,17 @@ describe('New page in the App', () => {
     },
   );
 
+  it('refuses the address of a page of another collection that the preview has shown', async () => {
+    const app = mount({ permalink: '/{id}' });
+    await app.patch({
+      history: { trail: ['/club/Long-Way/'], seen: ['/club/Long-Way/'] },
+    });
+    await app.create();
+    expect(app.text('.new-page [role="alert"]')).toBe(
+      en.documentExists('/club/long-way'),
+    );
+  });
+
   it('refuses the address of a fixed page', async () => {
     const app = mount({ permalink: '/{id}', fixedPages: ['/long-way'] });
     await app.create();

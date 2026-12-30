@@ -49,7 +49,7 @@ function mount(props: Partial<NewPageFormProps> = {}) {
         strings={en}
         kinds={[walk]}
         base="/club"
-        knownPages={new Map()}
+        isTaken={() => false}
         listCollection={listCollection}
         onCreate={onCreate}
         onCancel={onCancel}
@@ -167,7 +167,7 @@ describe('NewPageForm', () => {
   it('refuses the address of a page the site already has', async () => {
     const form = mount({
       kinds: [{ ...walk, permalink: '/{id}/' }],
-      knownPages: new Map([['/about', '/about']]),
+      isTaken: (address) => address === '/club/about/',
     });
     form.write(form.titleBox, 'About');
     await form.submit();

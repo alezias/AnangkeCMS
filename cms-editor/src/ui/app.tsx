@@ -71,7 +71,7 @@ import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import { linkedDocumentOf } from '../model/linked-document.ts';
-import { pageKindsOf } from '../model/new-page.ts';
+import { isKnownAddress, pageKindsOf } from '../model/new-page.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -986,11 +986,6 @@ export function App({
     newPage.address === undefined
       ? sitePath
       : withoutBase(base?.value, newPage.address);
-  const knownPages = knownPagesOf(
-    fixedList ?? [],
-    view.history?.seen ?? [],
-    base?.value,
-  );
   const pageKinds = useMemo(
     () => pageKindsOf([...(schemaEntries?.values() ?? [])]),
     [schemaEntries],
@@ -1370,7 +1365,13 @@ export function App({
                               strings={strings}
                               kinds={pageKinds}
                               base={base?.value}
-                              knownPages={knownPages}
+                              isTaken={(address) =>
+                                isKnownAddress(address, {
+                                  fixed: fixedList ?? [],
+                                  seen: view.history?.seen ?? [],
+                                  base: base?.value,
+                                })
+                              }
                               listCollection={contentTree.listCollection}
                               openCount={() => session.openCount()}
                               onCancel={close}
@@ -1677,7 +1678,15 @@ export function App({
             ? undefined
             : {
                 path: newPage.address,
-                parts: trailOf(shownPath, knownPages, strings.homeName),
+                parts: trailOf(
+                  shownPath,
+                  knownPagesOf(
+                    fixedList ?? [],
+                    view.history?.seen ?? [],
+                    base?.value,
+                  ),
+                  strings.homeName,
+                ),
                 // As a page chosen in the picker: the panel shows that page's list.
                 onPage: (page) => {
                   setTab('page');

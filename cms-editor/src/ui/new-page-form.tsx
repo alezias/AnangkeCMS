@@ -1,7 +1,6 @@
 // The small form of New page: the kind (not asked when there is one), the title, and the address the page will have, with a
 // link that edits its last part. The id rules and the refusal of a taken id are the ones of New document; an address that is
 // already a page's is refused in the same words.
-import { normalizePagePath } from 'cms-contract';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { existsText } from '../api/messages.ts';
 import { idOfTitle } from '../model/document-actions.ts';
@@ -23,8 +22,8 @@ export interface NewPageFormProps {
   /** At least one. */
   readonly kinds: readonly PageKind[];
   readonly base: string | undefined;
-  /** The pages the editor knows of, by normalized address without the base. */
-  readonly knownPages: ReadonlyMap<string, string>;
+  /** Whether an address, with the site's base, is already that of a page. */
+  readonly isTaken: (address: string) => boolean;
   readonly listCollection: CollectionList;
   readonly openCount?: (() => number) | undefined;
   readonly onCreate: (page: NewPage) => void;
@@ -35,7 +34,7 @@ export function NewPageForm({
   strings,
   kinds,
   base,
-  knownPages,
+  isTaken,
   listCollection,
   openCount,
   onCreate,
@@ -77,9 +76,8 @@ export function NewPageForm({
     const key = await freeKey(kind.collection, id);
     if (key === undefined) return;
     const path = newPageAddress(kind, id, base);
-    // A fixed page at the same address would be shown in place of the new one.
-    const address = newPageAddress(kind, id, undefined);
-    if (knownPages.has(normalizePagePath(address))) {
+    // Another page at the same address would be shown in place of the new one.
+    if (isTaken(path)) {
       refuse(existsText(path, strings));
       return;
     }

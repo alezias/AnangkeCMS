@@ -4,6 +4,7 @@ import {
   collectionName,
   type FieldSegment,
   type FieldTree,
+  normalizePagePath,
   permalinkOf,
   type SchemaBody,
   samePage,
@@ -133,4 +134,29 @@ export function outcomeOf(
     seen.pageMissing
     ? 'elsewhere'
     : undefined;
+}
+
+/** An address as it compares with another: a trailing slash, an encoded letter, a capital, a query and a fragment do not make
+ *  another page. */
+const comparedAddress = (address: string): string =>
+  normalizePagePath(address.replace(/[?#].*$/s, '')).toLowerCase();
+
+/** Whether an address, with the site's base, is that of a page the editor knows: one of the site's fixed pages (named
+ *  without the base), or one the preview has shown (with it). */
+export function isKnownAddress(
+  address: string,
+  {
+    fixed,
+    seen,
+    base,
+  }: {
+    readonly fixed: readonly string[];
+    readonly seen: readonly string[];
+    readonly base: string | undefined;
+  },
+): boolean {
+  const wanted = comparedAddress(address);
+  return [...fixed.map((page) => withBase(base, page)), ...seen].some(
+    (page) => comparedAddress(page) === wanted,
+  );
 }

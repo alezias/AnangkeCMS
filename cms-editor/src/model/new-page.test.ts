@@ -2,6 +2,7 @@ import { fieldTree } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
   fieldNamesOf,
+  isKnownAddress,
   newPageAddress,
   outcomeOf,
   type PageKind,
@@ -205,5 +206,29 @@ describe('outcomeOf', () => {
     ],
   ])('is elsewhere when the load ends on %s', (_case, seen) => {
     expect(of(seen)).toBe('elsewhere');
+  });
+});
+
+describe('isKnownAddress', () => {
+  const known = {
+    fixed: ['/', '/about', '/Café'],
+    seen: ['/club/people/Ana/?from=menu'],
+    base: '/club',
+  };
+
+  it.each([
+    ['a fixed page', '/club/about'],
+    ['a fixed page, with a trailing slash and a capital', '/club/About/'],
+    ['a fixed page, with an encoded letter', '/club/caf%C3%A9'],
+    ['a page of another collection the preview has shown', '/club/people/ana'],
+  ])('knows %s', (_case, address) => {
+    expect(isKnownAddress(address, known)).toBe(true);
+  });
+
+  it.each([
+    ['an address no page has', '/club/contact'],
+    ['the name of a fixed page outside the base', '/about'],
+  ])('does not know %s', (_case, address) => {
+    expect(isKnownAddress(address, known)).toBe(false);
   });
 });
