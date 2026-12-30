@@ -62,7 +62,7 @@ cms-server/src/
 ├─ codecs/               JSON, YAML, Markdown and MDX codecs; `file()` entries
 ├─ references/           the reference index behind the delete guard
 ├─ save/                 the save pipeline (stages), validation, images, warnings, the write
-├─ media/                upload measuring (sharp), staging, the metadata cache
+├─ media/                upload measuring (sharp), removal of hidden data (strip/), staging, the metadata cache
 ├─ git/                  the git CLI wrapper, the repo lock, the repo operations, sync, push
 ├─ sync/                 publish, the publish gate, the build check, the poll loop
 ├─ preview/              supervisor (the node), bundle lifecycle (builds, swap), status, preview URLs, child environment
@@ -165,7 +165,7 @@ A save never converts a format. Read-only formats (`toml`, `other`) answer `422 
 
 ### Media (D5, D12)
 
-`POST /api/media` takes a raw image body (`image/png`, `jpeg`, `webp`, `avif` or `gif`), at most 10 MB, measures it once with `sharp` (SVG, TIFF and decompression bombs are refused as `media-unreadable`), stores it as `.cms/<site>/staging/<sha256>.<ext>` and answers `201 { id, url, width, height, format }`. The `url` is on the CMS origin, `/media/staging/<name>`; the name is a hash that cannot be guessed, and the file is served without a cookie so that the preview iframe can load it. A save moves the image into `media.folder` (default `src/assets/uploads`) as `<id16>.<format>`, where `id16` is the `images.json` hash. `media.json` caches the metadata, keyed by the full id. Uploads go only into `image()` fields. A public-image field (a string with the `public-image` hint) holds a path into `public/`: the editor lists the choices with `GET /api/media/public`, and a save only warns when such a path has no file.
+`POST /api/media` takes a raw image body (`image/png`, `jpeg`, `webp`, `avif` or `gif`), at most 10 MB, measures it once with `sharp` (SVG, TIFF and decompression bombs are refused as `media-unreadable`), removes its hidden data without encoding it again (EXIF with place, camera and date, XMP, IPTC, comments and anything after the image; the colour profile and the orientation stay; a file that cannot be parsed for this is refused as `media-unreadable`), stores the clean bytes as `.cms/<site>/staging/<sha256>.<ext>` and answers `201 { id, url, width, height, format }`. The `url` is on the CMS origin, `/media/staging/<name>`; the name is a hash that cannot be guessed, and the file is served without a cookie so that the preview iframe can load it. A save moves the image into `media.folder` (default `src/assets/uploads`) as `<id16>.<format>`, where `id16` is the `images.json` hash. `media.json` caches the metadata, keyed by the full id. Uploads go only into `image()` fields. A public-image field (a string with the `public-image` hint) holds a path into `public/`: the editor lists the choices with `GET /api/media/public`, and a save only warns when such a path has no file.
 
 ## The git model
 

@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { type MediaFormat, measureImage } from '../media/measure.ts';
 import { recordMedia } from '../media/metadata.ts';
 import { readStaged, stagedFormat, stageImage } from '../media/staging.ts';
+import { stripMetadata } from '../media/strip/strip.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { errorResponse } from './errors.ts';
 import { rejectUnlessContentType } from './guard.ts';
@@ -75,14 +76,17 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
 
     // Measured once, here: an empty body, an SVG, a TIFF or a bomb is refused with 415.
     const measures = await measureImage(bytes);
-    if (measures === undefined) {
+    // The hidden data goes before the hash, so the name, the copy check and the stored file are those of the clean
+    // image. A file the cleaner cannot parse is refused: it must not be stored with that data in it.
+    const clean = measures && stripMetadata(bytes, measures.format);
+    if (measures === undefined || clean === undefined) {
       return errorResponse(
         apiError('media-unreadable', { message: 'Not a readable image' }),
       );
     }
     const { id, name } = await stageImage(
       deps.stagingDir,
-      bytes,
+      clean,
       measures.format,
     );
     await recordMedia(deps.mediaFile, id, measures);
