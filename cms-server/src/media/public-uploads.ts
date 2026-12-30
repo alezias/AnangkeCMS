@@ -1,7 +1,7 @@
 // An image uploaded into the site's `public/` folder. The field holds its final public path from the upload on, and
 // the file is written by the next save. The name ends in the first characters of the hash of its bytes, so the staged
 // file is found again from the path alone: nothing is kept between the upload and the save.
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withBase, withoutBase } from 'cms-contract';
 import { errorCode } from '../fs/atomic.ts';
@@ -86,21 +86,6 @@ async function isFolder(
   }
 }
 
-/** Whether `public/<folder>` has a file of exactly this name, in the same letter case, that holds `bytes`. */
-async function holds(
-  siteFolder: string,
-  folder: readonly string[],
-  name: string,
-  bytes: Uint8Array,
-): Promise<boolean> {
-  if (!(await isFolder(siteFolder, folder))) return false;
-  const directory = join(siteFolder, 'public', ...folder);
-  const entries = await readdir(directory, { withFileTypes: true });
-  if (!entries.some((entry) => entry.name === name && entry.isFile()))
-    return false;
-  return (await readFile(join(directory, name))).equals(bytes);
-}
-
 export interface PublicUpload {
   readonly siteFolder: string;
   /** `media.publicFolder`, from `public/`. */
@@ -110,19 +95,18 @@ export interface PublicUpload {
   readonly name: string;
   /** The value the field holds, when it holds one. */
   readonly current: string | undefined;
-  /** The bytes that will be written, their hash and their format. */
-  readonly bytes: Uint8Array;
+  /** The hash and the format of the bytes that will be written. */
   readonly id: string;
   readonly format: MediaFormat;
 }
 
 /**
  * The path the field takes for an upload. The folder is that of the current value, when it names a file under `public/`
- * whose folder exists, and else `publicFolder`. A file of the plain name there that holds the same bytes is that image
- * already, so its path is the answer; else the name ends in the hash of the bytes.
+ * whose folder exists, and else `publicFolder`. The name always ends in the hash of the bytes, also when a file of the
+ * plain name there holds them: that file can change before the save.
  */
 export async function publicUploadPath(upload: PublicUpload): Promise<string> {
-  const { siteFolder, base, current, bytes, id, format } = upload;
+  const { siteFolder, base, current, id, format } = upload;
   const from =
     current === undefined
       ? undefined
@@ -131,11 +115,7 @@ export async function publicUploadPath(upload: PublicUpload): Promise<string> {
     from !== undefined && (await isFolder(siteFolder, from))
       ? from
       : upload.publicFolder.split('/').filter((name) => name !== '');
-  const slug = slugOf(upload.name);
-  const plain = `${slug}.${format}`;
-  const name = (await holds(siteFolder, folder, plain, bytes))
-    ? plain
-    : `${slug}-${id.slice(0, HASH_LENGTH)}.${format}`;
+  const name = `${slugOf(upload.name)}-${id.slice(0, HASH_LENGTH)}.${format}`;
   return publicValueOf([...folder, name], current, base);
 }
 

@@ -66,7 +66,8 @@ interface ImagePath {
 /**
  * The new or changed image paths of one change. A document whose collection has no
  * schema is skipped, as its image() fields are unknown. A schema that cannot be walked is logged and skipped, so that a
- * broken schema never fails the save.
+ * broken schema never fails the save. With `unknownImages: 'include'` neither is skipped, and every string is read: a
+ * staged file must reach `public/` whatever the schema says.
  *
  * A string counts as unchanged only when the stored value has the same text at the same path. So an array item that
  * moves, or a new item inserted before it, counts as new and can warn again on the same save. That is accepted.
@@ -76,30 +77,35 @@ interface ImagePath {
 export function newImagePathsOf(
   change: SaveChange,
   ctx: SaveContext,
+  { unknownImages = 'skip' }: { unknownImages?: 'skip' | 'include' } = {},
 ): ImagePath[] {
   const { document } = change;
   const isData = document.startsWith('data:');
   const schema = isData ? undefined : schemaOf(document, ctx);
-  if (!isData && schema === undefined) return [];
+  if (!isData && schema === undefined && unknownImages === 'skip') return [];
   const markdown = isMarkdownDocument(document, ctx);
   const fields = markdown ? dataOf(change.data) : change.data;
   const stored = ctx.stored.get(document);
   const storedFields =
     stored === undefined ? undefined : markdown ? dataOf(stored) : stored;
-  let newImages: ReadonlySet<string>;
-  let storedImages: ReadonlySet<string>;
+  let newImages: ReadonlySet<string> = new Set();
+  let storedImages: ReadonlySet<string> = new Set();
   try {
     newImages = imagePathKeysOf(schema, fields);
     storedImages = imagePathKeysOf(schema, storedFields);
   } catch (error) {
-    ctx.log.warn(
-      'the image check of a document is skipped: its schema cannot be walked',
-      {
-        document,
-        reason: error instanceof Error ? error.message : String(error),
-      },
-    );
-    return [];
+    if (unknownImages === 'skip') {
+      ctx.log.warn(
+        'the image check of a document is skipped: its schema cannot be walked',
+        {
+          document,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      );
+      return [];
+    }
+    newImages = new Set();
+    storedImages = new Set();
   }
   const before = stringsByPath(storedFields, storedImages);
   const candidates: ImagePath[] = [];

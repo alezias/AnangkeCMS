@@ -15,6 +15,7 @@ afterEach(removeWorkingCopies);
 const STAGED = 'staged picture';
 const ID = createHash('sha256').update(STAGED).digest('hex');
 const HASHED = `new-${ID.slice(0, 8)}.png`;
+const PREVIEW = 'http://preview.localhost:4401';
 
 async function site(
   files: Record<string, string> = {},
@@ -29,6 +30,7 @@ async function site(
     siteFolder: folder,
     stagingDir: join(folder, 'staging'),
     base: async () => base,
+    previewOrigin: PREVIEW,
   });
   return { app, folder };
 }
@@ -38,6 +40,7 @@ const HEADERS = {
   'content-security-policy':
     "default-src 'none'; style-src 'unsafe-inline'; sandbox",
   'cross-origin-resource-policy': 'cross-origin',
+  'access-control-allow-origin': PREVIEW,
   'cache-control': 'no-store',
 };
 
@@ -131,6 +134,7 @@ describe('GET /media/public/*', () => {
     const response = await app.request(path);
 
     expect(response.status).toBe(404);
+    expect(response.headers.get('access-control-allow-origin')).toBe(PREVIEW);
     expect(await response.text()).toBe('Not Found');
   });
 

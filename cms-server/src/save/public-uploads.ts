@@ -48,7 +48,8 @@ async function collect(
   errors: UploadError[],
 ): Promise<void> {
   const markdown = isMarkdownDocument(change.document, ctx);
-  for (const { path, text } of newImagePathsOf(change, ctx)) {
+  const images = newImagePathsOf(change, ctx, { unknownImages: 'include' });
+  for (const { path, text } of images) {
     const upload = await uploadOf(text, ctx);
     if (upload === undefined) continue;
     if (upload.taken) {

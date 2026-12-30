@@ -124,6 +124,7 @@ export function createApp(deps: AppDeps): Hono {
       siteFolder: deps.workingCopy,
       stagingDir: deps.media.stagingDir,
       base,
+      previewOrigin: deps.editor.previewOrigin,
     });
     registerSiteImageRoutes(app, deps.workingCopy);
   }

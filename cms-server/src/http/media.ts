@@ -122,7 +122,6 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       base: await base(),
       name: c.req.query('name') ?? '',
       current: c.req.query('current'),
-      bytes: clean,
       id,
       format: measures.format,
     });

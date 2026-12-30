@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   tempWorkingCopy,
 } from '../../test/helpers/working-copy.ts';
 import type { Bundle } from '../bundle/read.ts';
+import { publicUploadPath } from '../media/public-uploads.ts';
 import type { SaveChange } from './body.ts';
 import type { SaveContext } from './context.ts';
 import { copyPublicUploads } from './public-uploads.ts';
@@ -41,6 +43,27 @@ const COLLECTIONS: () => Bundle['collections'] = () =>
             cover: { type: 'string', cms: 'image' },
           },
         },
+      },
+    ],
+    [
+      'notes',
+      {
+        loader: {
+          kind: 'glob',
+          pattern: '**/*.json',
+          base: 'src/content/notes',
+        },
+      },
+    ],
+    [
+      'broken',
+      {
+        loader: {
+          kind: 'glob',
+          pattern: '**/*.json',
+          base: 'src/content/broken',
+        },
+        schema: { $ref: '#/$defs/none' },
       },
     ],
   ]);
@@ -102,6 +125,17 @@ describe('copyPublicUploads', () => {
     expect(ctx.copies).toStrictEqual([{ from, to: TO }]);
   });
 
+  it.each([
+    ['whose collection has no schema', 'notes/a'],
+    ['whose schema cannot be walked', 'broken/a'],
+  ])('lists the copy for a document %s', async (_case, document) => {
+    const { ctx, from } = await save([update(document, { hero: VALUE })]);
+
+    expect(await copyPublicUploads(ctx)).toBeUndefined();
+
+    expect(ctx.copies).toStrictEqual([{ from, to: TO }]);
+  });
+
   it('removes the base of the site from the path of the file', async () => {
     const bundle = bundleOf([], COLLECTIONS());
     const { ctx, from } = await save(
@@ -127,10 +161,24 @@ describe('copyPublicUploads', () => {
     expect(ctx.copies).toStrictEqual([{ from, to: TO }]);
   });
 
-  it('takes the upload when another file was added under the plain name since', async () => {
+  it('writes the uploaded picture after a sync replaced a file of the plain name that held the same bytes', async () => {
     const { ctx, from } = await save([update('pages/a', { hero: VALUE })], {
-      'public/images/team.png': 'pulled in',
+      'public/images/team.png': BYTES,
     });
+    const path = await publicUploadPath({
+      siteFolder: ctx.siteFolder,
+      publicFolder: 'images',
+      base: undefined,
+      name: 'team.png',
+      current: undefined,
+      id: ID,
+      format: 'png',
+    });
+    expect(path).toBe(VALUE);
+    await writeFile(
+      join(ctx.siteFolder, 'public/images/team.png'),
+      'pulled in',
+    );
 
     expect(await copyPublicUploads(ctx)).toBeUndefined();
 

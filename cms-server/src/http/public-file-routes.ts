@@ -39,6 +39,9 @@ interface PublicFileRouteDeps {
   readonly stagingDir: string;
   /** The site's `base` in the current build, undefined at the root or without a build. */
   readonly base: () => Promise<string | undefined>;
+  /** `origins.preview`. A `crossorigin` picture and a page's `fetch` reach the route through the preview's redirect,
+   *  still under the preview's origin, so that one origin may read the answer. */
+  readonly previewOrigin: string;
 }
 
 /** The `base` of the current build. A bundle that does not read has none here; the other routes report it. */
@@ -73,13 +76,15 @@ async function workingFile(
 
 export function registerPublicFileRoutes(
   app: Hono,
-  { siteFolder, stagingDir, base }: PublicFileRouteDeps,
+  { siteFolder, stagingDir, base, previewOrigin }: PublicFileRouteDeps,
 ): void {
   app.get('/media/public/*', async (c) => {
+    const allowed = { 'Access-Control-Allow-Origin': previewOrigin };
+    const notFound = () =>
+      new Response('Not Found', { status: 404, headers: allowed });
     const asked = new URL(c.req.url).pathname.slice('/media/public'.length);
     const segments = publicFileOf(asked, await base());
-    if (segments === undefined)
-      return new Response('Not Found', { status: 404 });
+    if (segments === undefined) return notFound();
     // As the preview node reads a path under a base: without it first, then as it is written.
     const written = publicFileOf(asked, undefined);
     let bytes =
@@ -94,7 +99,9 @@ export function registerPublicFileRoutes(
       extname(segments.at(-1) ?? '').toLowerCase(),
     ) as string;
     return bytes === undefined
-      ? new Response('Not Found', { status: 404 })
-      : new Response(bytes, { headers: { ...HEADERS, 'Content-Type': type } });
+      ? notFound()
+      : new Response(bytes, {
+          headers: { ...HEADERS, ...allowed, 'Content-Type': type },
+        });
   });
 }

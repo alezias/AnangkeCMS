@@ -122,7 +122,6 @@ describe('publicUploadPath', () => {
       base: undefined,
       name: 'Team Photo.png',
       current: undefined,
-      bytes: Buffer.from(BYTES),
       id: sha256(BYTES),
       format: 'png',
       ...fields,
@@ -148,19 +147,10 @@ describe('publicUploadPath', () => {
     );
   });
 
-  it('answers the file of the plain name that holds the same bytes', async () => {
+  it('names a new file beside a file of the plain name that holds the same bytes', async () => {
     expect(await pathIn({ 'public/images/team-photo.png': BYTES })).toBe(
-      '/images/team-photo.png',
+      `/images/team-photo-${HASH}.png`,
     );
-  });
-
-  it.each([
-    [{ 'public/images/team-photo.png': 'another picture' }],
-    // Another letter case is another file on the server that publishes the site.
-    [{ 'public/images/Team-Photo.png': BYTES }],
-    [{ 'public/images/team-photo.png/x.png': BYTES }],
-  ])('names a new file beside %j', async (files) => {
-    expect(await pathIn(files)).toBe(`/images/team-photo-${HASH}.png`);
   });
 
   it('takes the folder of the current value when it exists', async () => {
