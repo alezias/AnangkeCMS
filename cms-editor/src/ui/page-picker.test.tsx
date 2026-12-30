@@ -181,3 +181,66 @@ describe('PagePicker', () => {
     expect(root.querySelector('[role="dialog"]')).toBeNull();
   });
 });
+
+describe('PagePicker actions', () => {
+  const actions = [
+    {
+      id: 'new',
+      label: 'New page',
+      panel: (close: () => void) => (
+        <button type="button" class="panel-close" onClick={close}>
+          panel
+        </button>
+      ),
+    },
+  ];
+  const actionRow = (root: HTMLElement) =>
+    must(root.querySelector<HTMLButtonElement>('.page-action button'));
+
+  it('puts a row above the pages, and opens on the page shown', async () => {
+    const { root } = await opened({ actions });
+    expect(actionRow(root).textContent).toBe('＋ New page');
+    expect(focused()).toBe('/contact');
+    expect(actionRow(root).tabIndex).toBe(-1);
+  });
+
+  it('opens on the first page when the one shown is not listed', async () => {
+    await opened({ actions, path: '/elsewhere' });
+    expect(focused()).toBe('/');
+  });
+
+  it('counts the row in the arrow keys, Home and End', async () => {
+    const { root } = await opened({ actions, path: '/' });
+    press('ArrowUp');
+    await settle();
+    expect(document.activeElement).toBe(actionRow(root));
+    expect(actionRow(root).tabIndex).toBe(0);
+    press('ArrowUp');
+    await settle();
+    expect(focused()).toBe('/faq');
+    press('Home');
+    await settle();
+    expect(document.activeElement).toBe(actionRow(root));
+    press('End');
+    await settle();
+    expect(focused()).toBe('/faq');
+  });
+
+  it("gives the popup to the action's panel, which can close it, and shows the list again next time", async () => {
+    const { root } = await opened({ actions });
+    actionRow(root).click();
+    await settle();
+    expect(rows(root)).toEqual([]);
+    expect(root.querySelector('.page-typed')).toBeNull();
+    const menu = must(root.querySelector('.page-menu'));
+    expect(menu.getAttribute('aria-label')).toBe('New page');
+    expect(document.activeElement).toBe(menu);
+    must(root.querySelector<HTMLButtonElement>('.panel-close')).click();
+    await settle();
+    expect(root.querySelector('.page-menu')).toBeNull();
+    expect(document.activeElement).toBe(buttonOf(root));
+    buttonOf(root).click();
+    await settle();
+    expect(rows(root)).toHaveLength(3);
+  });
+});

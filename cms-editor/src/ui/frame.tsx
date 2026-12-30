@@ -39,6 +39,8 @@ export interface FrameProps {
   /** The parts of the address of the page on screen, and what a link among them does. Absent before the first page. */
   readonly address?:
     | {
+        /** Given when the address is of a page the frame is not on: a new page that a line stands for. */
+        readonly path?: string | undefined;
         readonly parts: readonly TrailPart[];
         readonly onPage: (page: string) => void;
       }
@@ -51,6 +53,8 @@ export interface FrameProps {
   readonly openDocument?: OpenDocumentControl;
   /** True while the site has no build yet: its first build can take minutes, and the wait says so. */
   readonly firstBuild?: boolean | undefined;
+  /** The line that takes the preview's place while a new page cannot be shown. */
+  readonly newPageLine?: string | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -136,7 +140,6 @@ function PageAddress({
   label,
   disabled,
 }: NonNullable<FrameProps['address']> & {
-  readonly path: string | undefined;
   readonly label: string;
   readonly disabled: boolean;
 }) {
@@ -209,6 +212,7 @@ export function Frame({
   firstBuild = false,
   note,
   question,
+  newPageLine,
 }: FrameProps) {
   const { change } = preview;
   const settings = preview.settings.value;
@@ -400,7 +404,7 @@ export function Frame({
           {address !== undefined && (
             <PageAddress
               {...address}
-              path={view.path}
+              path={address.path ?? view.path}
               label={strings.breadcrumbPage}
               disabled={nodeAway}
             />
@@ -431,7 +435,7 @@ export function Frame({
             // The page whose newest render answered, for the browser tests that wait on a render.
             data-rendered={view.renderedPath}
             // Under the cover nobody sees the page, so Tab must not enter it.
-            inert={view.pageMissing || waiting}
+            inert={view.pageMissing || waiting || newPageLine !== undefined}
             style={{
               width: `${box.frameWidth}px`,
               height: `${box.frameHeight}px`,
@@ -500,7 +504,12 @@ export function Frame({
               )}
             </div>
           )}
-          {view.pageMissing && (
+          {newPageLine !== undefined && (
+            <PreviewCover>
+              <p role="status">{newPageLine}</p>
+            </PreviewCover>
+          )}
+          {view.pageMissing && newPageLine === undefined && (
             <PreviewCover>
               <p role="status">
                 {openDocument.showAgain === undefined

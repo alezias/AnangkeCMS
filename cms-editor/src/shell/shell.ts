@@ -82,6 +82,9 @@ export interface ShellView {
   readonly frameSrc: string | undefined;
   /** How many URL answers have been applied to the frame. Two of them can carry the same URL, and each one loads it. */
   readonly frameLoads: number;
+  /** The bundle the preview node served when the last of those URLs was asked for. It changes when the site is built again,
+   *  and not when the same page is loaded again. */
+  readonly frameBuild?: string | undefined;
   /** Why the frame is not loaded (the node's state), or undefined when it is ready. */
   readonly frameText: string | undefined;
   /** True while the frame's page is on its way: the node is ready, starting or restarting, or the site is on its first build.
@@ -1269,6 +1272,7 @@ export function createShell(deps: ShellDeps): Shell {
       unanswered: false,
       frameSrc: answer.body.url,
       frameLoads: view.value.frameLoads + 1,
+      frameBuild: request.bundleId,
     });
     return 'applied';
   }
