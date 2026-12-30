@@ -23,8 +23,21 @@ export interface RouteSample {
   route: string;
   /** How many addresses the route has. */
   pages: number;
-  /** The pages rendered for it, at most three, with the entries each asked for by name. */
-  samples: { path: string; named: string[] }[];
+  /** The pages rendered for it, at most three. */
+  samples: PageSample[];
+}
+
+export interface PageSample {
+  path: string;
+  /** The entries the page asked for by name. */
+  named: string[];
+  /** The documents the page read. */
+  read?: string[];
+  /** Those of `read` that the page shows. Absent: not looked at, as every document it read had a page already, or its
+   *  renders failed. */
+  shows?: string[];
+  /** `shows` may lack a document: the marker render left values out, and the render that compares them failed. */
+  partial?: true;
 }
 
 /** The answer of GET /__preview/addresses. */
@@ -36,4 +49,7 @@ export interface AddressBook {
   routes: RouteSample[];
   /** The routes that could not be listed, by pattern: their addresses are missing. */
   failed: string[];
+  /** Set once the pages have been looked at for every document that no address is about. Until then a document may
+   *  still get its page. */
+  searched?: true;
 }

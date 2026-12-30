@@ -1,6 +1,5 @@
 // Browser. What stays at the top of the form in the real editor on the sample site: the slim bar that comes once the heading
-// has scrolled away, and the switch between the page the person was on and the document's own page. A field that is revealed
-// or focused does not end under them, by each way of revealing one, in the two-pane layout and in the narrow one. The texts
+// has scrolled away. A field that is revealed or focused does not end under it, by each way of revealing one, in the two-pane layout and in the narrow one. The texts
 // are the English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
   type Browser,
@@ -66,7 +65,7 @@ async function withEditor(
   });
 }
 
-/** Opens the post by its row in the blog list's page list: the preview stays on the list, so the switch shows. */
+/** Opens the post by its row in the blog list's page list: the preview stays on the list, so the link to its page shows. */
 async function openPostFromBlog({ page, frame }: Editor): Promise<void> {
   await frame().evaluate(() => location.assign('/blog'));
   await renderedAt(page, '/blog').waitFor({ state: 'attached' });
@@ -84,15 +83,12 @@ async function scrollForm(page: Page, to: number): Promise<void> {
   }, to);
 }
 
-/** The bottom of what stays at the top of the form, from the top of the window. */
+/** The bottom of the bar at the top of the form, from the top of the window. */
 const coveredTo = (page: Page): Promise<number> =>
-  page.evaluate(() =>
-    Math.max(
-      ...['.form-bar:not([hidden])', '.see-on'].map(
-        (selector) =>
-          document.querySelector(selector)?.getBoundingClientRect().bottom ?? 0,
-      ),
-    ),
+  page.evaluate(
+    () =>
+      document.querySelector('.form-bar:not([hidden])')?.getBoundingClientRect()
+        .bottom ?? 0,
   );
 
 /** Whether the focused control of the form is under nothing that stays at the top, once the editor has settled. */
@@ -127,14 +123,14 @@ const layoutOf = (page: Page) =>
   });
 
 describe('the top of the form', () => {
-  it('keeps a slim bar and the page switch at the top, moves nothing, and takes the preview to either page', async () => {
+  it('keeps a slim bar at the top, moves nothing, and keeps the place as the preview goes to the post', async () => {
     await withEditor({ width: 1280, height: 700 }, async (editor) => {
       const { page, frame } = editor;
       await openPostFromBlog(editor);
       const bar = page.locator('.form-bar');
-      const own = page.locator('.see-on button').nth(1);
+      const own = page.getByRole('button', { name: 'See its page' });
       await browserExpect(bar).toBeHidden();
-      await browserExpect(page.locator('.see-on button')).toHaveCount(2);
+      await browserExpect(own).toBeVisible();
       // The heading's first line is level with the middle of the preview's toolbar.
       const header = await boxOf(page.locator('.editor-header'));
       expect(header.y + header.height / 2).toBeCloseTo(27, 0);
@@ -154,8 +150,7 @@ describe('the top of the form', () => {
       const barBox = await boxOf(bar);
       expect(barBox.y).toBe(pane.y);
       expect(barBox.height).toBe(44);
-      expect((await boxOf(page.locator('.see-on'))).y).toBe(barBox.y + 44);
-      await browserExpect(page.locator('.bar-back')).toHaveText('');
+      await browserExpect(page.locator('.bar-back')).toHaveText('By page');
       // With no trail, the name has the room there is.
       expect((await boxOf(page.locator('.bar-name'))).width).toBeGreaterThan(
         barBox.width / 2,
@@ -168,7 +163,6 @@ describe('the top of the form', () => {
         );
       const at = await scrolled();
       await page.locator('.bar-back').focus();
-      await own.focus();
       expect(await scrolled()).toBe(at);
       // Scrolled back to the top from the bar, the focus goes to the document's name, not to the body.
       await page.locator('.bar-back').focus();
@@ -178,21 +172,34 @@ describe('the top of the form', () => {
       ).toBeFocused();
       expect(await scrolled()).toBe(0);
 
-      // A focus on a field above the view brings it in below the bar and the switch.
+      // A focus on a field above the view brings it in below the bar.
       await scrollForm(page, 2000);
       const title = page.locator('section.form input[type="text"]').first();
       await title.evaluate((input: HTMLElement) => input.focus());
       await expectClear(page);
       await title.fill('A title not saved yet');
 
-      await own.click();
+      // A press on the link with a field focused, the form a little scrolled: the field keeps the focus and its place, and the
+      // form's scroll takes up the line that the link leaves.
+      await scrollForm(page, 30);
+      await title.evaluate((input: HTMLElement) =>
+        input.focus({ preventScroll: true }),
+      );
+      const place = (await boxOf(title)).y;
+      // A press where the link is: "click" on a locator would scroll the form first.
+      const target = await boxOf(own);
+      await page.mouse.click(
+        target.x + target.width / 2,
+        target.y + target.height / 2,
+      );
       await renderedAt(page, `/${POST}`).waitFor({ state: 'attached' });
-      await browserExpect(own).toHaveAttribute('aria-current', 'page');
-      await browserExpect(own).toBeFocused();
+      await browserExpect(own).toHaveCount(0);
+      await browserExpect(title).toBeFocused();
       await browserExpect(title).toHaveValue('A title not saved yet');
+      await browserExpect.poll(async () => (await boxOf(title)).y).toBe(place);
       await browserExpect(page.locator('.panel-back')).toHaveAttribute(
         'title',
-        /./,
+        'By page',
       );
 
       await page.locator('.panel-back').click();
@@ -206,12 +213,17 @@ describe('the top of the form', () => {
     { width: 1280, height: 700 },
     { width: 700, height: 700 },
   ]) {
-    it(`reveals a clicked text below the bar and the switch, at ${viewport.width} px`, async () => {
+    it(`reveals a clicked text below the bar, at ${viewport.width} px`, async () => {
       await withEditor(viewport, async (editor) => {
         const { page } = editor;
         await openPostFromBlog(editor);
-        await page.locator('.see-on button').nth(1).click();
+        await page.getByRole('button', { name: 'See its page' }).click();
         await renderedAt(page, `/${POST}`).waitFor({ state: 'attached' });
+        // What the page shows of each field comes after its render, and adds a line under one: in one column that
+        // moves the preview. The press is aimed once the line is there.
+        await page
+          .getByText("In the page's information, not visible")
+          .waitFor();
         await scrollForm(page, 100_000);
         await clickInFrame(
           page,

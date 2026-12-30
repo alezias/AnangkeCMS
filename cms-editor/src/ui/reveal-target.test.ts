@@ -139,6 +139,19 @@ describe('a field with its own control', () => {
     },
   );
 
+  it.each([
+    ['copy icon', '<button class="btn-icon image-icon"></button>'],
+    ['Clear icon', '<button class="btn-icon-danger image-icon"></button>'],
+  ])(
+    'is the control after an image’s %s, not the icon, which a press of Enter would use',
+    (_name, icon) => {
+      const root = formOf(
+        `<div data-field-path='["a"]'><div class="image-line">${icon}</div><div class="actions"><button id="choose"></button></div></div>`,
+      );
+      expect(targetOf(root, field('a'))?.focusOn).toBe(el(root, 'choose'));
+    },
+  );
+
   it('is nothing when no exact path marker stands for it, even if an id matches', () => {
     const root = formOf(
       `<input id="field-a"><input id="field-a-b">

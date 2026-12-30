@@ -13,7 +13,13 @@ import {
 } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { type ClickPoint, Frame, type OpenDocumentControl } from './frame.tsx';
+import {
+  type ClickPoint,
+  Frame,
+  type FrameProps,
+  keepPlaceShown,
+  type OpenDocumentControl,
+} from './frame.tsx';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -47,6 +53,7 @@ function mount(
     openDocument?: OpenDocumentControl;
     edit?: boolean;
     note?: ClickPoint;
+    address?: FrameProps['address'];
   } = {},
 ) {
   const preview = panel.preview ?? createPreviewControl();
@@ -79,6 +86,9 @@ function mount(
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -104,6 +114,7 @@ function mount(
         preview={preview}
         {...(control === undefined ? {} : { openDocument: control })}
         note={panel.note}
+        address={panel.address}
         firstBuild={next.firstBuild}
       />,
       root,
@@ -197,16 +208,16 @@ describe('Frame', () => {
     expect(root.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('draws the note of a click over the frame, at the click past the frame border', () => {
+  it('draws the note of a click over the frame, at the place of the click in the box', () => {
     const { root } = mount(EMPTY, { note: { x: 40, y: 20, id: 1 } });
     const note = root.querySelector<HTMLElement>(
       '.preview-box > [aria-live="polite"] > .click-note',
     );
     expect(note?.textContent).toBe(en.nothingToEdit);
-    // The click is at (41, 21) past the border. With no measured pane the box has no height, so the note, which has no size
-    // here, goes over the click.
-    expect(note?.style.left).toBe('27px');
-    expect(note?.style.top).toBe('9px');
+    // The click is at (40, 20) of the page, and the box starts at the page's corner. With no measured pane the box has no height,
+    // so the note, which has no size here, goes over the click.
+    expect(note?.style.left).toBe('26px');
+    expect(note?.style.top).toBe('8px');
     expect(note?.dataset.side).toBe('above');
   });
 
@@ -380,7 +391,7 @@ describe('the preview toolbar', () => {
     vi.unstubAllGlobals();
   });
 
-  it('draws the three buttons as icons that keep their words, hidden, and show them in a tooltip with no title', () => {
+  it('draws the four buttons as icons that keep their words, hidden, and show them in a tooltip with no title', () => {
     const { root } = mount(EMPTY);
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')];
     expect(
@@ -394,6 +405,7 @@ describe('the preview toolbar', () => {
     ).toStrictEqual([
       ['panel-toggle btn-icon', 'Hide panel (Ctrl+\\)', 1, 'Hide panel', false],
       ['btn-icon', 'Fit', 1, 'Fit', false],
+      ['btn-icon', 'Previous page', 1, 'Previous page', false],
       ['btn-icon', 'Reload preview', 1, 'Reload preview', false],
     ]);
   });
@@ -449,20 +461,27 @@ describe('the preview toolbar', () => {
 
   it('separates the groups of the toolbar with rules that are not read out', () => {
     const { root } = mount(EMPTY);
-    const tools = root.querySelector('.preview-tools');
-    expect(
-      [...(tools?.children ?? [])].map(
+    const classes = (of: string) =>
+      [...(root.querySelector(of)?.children ?? [])].map(
         (child) => child.className || child.tagName,
-      ),
-    ).toStrictEqual([
+      );
+    expect(classes('.preview-tools')).toStrictEqual([
+      'preview-controls',
+      'preview-nav',
+      'preview-balance',
+    ]);
+    expect(classes('.preview-controls')).toStrictEqual([
       'panel-toggle btn-icon',
       'tool-separator',
       'preview-width',
       'btn-icon',
       'tool-separator',
-      'btn-icon',
       'preview-clicks',
     ]);
+    expect(classes('.preview-nav')).toStrictEqual(['btn-icon', 'btn-icon']);
+    expect(
+      root.querySelector('.preview-balance')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     for (const rule of root.querySelectorAll('.tool-separator'))
       expect(rule.getAttribute('aria-hidden')).toBe('true');
   });
@@ -492,7 +511,7 @@ describe('the preview toolbar', () => {
     expect(fit.hasAttribute('title')).toBe(false);
     expect(
       [...root.querySelectorAll('button')].map((item) => item.textContent),
-    ).toStrictEqual(['Hide panel', 'Fit', 'Reload preview']);
+    ).toStrictEqual(['Hide panel', 'Fit', 'Previous page', 'Reload preview']);
   });
 
   it('starts from the settings the browser kept', () => {
@@ -655,19 +674,6 @@ describe('the preview toolbar', () => {
     vi.stubGlobal('ResizeObserver', undefined);
     const bare = mount(EMPTY);
     expect(iframeOf(bare.root).style.width).toBe('1024px');
-  });
-
-  it('shows the page path as a chip, with its name for assistive technology, and none without a path', () => {
-    const { root } = mount({ ...EMPTY, path: '/blog/post-1' });
-    const chip = root.querySelector('.preview-tools .crumb-page');
-    expect(chip?.textContent).toBe('/blog/post-1');
-    expect(chip?.closest('.preview-page')?.getAttribute('title')).toBe(
-      '/blog/post-1',
-    );
-    expect(root.querySelector('.preview-page')?.textContent).toBe(
-      'Page /blog/post-1',
-    );
-    expect(mount(EMPTY).root.querySelector('.preview-page')).toBeNull();
   });
 
   it('puts the status messages on a line under the toolbar, and no line when there are none', () => {
@@ -1087,5 +1093,189 @@ describe('Frame, the wait while the site opens', () => {
     expect(
       root.querySelector('.preview-status [role="status"]')?.textContent,
     ).toBe(en.nodeStarting);
+  });
+});
+
+describe('keepPlaceShown', () => {
+  /** A pane 400 wide, scrolled to 100: it shows the stage from 100 to 500, and a place needs 64 of room on both sides. */
+  const paneAt = (x: number): number => {
+    const stage = document.createElement('div');
+    Object.defineProperty(stage, 'clientWidth', { value: 400 });
+    stage.scrollLeft = 100;
+    // The place as the stage has it: its 5 px of room come before the page.
+    keepPlaceShown(stage, x - 5);
+    return stage.scrollLeft;
+  };
+
+  it.each([164, 300, 436])(
+    'leaves the pane alone for a place well shown at %i',
+    (at) => {
+      expect(paneAt(at)).toBe(100);
+    },
+  );
+
+  it.each([
+    [163, -37],
+    [437, 237],
+    [900, 700],
+  ])('brings the place at %i to the middle', (at, scrolled) => {
+    // A browser holds a place left of the middle at 0; this environment keeps the number as set.
+    expect(paneAt(at)).toBe(scrolled);
+  });
+});
+
+describe('the address above the preview', () => {
+  const parts = [
+    { name: 'Home', page: '/', current: false },
+    { name: 'blog', page: '/blog', current: false },
+    { name: 'page', current: false },
+    { name: '2', current: true },
+  ];
+  const addressOf = (root: HTMLElement) => {
+    const nav = root.querySelector('nav.page-trail');
+    if (nav === null) throw new Error('no address');
+    return nav;
+  };
+
+  it('is a named navigation with the path as its title, after the back arrow and Reload', () => {
+    const { root } = mount(
+      { ...EMPTY, path: '/blog/page/2' },
+      { address: { parts, onPage: vi.fn() } },
+    );
+    const nav = addressOf(root);
+    expect(nav.getAttribute('aria-label')).toBe('Page');
+    expect(nav.getAttribute('title')).toBe('/blog/page/2');
+    expect(nav.parentElement?.className).toBe('preview-nav');
+    expect(nav.previousElementSibling?.textContent).toBe('Reload preview');
+    expect(nav.textContent).toBe('Home/blog/page/2');
+  });
+
+  it('keeps the first part, the parts between and the last part apart, with separators that are not read out', () => {
+    const { root } = mount(EMPTY, { address: { parts, onPage: vi.fn() } });
+    expect(
+      [...addressOf(root).children].map((child) => [
+        child.className,
+        child.textContent,
+      ]),
+    ).toStrictEqual([
+      ['trail-first', 'Home'],
+      ['trail-middle', '/blog/page'],
+      ['trail-last', '/2'],
+    ]);
+    const separators = root.querySelectorAll('.trail-separator');
+    expect(separators).toHaveLength(3);
+    for (const separator of separators)
+      expect(separator.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('makes a button of each part with a page, plain words of the rest, and marks the page on screen', () => {
+    const { root } = mount(EMPTY, { address: { parts, onPage: vi.fn() } });
+    const words = [
+      ...addressOf(root).querySelectorAll(
+        ':is(button, span):not(.trail-separator):not([class*="trail-first"], [class*="trail-middle"], [class*="trail-last"])',
+      ),
+    ];
+    expect(
+      words.map((word) => [
+        word.tagName,
+        word.className,
+        word.getAttribute('aria-current'),
+        word.textContent,
+      ]),
+    ).toStrictEqual([
+      ['BUTTON', 'trail-link', null, 'Home'],
+      ['BUTTON', 'trail-link', null, 'blog'],
+      ['SPAN', 'trail-text', null, 'page'],
+      ['SPAN', 'trail-current', 'page', '2'],
+    ]);
+  });
+
+  it('shows the home page as its one part, current', () => {
+    const { root } = mount(EMPTY, {
+      address: { parts: [{ name: 'Home', current: true }], onPage: vi.fn() },
+    });
+    expect(addressOf(root).children).toHaveLength(1);
+    expect(root.querySelector('.trail-current')?.textContent).toBe('Home');
+    expect(root.querySelector('.trail-separator')).toBeNull();
+  });
+
+  it('asks for the page of a link, and not while the node is away', () => {
+    const onPage = vi.fn();
+    const { root } = mount(EMPTY, { address: { parts, onPage } });
+    buttonNamed(root, 'blog').click();
+    expect(onPage.mock.calls).toStrictEqual([['/blog']]);
+    expect(buttonNamed(root, 'blog').hasAttribute('aria-disabled')).toBe(false);
+    const away = mount(
+      { ...EMPTY, frameText: 'The preview node is starting.' },
+      { address: { parts, onPage } },
+    );
+    const link = buttonNamed(away.root, 'blog');
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    link.click();
+    expect(onPage).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the keyboard', true, [[{ block: 'nearest', inline: 'nearest' }]]],
+    ['a press of the pointer', false, []],
+  ])(
+    'brings a link whole into view when %s gives it the focus',
+    (_name, keyboard, calls) => {
+      const { root } = mount(EMPTY, { address: { parts, onPage: vi.fn() } });
+      const link = buttonNamed(root, 'blog');
+      const scroll = vi.fn();
+      link.scrollIntoView = scroll;
+      link.matches = ((selector: string) =>
+        keyboard && selector === ':focus-visible') as typeof link.matches;
+      link.dispatchEvent(new FocusEvent('focus'));
+      expect(scroll.mock.calls).toStrictEqual(calls);
+    },
+  );
+
+  it('draws no address before the first page', () => {
+    expect(mount(EMPTY).root.querySelector('.page-trail')).toBeNull();
+  });
+
+  const back = (view: ShellView) => {
+    const { root, shell } = mount(view);
+    const button = buttonNamed(root, 'Previous page');
+    button.click();
+    return [
+      button.getAttribute('aria-disabled'),
+      vi.mocked(shell.back).mock.calls.length,
+      button.getAttribute('data-tip'),
+    ];
+  };
+  const history = { trail: ['/', '/faq'], seen: ['/', '/faq'] };
+
+  it('has a back arrow that asks the shell for the page before', () => {
+    expect(back({ ...EMPTY, path: '/faq', history })).toStrictEqual([
+      null,
+      1,
+      'Previous page',
+    ]);
+  });
+
+  it.each<[string, ShellView]>([
+    ['no page has been shown', EMPTY],
+    [
+      'the page on screen is the only one',
+      { ...EMPTY, path: '/', history: { trail: ['/'], seen: ['/'] } },
+    ],
+    [
+      'the node is away',
+      { ...EMPTY, path: '/faq', history, frameText: 'Starting.' },
+    ],
+  ])('greys the back arrow out when %s', (_name, view) => {
+    expect(back(view)).toStrictEqual(['true', 0, 'Previous page']);
+  });
+
+  it('keeps the back arrow on an address with no page, when a page was shown before it', () => {
+    const view = {
+      ...EMPTY,
+      path: '/nothing',
+      history: { trail: ['/'], seen: ['/'] },
+    };
+    expect(back(view)[0]).toBeNull();
   });
 });

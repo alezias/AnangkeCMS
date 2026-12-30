@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ownPagePathOf,
-  type PageMemory,
-  pageMemoryOf,
-  switchNamesOf,
-} from './page-switch.ts';
+import { ownPagePathOf, type PageMemory, pageMemoryOf } from './page-memory.ts';
 
-const news = { path: '/news', own: 'pages/news' };
+const news = '/news';
 const open = { key: 'blog/sleep', opened: 1 };
 const again = { key: 'blog/sleep', opened: 2 };
 
@@ -54,16 +49,9 @@ describe('pageMemoryOf', () => {
     );
   });
 
-  it('takes the page that was left for an open that moved the preview', () => {
-    const shown = { path: '/blog/sleep', own: 'blog/sleep' };
-    expect(pageMemoryOf(undefined, open, shown, '/blog/sleep', news)).toEqual(
-      held(news),
-    );
-  });
-
   it('takes it again for another document', () => {
     const other = { key: 'blog/tea', opened: 2 };
-    const shown = { path: '/blog/sleep', own: 'blog/sleep' };
+    const shown = '/blog/sleep';
     expect(pageMemoryOf(held(news), other, shown, '/blog/tea')).toEqual({
       key: 'blog/tea',
       opened: 2,
@@ -74,9 +62,9 @@ describe('pageMemoryOf', () => {
   it.each(['/news', '/news/', '/blog/sleep', '/blog/sleep?x=1'])(
     'keeps it while the preview is at %s',
     (path) => {
-      expect(
-        pageMemoryOf(held(news), open, { path, own: undefined }, '/blog/sleep'),
-      ).toEqual(held(news));
+      expect(pageMemoryOf(held(news), open, path, '/blog/sleep')).toEqual(
+        held(news),
+      );
     },
   );
 
@@ -95,63 +83,19 @@ describe('pageMemoryOf', () => {
   it.each([['/blog/sleep'], [undefined]])(
     'forgets it on a third page (own page %s)',
     (ownPath) => {
-      expect(
-        pageMemoryOf(
-          held(news),
-          open,
-          { path: '/about', own: undefined },
-          ownPath,
-        ),
-      ).toEqual(held(undefined));
+      expect(pageMemoryOf(held(news), open, '/about', ownPath)).toEqual(
+        held(undefined),
+      );
     },
   );
 
   it('does not take the third page until the document is opened again', () => {
-    const about = { path: '/about', own: undefined };
+    const about = '/about';
     expect(pageMemoryOf(held(undefined), open, about, '/blog/sleep')).toEqual(
       held(undefined),
     );
     expect(pageMemoryOf(held(undefined), again, about, '/blog/sleep')).toEqual(
       held(about, 2),
     );
-  });
-});
-
-describe('switchNamesOf', () => {
-  const names = (table: Record<string, string>) => (key: string) =>
-    Object.hasOwn(table, key) ? table[key] : undefined;
-  const own = { path: '/blog/sleep', own: 'blog/sleep' };
-
-  it('names each page by its document', () => {
-    expect(
-      switchNamesOf(
-        news,
-        own,
-        names({ 'pages/news': 'Latest news', 'blog/sleep': 'Sleep better' }),
-        'Home',
-      ),
-    ).toEqual(['Latest news', 'Sleep better']);
-  });
-
-  it('names the home page, and a page with no title by its address', () => {
-    expect(
-      switchNamesOf(
-        { path: '/', own: undefined },
-        own,
-        () => undefined,
-        'Home',
-      ),
-    ).toEqual(['Home', '/blog/sleep']);
-  });
-
-  it('shows both addresses for two equal names', () => {
-    expect(
-      switchNamesOf(
-        { path: '/news/', own: 'pages/news' },
-        own,
-        () => 'News',
-        'Home',
-      ),
-    ).toEqual(['/news', '/blog/sleep']);
   });
 });

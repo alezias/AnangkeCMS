@@ -328,8 +328,14 @@ describe('a click in a part', () => {
       contextOf([one(), other()], context),
     );
 
+  it('says of its empty space that nothing was aimed at', async () => {
+    await expect(
+      clicked('Blue boat 12', { target: 'other' }),
+    ).resolves.toStrictEqual([{ ...part, shut: true }]);
+  });
+
   it.each([
-    ['empty space', 'Blue boat 12', { target: 'other' as const }],
+    ['a price with no field', '14 EUR', {}],
     ['a picture', 'Blue boat', { target: 'image' as const }],
     ['a sign', '→', {}],
     ['a text that no field holds', 'Read more', {}],
@@ -373,6 +379,123 @@ describe('a click in a part', () => {
       ),
     ).resolves.toStrictEqual([part]);
     expect(tied).not.toHaveBeenCalled();
+  });
+
+  describe('the words of a link or a button', () => {
+    it.each([
+      ['a text that no field holds', 'Read more'],
+      ['a text that only part of another field holds', 'Opening'],
+      ['a text that is in no document', 'Leave a comment'],
+    ])('says nothing for %s', async (_, words) => {
+      const tied = vi.fn();
+      await expect(
+        clicked(words, { whole: true }, { tied }),
+      ).resolves.toStrictEqual([]);
+      expect(tied).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a number in them', 'Read 5 more'],
+      ['a date', 'Opened 12 March'],
+    ])('keeps the part for %s', async (_, words) => {
+      await expect(clicked(words, { whole: true })).resolves.toStrictEqual([
+        part,
+      ]);
+    });
+
+    it('keeps the part for a click with no words, as a mark names a part', async () => {
+      await expect(clicked('', { whole: true })).resolves.toStrictEqual([part]);
+    });
+
+    it('opens the field of the part that holds the words', async () => {
+      await expect(
+        clicked('Blue boat', { whole: true }),
+      ).resolves.toStrictEqual([
+        { document: 'pages/one', path: ['rows', 1, 'title'] },
+      ]);
+    });
+
+    it('opens a field elsewhere that is the whole text', async () => {
+      await expect(
+        clicked('Opening hours', { whole: true }),
+      ).resolves.toStrictEqual([{ document: 'pages/two', path: ['title'] }]);
+    });
+
+    it('says nothing, rather than the part, for a field elsewhere that the page shows in its place', async () => {
+      const shown = probe({ 'pages/two': { body: ['title'] } }, false);
+      await expect(
+        clicked('Opening hours', { whole: true }, { shown }),
+      ).resolves.toStrictEqual([]);
+    });
+
+    it.each([
+      ['an ellipsis mark', 'Blue boa…'],
+      ['three dots', 'Blue boa...'],
+      ['a cut in the middle of a word', 'Blue bo…'],
+    ])(
+      'opens the field of the part that starts with the words a site cut short, with %s',
+      async (_, words) => {
+        await expect(clicked(words, { whole: true })).resolves.toStrictEqual([
+          { document: 'pages/one', path: ['rows', 1, 'title'] },
+        ]);
+      },
+    );
+
+    it.each([
+      ['the ending alone', 'Read more…'],
+      ['a start in the middle of a field', 'boat…'],
+      ['a start that a field of another document holds', 'Opening…'],
+    ])(
+      'says nothing for %s, which no field of the part starts with',
+      async (_, words) => {
+        const tied = vi.fn();
+        await expect(
+          targetsOfClick(
+            { ...part, text: words, target: 'text', whole: true },
+            contextOf([one(), other()], { tied }),
+          ),
+        ).resolves.toStrictEqual([]);
+        expect(tied).not.toHaveBeenCalled();
+      },
+    );
+
+    it('tells of a tie among the documents, and opens nothing', async () => {
+      const tied = vi.fn();
+      const documents = [
+        one(),
+        other(),
+        page({ title: 'Opening hours', rows: [], tags: [] }, 'pages/three'),
+      ];
+      await expect(
+        targetsOfClick(
+          { ...part, text: 'Opening hours', target: 'text', whole: true },
+          contextOf(documents, { tied }),
+        ),
+      ).resolves.toStrictEqual([]);
+      expect(tied).toHaveBeenCalledOnce();
+    });
+
+    it('says nothing, and tells of no tie, when two other fields only contain the words', async () => {
+      const tied = vi.fn();
+      const documents = [
+        one(),
+        page(
+          { title: 'Read more about boats', rows: [], tags: [] },
+          'pages/two',
+        ),
+        page(
+          { title: 'Read more about tides', rows: [], tags: [] },
+          'pages/three',
+        ),
+      ];
+      await expect(
+        targetsOfClick(
+          { ...part, text: 'Read more', target: 'text', whole: true },
+          contextOf(documents, { tied }),
+        ),
+      ).resolves.toStrictEqual([]);
+      expect(tied).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

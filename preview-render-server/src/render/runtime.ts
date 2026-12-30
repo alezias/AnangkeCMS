@@ -83,5 +83,6 @@ export const deps: AddressDeps = {
   probeSetup: () => ({
     buildTimeFields: readManifest<BuildTimeFields>('build-time.json') ?? {},
     clientRead: readManifest<string[]>(CLIENT_DATA_FILE) ?? [],
+    base: urlRules.base,
   }),
 };

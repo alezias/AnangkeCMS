@@ -86,7 +86,7 @@ iframe. We skip all of that.
               │     · wraps region components in                   │
               │       <div data-preview-region>                    │
               │     · adds the bridge script to every page         │
-              │     · virtual module: pages, every image under     │
+              │     · virtual module: pages, the images under      │
               │       src/, the CMS schemas, the site's config     │
               │     · scans the site for data files that build     │
               │       code reads (D1)                              │
@@ -202,6 +202,11 @@ stages media.
 - **Morph, not `innerHTML`.** idiomorph keeps unchanged nodes, which gives
   block-level stability without block regions: focus, scroll and hydrated
   widgets survive where the markup is unchanged.
+- **`noscript`.** The render route cuts each one from the HTML it answers
+  (`stripNoscripts`), since `DOMParser` has scripting off and would make
+  elements of what it holds: styles that apply, images and frames that load, a
+  refresh that leaves the page. A morph leaves the live page's own where they
+  are, as loaded.
 - **Hydrated components and inline scripts** follow the rules in D6. Component
   scripts do not run again on swapped HTML (see "Known limits").
 
@@ -214,19 +219,19 @@ editor and the render route's answers all use it.
 | Direction | Message |
 |---|---|
 | page → editor | `{ type: 'preview:ready', path, protocol }` |
-| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page, which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
+| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page (in the editor's frame, only when [its render finds no page either](#pages-the-build-has-not-seen)), which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
 | page → editor | `{ type: 'preview:failed', path, message? }` sent by the node's own 500 page: the page threw while it was loaded, so no bridge announces itself. A browser's `GET` whose answer is a 500 with no body (what Astro answers when a page rendered on demand throws and the site has no 500 page) gets this page, which is empty inside a frame and shows `Internal Server Error` outside one. A streamed answer that breaks off with an error (a component of such a page that throws while the page streams) is ended with this page while its socket is open and it sets no Content-Length or Content-Encoding, after the text it had already written, which stays in front of it. Any other error, or one that is not an Error, is passed on to the socket as it is. A 500 with a body, such as the site's own error page, and any other request go out as they are. `message` is the first line of the error, passed through `safeErrorLine`; a middleware that the integration adds to the preview build (`render-error-middleware.ts`) notes the error for the front server, and there is no `message` when the error did not pass through it. Added within protocol 4: an editor that does not know it ignores it |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId?, added? }`. `added` lists the items added since the last save |
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs, placeholders?, collections?, draftId?, own?, named? }`. `own` is the page's own document, `{ document, rule }`, when a rule finds exactly one; `named` lists the entries read by name during the render (what `getStaticPaths` read is not in it). `own` and `named` are absent from a bundle built before them |
 | page → editor | `{ type: 'preview:error', path, status, message, errors?, draftId? }` |
 | editor → page | `{ type: 'preview:edit-clicks', on }` turns click to field on and off (off at each page load) |
-| page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset?, href?, mark?, near?, others? }` a click on an element, with the field or the part it maps to when known. `href` is the address of the link the click is on, as the page wrote it, when there is one. `mark` is the [`data-cms`](own-site.md#marks-for-what-a-click-cannot-find-data-cms) of the clicked element or of the nearest one around it, read at the click, when there is one. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other` (also for a click on the empty space of a part), and `offset` is the character position in `text`. `text` is the clicked element's text, cut at 200 characters, or for a click on a block of a body the whole text of that block. A `mark` that has nothing to add to the answer is left out: the answer stands inside the marked element, or the mark names the page's own document as a whole. A click that resolved a field also carries `near`, what stands around the clicked element in other documents, closest first and one entry for each: `{ document, path }`, the start that the located fields there have in common, or `{ mark }`, a `data-cms` mark of a field or section. `others` holds the same for the other elements that show the clicked document. The editor uses them to tell which of several places that hold that document was clicked |
+| page → editor | `{ type: 'preview:click', document?, path?, text, tag, x, y, target, offset?, href?, mark?, whole?, near?, others? }` a click on an element, with the field or the part it maps to when known. `href` is the address of the link the click is on, as the page wrote it, when there is one. `mark` is the [`data-cms`](own-site.md#marks-for-what-a-click-cannot-find-data-cms) of the clicked element or of the nearest one around it, read at the click, when there is one. `x` and `y` are the point in the frame's viewport, `target` is `text`, `image` or `other` (also for a click on the empty space of a part), and `offset` is the character position in `text`. `text` is the clicked element's text, cut at 200 characters, or for a click on a block of a body the whole text of that block. `whole` is `true` when `text` is the whole text of the link or button the click is on, and it is left out for any other click and from a bundle built before it existed: the editor then reads the words as a site's own only with it. A `mark` that has nothing to add to the answer is left out: the answer stands inside the marked element, or the mark names the page's own document as a whole. A click that resolved a field also carries `near`, what stands around the clicked element in other documents, closest first and one entry for each (of the documents first met at one element: a `data-cms` mark, then a card, then the page's own document, then the rest; the editor relies on this order), each entry being `{ document, path }`, the start that the located fields there have in common, or `{ mark }`, a `data-cms` mark of a field or section. A document that the page draws as a card (one of several of its collection side by side, with a place of its own) is named only from an element that holds it and none of its siblings: a click outside every card is about none of them. `others` holds the same for the other elements that show the clicked document. The editor uses them to tell which of several places that hold that document was clicked |
 | editor → page | `{ type: 'preview:scroll-to', requestId, document, path, ifAway? }` scrolls what the page map answers for a field, list item or group into view. With `ifAway` the page stays while any part of what the outline goes round is in view |
 | page → editor | `{ type: 'preview:scroll-result', requestId, found, size? }` where `found` is `yes`, `hidden` (the page has the field and nobody can see it now) or `no`. `size` comes with `hidden` when another width of the page may show the field |
 | page → editor | `{ type: 'preview:shown', path, documents, complete, options?, draftId? }` the fields a probe render located on the page. Each document lists `body`, `head` and `allocated`, and may list `skipped` and `landmarks`. The document named by the last `preview:fields` also lists `own`, `parts` and `unsure`: the page map's answers for all its fields |
 | editor → page | `{ type: 'preview:fields', document }` asks what the page map answers for the fields of the document open in the form. The page answers with a `preview:shown`, now and after each later probe |
 | editor → page | `{ type: 'preview:highlight', kind, document?, path?, from?, draftId?, tag?, hidden?, chosen? }` marks a field (`editing`, with the text of its `tag`, the word `hidden` for a field that nobody sees now, and, for a field that names a document, its key in `chosen`) or a moved list item (`moved`), or clears the field's mark (`none`) |
-| page → editor | `{ type: 'preview:hover', document, path, text?, target?, mark? }` a mouse pointer rests on a field or a part whose position is known. It carries the payload of `preview:click`: the editor reads these fields and ignores the others |
+| page → editor | `{ type: 'preview:hover', document, path, text?, target?, mark?, whole? }` a mouse pointer rests on a field or a part whose position is known. It carries the payload of `preview:click`: the editor reads these fields and ignores the others |
 | editor → page | `{ type: 'preview:hover-name', document, path, name }` the name of that field, to draw with its box |
 | editor → page | `{ type: 'preview:probe-options', options }` what an earlier probe of this page ended with. It never starts a probe |
 | page → editor | `{ type: 'preview:key', key, mod, shift, alt }` a shortcut typed inside the frame: Ctrl or Command (`mod`) with S or a backslash, without Alt or Shift |
@@ -243,13 +248,15 @@ A `preview:highlight` of kind `editing` outlines the element of the field being 
 - **No place, or a place that is not sure** (`page`): no box. The `tag` stands alone on the top left corner of the view, fixed so that it stays there while the page scrolls (`corner` in `outline.ts`).
 
 A tag is a line of text on the top left corner of the box, above it, or inside its corner when no room is left above, where it stays in view while the top of the box is scrolled away. The editor sends one for every field and the page decides whether to draw it; it is hidden from assistive technology. The tag on the corner is shown only when the page reads the field's document, and a new field shows it once a probe has answered for the last render with none due, so it never shows in the corner first and then moves to an element. A tag that is shown keeps its place through a change of its value, such as a switch turned on or off, and takes the new text. It has no box, line, icon or scroll. A tag that would run out of the right side of the view moves left. It follows the value as it is typed, and a highlight of the same field keeps the box's state, so the flash still comes once. The answer is read again a moment (0.2 s) after the page's width changes, a script of the page changes it or a transition ends, once for a run of changes, so an accordion that opens turns the broken line into a solid one. A field that was found keeps its outline through a render that leaves it without evidence, until the next probe answers. The outline is a single `<avc-outline>` box after `body`, fixed and transparent to clicks: nothing in the site's markup changes and nothing moves. Its line is 3 px orange with a 1 px dark edge outside it; a broken line is orange dashes with see-through gaps and the same edge. It follows the element through scrolls, resizes and patches, is cut to the scroll containers and clipping ancestors around the element, and flashes when a render changes the element's content and the last change was at least 1.5 s before, so typing flashes once, at its start. A probe's new positions never flash it, and a visitor who prefers reduced motion gets no flash. It is drawn by `src/client/outline.ts`, which the bridge loads on the first highlight that draws one (its size budget is in [quality tooling](development/quality-tooling.md)); a load that fails is asked for again at the next. 
+**A Markdown body** is one box, from its first block to its last, with the tag on its corner. The blocks are the ones a click opens the body from, by the same rule, and the box goes round their own boxes, not their container's, which can hold the title. In a body of more than one block, only a block that shows something new flashes, by itself: one that was added does not make the ones it pushes down flash, one that only moved does not flash, and nothing flashes when a block is removed. A `preview:scroll-to` with `ifAway` moves nothing while any part of the body is in view, and else goes to its first block. The box under a resting pointer stays on the block under the pointer, also inside the body being edited.
+
 A field that names another document, such as a `reference()` field, holds a code the page never shows. The page map puts it where the page shows that document, in the part of the page the field is in, or on that part itself, with the tag, when the document is not shown there: the preview does not go to another part to find it. The editor also sends the document's key as `chosen`. After a change of the choice the outline stays until the positions of the new render are known, then goes to the new place, and the page moves only when that place is out of view; a `preview:scroll-to` with `ifAway` that arrives before them is answered `yes` and moves nothing.
 
 A `preview:highlight` of kind `moved` follows a list item the editor moved from `from` to `path`, and names in `draftId` the draft that applies the move. Once a render with that draft, or a newer one, is applied, the bridge scrolls the item into view as `preview:scroll-to` does and shows a tint with an arrow on it for 1.5 s: the arrow points up when the item went to a lower index, and down when it went to a higher one. It is an `<avc-moved>` element after `body`, drawn by the same chunk as the outline, and it leaves the field's outline as it is. The positions of the last probe say which places the two items had, so the tint does not wait for the next probe; the next probe moves it if the item stands elsewhere. An item with no field of its own on the page, such as a reference, has the places that the [page map](#the-page-map) gave the list's items before the render, and several presses in a row keep them. When the positions were lost before the move, as right after another change of a list, its tint waits for the next probe rather than land on another item. The mark of an added item takes such a place from the page map too. A render that fails, or a page that reloads instead of being patched, drops the move. An item with no element of its own gets no tint, and a navigation removes a tint that still runs. For a visitor who prefers reduced motion the tint does not fade: it stays as it is, then goes.
 
 **The box under a resting pointer.** While edit clicks are on, a mouse pointer that rests for 100 ms on the page sends `preview:hover` for the field a click there would open, at each rest, also on the same element (a link that covers a card is one target for all its fields), and the editor answers `preview:hover-name`. The bridge then draws a teal box round the element, with the name on its top left corner, so both show together. The answer draws only while the pointer has not moved since the question. A box that shows stays through a rest on the same element. Only a known position counts: where a click would search for its text, nothing is sent, or the editor gives no answer. On the empty space of a part the box goes round the part, with its name ("Section: Our boats"). On a text of a part that no field is known to show, the name of the part shows unless a field of the part holds that text. A text that is a field of another place is not looked for there, so such a click can open more than the name says. The editor looks the name up and does nothing else: it opens nothing and moves nothing. It reads the one document the message names, only when the page reads it, and keeps it as a click does; a read that fails gets no answer, and no other document is searched. There is no answer in Browse, or for the field being edited. The box goes at once when the pointer leaves its element or the page, on a press, a key or a scroll, at a new render or page, and when edit clicks turn off; it is not drawn over the flash of a change or while the tint of a moved block shows. Touch and pen get no box: the module that draws loads at the first movement of a mouse.
 
-`added` of a `preview:draft` lists `{ document, path, tag?, mark?, go? }`: an item added since the last save, the text of its tag, and `mark` `open` (outline) or `line` (the preview's copy leaves it out, and `path` is the one it would take). Once the render with that draft is applied and its positions are known, the bridge marks each item that the page shows: the smallest element that holds its located fields, or a line after the item before it, else before the item after it. The marks are `<avc-new>` elements after `body`, with an `<avc-tag>`. An item is also tinted as `go` brings it into view, and when it was a `line` before: the `<avc-moved>` of a moved list item without its arrow, with the same colour, fade and behaviour under reduced motion. It is not drawn again by a later draft, and not while edit clicks are off. The marks stay until a later draft, and go while positions are being read again. They show only while edit clicks are on; `go` scrolls either way. `go` is a number that is new for each item to bring into view; the bridge scrolls to it once. An item with no located field gets no mark. When the nearest box round its fields also holds the item beside it, the children of that box that show this item and not that one are its own: the first takes the mark, the tint and the scroll, and a line goes after the last of the item before it, or before the first of the item after it. With no such child the item gets no mark: a box round the whole list would mark nothing. A line with no such place shows its tag on the corner of the view. A field of an item that has a line is not on the page, so it gets no box and no tag, and a `preview:scroll-to` for it is answered `no`: the line is its only mark. When an item of the page stands at that place in the list, the path is that item's, and it is marked and scrolled to as any other.
+`added` of a `preview:draft` lists `{ document, path, tag?, mark?, go? }`: an item added since the last save, the text of its tag, and `mark` `open` (a light tint over the item until the next draft without it, with its tag while something is to fill in) or `line` (the preview's copy leaves it out, and `path` is the one it would take). Once the render with that draft is applied and its positions are known, the bridge marks each item that the page shows: the smallest element that holds its located fields, or a line after the item before it, else before the item after it. The marks are `<avc-new>` elements after `body`, with an `<avc-tag>`. An item is also tinted as `go` brings it into view, and when it was a `line` before: the `<avc-moved>` of a moved list item without its arrow, with the same colour, fade and behaviour under reduced motion, and the corners of the item; it fades into the light tint of an `open` item. It is not drawn again by a later draft, and not while edit clicks are off. The marks stay until a later draft, and go while positions are being read again. They show only while edit clicks are on; `go` scrolls either way. `go` is a number that is new for each item to bring into view; the bridge scrolls to it once. An item with no located field gets no mark. When the nearest box round its fields also holds the item beside it, the children of that box that show this item and not that one are its own: the first takes the mark, the tint and the scroll, and a line goes after the last of the item before it, or before the first of the item after it. With no such child the item gets no mark: a box round the whole list would mark nothing. A line with no such place shows its tag on the corner of the view. A field of an item that has a line is not on the page, so it gets no box and no tag, and a `preview:scroll-to` for it is answered `no`: the line is its only mark. When an item of the page stands at that place in the list, the path is that item's, and it is marked and scrolled to as any other.
 
 An element with no box of its own, such as the `display: contents` element around an island, is stood in for by the one element inside it that has a box. With none or several, the outline and a scroll go to the nearest ancestor with a box, never to `body`, and a moved item gets no tint.
 
@@ -261,7 +268,7 @@ Protocol 5 is fixed at the first release that ships it (`v0.1.0`): after that ta
 
 A **probe render** is a second render in which the overlay replaces each field it hands to the page by a short token, so the bridge can find the element that shows each field. That is how Show in preview and click to field locate a field without the site's markup knowing about the CMS. The fields of collections are capped at 5,000 tokens (`complete: false` when the cap is reached); JSON data files have a limit of their own. Entries get tokens in the order they are read, so two kinds of entry have up to 500 more past the cap: the one whose id the address shows, and the ones the page reads by name. The other entries past the cap have no positions, which is a known limit.
 
-The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own, which does not set `complete: false` when it is passed. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. The texts at the root of a file are named as well, because a named import (`import { title } from './site.json'`) reads them as plain values that the overlay does not see. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it.
+The strings of JSON data files (a menu, the site settings) get a token too, with the paths of the inferred field tree and a limit of 2,000 tokens of their own, which does not set `complete: false` when it is passed. The probe leaves alone, and names in `skipped`, the values that are not texts of the page: image paths, numbers and sizes, hex colors, the fields of `buildTimeFields`, and the fields past the limit. The image paths it also names with their values in `probe.pictures` (`{ base?, fields: [{ document, path, value }] }`), and the page finds each by address ([pictures by their address](#pictures-by-their-address)). It also names every field of a file whose values can reach the page without the probe: a file that a client script imports (`client-data.json`), or that a site module read while it loaded. The texts at the root of a file are named as well, because a named import (`import { title } from './site.json'`) reads them as plain values that the overlay does not see. Whether the page shows a skipped field is unknown unless it was located, so the editor never says that the page does not show it.
 
 Site code may compute with a value and fail on its token: a currency code, or a date. When the error of a probe quotes the token, the route leaves a field without a token, names it in `skipped`, and renders the probe again. It first leaves out only the field the error names, so that one bad value costs no other field its position. A place is a field's path with the items of a list taken as one, in the same collection or data file, such as the `icon` of every item of a list. Every field of a place is left out, and loses its position, when a second field of that place fails, and from the third new attempt on already at the first failure there, so that several bad places still fit. Fields that would not have failed by themselves then lose their positions too. The route renders again at most 5 times for one request, and starts no new attempt once 2 s have passed since the first one began. Each attempt numbers its tokens after those of the attempt before: a site that keeps a value from an earlier attempt then shows that attempt's token, which the answer lists for the same field, so the value keeps its position. An error that quotes such a token is not tried again. The log calls such a render a marker render, and says which field each new attempt leaves out, or whose place. An error that quotes no token is not tried again this way. A component that looks a value up in a table and reads from the result (`table[value].field`) gives such an error for a token, `Cannot read properties of undefined`: its page gets no positions from the render, apart from what the request with `json: false` below recovers when the value is in a data file, and so no field icons, notes or outline for the rest. The page still shows and edits. Write `table[value]?.field`, and only that field loses its position. All attempts share the probe's time limit in the bridge.
 
@@ -275,7 +282,7 @@ A probe starts when the browser is idle, or 100 ms after the render. The limit i
 
 A `preview:scroll-to` is held in the same way when its answer would be `no`, or when the paths of the document may name other items now. For the same reason, while a probe is due, the field of such a document is not looked for by the text it had: that text can be at another item by now. One click and one scroll are held at most, each for at most the probe's time limit (5 s). Every scroll request gets exactly one answer: one that a newer request replaces, that a click in the page overtakes, or that belongs to a page that is gone is answered `no`. A held click that is replaced, or whose page is gone, is dropped, and so is one held while edit-clicks is turned off.
 
-A position is a chain of child indexes from `body`. At each level the scripts, styles and links are counted after all the other elements: a patch leaves them where they are on the live page, while a render has them where the site writes them, such as right after the element of the component with the script.
+A position is a chain of child indexes from `body`. At each level the scripts, styles, links and `noscript`s are counted after all the other elements: a patch leaves them where they are on the live page, while a render has them where the site writes them, such as right after the element of the component with the script.
 
 A position is used only when the probe's page and the last render have the same elements on the way to it; otherwise the click is answered by its text. A string or a link also needs its element to show the field's value: the one in the unsaved changes, or, when that value is the same as when the probe ran, what the probe's page had there (so a value the site formats keeps its position until it is edited). A string value is a link only when all of it is a URL, a path or one Markdown link.
 
@@ -287,13 +294,16 @@ A click is looked up once, for the element it is aimed at. That is the element t
 
 A preview build sets `import.meta.env.CMS_PREVIEW` (to `true`), so a site can write its marks there only. The live build does not set it.
 
-A click on any block of a Markdown body (a paragraph, a list, a quote) resolves to that body, although only its first block has a token: the block belongs to the nearest body that starts at it or before it in the same container. The message carries the block's whole text and the position of the click in it. A click in the space between the blocks opens the body without a position, but not in the card of another document, where the space is for the card.
+A click on any block of a Markdown body (a paragraph, a list, a quote) resolves to that body, although only its first block and the line that ends it have a token: the block belongs to the nearest body that starts at it or before it in the same container. A body that starts with a quote starts at the whole quote. The message carries the block's whole text and the position of the click in it. A click in the space between the blocks opens the body without a position, but not in the card of another document, where the space is for the card.
+
+**The end of a body** has a mark: a second token at the end of its last plain line, which is no position of the body (no place that shows it, and no part of a comparison of its words). Every element from the first block to the block with the mark is the body's. When the body shows nothing after that block, nothing after it is: the site's author card or share links that follow in the same container are not part of the body. When it does (a code block, HTML, a table, a component, footnotes, or a picture or link alone come last), the elements after the mark follow the rule of a body without a mark. The mark is never put where it would change what a line is, also not inside a quote or a list: a rule, a link or footnote definition, the underline of a heading, a line of a fence, of HTML or of a table, or an MDX import, export or component line, blank lines inside such a block included. Nor on a line that holds only links, pictures or addresses: a plugin can make a figure or a player of such a paragraph, and would not with the mark behind it. A body with no line for it has no mark.
 
 Known limits of the positions:
 
 - A body has its positions from its first plain block on. When it starts with a code block or HTML, a click on those is answered by its text.
-- When a body starts with a quote, only the blocks of that quote resolve to the body.
-- The site's own elements after a body, in the same container, resolve to the body too. Links, buttons, forms, headers, footers, menus and `<main>` do not when they are in the container themselves; inside a wrapper element there they do.
+- Where a body has no mark, or shows something after the block of its mark, the site's own elements after it in the same container resolve to the body too, and are inside its outline. Links, buttons, forms, headers, footers, menus and `<main>` do not when they are in the container themselves; inside a wrapper element there they do.
+- What a plugin adds after a body that ends with its mark, as a sibling of its last block, is outside the body.
+- Where a plugin wraps the parts of a body in elements of its own (a `<section>` for each heading), the first and the last block are not siblings, so the mark says nothing: only the blocks beside the first one resolve to the body and are inside its outline.
 - After a structural change (a list item added or moved), or the first unsaved change of a document, no part stands for a field until the next probe; a scroll that needs one waits for it.
 - On a page that the markers put in another order (a sorted list), a text typed so far that is a part of a neighbour's ("Mi" beside "Mike") can outline the neighbour until the text differs.
 - A value that the site cuts short (an excerpt) has no position, and a number gets no token: a click on one names the part it stands in, and the editor looks for the text in that part first.
@@ -325,14 +335,25 @@ at 300 characters. Known limit: an unquoted path with a space,
 outside the site, temporary and home folders, keeps what follows the space. The log
 keeps the whole error.
 
+### Pictures by their address
+
+A picture path of a data file gets no token, so no site can break on one. The page finds its field by address instead (`src/client/page-pictures.ts`): an `<img>` or a `<source>` with that address in `src` or `srcset`, or a `<video>` with it as `poster`. The address is the value itself, or the value under the site's `base`, also as the `href` of Astro's `_image` endpoint, with URL escapes read on both sides. Every element of the page with the address counts, such as a logo in the header and in the footer. Of fields with the same value, the one whose part (the list item, group or file that holds it) shows something in the nearest element around the picture that shows any of their parts, no further out than the outermost `header`, `nav`, `main`, `aside` or `footer`, takes the picture; otherwise none does, and a click stays as it is for a place with no field. A picture that already has a field by its position keeps only that one. The field stays listed in `skipped`, and the page map answers for it like for any other.
+
+Known limits:
+
+- A path the site builds, hashes or rewrites (`/_astro/logo.x1y2.png`, another host, an added query, an image service other than `_image`) is not matched.
+- A CSS background picture, an SVG drawn into the page as code, a picture a script loads later from a `data-*` attribute and a link to the file have no place.
+- A path inside a value the form edits as JSON is not named, nor is a value longer than 2,000 characters (an inline image).
+- Another picture of the page with the same address counts for the field too, also when the site did not take it from the field.
+
 ### The page map
 
 The page map is one model of which element of the page stands for each document, group, list item and field (`src/client/page-map.ts`, over the tree of `page-nodes.ts` and the evidence of `page-evidence.ts`). It is read in both directions: from a field to its element, and from an element to what a click there is for. The outline, its tag, the scroll and the form's icons and marks follow the first direction, clicks and hovers the second (`page-hits.ts`).
 
 It is a pure function of the page and of one probe render. It is built again after a change of the page, but not after one of a `style` or a `class` alone, which a page can animate without end: whether an element is hidden is read each time the map is asked. It is built from all the evidence at once by five rules:
 
-1. **Evidence.** A position of the probe render that still shows its field, a text that moved and stands on the page once, and a `data-cms` mark. Only a text that an element showed, or the text of a link, is looked for elsewhere, never the text around an attribute. Each says how the value is present: as a `text` (also the `value` of a button or text input), as a `picture` (an image, or the address of a link), as a `label` (`alt`, `title`, `aria-label`, `placeholder`), or only as a `carrier` (a `data-*` attribute, a script, an address that contains it). A carrier proves that the page reads the value and gives its field no place; a click on an element that only carries values of one document, and holds nothing else of it, is for that document. A `<source>` stands for its picture or player.
-2. **Trust.** A mark is the site's own word and comes first: before the document that a marked field names, before a text or a picture, also outside the part the field is in, and an element marked for a node is always sure. A text or a picture comes before a label. A place in the card of another document comes after every place outside one, unless that document names this one: such a text speaks of the card first. For the page's own document, a place in the main part comes before one in a header, menu, aside or footer. A label beside a text of the same value does not stand for that text while nobody sees it: a hidden title answers with its own place, not with the picture that repeats it. A label on an element around the text does, such as the name of a button whose words are hidden.
+1. **Evidence.** A position of the probe render that still shows its field, a text that moved, a `data-cms` mark, and a [picture found by its address](#pictures-by-their-address). Only a text that an element showed, or the text of a link, is looked for elsewhere, never the text around an attribute. A position of a text that no longer holds is looked for on its own when another position of the same marker holds as a text (not only as a label or another attribute): the one element with the same tag name and the same landmark that shows what the field says now (the probe's text, or for a field edited since the probe its new value, since a text edit starts no new probe) that is not yet evidence of the field and where no text of a marker holds (none when there are two or more; an element whose child shows the same text does not count). This covers a template that compares a value, such as `status !== "open"`: in the marker render the value carries a marker, the comparison fails, and the block around one position has one element more or less than on the page. A field of which no position holds is looked for by its text alone, which must stand on the page once; an edited field is not looked for so, as another element can show its old text. Each says how the value is present: as a `text` (also the `value` of a button or text input), as a `picture` (an image, or the address of a link), as a `label` (`alt`, `title`, `aria-label`, `placeholder`), or only as a `carrier` (a `data-*` attribute, a script, an address that contains it). A carrier proves that the page reads the value and gives its field no place; a click on an element that only carries values of one document, and holds nothing else of it, is for that document. A `<source>` stands for its picture or player.
+2. **Trust.** A mark is the site's own word and comes first: before the document that a marked field names, before a text or a picture, also outside the part the field is in, and an element marked for a node is always sure. A text or a picture comes before a label. A place in the card of another document comes after every place outside one, unless that document names this one: such a text speaks of the card first. Of equals, a position that holds comes before a text found by searching for it, but not for the page's own document. For the page's own document, a place in the main part comes before one in a header, menu, aside or footer. A label beside a text of the same value does not stand for that text while nobody sees it: a hidden title answers with its own place, not with the picture that repeats it. A label on an element around the text does, such as the name of a button whose words are hidden.
 3. **Boundary.** An item with siblings on the page, in a list or among the documents of one collection, takes the largest element around what shows it that holds nothing of a sibling and nothing else of its own document. Documents of one collection are siblings when the page shows mostly the same fields of them, as cards do: at least half of the fields it shows of a document it shows of another one too. Settings files share a collection and are no siblings. Any other part takes the smallest element that holds its fields. A document of which the page shows only values of lists, such as a tag in an index, has no part. A list that shows one of its items stands where that item is, and for no other field. A place lies in the place of the part around it.
 4. **References.** `probe.references` lists the fields that name another document, `{ document, path, target }`. Such a field stands where that document stands, in the part of the page the field is in. The document counts wherever it stands on the page only for a field in no part of its own document (not for a card, which shows the one it names or none), and for a field whose part shows nothing of its own, when the document shows once. The list is absent when there is none, and from a bundle built before it. `probe.items` lists the list items whose data has an `id`, `{ document, path, id }`: a `data-cms` mark can name one as `[id=…]`, and the page finds its place in the list by that. Only lists that the schema describes are listed, not those inside a value edited as JSON.
 5. **One answer.** A field has exactly one answer, the first of these that holds: `own` (an element shows it), `later` (an element shows it, and nobody sees that element now), `near` (the nearest part around it stands for it), `page` (the page reads its document, or is about it, and has no place for it: the corner tag), `none` (the page has nothing of its document). A field found only in the head answers `page`.
@@ -536,8 +557,11 @@ the pages read. It is built once, when the node has nothing else to do.
 - `GET /__preview/addresses` answers the book: `state` (`building`, `complete`,
   or `unavailable` for a bundle built before it and for a node with no memory
   for it), `addresses` (`{ path, route, own? }`), `routes`
-  (`{ route, pages, samples }`, where a sample is `{ path, named }`) and `failed`
-  (the routes that could not be listed, whose addresses are missing).
+  (`{ route, pages, samples }`, where a sample is
+  `{ path, named, read?, shows?, partial? }`: the documents the page read, those
+  of them it shows, and `partial: true` when that look was not complete), `failed` (the routes
+  that could not be listed, whose addresses are missing) and `searched`
+  ([which page shows a document](#which-page-shows-a-document)).
 - `POST /__preview/addresses` takes a render's body and answers
   `{ addresses }`: where the documents of its drafts are shown. A new or renamed
   entry gets its address from the site's own `getStaticPaths`.
@@ -550,6 +574,44 @@ are rendered on demand), `/404`, `/500` and fallback routes are not listed; a
 fixed address with `prerender = false`, such as `/contact`, is listed. A document that the `param` rule finds at one address
 and `props` or `read` find at another is dropped from the first: the page of a
 tag is not every page with its id in the URL.
+
+#### Which page shows a document
+
+The sampled pages are rendered plain first, the pages of a fixed address before
+the others and `/` before them. Then, one page at a time in the same order, a
+page is rendered again with markers when it read a document that no address is
+about and no page is yet known to show; this stops when none is left. A page
+shows a document when one of its markers is in the `body`: in its text, in a
+placeholder, in the value of an input a person reads, or in the address of an
+image (`render/page-shows.ts`). `head`, `script`, `style`, `template`,
+`noscript`, comments, `href`, `alt`, `title` and `aria-label` do not count; a
+closed drawer and text for a screen reader do. An island with `client:only` has
+no HTML in the render, so a marker in its `props` counts. When the marker render
+of a page fails or runs out of markers, or gave no marker to a field of a
+document no page is yet known to show (a field build code reads, an image path
+in a JSON data file, a field left out so that the page renders), the page is
+rendered once more without markers and searched for the values of the documents
+it read. After a marker render that worked and did not run out, only the fields
+that got no marker are searched for (`only` in the body lists them by document):
+the markers already answered for the others. After one that failed or ran out,
+every value is. This render has no cap and leaves no text out. A value under 4
+characters is ignored, as it turns up by chance, and a value must stand on its
+own: with a letter or a digit right before or after it, it is a part of another
+word. The edge of an element counts as a break, and so does a letter of a script
+written with no spaces between words (Han, Hiragana, Katakana, Thai, Lao, Khmer,
+Myanmar). A known limit: many words of these scripts have under 4 characters, so
+such a value is not compared. Such a document that no page shows costs a second
+render of every sampled page that reads it.
+
+`shows` is absent on a sample that was not looked at. `partial` is there when the
+markers left values out and the render without markers then failed: what `shows`
+lists is shown, but a document it does not list may be shown too. `searched` is `true` once
+the search is over; until then, and in an `unavailable` book, a document with no
+page is one that is not known yet.
+
+For this the worker's render takes `shows: true` in its body (with `probe`, the
+markers; without it, the values, all of them or those that `only` lists), and each of these renders runs in a worker of
+its own unless the site keeps no state.
 
 The book never delays a render or a start. Its jobs run in a worker of their
 own, at the lowest process priority, during an editing session, once no render
@@ -586,8 +648,8 @@ set (each at least 32 characters, different from each other, with
 `PREVIEW_SITE`). With no secret the node refuses to start unless
 `PREVIEW_INSECURE=1`, so an unprotected preview is always a choice
 (`start:sample` uses it for local runs). `cms-server` mints the tokens
-(`GET /api/preview-url`, valid 60 s) and calls `/__preview/validate` and `/warm`
-with the bearer secret.
+(`GET /api/preview-url`, valid 60 s) and calls `/__preview/validate`, `/warm` and
+`/addresses` with the bearer secret.
 
 ### The bundle
 
@@ -608,7 +670,7 @@ What a preview build writes, and what `cms-server` and the node read:
    ├─ schema.json           the collections: loader, JSON Schema, read-only and fixed flags, body hint, visibility
    ├─ routes.json           the site's routes (the render route matches against it)
    │                          Pages injected by site integrations (`injectRoute`) render unsaved changes too: the build imports each one.
-   ├─ images.json           every image under src/: path and a hash of its bytes (D12)
+   ├─ images.json           the images imported from src/: path and a hash of its bytes (D12)
    ├─ client-data.json      the JSON data files that client scripts import;
    ├─ build-time.json       the fields that build code reads, per file (D1);
    │                          `cms-server`'s `auto` build check reads it
@@ -717,11 +779,25 @@ file system that ignores case. That affects the preview only, never what is save
 
 ## Images
 
-- **Images in the bundle.** The integration imports every image under `src/`.
+- **Images in the bundle.** The integration imports the images under `src/` of
+  each type that `image()` accepts: every JPEG, PNG, APNG, TIFF, WebP, GIF and
+  AVIF, and the SVGs whose file name a content entry or a data file holds. A
+  path to an SVG that no published content names shows as missing until the next
+  build, and a save refuses it. A file that Astro cannot measure (an SVG sprite
+  with no `viewBox`, a size in per cent, a broken file) is left out of the bundle
+  and of `images.json`, and the build log names it; an entry that names such a
+  file is refused on save, as the site's own build refuses it. The check uses
+  two functions of the site's Astro; where one is missing or does not work, every
+  file the build would import goes in, unchecked or only measured, and the build
+  log says so.
   An image path in the unsaved changes, `"../assets/x.png"`, is resolved against the folder of the file that
   holds the document (D5), looked up in that list and turned into
   `ImageMetadata`; `<Image>` then outputs `/_image?href=…` and the server
   resizes with `sharp`.
+- **SVG drawn as code.** A click on an SVG that the page draws by `<img src>` or
+  `<Image>` opens its field. One drawn into the page as a component
+  (`<Logo />`) has no address, so a click on it finds the block and not the
+  field. An SVG cannot be uploaded.
 - **Images that aren't in the bundle** (images saved since the build; the
   upload route is gone): the editor sends their `{ url, width, height, format }` in
   `media` (D12), and the render uses the URL as is, not resized.
@@ -754,7 +830,7 @@ The build reads the site's [`anangke.json`](own-site.md#settings-the-site-keeps-
 Astro runs. A problem that stops the build prints `SettingsError: anangke.json: <key> <reason>`. Its settings are merged
 under the preview site config's (`src/site-settings.ts`).
 
-A marked page that has no built page to compose (no built page of its route, or a render with no body) is not reloaded:
+A marked page that has nothing to compose with (no built page of its route, or a render with no body) is not reloaded:
 its render goes to the frame without a `mode`, and the frame patches it, as for an unmarked page. The reload guarantee
 is lost there, so a widget may not start until the next build.
 
@@ -762,7 +838,8 @@ For a marked page the render route answers with `mode`: `reload` when the frame 
 when it already shows this overlay. The node keeps the newest render per preview session, frame and path for 30 seconds
 (`src/reload/marks.ts`). The frame's GET of the page gets that render composed with the built page: the built
 `<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
-`Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`).
+`Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`);
+the same serves [pages the build has not seen](#pages-the-build-has-not-seen).
 
 The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of edits ends in one reload, then
 calls `location.reload()`. The browser keeps the scroll position on a reload. The frame's URL stays the page's URL.
@@ -771,6 +848,34 @@ The editor reads the same list from `GET /api/site` (as `reloadPaths`) and, on a
 last change before it sends unsaved changes: 1000 ms, against the usual 120 ms. A run of typing then ends in one reload
 instead of one per short pause, and the typing-latency measurement (which excludes reload pages) keeps the 120 ms
 pause in its 250 ms budget.
+
+## Pages the build has not seen
+
+The page of an entry created since the build has no file, though a render makes it. The front server fills it in, in the
+editor's frame only (a navigation with `Sec-Fetch-Dest: iframe` that no file and no route on demand answers):
+
+1. The frame gets an empty start: the `<head>` of a built page of the same route and a body with nothing but the bridge
+   (`startPage` in `src/reload/compose.ts`). The bridge announces itself, and the editor answers with its unsaved changes,
+   an empty set too.
+2. The frame's first render is answered with `mode: 'reload'`, as for a marked page, and the reload gets that render
+   composed with the built page. The page's scripts run once, with its own content. After that the page is patched like
+   any other, unless the site marks it. Each new load of the address starts again at 1.
+3. A render that finds no page (404) is answered with an empty page and `mode: 'reload'`. That load gets the 404 page, so
+   the editor says that there is no page at the address. Once the page has been shown, a 404 goes to the editor as it is.
+
+A browser tab gets the 404 page as before. Once the site is built again, the built file answers.
+
+Limits:
+
+- A route with no built page at all, such as that of a collection whose first entry is new, has no page to start from. Its
+  pages stay missing until the next build.
+- The `<head>`, the attributes of `<html>` and `<body>`, and the built scripts are those of the other page of the route. The
+  title and the meta tags that the new page writes replace its own; a tag that the new page leaves empty or does not write,
+  such as a canonical link, stays. A component that only the new page uses has no script or style there.
+- The other page is the first built one whose address the same route pattern matches first. Where two patterns match an
+  address, it may be of another route than the one that renders the page.
+- A second frame of the same session that opens the address makes the first one load the page once more on its next edit.
+- A browser that does not send `Sec-Fetch-Dest` gets the 404 page.
 
 ## What needs a rebuild
 
@@ -947,8 +1052,11 @@ The gates, thresholds and how to read them are in
 ## Known limits and next steps
 
 
-- **Unsaved changes aren't persisted.** They live only in the editor tab.
+- **Unsaved changes are not kept here.** The editor keeps them in the browser's `localStorage` and sends them with each render.
 - **Component scripts** don't run on swapped HTML (D6).
+- **A `noscript` inside a region** makes the region differ from every render, so
+  it is morphed at each one, also when the edit is elsewhere: what a site's script
+  added to that region is undone each time.
 - **MDX bodies** show the saved body in unsaved changes; the `mdx-body` limit says so
   (D11). A restricted renderer is not planned.
 - **Code fences in other languages** render as plain text until publish

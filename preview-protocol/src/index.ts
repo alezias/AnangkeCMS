@@ -67,6 +67,12 @@ export interface ProbeToken {
   kind: ProbeKind;
   /** A body that starts with a list: its first block is the list around its token, not the item or the paragraph. */
   list?: true;
+  /** A body that starts with a quote: its first block is the quote around its token, not the paragraph in it. */
+  quote?: true;
+  /** The mark at the end of a body, in its last line that can take one, beside the token of the field. It is no position of
+   *  the field. `last`: the body shows nothing after the block that holds it. `more`: it does (a code block, HTML, a table),
+   *  so only the blocks up to the mark are known to be the body's. */
+  end?: 'last' | 'more';
   /** A field of a Markdown frontmatter: the `data` its path starts with is no group of the document. */
   frontmatter?: true;
 }
@@ -83,6 +89,23 @@ export interface ProbeResult {
   references?: FieldReference[];
   /** The list items that have an `id`, which a `data-cms` mark can name them by. Absent when there is none. */
   items?: ListItemId[];
+  /** The fields of JSON data files that name a picture by its path. They get no token: the page finds one by its address.
+   *  Absent when there is none, and from a bundle built before it existed. */
+  pictures?: ProbePictures;
+}
+
+/** The picture paths of a probe, and what the page needs to compare them with its addresses. */
+export interface ProbePictures {
+  /** The site's `base`, when it is not at the root. */
+  base?: string;
+  fields: PictureField[];
+}
+
+/** A field whose value is the path of a picture. */
+export interface PictureField {
+  document: string;
+  path: FieldPath;
+  value: string;
 }
 
 /** A list item with an id of its own. */
@@ -210,10 +233,10 @@ export interface AddedItem {
   document: string;
   /** Its place in the sent documents; for one that is left out of them, the place it would take. */
   path: FieldPath;
-  /** The words of its tag. Without them nothing is drawn: the page only goes there. */
+  /** The words of its tag. An `open` item has one only while something is to fill in. */
   tag?: string | undefined;
-  /** `open`: something is to fill in, so it has a tint and an outline. `line`: it is left out, and a line stands where it
-   *  would go. Absent: the tag alone. */
+  /** `open`: added since the last save, so it has a light tint over it until the save, and its tag if it has one. `line`:
+   *  it is left out, and a line stands where it would go. Absent: the tag alone, or nothing but the page going there. */
   mark?: 'open' | 'line' | undefined;
   /** The number of the add that the page is to bring into view, once. */
   go?: number | undefined;
@@ -248,6 +271,8 @@ export interface HoverMessage {
   target?: ClickMessage['target'];
   /** The `data-cms` mark at the place, as in `preview:click`. */
   mark?: string;
+  /** As in `preview:click`: the text is the whole text of a link or a button. */
+  whole?: true;
 }
 
 /** editor -> page: scrolls the field of a document into view. */
@@ -349,6 +374,10 @@ export interface ClickMessage {
    *  unmarked click, and from a bundle built before it existed. With a mark of a whole document (no `#`), `path` is only
    *  of a field located below the marked element. */
   mark?: string;
+  /** Present, as `true`, when `text` is the whole text of a link or a button the click is on: words the site wrote, which
+   *  no field holds unless the editor's search finds one. Absent for any other click, and from a bundle built before it
+   *  existed; then the click is answered as it was before. */
+  whole?: true;
 }
 
 /** page -> editor: the answer to a `preview:scroll-to`. */
@@ -711,6 +740,7 @@ export function isPageMessage(data: unknown): data is PageMessage {
         isOneOf(data.target, ['text', 'image', 'other']) &&
         (data.href === undefined || typeof data.href === 'string') &&
         (data.mark === undefined || typeof data.mark === 'string') &&
+        isOneOf(data.whole, [undefined, true]) &&
         (data.near === undefined || isNearPlaces(data.near)) &&
         (data.others === undefined ||
           (Array.isArray(data.others) && data.others.every(isNearPlaces))) &&
@@ -723,7 +753,8 @@ export function isPageMessage(data: unknown): data is PageMessage {
         isFieldPath(data.path) &&
         (data.text === undefined || typeof data.text === 'string') &&
         isOneOf(data.target, [undefined, 'text', 'image', 'other']) &&
-        (data.mark === undefined || typeof data.mark === 'string')
+        (data.mark === undefined || typeof data.mark === 'string') &&
+        isOneOf(data.whole, [undefined, true])
       );
     case 'preview:scroll-result':
       return (

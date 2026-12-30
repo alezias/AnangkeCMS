@@ -99,6 +99,9 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -244,7 +247,6 @@ function sessionStub(open?: OpenDocument) {
     value: signal<unknown>(undefined),
     failure: signal(undefined),
     expand: createExpandState(),
-    offPage: signal(false),
     dirty: signal(false),
     removing: signal(false),
     hidden: signal(false),
@@ -256,7 +258,6 @@ function sessionStub(open?: OpenDocument) {
     close: vi.fn(),
     removed: vi.fn(),
     pageMoved: vi.fn(),
-    pageRead: vi.fn(),
     closedByPage: signal(0),
     write: vi.fn(),
     treeOf: async () => undefined,
@@ -1481,6 +1482,7 @@ describe('App', () => {
       en.breadcrumbPage,
       en.hidePanel,
       en.previewFit,
+      en.previousPage,
       en.reloadPreview,
     ]);
     const button = [...root.querySelectorAll('button')].find(
@@ -2416,12 +2418,11 @@ describe('App', () => {
     };
 
     /** An App on the page, with a session whose close empties the form, as the real one does. */
-    function attached(offPage: boolean) {
+    function attached() {
       const current = signal<OpenDocument | undefined>(OPEN);
       const session: DocumentSession = {
         ...sessionStub(),
         current,
-        offPage: signal(offPage),
         close: vi.fn(() => {
           current.value = undefined;
         }),
@@ -2445,20 +2446,22 @@ describe('App', () => {
     }
 
     it('moves focus to the list when focus was inside the form', async () => {
-      const { root, session } = attached(true);
-      const close = [...root.querySelectorAll('section.form button')].find(
-        (button) => button.textContent === en.closeDocument,
-      ) as HTMLButtonElement;
-      close.focus();
-      await act(() => close.click());
-      expect(session.close).toHaveBeenCalledOnce();
+      const { root, current } = attached();
+      const heading = root.querySelector(
+        'section.form [data-document-heading]',
+      ) as HTMLElement;
+      heading.focus();
+      expect(document.activeElement).toBe(heading);
+      await act(() => {
+        current.value = undefined;
+      });
       expect(root.querySelector('section.form h2')).toBeNull();
       expect(document.activeElement).toBe(root.querySelector('#list-view'));
       root.remove();
     });
 
     it('leaves focus where it is when it was outside the form', async () => {
-      const { root, current } = attached(false);
+      const { root, current } = attached();
       const outside = root.querySelector('aside') as HTMLElement;
       const button = document.createElement('button');
       document.body.append(button);
@@ -3532,10 +3535,27 @@ describe("a document's page", () => {
   ])('opened from the tree, %s', async (_name, permalink, asked) => {
     const { shell } = shellWith(EMPTY);
     const root = document.createElement('div');
+    const current = signal<OpenDocument | undefined>(undefined);
+    let opens = 0;
+    const session: DocumentSession = {
+      ...sessionStub(),
+      current,
+      openCount: () => opens,
+      open: vi.fn(async (key: string) => {
+        opens += 1;
+        current.value = {
+          key,
+          generation: opens,
+          opened: opens,
+          format: 'json',
+          tree: { fields: [] },
+        };
+      }),
+    };
     render(
       <App
         shell={shell}
-        session={sessionStub()}
+        session={session}
         services={servicesStub()}
         strings={en}
         siteName={signal('Acme')}

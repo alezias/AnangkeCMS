@@ -223,9 +223,7 @@ describe('the breadcrumb line at /editor/ on the CMS origin', () => {
         await page
           .locator('section.form[data-document="blog/blog-1"]')
           .waitFor();
-        await browserExpect(page.locator('.panel-back')).toContainText(
-          'What you need to know about Photography',
-        );
+        await browserExpect(page.locator('.panel-back')).toHaveText('By page');
         await page.locator('section.form input[type="text"]').first().focus();
         await browserExpect(page.locator('nav.breadcrumbs li')).toHaveCount(1);
         // A wider font than this machine's, as on another system: the line must not be what widens the page.

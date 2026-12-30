@@ -186,3 +186,49 @@ describe('parseEnvelope: media refs that are names of Object.prototype', () => {
     expect((result.media as Record<string, unknown>).url).toBeUndefined();
   });
 });
+
+describe('parseEnvelope: "only"', () => {
+  it('keeps the field paths by document, a hostile key too', () => {
+    const only = JSON.parse('{"__proto__":[["a",0]],"notes/a":[]}');
+    const parsed = parseEnvelope({ documents: {}, shows: true, only });
+    expect(parsed).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      shows: true,
+      only,
+    });
+    expect(Object.keys((parsed as { only: object }).only)).toStrictEqual([
+      '__proto__',
+      'notes/a',
+    ]);
+  });
+
+  it.each([true, [], { 'notes/a': ['title'] }, { 'notes/a': [[null]] }])(
+    'refuses %j',
+    (only) => {
+      expect(parseEnvelope({ documents: {}, only })).toStrictEqual({
+        ok: false,
+        message: '"only" must list field paths by document',
+      });
+    },
+  );
+});
+
+describe('parseEnvelope: "shows"', () => {
+  it('takes true', () => {
+    expect(parseEnvelope({ documents: {}, shows: true })).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      shows: true,
+    });
+  });
+
+  it.each([false, 'markers', 1])('refuses %j', (shows) => {
+    expect(parseEnvelope({ documents: {}, shows })).toStrictEqual({
+      ok: false,
+      message: '"shows" must be true',
+    });
+  });
+});

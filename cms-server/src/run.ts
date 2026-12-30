@@ -40,6 +40,7 @@ import {
 } from './git/repo.ts';
 import type { AppDeps } from './http/app.ts';
 import { type Logger, logger } from './log.ts';
+import { createAddressBooks } from './preview/address-book.ts';
 import {
   type BuildCommitOptions,
   type Builder,
@@ -583,6 +584,11 @@ async function start(
     workingCopy: repo.siteFolder,
     repo: openedRepo,
     status,
+    // GET /api/documents/page: the node's address book, and the last complete one while the next is built.
+    addressBooks: createAddressBooks({
+      ask: () => preview.addresses(),
+      node: () => supervisor.status(),
+    }),
     save: {
       config,
       preview,

@@ -2,8 +2,9 @@
 // itself; a rule it has no words for keeps the site's own message. The schema library's English text is never shown. Pure.
 import type { FieldNode, FieldTree } from 'cms-contract';
 import type { Strings } from '../strings/strings.ts';
-import { hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
+import { fieldsOf, hiddenDepthOf, stepNodesOf } from './breadcrumbs.ts';
 import { conflictFieldOf } from './conflict-fields.ts';
+import type { ErrorTree } from './field-errors.ts';
 import { isMissingRequired } from './field-values.ts';
 import { asItem } from './missing.ts';
 import { type FieldPath, getPath } from './paths.ts';
@@ -73,6 +74,44 @@ export function refusalWords(
     if (node.pattern) return strings.wrongFormat;
   }
   return strings.notAccepted;
+}
+
+/**
+ * The first refusal inside a row of a list, at any depth, in the words of Save's list, with the field's own label; undefined
+ * with none. An empty required field is left out: the row's count of fields to fill in says it.
+ */
+export function rowRefusal(
+  item: FieldNode,
+  value: unknown,
+  errors: ErrorTree | undefined,
+  strings: Strings,
+): string | undefined {
+  const lineAt = (message: string, path: FieldPath): string | undefined => {
+    const steps = stepNodesOf(fieldsOf(item, value), path, value);
+    const last = steps.at(-1);
+    const node =
+      last !== undefined && typeof path.at(-1) === 'number'
+        ? asItem(last)
+        : last;
+    const at = getPath(value, path);
+    if (node?.required === true && isMissingRequired(node, at))
+      return undefined;
+    const words = refusalWords(message, node, at, strings);
+    const key = path.filter((step) => typeof step === 'string').at(-1);
+    if (key === undefined) return words;
+    return `${steps[path.lastIndexOf(key)]?.label || key}: ${words}`;
+  };
+  const firstIn = (tree: ErrorTree, path: FieldPath): string | undefined => {
+    const own =
+      tree.message === undefined ? undefined : lineAt(tree.message, path);
+    if (own !== undefined) return own;
+    for (const [segment, child] of tree.within) {
+      const found = firstIn(child, [...path, segment]);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return errors === undefined ? undefined : firstIn(errors, []);
 }
 
 /** One line of a refused Save: the field, named by the labels down to it, and what it lacks. Without `message` the field

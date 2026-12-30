@@ -118,7 +118,7 @@ describe('a block added to a list where one block has a script after its element
       ).toEqual(rendered);
 
       const block = `#block-${row + 1}`;
-      expect(await edges(page, 'avc-new')).toEqual(await edges(page, block, 7));
+      expect(await edges(page, 'avc-new')).toEqual(await edges(page, block));
       const [top = 0] = await edges(page, block);
       const height = await page.eval<number>('window.innerHeight');
       expect(top).toBeGreaterThanOrEqual(0);

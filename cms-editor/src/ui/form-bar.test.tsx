@@ -81,7 +81,6 @@ async function mounted() {
           First post
         </h2>
       </div>
-      <div class="see-on" />
       <div data-path={pathKeyOf(['seo'])}>
         <div data-path={pathKeyOf(['seo', 'image'])}>
           <input id="image" data-field-path={pathKeyOf(['seo', 'image'])} />
@@ -179,9 +178,8 @@ describe('FormBar', () => {
     at(part('#title'), 10, 20);
     scroll();
     expect(steps()).toEqual(['Seo']);
-    // What the page switch covers is not in view either.
-    at(part('#title'), 60, 20);
-    at(part('.see-on'), 44, 60);
+    // What the bar covers is not in view either.
+    at(part('#title'), 20, 20);
     scroll();
     expect(steps()).toEqual(['Seo']);
     at(part('#title'), 120, 20);
@@ -230,14 +228,6 @@ describe('FormBar', () => {
       scroll();
       expect([top, height, bar().hidden]).toEqual([top, height, hidden]);
     }
-  });
-
-  it('shows in a form that has no page switch', async () => {
-    const { part, bar, scroll } = await mounted();
-    part('.see-on')?.remove();
-    at(part('.doc-title'), -200, 20);
-    scroll();
-    expect(bar().hidden).toBe(false);
   });
 
   it('takes the focused field only while some of it is between the cover and the bottom of the pane', async () => {

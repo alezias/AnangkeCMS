@@ -1,0 +1,21 @@
+---
+import { Image } from 'astro:assets';
+import { getEntry } from 'astro:content';
+import { ClientRouter } from 'astro:transitions';
+import gate from '../data/gate.json';
+
+const garden = await getEntry('gardens', 'rose-walk');
+if (!garden) throw new Error('the garden is missing');
+const { title, emblem, crest, mark: Mark, survey } = garden.data;
+---
+<html lang="en">
+  <head><title>{title}</title><ClientRouter /></head>
+  <body>
+    <h1>{title}</h1>
+    <p>{gate.sign}</p>
+    <p><img id="emblem" src={emblem.src} width="60" height="40" alt="Emblem" /></p>
+    <p><Image id="crest" src={crest} alt="Crest" /></p>
+    <p><Mark id="mark" /></p>
+    <p><Image id="survey" src={survey} alt="Survey" /></p>
+  </body>
+</html>

@@ -37,15 +37,29 @@ export default {
     'landing.blocks[].image': { widget: 'public-image' },
     // The images of a services block are public paths too: each item of the `images` list. `[]` marks the list items.
     'landing.blocks[].items[].images[]': { widget: 'public-image' },
+    // The other fields that hold a path of the public folder.
+    'landing.blocks[].items[].icon': { widget: 'public-image' },
+    'homepage.banner.image': { widget: 'public-image' },
+    'homepage.feature.features[].icon': { widget: 'public-image' },
+    'homepage.services[].images[]': { widget: 'public-image' },
+    'homepage.workflow.image': { widget: 'public-image' },
+    'homepage.call_to_action.image': { widget: 'public-image' },
+    'pricing.call_to_action.image': { widget: 'public-image' },
+    'pages.image': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
     ...(fixtures
       ? { 'fixtures.entries[].image': { widget: 'public-image' } }
       : {}),
   },
 
-  // The homepage collection's page never shows the Markdown body of its document: the form folds an existing body away
-  // and offers none to add.
-  body: { homepage: 'hidden' },
+  // These pages never show the Markdown body of their document: the form folds an existing body away and offers none to
+  // add.
+  body: {
+    homepage: 'hidden',
+    contact: 'hidden',
+    faq: 'hidden',
+    pricing: 'hidden',
+  },
 
   // Pages the site builds from one file each: none can be added, removed or hidden.
   fixedCollections: ['faq', 'contact', 'pricing'],

@@ -35,14 +35,9 @@ function probedFile(
 ): unknown {
   if (!context.probed.has(key)) {
     if (readByModules.has(key)) probe.unsure.add(key);
-    context.probed.set(
-      key,
-      replaceData(probe, {
-        document: key,
-        built: file,
-        shown: shownValue(context, key, file),
-      }),
-    );
+    const shown = shownValue(context, key, file);
+    const replaced = replaceData(probe, { document: key, built: file, shown });
+    context.probed.set(key, probe.values === undefined ? replaced : shown);
   }
   return context.probed.get(key);
 }

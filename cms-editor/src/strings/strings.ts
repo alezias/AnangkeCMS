@@ -55,7 +55,7 @@ export interface Strings {
   readonly undoneLine: string;
   /** Publish with the number of saved documents: "Publish (3)". */
   readonly publishWithCount: (count: number) => string;
-  /** The chip beside the key of a document the page's list puts under "Shared across the site". */
+  /** The chip under the name of a document the page's list puts under "Shared across the site". */
   readonly sharedChip: string;
   /** The list view's second tab, and the name of its tree: every collection, folder and document, collapsed at first. */
   readonly contentHeading: string;
@@ -309,8 +309,7 @@ export interface Strings {
   readonly syncedMinutes: (iso: string, timeZone?: string) => string;
   readonly neverSynced: string;
   readonly syncFailed: (line: string) => string;
-  readonly notOnThisPage: string;
-  readonly closeDocument: string;
+  readonly noPageShowsThis: string;
   readonly documentFailed: (text: string) => string;
   readonly draftChanged: string;
   /** The notice on the form of a document that another tab writes while this tab holds it dirty. */
@@ -329,7 +328,8 @@ export interface Strings {
   readonly bodyNotShown: string;
   /** The Show in preview button of a field row, its answers, and the marks about what the page shows. */
   readonly showInPreview: string;
-  readonly seeItOn: string;
+  /** The link in the heading that takes the preview to the open document's page. */
+  readonly seeItsPage: string;
   readonly notShownOnPage: string;
   readonly usedInMetadata: string;
   /** The button of a field whose value is an address of another page of the site: it opens that page in the preview. */
@@ -453,7 +453,6 @@ export interface Strings {
   readonly newImageNotSaved: string;
   /** The public image widget: its buttons, the path's copy button, and the notes around them. */
   readonly chooseImage: string;
-  readonly useWebAddress: string;
   readonly copyPath: string;
   readonly pathCopied: string;
   readonly pathCopyFailed: string;

@@ -145,6 +145,9 @@ function mount(
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -364,8 +367,8 @@ describe('the document view', () => {
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
     const back = must(backOf(root));
-    expect(back.getAttribute('aria-label')).toBe('Back to /pages');
-    expect(back.textContent).toBe('/pages');
+    expect(back.getAttribute('aria-label')).toBe('Back to By page');
+    expect(back.textContent).toBe('By page');
     expect(back.className).toBe('panel-back btn-text');
     const form = must(root.querySelector('section.form'));
     const crumbs = must(root.querySelector('.breadcrumbs'));
@@ -385,9 +388,9 @@ describe('the document view', () => {
     await settle();
     await openFromList(root, 'pages/one');
     expect(must(backOf(root)).getAttribute('aria-label')).toBe(
-      'Volver a /pages',
+      'Volver a Por página',
     );
-    expect(must(backOf(root)).textContent).toBe('/pages');
+    expect(must(backOf(root)).textContent).toBe('Por página');
   });
 
   it('closes the document on Back, keeps its draft, and returns the focus to the row that opened it', async () => {
@@ -472,7 +475,7 @@ describe('the document view', () => {
     );
     await settle();
     expect(listHidden(root)).toBe(true);
-    expect(must(backOf(root)).textContent).toBe('/pages');
+    expect(must(backOf(root)).textContent).toBe('By page');
     expect(document.activeElement?.id).toBe('field-title');
     await act(async () => {
       must(backOf(root)).click();
@@ -548,7 +551,7 @@ function tabOf(root: Element, id: string): HTMLElement {
 }
 
 describe('a page change', () => {
-  it('closes an unpinned document and shows the list, and leaves a pinned one open with its line', async () => {
+  it('closes an unpinned document and shows the list, and leaves a pinned one open', async () => {
     const { root, session } = mount();
     await settle();
     await openFromList(root, 'pages/one');
@@ -564,14 +567,10 @@ describe('a page change', () => {
     expect(session.current.value?.pinned).toBe(true);
     await act(async () => {
       session.pageMoved();
-      session.pageRead(['pages/two']);
       await settle();
     });
     expect(session.current.value?.key).toBe('pages/one');
     expect(listHidden(root)).toBe(true);
-    expect(root.querySelector('.off-page h3')?.textContent).toBe(
-      en.notOnThisPage,
-    );
   });
 
   it('returns to the tab of the page when the document it closes was opened from the other tab', async () => {

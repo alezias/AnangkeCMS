@@ -12,6 +12,7 @@ import type { CollectionEntry } from "astro:content";
 import { getEntry } from "astro:content";
 
 const { summary_length } = config.settings;
+const { read_more } = config.labels;
 const postIndex = (await getEntry("blog", "-index")) as CollectionEntry<"blog">;
 const posts = await getSinglePage("blog");
 const sortedPosts = sortByDate(posts);
@@ -60,7 +61,7 @@ const featuredImage = currentPosts[0].data.cover ?? currentPosts[0].data.image;
               href={`/blog/${currentPosts[0].id}`}
               rel=""
             >
-              Read More
+              {read_more}
             </a>
           </div>
         </div>

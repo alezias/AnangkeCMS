@@ -108,6 +108,8 @@ export type PreviewEvent =
       /** The same for the other places of the page that show the clicked document. */
       readonly others?: NonNullable<ClickMessage['others']>;
       readonly href?: string;
+      /** The text is the whole text of a link or a button. */
+      readonly whole?: true;
     }
   /** A mouse pointer rests on a field of the page: the page asks for its name. */
   | {
@@ -117,6 +119,7 @@ export type PreviewEvent =
       readonly text?: string;
       readonly target?: ClickMessage['target'];
       readonly mark?: string;
+      readonly whole?: true;
     }
   /** One of the editor's shortcuts, typed in the previewed page. */
   | { readonly kind: 'shortcut'; readonly shortcut: Shortcut }
@@ -335,6 +338,7 @@ export function createPreviewController(
       ...(data.near === undefined ? {} : { near: [...data.near] }),
       ...(data.others === undefined ? {} : { others: [...data.others] }),
       ...(data.href === undefined ? {} : { href: data.href }),
+      ...(data.whole === undefined ? {} : { whole: data.whole }),
     };
   }
 
@@ -454,6 +458,7 @@ export function createPreviewController(
           ...(data.text === undefined ? {} : { text: data.text }),
           ...(data.target === undefined ? {} : { target: data.target }),
           ...(data.mark === undefined ? {} : { mark: data.mark }),
+          ...(data.whole === undefined ? {} : { whole: data.whole }),
         };
       }
       if (data.type === 'preview:scroll-result') {

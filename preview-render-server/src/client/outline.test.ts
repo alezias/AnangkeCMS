@@ -49,6 +49,12 @@ describe('outlineBox', () => {
     );
   });
 
+  it('reaches both sides of the view with no gap, for a tint of an element as wide as the view', () => {
+    expect(outlineBox(box(0, 30, 800, 60), [], 800, 0)).toStrictEqual(
+      box(0, 30, 800, 60),
+    );
+  });
+
   it('surrounds what every clip leaves of the element', () => {
     expect(
       outlineBox(
@@ -1095,7 +1101,9 @@ describe('the marks of the added items', () => {
     frames.length = 0;
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-    for (const layer of document.querySelectorAll('avc-new,avc-tag,avc-moved'))
+    for (const layer of document.querySelectorAll(
+      'avc-new,avc-tag,avc-moved,avc-outline',
+    ))
       layer.remove();
   });
 
@@ -1172,23 +1180,97 @@ describe('the marks of the added items', () => {
     expect(shown()).toStrictEqual(['none', 'none', 'none']);
   });
 
-  it('draws the outline and the tag over an item with something to fill in, and no tint', () => {
+  it('draws a light tint over an item with something to fill in, with its tag and no outline', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'open' })]);
     const [layer] = layers();
-    expect(geometry(layer!)).toStrictEqual(['193px', '64px']);
-    expect(layer!.getAttribute('style')).toContain('3px solid rgb(242 140 40)');
+    expect(geometry(layer!)).toStrictEqual(['200px', '50px']);
+    expect(layer!.style.border).toBe('');
+    expect(layer!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    expect(layer!.style.display).toBe('block');
     expect(layer!.textContent).toBe('New · 2 to fill in');
-    expect(layer!.style.background).toBe('');
     expect(document.querySelector('avc-moved')).toBeNull();
   });
 
-  it('draws the tag alone over an item with nothing to fill in', () => {
+  it('reaches both sides of the view with the tint of an item as wide as the view', () => {
+    const { outline, layers, items } = made();
+    items[1]!.getBoundingClientRect = () =>
+      ({ left: 0, top: 200, right: 800, bottom: 250 }) as DOMRect;
+    outline.added([spot({ mark: 'open' })]);
+    expect(layers()[0]!.style.left).toBe('0px');
+    expect(layers()[0]!.style.width).toBe('800px');
+  });
+
+  it('draws the tint and no tag over an item with nothing to fill in', () => {
     const { outline, layers } = made();
-    outline.added([spot()]);
-    expect(layers()[0]!.style.background).toBe('');
-    expect(layers()[0]!.style.borderColor).toBe('transparent');
-    expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
+    outline.added([spot({ mark: 'open', tag: undefined })]);
+    expect(layers()[0]!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    expect(layers()[0]!.style.display).toBe('block');
+    expect(layers()[0]!.textContent).toBe('');
+    expect(document.querySelector('avc-tag')).toBeNull();
+  });
+
+  it('puts the tint under the edit line and the teal box, with the corners of its item, and lets clicks through', () => {
+    const { outline, layers, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open' })]);
+    expect(layers()[0]!.style.zIndex).toBe('2147483646');
+    expect(layers()[0]!.style.pointerEvents).toBe('none');
+    expect(layers()[0]!.style.borderRadius).toBe('10px');
+    outline.show(items[1]);
+    expect(
+      document.querySelector<HTMLElement>('avc-outline')!.style.zIndex,
+    ).toBe('2147483647');
+  });
+
+  it('follows the corners of its item when they change after the mark is drawn', () => {
+    const { outline, layers, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open' })]);
+    items[1]!.style.borderRadius = '16px';
+    frames.at(-1)!(0);
+    expect(layers()[0]!.style.borderRadius).toBe('16px');
+  });
+
+  it('puts the tag on the top edge of the tint, and inside its corner when there is no room above', () => {
+    const { outline, items } = made();
+    outline.added([spot({ mark: 'open' })]);
+    const tag = document.querySelector<HTMLElement>('avc-new avc-tag')!;
+    expect(tag.style.left).toBe('0px');
+    expect(tag.style.top).toBe('auto');
+    expect(tag.style.bottom).toBe('calc(100% + 0px)');
+    items[1]!.setAttribute('data-top', '10');
+    outline.added([spot({ mark: 'open' })]);
+    const inside = document.querySelector<HTMLElement>('avc-new avc-tag')!;
+    expect(inside.style.left).toBe('0px');
+    expect(inside.style.top).toBe('0px');
+    expect(inside.style.bottom).toBe('auto');
+  });
+
+  it('tints each of two new items side by side, with the tag of the one that is to fill in', () => {
+    const { outline, layers } = made();
+    outline.added([
+      spot({ mark: 'open' }),
+      spot({ mark: 'open', own: FIRST, other: SECOND, tag: undefined }),
+    ]);
+    expect(layers().map(geometry)).toStrictEqual([
+      ['200px', '50px'],
+      ['100px', '50px'],
+    ]);
+    expect(layers().map((layer) => layer.textContent)).toStrictEqual([
+      'New · 2 to fill in',
+      '',
+    ]);
+  });
+
+  it('takes the corners of the item for the tint of its arrival, and hides it once the item is gone', () => {
+    const { outline, items } = made();
+    items[1]!.style.borderRadius = '10px';
+    outline.added([spot({ mark: 'open', go: 1 })]);
+    expect(tints()[0]!.style.borderRadius).toBe('10px');
+    items[1]!.remove();
+    frames.at(-1)!(0);
+    expect(tints()[0]!.style.display).toBe('none');
   });
 
   it.each([
@@ -1198,6 +1280,7 @@ describe('the marks of the added items', () => {
     const { outline, layers } = made();
     outline.added([spot({ mark: 'line', under })]);
     expect(geometry(layers()[0]!)).toStrictEqual([top, '5px']);
+    expect(layers()[0]!.style.borderRadius).toBe('3px');
     expect(layers()[0]!.textContent).toBe('New · 2 to fill in');
   });
 
@@ -1275,7 +1358,7 @@ describe('the marks of the added items', () => {
       expect(layers().map((layer) => layer.textContent)).toStrictEqual([
         'New · 2 to fill in',
       ]);
-      expect(geometry(layers()[0]!)).toStrictEqual(['193px', '64px']);
+      expect(geometry(layers()[0]!)).toStrictEqual(['200px', '50px']);
       expect(reveal.mock.calls).toStrictEqual([
         [document.querySelectorAll('dt')[1], window],
       ]);
@@ -1425,4 +1508,405 @@ describe('the marks of the added items', () => {
     outline.added([spot({ mark: 'open' })]);
     expect(tints()).toHaveLength(0);
   });
+
+  describe('under the tag of the field being edited or of the pointer', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const boxTag = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('avc-outline avc-tag');
+    const hoverTag = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('avc-hover avc-tag');
+    const itemTag = (index: number): HTMLElement =>
+      document.querySelectorAll<HTMLElement>('avc-new avc-tag')[index]!;
+    /** The tags have no layout here: each is given the place a layout would put it in, 20 px high from `top`. */
+    const locate = (tag: HTMLElement | null, top: number): void => {
+      tag!.getBoundingClientRect = () =>
+        ({ left: 20, top, right: 140, bottom: top + 20 }) as DOMRect;
+    };
+
+    it('hides the tag of a new item that the tag of the field being edited covers, and keeps its tint', () => {
+      const { outline, items, layers } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      expect(layers()[0]!.style.display).toBe('block');
+      expect(layers()[0]!.style.backgroundColor).toBe('rgb(242 140 40 / .18)');
+    });
+
+    it('hides the tag of a new item that a field of the item above covers', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[0], 'field', 'Ancla: nueva');
+      locate(boxTag(), 170);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+    });
+
+    it('draws both tags when the field being edited is lower in the item', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 240);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(boxTag()!.style.display).toBe('block');
+      expect(itemTag(0).style.display).toBe('block');
+    });
+
+    it('hides the tag of a new item that the teal tag under the pointer covers', () => {
+      vi.useFakeTimers();
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      const ask = vi.fn(() => ({
+        at: items[0]!,
+        document: 'pages/one',
+        path: ['cards', 1],
+      }));
+      outline.point(
+        { target: items[0], clientX: 25, clientY: 120 } as never,
+        ask,
+      );
+      vi.advanceTimersByTime(100);
+      outline.hear({
+        type: 'preview:hover-name',
+        document: 'pages/one',
+        path: ['cards', 1],
+        name: 'Título',
+      });
+      locate(hoverTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(hoverTag()!.style.display).toBe('block');
+      expect(itemTag(0).style.display).toBe('none');
+    });
+
+    it('shows the tag again once the field is no longer edited', () => {
+      const { outline, items } = made();
+      outline.added([spot({ mark: 'open' })]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      outline.show(undefined, 'field');
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('block');
+    });
+
+    it('hides only the tag that is covered, of two new items', () => {
+      const { outline, items } = made();
+      outline.added([
+        spot({ mark: 'open' }),
+        spot({
+          mark: 'open',
+          own: FIRST,
+          other: SECOND,
+          tag: 'New · 1 to fill in',
+        }),
+      ]);
+      outline.show(items[1], 'field', 'Ancla: nueva');
+      locate(boxTag(), 174);
+      locate(itemTag(0), 174);
+      locate(itemTag(1), 74);
+      frames.at(-1)!(0);
+      expect(itemTag(0).style.display).toBe('none');
+      expect(itemTag(1).style.display).toBe('block');
+    });
+  });
+});
+
+describe('createOutline: the box of a body', () => {
+  const frames: FrameRequestCallback[] = [];
+  let time = 0;
+
+  afterEach(() => {
+    frames.length = 0;
+    time = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    for (const layer of document.querySelectorAll('avc-outline,avc-hover'))
+      layer.remove();
+  });
+
+  /** An outline over a body whose blocks say their own rectangle, with the flashes recorded on the element each ran on. */
+  function made(reduced = false) {
+    withLayout();
+    vi.useFakeTimers();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) =>
+      frames.push(frame),
+    );
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: reduced,
+    } as MediaQueryList);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(800);
+    vi.spyOn(window.performance, 'now').mockImplementation(() => time);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const [left, top, right, bottom] = (
+          this.getAttribute('data-box') ?? '0 0 0 0'
+        )
+          .split(' ')
+          .map(Number) as [number, number, number, number];
+        return { left, top, right, bottom } as DOMRect;
+      },
+    );
+    const flashed: Element[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element) {
+      flashed.push(this);
+    }) as never;
+    document.body.innerHTML =
+      '<p data-box="40 100 300 120">One</p><h5 data-box="20 140 200 160">Two</h5><p data-box="40 180 500 220">Three</p>';
+    const blocks = () => [...document.body.children] as Element[];
+    const outline = createOutline(
+      window as Window & typeof globalThis,
+      boxOf,
+      () => undefined,
+      elementAt,
+    );
+    const show = (why?: 'field' | 'positions', parts = blocks()): void => {
+      outline.show(parts[0], why, undefined, false, parts);
+    };
+    const drawn = () => document.querySelector<HTMLElement>('avc-outline')!;
+    const geometry = (element: HTMLElement = drawn()): string[] => {
+      const { display, left, top, width, height } = element.style;
+      return [display, left, top, width, height];
+    };
+    const fills = () => [...drawn().querySelectorAll<HTMLElement>('avc-flash')];
+    /** The text of each block that a fill lies over, by where the fill is. */
+    const filled = () =>
+      fills().map((fill) => {
+        const top = Number.parseFloat(fill.style.top) + 93;
+        return blocks().find(
+          (one) => one.getBoundingClientRect().top - 3 === top,
+        )?.textContent;
+      });
+    const later = () => {
+      time += 1500;
+    };
+    return {
+      outline,
+      show,
+      blocks,
+      drawn,
+      geometry,
+      fills,
+      filled,
+      flashed,
+      later,
+    };
+  }
+
+  it('goes from the first block to the last, round their own boxes', () => {
+    const { show, geometry } = made();
+    show('field');
+    expect(geometry()).toEqual(['block', '13px', '93px', '494px', '134px']);
+  });
+
+  it('leaves a block with no size out of the box', () => {
+    const { show, geometry, blocks } = made();
+    blocks()[2]!.setAttribute('data-box', '0 0 0 0');
+    show('field');
+    expect(geometry()).toEqual(['block', '13px', '93px', '294px', '74px']);
+  });
+
+  it('cuts the box to the panel that scrolls the blocks', () => {
+    const { show, geometry } = made();
+    const panel = document.createElement('div');
+    panel.style.overflowX = 'auto';
+    panel.style.overflowY = 'auto';
+    panel.setAttribute('data-box', '0 110 400 190');
+    panel.append(...document.body.children);
+    document.body.append(panel);
+    show('field', [...panel.children]);
+    expect(geometry()).toEqual(['block', '13px', '103px', '394px', '94px']);
+  });
+
+  it.each(['hidden', 'auto'])(
+    'is not cut to a first block whose own overflow is %s, nor are the fills',
+    (overflow) => {
+      const { outline, blocks, geometry, fills } = made();
+      const list = document.createElement('ul');
+      list.style.overflowX = overflow;
+      list.style.overflowY = overflow;
+      list.setAttribute('data-box', '40 100 300 120');
+      list.innerHTML = '<li data-box="60 100 280 120">One</li>';
+      blocks()[0]!.replaceWith(list);
+      const parts = blocks();
+      const draw = (why?: 'field') =>
+        outline.show(list.firstElementChild!, why, undefined, false, parts);
+      draw('field');
+      expect(geometry()).toEqual(['block', '13px', '93px', '494px', '134px']);
+      parts[2]!.textContent = 'New';
+      draw();
+      expect(geometry(fills()[0]!)).toEqual([
+        'block',
+        '24px',
+        '84px',
+        '466px',
+        '46px',
+      ]);
+    },
+  );
+
+  it('flashes the block that changed, and no other', () => {
+    const { show, blocks, filled, flashed, drawn } = made();
+    show('field');
+    blocks()[1]!.textContent = 'Two more';
+    show();
+    expect(filled()).toEqual(['Two more']);
+    expect(flashed).toEqual([...drawn().querySelectorAll('avc-flash')]);
+  });
+
+  it('puts the fill on its block, inside the border of the box', () => {
+    const { show, blocks, fills, geometry } = made();
+    show('field');
+    blocks()[2]!.textContent = 'New';
+    show();
+    expect(geometry(fills()[0]!)).toEqual([
+      'block',
+      '24px',
+      '84px',
+      '466px',
+      '46px',
+    ]);
+  });
+
+  it('flashes a block that was added, and none that it moved down', () => {
+    const { show, blocks, filled } = made();
+    show('field');
+    blocks()[0]!.insertAdjacentHTML(
+      'afterend',
+      '<p data-box="40 125 300 135">Added</p>',
+    );
+    show();
+    expect(filled()).toEqual(['Added']);
+  });
+
+  it.each([
+    ['a block moves', (all: Element[]) => all[2]!.after(all[0]!)],
+    ['a block is taken away', (all: Element[]) => all[1]!.remove()],
+    ['nothing changes', () => {}],
+  ])('flashes nothing when %s', (_name, change) => {
+    const { show, blocks, flashed, fills } = made();
+    show('field');
+    change(blocks());
+    show();
+    expect([flashed.length, fills().length]).toEqual([0, 0]);
+  });
+
+  it('flashes a second block with the same text as the first', () => {
+    const { show, blocks, filled } = made();
+    show('field');
+    blocks()[2]!.after(blocks()[2]!.cloneNode(true));
+    show();
+    expect(filled()).toHaveLength(1);
+  });
+
+  it.each([
+    ['new positions', 'positions' as const, false],
+    ['another field', 'field' as const, false],
+    ['reduced motion', undefined, true],
+  ])('flashes nothing for %s', (_name, why, reduced) => {
+    const { show, blocks, flashed } = made(reduced);
+    show('field');
+    blocks()[0]!.textContent = 'Changed';
+    show(why);
+    expect(flashed).toEqual([]);
+  });
+
+  it('flashes once for changes that follow close on each other, and again after a pause', () => {
+    const { show, blocks, filled, later, flashed } = made();
+    show('field');
+    blocks()[0]!.textContent = 'A';
+    show();
+    blocks()[2]!.textContent = 'B';
+    show();
+    expect(filled()).toEqual(['A']);
+    later();
+    blocks()[2]!.textContent = 'C';
+    show();
+    expect(filled()).toEqual(['C']);
+    expect(flashed).toHaveLength(2);
+  });
+
+  it('takes its fills away when the flash is over, and at another field', () => {
+    const { show, blocks, fills } = made();
+    show('field');
+    blocks()[0]!.textContent = 'A';
+    show();
+    vi.advanceTimersByTime(1399);
+    expect(fills()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(fills()).toEqual([]);
+    blocks()[1]!.textContent = 'B';
+    time += 2000;
+    show();
+    expect(fills()).toHaveLength(1);
+    show('field');
+    expect(fills()).toEqual([]);
+  });
+
+  it('hides the fill of a block that has left the page', () => {
+    const { show, blocks, fills } = made();
+    show('field');
+    const last = blocks()[2]!;
+    last.textContent = 'A';
+    show();
+    last.remove();
+    frames.at(-1)?.(0);
+    expect(fills()[0]!.style.display).toBe('none');
+  });
+
+  it('flashes the box itself for a body of one block', () => {
+    const { show, blocks, flashed, drawn, fills } = made();
+    const [first] = blocks() as [Element];
+    show('field', [first]);
+    first.textContent = 'A';
+    show(undefined, [first]);
+    expect(flashed).toEqual([drawn()]);
+    expect(fills()).toEqual([]);
+  });
+
+  it.each([
+    ['the block under the pointer', 'h5', 0, 'block'],
+    ['none over the block that flashes', 'h5', 1, ''],
+    ['the first block too', 'p', 0, 'block'],
+  ])(
+    'shows %s in a body of several blocks',
+    (_name, selector, flashing, display) => {
+      const { outline, show, blocks } = made();
+      show('field');
+      const target = document.querySelector(selector)!;
+      if (flashing) {
+        blocks()[1]!.textContent = 'Changed';
+        show();
+      } else time += 5000;
+      outline.point(
+        {
+          target,
+          clientX: 45,
+          clientY: target.getBoundingClientRect().top + 1,
+        } as never,
+        () => ({ at: target, document: 'notes/tide', path: ['body'] }),
+      );
+      vi.advanceTimersByTime(100);
+      outline.hear({
+        type: 'preview:hover-name',
+        document: 'notes/tide',
+        path: ['body'],
+        name: 'Body',
+      });
+      expect(
+        document.querySelector<HTMLElement>('avc-hover')?.style.display ?? '',
+      ).toBe(display);
+    },
+  );
 });

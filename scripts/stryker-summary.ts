@@ -1,9 +1,11 @@
 // Judges a finished mutation run from its group reports. Usage, from the repo root:
 //   node scripts/stryker-summary.ts          the changed set, against reports/mutation-diff/plan.json (and parts.json)
-//   node scripts/stryker-summary.ts --full   every group of a full run; only the overall floor blocks
+//   node scripts/stryker-summary.ts --full   every group of a full run; the overall floor blocks, and so does a shard of a
+//                                            split group with no report, or a file of that group not in exactly one shard
 // Writes reports/mutation-diff/summary.json and, in CI, the table to the job summary. Exits 1 on a failure.
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SHARDS } from './lib/stryker-parts.ts';
 import {
   judgeRun,
   missingReports,
@@ -13,8 +15,18 @@ import {
   readParts,
   readPlan,
   readWaivers,
+  shardFailures,
   WAIVERS_FILE,
 } from './lib/stryker-reports.ts';
+import { computePlan, parseOptions } from './stryker-changed.ts';
+
+// Every split group against the files it has in this checkout.
+function allShardFailures(): string[] {
+  return [...SHARDS].flatMap(([group, shards]) => {
+    const { groups } = computePlan(parseOptions(['--all', '--group', group]));
+    return shardFailures(REPORT_ROOT, group, shards, groups[group] ?? []);
+  });
+}
 
 export function main(args: readonly string[]): number {
   const full = args.includes('--full');
@@ -29,10 +41,12 @@ export function main(args: readonly string[]): number {
     plan,
     waivers: readWaivers(WAIVERS_FILE),
   });
-  const parts = full ? undefined : readParts(PARTS_FILE);
+  const missing = full
+    ? allShardFailures()
+    : missingReports(REPORT_ROOT, readParts(PARTS_FILE) ?? []);
   const verdict = {
     ...judged,
-    failures: [...missingReports(REPORT_ROOT, parts ?? []), ...judged.failures],
+    failures: [...missing, ...judged.failures],
   };
   publish(verdict, mode, REPORT_ROOT);
   return verdict.failures.length > 0 ? 1 : 0;

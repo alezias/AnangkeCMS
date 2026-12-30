@@ -36,7 +36,7 @@ const DOCUMENTS: Record<string, unknown> = {
     best: ['mint', 'green', 'chai'],
     featured: 'black',
   },
-  'pages/aside': { title: 'Aside', best: ['chai'], featured: 'oolong' },
+  'notes/aside': { title: 'Aside', best: ['chai'], featured: 'oolong' },
   'products/mint': { name: 'Mint tea' },
   'products/green': { name: 'Green tea' },
   'products/black': { name: 'Black tea' },
@@ -50,6 +50,7 @@ const fetchImpl: FetchLike = async (url) => {
     return Response.json({
       collections: [
         { name: 'pages', schema: object(FIELDS) },
+        { name: 'notes', schema: object(FIELDS) },
         { name: 'products', schema: object({ name: { type: 'string' } }) },
       ],
     });
@@ -143,6 +144,9 @@ function mount(props: Partial<AppProps> = {}) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -234,6 +238,7 @@ describe('a click on a chosen item', () => {
       'Edit its content',
       'It will change everywhere it appears.',
       'Change this list',
+      'Best',
       'Swap, add, remove or reorder.',
     ]);
     expect(session.current.value).toBeUndefined();
@@ -243,13 +248,18 @@ describe('a click on a chosen item', () => {
   });
 
   it.each([
-    ['products/black', 'Only this place will change.'],
-    ['products/oolong', 'It will change everywhere it appears.'],
-  ])('says what changing %s changes: %s', async (item, hint) => {
+    ['products/black', 'Featured', 'Only this place will change.'],
+    [
+      'products/oolong',
+      'Aside › Featured',
+      'It will change everywhere it appears.',
+    ],
+  ])('says what changing %s changes: %s', async (item, where, hint) => {
     const { clickOn, bubble } = mount();
     await clickOn(item);
-    expect(texts(bubble()).slice(-2)).toStrictEqual([
+    expect(texts(bubble()).slice(-3)).toStrictEqual([
       'Change which one is shown',
+      where,
       hint,
     ]);
   });
@@ -297,7 +307,7 @@ describe('a click on a chosen item', () => {
       'Swap, add, remove or reorder.',
     ]);
     await choice('swap-1');
-    expect(session.current.value?.key).toBe('pages/aside');
+    expect(session.current.value?.key).toBe('notes/aside');
   });
 
   it.each([
@@ -305,7 +315,7 @@ describe('a click on a chosen item', () => {
       'each other place has its own copy',
       {
         near: [best('pages/home', 2)],
-        others: [[best('pages/aside', 0)]],
+        others: [[best('notes/aside', 0)]],
       },
     ],
     ['a mark of the site names it', { near: [{ mark: 'pages/home#best' }] }],

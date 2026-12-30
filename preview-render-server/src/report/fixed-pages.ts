@@ -1,16 +1,11 @@
 // The fixed pages that the address book gives no document: a route with no getStaticPaths has no props, so no build
 // rule can name one. The editor then picks it from what the page read, and the report asks the editor's own rule.
-import { withoutBase } from 'cms-contract';
+import { type ownDocumentOf, withoutBase } from 'cms-contract';
 import type { BundleFacts } from './bundle.ts';
 import type { Observed } from './observe.ts';
 
-/** The editor's rule for a page's own document (cms-editor/src/model/page-owner.ts). The command hands it in: the
- *  renderer does not import the editor. */
-export type OwnDocumentRule = (
-  path: string,
-  documents: readonly string[],
-  permalinks: ReadonlyMap<string, string>,
-) => string | undefined;
+/** The editor's rule for a page's own document (cms-contract/src/page-owner.ts). */
+export type OwnDocumentRule = typeof ownDocumentOf;
 
 export interface Pair {
   document: string;

@@ -19,6 +19,8 @@ export interface ClickTarget {
   readonly path: readonly FieldSegment[];
   /** A part that is opened as a whole, at its heading row: no field of it was clicked. */
   readonly part?: true;
+  /** Nothing in the part was aimed at, so a row of a list is shown closed. */
+  readonly shut?: true;
 }
 
 /** The part of a document the names and the fields beside a field are read from. */

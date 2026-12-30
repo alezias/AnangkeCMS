@@ -165,6 +165,23 @@ describe('handleRender', () => {
     );
   });
 
+  it('leaves every noscript out of the html and the head', async () => {
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => ({
+        ...page,
+        html: '<html><head><title>T</title><noscript><meta http-equiv="refresh" content="0"></noscript></head><body><noscript><img src="/a.png"></noscript>hi</body></html>',
+      })),
+    });
+    const response = await handleRender(
+      post({ documents: {} }, { path: '/blog' }),
+      deps,
+    );
+    expect(await response.json()).toMatchObject({
+      html: '<html><head><title>T</title></head><body>hi</body></html>',
+      head: { title: 'T', meta: [] },
+    });
+  });
+
   it('the page sees the overlay of its own request', async () => {
     const seen: unknown[] = [];
     const deps = makeDeps({
@@ -1716,4 +1733,114 @@ describe('a marker render of a page whose address is made from a value', () => {
       expect(run).toHaveBeenCalledTimes(renders);
     },
   );
+});
+
+describe('a render that says which documents the page shows', () => {
+  const mark = (title: string, document: string) =>
+    replaceEntry(currentOverlay()!.probeState!, {
+      data: { title },
+      body: undefined,
+      entry: {
+        schema: { type: 'object', properties: { title: { type: 'string' } } },
+      },
+      format: 'json',
+      document,
+    }).data as { title: string };
+
+  const deps = () =>
+    makeDeps({
+      renderPage: vi.fn(async () => {
+        const state = currentOverlay()!.probeState!;
+        const drawn = mark('Drawn words', 'quote/a');
+        mark('Unused words', 'quote/b');
+        return {
+          ...page,
+          html: `<body><p>${state.values === undefined ? drawn.title : 'Drawn words'}</p></body>`,
+        };
+      }),
+    });
+
+  it('by the markers in the body of a marker render', async () => {
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      deps(),
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual(['quote/a']);
+    expect(Object.keys(body.probe.tokens)).toStrictEqual(['xcms1x', 'xcms2x']);
+  });
+
+  it('by the values of a render that records them, with no probe in the answer', async () => {
+    const response = await handleRender(
+      post({ documents: {}, shows: true }),
+      deps(),
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual(['quote/a']);
+    expect(body).not.toHaveProperty('probe');
+  });
+
+  it('by the values of only the fields the request names', async () => {
+    const shows = async (only: unknown) => {
+      const response = await handleRender(
+        post({ documents: {}, shows: true, only }),
+        deps(),
+      );
+      return (await response.json()).shows;
+    };
+    expect(await shows({ 'quote/a': [['title']] })).toStrictEqual(['quote/a']);
+    expect(await shows({ 'quote/a': [['other']] })).toStrictEqual([]);
+  });
+
+  it('not by a marker the page rejects: the field is left out and named as skipped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting = makeDeps({
+      renderPage: vi.fn(async () => {
+        const { title } = mark('Drawn words', 'quote/a');
+        if (title !== 'Drawn words') throw new Error(`Unknown name: ${title}`);
+        return { ...page, html: `<body><p>${title}</p></body>` };
+      }),
+    });
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      rejecting,
+    );
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.shows).toStrictEqual([]);
+    expect(body.probe).toMatchObject({
+      capped: false,
+      skipped: { 'quote/a': [['title']] },
+    });
+  });
+
+  it('not by any marker at a place of the schema that is left out whole, and names each field there', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting = makeDeps({
+      renderPage: vi.fn(async () => {
+        const titles = [
+          mark('Drawn words', 'quote/a').title,
+          mark('Other words', 'quote/b').title,
+        ];
+        const marked = titles.find((title) => title.includes('xcms'));
+        if (marked !== undefined) throw new Error(`Unknown name: ${marked}`);
+        return { ...page, html: `<body><p>${titles.join(' ')}</p></body>` };
+      }),
+    });
+    const response = await handleRender(
+      post({ documents: {}, probe: true, shows: true }),
+      rejecting,
+    );
+    const body = await response.json();
+    expect(body.shows).toStrictEqual([]);
+    expect(body.probe.skipped).toStrictEqual({
+      'quote/a': [['title']],
+      'quote/b': [['title']],
+    });
+  });
+
+  it('a render that is not asked answers no such field', async () => {
+    const response = await handleRender(post({ documents: {} }), makeDeps());
+    expect(await response.json()).not.toHaveProperty('shows');
+  });
 });

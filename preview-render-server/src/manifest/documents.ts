@@ -18,6 +18,8 @@ interface StoreEntry {
   filePath?: string;
   /** The entry's parsed data, after the collection's schema ran. */
   data?: unknown;
+  /** The text under a Markdown or MDX entry's frontmatter. */
+  body?: string;
 }
 
 /** A document before its revision is added (withRevisions). */

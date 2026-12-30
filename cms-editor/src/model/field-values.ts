@@ -49,6 +49,18 @@ export function isMissingRequired(
   return value === null && node.nullable === true ? false : isEmptyValue(value);
 }
 
+/** Whether Save refuses an empty text in this field: an image() always, and a public-image text that the schema requires,
+ *  or that is a list item. A list item has no key, so Clear cannot take it out. An optional public-image text is saved as
+ *  it is, empty. The preview's Save check (`preview-render-server/src/overlay/public-images.ts`) has the same rule. */
+export function refusesEmptyText(node: FieldNode): boolean {
+  if (node.kind === 'image') return true;
+  return (
+    node.kind === 'string' &&
+    node.publicImage === true &&
+    (node.required === true || node.key === undefined)
+  );
+}
+
 /** Whether clearing a field may take its key out: an optional field the schema names under a key. A plain text with a
  *  default keeps its empty text, so that it can be left blank: a missing key would bring the default back. */
 export function isRemovable(node: FieldNode): boolean {

@@ -87,7 +87,7 @@ import {
   sizeNameOf,
 } from '../model/preview-width.ts';
 import { referenceIdOf } from '../model/reference-choices.ts';
-import { refusalWords } from '../model/refusal.ts';
+import { refusalWords, rowRefusal } from '../model/refusal.ts';
 import {
   blockTagOf,
   hasFieldFrame,
@@ -139,10 +139,12 @@ export interface DocumentFormProps {
   readonly errors: readonly FieldError[];
   /** The open document has a page of its own, so its switch speaks of the page. */
   readonly hasPage?: boolean;
+  /** No page of the site was found that shows the document: a line above the form says so. */
+  readonly noPage?: boolean;
   /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
   readonly back?: ComponentChildren;
-  /** The switch between the page the person was on and the document's own page. */
-  readonly seeOn?: ComponentChildren;
+  /** Takes the preview to the document's own page. Without it the heading offers no link to it. */
+  readonly onSeePage?: (() => void) | undefined;
   /** The document is one the page's list puts under "Shared across the site". */
   readonly shared?: boolean;
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
@@ -262,8 +264,9 @@ export function DocumentForm({
   otherTab,
   nameOf,
   hasPage = false,
+  noPage = false,
   back,
-  seeOn,
+  onSeePage,
   shared,
   goToPage,
   saving = false,
@@ -338,7 +341,12 @@ export function DocumentForm({
       }
     } else if (headingOwed.current) focusHeading();
     headingOwed.current = false;
-    if (card !== null) pulseArrival(card);
+    // A row that is shown closed is tinted for as long as it is chosen: it takes no passing wash.
+    const shut =
+      requested.kind === 'field' &&
+      requested.shut === true &&
+      card?.matches('.row-head') === true;
+    if (card !== null && !shut) pulseArrival(card);
     if (part && target !== undefined && openKey !== undefined)
       onHighlight?.(openKey, requested.path);
     expand.answered(requested);
@@ -605,9 +613,17 @@ export function DocumentForm({
       : tag === undefined
         ? onHighlight?.(open.key, path)
         : onHighlight?.(open.key, path, tag);
+  /** Ends the tint of a row when `chosen` is not on its heading. */
+  const untintUnless = (chosen: EventTarget | null): void => {
+    const held = expand.tinted.peek();
+    if (held === undefined) return;
+    const row = (chosen as Element).closest('.row-head')?.parentElement;
+    if (row?.getAttribute('data-path') !== pathKeyOf(held)) expand.untint();
+  };
   /** A focus on a field outlines it in the page, wherever it came from. A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
+    untintUnless(event.target);
     const path = focusedPath(event.target);
     highlightField(
       path,
@@ -626,6 +642,7 @@ export function DocumentForm({
   /** A press in the field that has the focus already brings no focus event. */
   const onPointerDown = (event: PointerEvent): void => {
     search?.end();
+    untintUnless(event.target);
     const target = event.target as HTMLElement;
     const path = focusedPath(target);
     // Show in preview asks for its own scroll.
@@ -697,15 +714,17 @@ export function DocumentForm({
       data-document={open.key}
       ref={formEl}
       onFocusIn={onFocusIn}
-      onFocusOut={() => {
+      onFocusOut={(event) => {
         search?.end();
         onHighlight?.(open.key);
+        // With nothing taking the focus, a row that moves keeps its tint.
+        if (event.relatedTarget !== null) untintUnless(event.relatedTarget);
       }}
       onPointerDown={onPointerDown}
       onClickCapture={onToggleOpen}
     >
       {failure !== undefined && (
-        <p role="alert">
+        <p role="alert" data-open-failure>
           {failureSentenceOf(
             failure,
             (text) => strings.documentFailed(text),
@@ -729,7 +748,7 @@ export function DocumentForm({
                 />
               )
         }
-        pageSwitch={seeOn}
+        onSeePage={onSeePage}
         {...(shared === undefined ? {} : { shared })}
         strings={strings}
       >
@@ -764,14 +783,7 @@ export function DocumentForm({
           />
         )}
       </DocumentHeading>
-      {session.offPage.value && (
-        <div class="off-page">
-          <h3>{strings.notOnThisPage}</h3>
-          <button type="button" onClick={() => session.close()}>
-            {strings.closeDocument}
-          </button>
-        </div>
-      )}
+      {noPage && <h3 class="no-page">{strings.noPageShowsThis}</h3>}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {otherTab?.has(open.key) === true && (
         <p role="status">{strings.editedInAnotherTab}</p>
@@ -1182,6 +1194,8 @@ function FieldView({
     node.kind === 'group' || bare ? signatureOf(messages) : '';
   useLayoutEffect(() => {
     if (nestedResult === '') return;
+    // A click on the page says which rows are open: a row drawn for it stays closed, with its refusal under its heading.
+    if (bare && expand.request.peek()?.origin === 'page') return;
     expand.open(path);
     // The group shows it in this commit; the entry written above is applied by the next render.
     if (groupEl.current !== null) groupEl.current.open = true;
@@ -1463,6 +1477,16 @@ function FieldView({
                   onRemove={onRemove}
                   framed={framed}
                   chip={chip}
+                  refusal={
+                    withBody
+                      ? rowRefusal(
+                          itemNode,
+                          item,
+                          messages?.within.get(index),
+                          strings,
+                        )
+                      : undefined
+                  }
                 >
                   <FieldView
                     id={rowId}

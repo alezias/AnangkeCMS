@@ -278,6 +278,42 @@ describe('createFrontServer', () => {
     expect(await posted.text()).toBe('Not Found');
   });
 
+  it('starts a page with no file empty in a frame alone, once no route answers', async () => {
+    const built =
+      '<html><head><script src="/_astro/page.a1.js"></script></head><body><p>built</p></body></html>';
+    const reload = createReloadMarks({ paths: [], builtPage: () => built });
+    const base = await start({ reload });
+    const get = (address: string, dest: string, accept = 'text/html') =>
+      fetch(`${base}${address}`, {
+        headers: { accept, 'sec-fetch-dest': dest },
+      });
+    const framed = await get('/walks/forest', 'iframe');
+    expect(framed.status).toBe(200);
+    expect(await framed.text()).toBe(built.replace('<p>built</p>', ''));
+
+    const tab = await get('/walks/forest', 'document');
+    expect(tab.status).toBe(404);
+    expect(await tab.text()).toBe(missingPageHtml([]));
+    const data = await get('/walks/forest', 'iframe', '*/*');
+    expect(data.status).toBe(404);
+    expect(await data.text()).toBe('Not Found');
+    expect(await (await get('/api', 'iframe')).text()).toBe('from handler');
+  });
+
+  it('gives a frame the 404 page when there is nothing to start the page from', async () => {
+    const reload = createReloadMarks({ paths: [], builtPage: () => undefined });
+    for (const marks of [{ reload }, {}]) {
+      const base = await start(marks);
+      const page = await fetch(`${base}/walks/forest`, {
+        headers: { accept: 'text/html', 'sec-fetch-dest': 'iframe' },
+      });
+      expect(page.status).toBe(404);
+      expect(await page.text()).toBe(missingPageHtml([]));
+      await new Promise<void>((resolve) => server?.close(() => resolve()));
+    }
+    server = undefined;
+  });
+
   it('answers 401 with no-store and calls nothing else when the gate denies', async () => {
     const handler = vi.fn<AdapterHandler>(apiHandler);
     const base = await start({ handler, gate: DENY });

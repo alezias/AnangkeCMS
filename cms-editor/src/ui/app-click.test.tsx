@@ -6,15 +6,16 @@ import { fieldTree } from 'cms-contract';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type FetchLike, getCollection, getSchema } from '../api/api.ts';
 import { createDocumentSession } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { type ShownFields, shownFieldsOf } from '../model/field-map.ts';
 import { NO_IMAGE_STATE } from '../model/image-marks.ts';
+import { createPreviewControl } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
-import { App, NOTE_MS } from './app.tsx';
+import { App, type AppProps, NOTE_MS } from './app.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
 const VIEW: ShellView = {
@@ -219,6 +220,7 @@ function mount(
   listed: readonly string[],
   fetchImpl: FetchLike = serverFetch(documents),
   withTree = false,
+  extra: Partial<AppProps> = {},
 ) {
   const view = signal<ShellView>({ ...VIEW, documents: listed });
   const click = signal<ClickMessage | undefined>(undefined);
@@ -257,6 +259,9 @@ function mount(
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -286,6 +291,7 @@ function mount(
             },
           }
         : {})}
+      {...extra}
     />,
     root,
   );
@@ -949,6 +955,41 @@ describe('App click-to-field', () => {
     },
   );
 
+  it('shows a row closed and tinted for a click on its empty space, and open for one a mark names', async () => {
+    const { root, click } = mount(
+      {
+        'menus/nav': {
+          format: 'json',
+          value: { main: [{ name: 'First' }, { name: 'Second' }] },
+        },
+      },
+      ['menus/nav'],
+    );
+    const empty = {
+      ...textClick('Second'),
+      target: 'other' as const,
+      document: 'menus/nav',
+      path: ['main', 1],
+    };
+    const row = () => root.querySelectorAll<HTMLElement>('.list-row')[1];
+    const expanded = () =>
+      row()?.querySelector('.row-toggle')?.getAttribute('aria-expanded');
+    await clickOn(click, empty);
+    await vi.waitFor(() =>
+      expect(document.activeElement?.className).toBe('row-toggle'),
+    );
+    expect(expanded()).toBe('false');
+    expect(row()?.classList.contains('is-tinted')).toBe(true);
+    // Another click, also one that opens nothing, ends the tint.
+    await clickOn(click, textClick('Nothing here'));
+    await vi.waitFor(() =>
+      expect(row()?.classList.contains('is-tinted')).toBe(false),
+    );
+    await clickOn(click, { ...empty, mark: 'menus/nav#main[1]' });
+    await vi.waitFor(() => expect(expanded()).toBe('true'));
+    expect(row()?.classList.contains('is-tinted')).toBe(false);
+  });
+
   it('notes over the frame that there is nothing to edit, until the next click', async () => {
     const { root, session, click } = mount(
       {
@@ -1353,5 +1394,218 @@ describe('App: the name for a resting pointer', () => {
     expect(fetchImpl.mock.calls).toHaveLength(calls);
     expect(session.current.value).toBeUndefined();
     expect(root.innerHTML).toBe(before);
+  });
+});
+
+describe('App: a click with the panel hidden', () => {
+  const documents = () => ({
+    'pages/one': { format: 'json' as const, value: { title: 'Hello' } },
+    'pages/md': {
+      format: 'md' as const,
+      value: { data: { title: 'Markdown' }, body: 'Text' },
+    },
+  });
+  const base = {
+    type: 'preview:click' as const,
+    x: 900,
+    y: 0,
+    target: 'text' as const,
+    tag: 'H1',
+  };
+  const onTitle = (): ClickMessage => ({
+    ...base,
+    document: 'pages/one',
+    path: ['title'],
+    text: 'Hello',
+  });
+  const onTop = (): ClickMessage => ({
+    ...base,
+    mark: 'pages/one',
+    text: '',
+  });
+
+  const hiddenApp = (extra: Partial<AppProps> = {}) => {
+    const onPanelHidden = vi.fn();
+    const app = mount(
+      documents(),
+      ['pages/one', 'pages/md'],
+      undefined,
+      false,
+      { panelHidden: true, onPanelHidden, ...extra },
+    );
+    const panel = () =>
+      app.root.querySelector('main')?.getAttribute('data-panel') ?? 'shown';
+    return { ...app, onPanelHidden, panel };
+  };
+  const paneOf = (root: HTMLElement) => {
+    const pane = root.querySelector<HTMLElement>('.pane-scroll');
+    if (pane === null) throw new Error('no pane');
+    return pane;
+  };
+  const stageWidth = (root: HTMLElement, width: number) => {
+    const stage = root.querySelector<HTMLElement>('.preview-stage');
+    if (stage === null) throw new Error('no stage');
+    Object.defineProperty(stage, 'clientWidth', { value: width });
+    return stage;
+  };
+
+  it.each([
+    ['a field', onTitle(), 'field-title'],
+    [
+      'the body',
+      { ...base, document: 'pages/md', path: ['body'], text: 'Text' },
+      'body-field',
+    ],
+  ])(
+    'shows the panel for %s, focuses it and keeps the choice',
+    async (_name, message, focused) => {
+      const { click, panel, onPanelHidden } = hiddenApp();
+      expect(panel()).toBe('hidden');
+      await clickOn(click, message);
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe(focused));
+      expect(panel()).toBe('shown');
+      expect(onPanelHidden).toHaveBeenCalledExactlyOnceWith(false);
+    },
+  );
+
+  it('shows the panel at the top of a document that is already open, and focuses its heading', async () => {
+    const { root, session, click, panel } = hiddenApp();
+    await act(() => session.open('pages/one'));
+    (document.activeElement as HTMLElement | null)?.blur();
+    paneOf(root).scrollTop = 120;
+    await clickOn(click, onTop());
+    await vi.waitFor(() =>
+      expect(
+        document.activeElement?.hasAttribute('data-document-heading'),
+      ).toBe(true),
+    );
+    expect(panel()).toBe('shown');
+    expect(paneOf(root).scrollTop).toBe(0);
+  });
+
+  it('leaves the focus where it is, and keeps no choice, when the panel shows already', async () => {
+    const { root, session, click, onPanelHidden } = hiddenApp({
+      panelHidden: false,
+    });
+    await act(() => session.open('pages/one'));
+    const input = root.querySelector<HTMLInputElement>('#field-title');
+    input?.focus();
+    await clickOn(click, onTop());
+    expect(document.activeElement).toBe(input);
+    expect(onPanelHidden).not.toHaveBeenCalled();
+  });
+
+  it('keeps the panel hidden for a click that opens nothing', async () => {
+    const { click, panel, onPanelHidden } = hiddenApp();
+    await clickOn(click, { ...base, mark: 'none', text: 'Hello' });
+    await clickOn(click, { ...base, text: 'Nowhere to be found' });
+    expect(panel()).toBe('hidden');
+    expect(onPanelHidden).not.toHaveBeenCalled();
+  });
+
+  it('keeps the panel hidden when the document does not open', async () => {
+    const { session, click, panel } = hiddenApp();
+    const open = vi.spyOn(session, 'open').mockResolvedValue(undefined);
+    await clickOn(click, onTop());
+    await clickOn(click, onTitle());
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(panel()).toBe('hidden');
+  });
+
+  const read = (key: string) => () => jsonDocument(key, { title: 'Hello' });
+  const broken = () => new Response('', { status: 500 });
+
+  it.each([
+    ['a field', onTitle()],
+    ['the top of a document', onTop()],
+  ])(
+    'shows the panel with the message in view when %s cannot be read, and leaves the focus',
+    async (_name, message) => {
+      // The first read finds what the click means; the second, which opens the document, fails.
+      const { fetchImpl } = scriptedFetch({
+        'pages/one': [read('pages/one'), broken],
+        'pages/two': [read('pages/two')],
+      });
+      const onPanelHidden = vi.fn();
+      const { root, session, click } = mount(
+        {},
+        ['pages/one'],
+        fetchImpl,
+        false,
+        { panelHidden: true, onPanelHidden },
+      );
+      await act(() => session.open('pages/two'));
+      (document.activeElement as HTMLElement | null)?.blur();
+      const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+      onTestFinished(() => scrollIntoView.mockRestore());
+      await clickOn(click, message);
+      await vi.waitFor(() =>
+        expect(onPanelHidden).toHaveBeenCalledExactlyOnceWith(false),
+      );
+      expect(session.current.value?.key).toBe('pages/two');
+      const alert = root.querySelector('section.form > [role="alert"]');
+      expect(alert).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(scrollIntoView.mock.contexts).toStrictEqual([alert]),
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
+
+  it('shows the message under the list when no document is open', async () => {
+    const { fetchImpl } = scriptedFetch({
+      'pages/one': [read('pages/one'), broken],
+    });
+    const { root, click } = mount({}, ['pages/one'], fetchImpl, false, {
+      panelHidden: true,
+    });
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrollIntoView.mockRestore());
+    await clickOn(click, onTop());
+    await vi.waitFor(() =>
+      expect(scrollIntoView.mock.contexts).toStrictEqual([
+        root.querySelector('.pane-scroll > [role="alert"]'),
+      ]),
+    );
+  });
+
+  it.each([
+    ['a field', onTitle()],
+    ['the top of a document', onTop()],
+  ])(
+    'keeps the panel hidden for %s when a newer click overtook it',
+    async (_name, message) => {
+      const { session, click, panel } = hiddenApp();
+      const answer = deferred<void>();
+      const original = session.open;
+      const open = vi
+        .spyOn(session, 'open')
+        .mockImplementation(async (key, options) => {
+          await answer.promise;
+          await original(key, options);
+        });
+      await clickOn(click, message);
+      await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+      await clickOn(click, { ...base, mark: 'none', text: '' });
+      await act(async () => {
+        answer.resolve();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+      expect(panel()).toBe('hidden');
+    },
+  );
+
+  it.each([
+    ['without Fit, scrolls the preview to', false, 5 + 900 - 100],
+    ['with Fit, does not scroll the preview to', true, 0],
+  ])('%s the clicked place', async (_name, fit, scrolled) => {
+    const { root, click, panel } = hiddenApp({
+      preview: createPreviewControl({ size: 'desktop', fit }),
+    });
+    const stage = stageWidth(root, 200);
+    await clickOn(click, onTitle());
+    await vi.waitFor(() => expect(panel()).toBe('shown'));
+    expect(stage.scrollLeft).toBe(scrolled);
   });
 });

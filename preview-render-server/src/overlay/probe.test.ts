@@ -1,6 +1,6 @@
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { probeToken } from 'preview-protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createProbe,
   isProbeMetadata,
@@ -231,6 +231,81 @@ describe('replaceEntry by kind', () => {
     expect((cover as { src: string }).src).toBe('/_image/cover.png#xcms1x');
   });
 
+  it('tags an svg component on a copy that stays a component with its marks', () => {
+    const factory = vi.fn((name: string) => `<svg data-for="${name}"/>`);
+    const meta = {
+      src: '/_astro/logo.svg',
+      width: 4,
+      height: 2,
+      format: 'svg',
+    };
+    // As Astro makes one: the metadata and its own marks on the function, and a hidden toJSON that gives the metadata.
+    const logo = Object.assign(
+      (name: string) => factory(name),
+      { isAstroComponentFactory: true, moduleId: 'logo' },
+      meta,
+    );
+    Object.defineProperty(logo, 'toJSON', { value: () => meta });
+    const probe = createProbe();
+    const result = replaceEntry(probe, {
+      data: { cover: logo },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { cover: { type: 'string', cms: 'image' } },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    const cover = (result.data as { cover: typeof logo }).cover;
+    expect(cover).not.toBe(logo);
+    expect(isProbeMetadata(cover)).toBe(true);
+    expect(cover('header')).toBe('<svg data-for="header"/>');
+    expect(Object.fromEntries(Object.entries(cover))).toStrictEqual({
+      ...meta,
+      src: '/_astro/logo.svg#xcms1x',
+      isAstroComponentFactory: true,
+      moduleId: 'logo',
+    });
+    expect(JSON.parse(JSON.stringify({ cover }))).toStrictEqual({
+      cover: { ...meta, src: '/_astro/logo.svg#xcms1x' },
+    });
+    // As on the copy of an object, `src` can be written, and what is written is what is read.
+    cover.src = '/_astro/other.svg';
+    expect(JSON.parse(JSON.stringify(cover))).toStrictEqual({
+      ...meta,
+      src: '/_astro/other.svg',
+    });
+    // The imported value is the site's: it is not changed.
+    expect(logo.src).toBe('/_astro/logo.svg');
+    expect(meta.src).toBe('/_astro/logo.svg');
+    expect(isProbeMetadata(logo)).toBe(false);
+    expect(probe.entries.get('xcms1x')).toStrictEqual({
+      document: 'a/b',
+      path: ['cover'],
+      kind: 'image',
+    });
+  });
+
+  it('gives a component with no toJSON none', () => {
+    const logo = Object.assign(() => '', { src: '/logo.svg' });
+    const result = replaceEntry(createProbe(), {
+      data: { cover: logo },
+      body: undefined,
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { cover: { type: 'string', cms: 'image' } },
+        },
+      },
+      format: 'json',
+      document: 'a/b',
+    });
+    expect('toJSON' in (result.data as { cover: object }).cover).toBe(false);
+  });
+
   it('leaves an empty string field unmapped', () => {
     const probe = createProbe();
     const result = replaceEntry(probe, {
@@ -416,7 +491,7 @@ describe('replaceEntry by kind', () => {
       document: 'blog/a',
     });
     expect(result.data).toEqual({ title: 'Hello xcms1x' });
-    expect(result.body).toBe('xcms2x First paragraph.\n\nSecond.');
+    expect(result.body).toBe('xcms2x First paragraph.\n\nSecond. xcms3x');
     expect(probeResult(probe).tokens.xcms2x).toEqual({
       document: 'blog/a',
       path: ['body'],
@@ -456,7 +531,7 @@ describe('replaceEntry by kind', () => {
         title: 'Post xcms1x',
         body: 'Frontmatter body xcms2x',
       });
-      expect(result.body).toBe('xcms3x Rendered paragraph.');
+      expect(result.body).toBe('xcms3x Rendered paragraph. xcms4x');
       expect(probeResult(probe).tokens).toMatchObject({
         xcms1x: {
           document: 'posts/a',
@@ -510,7 +585,7 @@ describe('replaceEntry by kind', () => {
       });
       return { body: result.body ?? '', tokens: probeResult(probe).tokens };
     };
-    expect(probedBody('Some text.').body).toBe('xcms1x Some text.');
+    expect(probedBody('Some text.').body).toBe('xcms1x Some text. xcms2x');
     // A JSX-only MDX body has no plain content line: no token, no mark.
     const jsx = probedBody('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
     expect(jsx.body).toBe('<Foo />\n<Bar>\n  <Baz />\n</Bar>');
@@ -795,17 +870,27 @@ describe('replaceEntry by kind', () => {
   });
 });
 
+/** `body` as the probe renders it, and the tokens in it. */
+const probedMarkdownBody = (body: string) => {
+  const probe = createProbe();
+  const result = replaceEntry(probe, {
+    data: {},
+    body,
+    entry: { schema: { type: 'object', properties: {} } },
+    format: 'md',
+    document: 'blog/a',
+  });
+  return { body: result.body ?? '', tokens: probeResult(probe).tokens };
+};
+
 describe('the body token in Markdown', () => {
+  // These are about the token at the start: the mark of the end is taken out, and has tests of its own.
   const probedBody = (body: string) => {
-    const probe = createProbe();
-    const result = replaceEntry(probe, {
-      data: {},
-      body,
-      entry: { schema: { type: 'object', properties: {} } },
-      format: 'md',
-      document: 'blog/a',
-    });
-    return result.body ?? '';
+    const probed = probedMarkdownBody(body);
+    return Object.entries(probed.tokens).reduce(
+      (text, [token, { end }]) => (end ? text.replace(` ${token}`, '') : text),
+      probed.body,
+    );
   };
 
   it.each([
@@ -910,7 +995,7 @@ describe('the body token in Markdown', () => {
     const probe = createProbe();
     const result = readEntry(probe, { title: 'In front' }, 'Body text.');
     expect(result.data).toEqual({ title: 'In front xcms1x' });
-    expect(result.body).toBe('xcms2x Body text.');
+    expect(result.body).toBe('xcms2x Body text. xcms3x');
   });
 
   it.each([
@@ -951,6 +1036,309 @@ describe('the body token in Markdown', () => {
       expect(probeHtml).toMatch(tokenElement);
     },
   );
+});
+
+describe('the mark of the end of a body', () => {
+  /** The line that takes the mark, or nothing, and what it says follows. */
+  const marked = (body: string) => {
+    const probed = probedMarkdownBody(body);
+    const end = Object.entries(probed.tokens).find(([, entry]) => entry.end);
+    if (!end) return undefined;
+    const [token, entry] = end;
+    const line = probed.body.split(/\r?\n/).find((one) => one.includes(token));
+    return [line?.replace(/xcms\w+?x ?/g, '').trim(), entry.end];
+  };
+
+  it.each([
+    ['one line', 'Some text.', 'Some text.'],
+    ['two paragraphs', 'One.\n\nTwo.', 'Two.'],
+    ['a line that goes on', 'One\ntwo', 'two'],
+    ['a heading', 'One.\n\n## Two', '## Two'],
+    ['a list', 'One.\n\n- two\n- three', '- three'],
+    ['a quote', 'One.\n\n> two', '> two'],
+    ['a link reference', 'See [it][a].\n\n[a]: /url', 'See [it][a].'],
+    ['its title below', 'Text.\n\n[a]: /url\n  "Title"', 'Text.'],
+    ['its address below', 'Text.\n\n[a]:\n/url', 'Text.'],
+    ['a heading with a line under it', 'Text.\n\nTitle\n---', 'Title'],
+    ['a heading with a line under it in a quote', '> Title\n> ---', '> Title'],
+    ['such a heading in a nested quote', '> > Title\n> > ===', '> > Title'],
+    ['such a heading in a list', '- Title\n  ---', '- Title'],
+    ['a second paragraph of a list item', '- a\n\n    more', 'more'],
+    ['a nested item behind four spaces', '- a\n    - b', '- b'],
+    ['a nested item behind a tab', '- a\n\t- b', '- b'],
+    ['a task that looks like an item', '- [ ] - b', '- [ ] - b'],
+    ['a comment', 'Text.\n\n<!-- note -->', 'Text.'],
+    ['a long comment', 'Text.\n\n<!--\nnote\n-->', 'Text.'],
+    ['a directive', ':::note\nHeld.\n:::', 'Held.'],
+  ])('is last, after %s', (_label, body, line) => {
+    expect(marked(body)).toStrictEqual([line, 'last']);
+  });
+
+  it.each([
+    ['a fence', '```\ncode\n```'],
+    ['indented code', '    code'],
+    ['HTML', '<div>\nheld\n</div>'],
+    ['HTML with blank lines', '<pre>\n\nraw\n\n</pre>'],
+    ['a table', '| a | b |\n|---|---|\n| 1 | 2 |'],
+    ['a table without edges', 'a | b\n--|--\n1 | 2'],
+    ['a table row alone', '| 1 | 2 |'],
+    ['a rule', '***'],
+    ['display maths', '$$\nx\n$$'],
+    ['an import', "import A from './a'"],
+    ['an export over lines', 'export const a = {\n  b: 1,\n}'],
+    ['a component', '<Box\n  a="1"\n/>'],
+    ['an expression', '{/*\nnote\n*/}'],
+    ['a footnote', '[^1]: Foot.'],
+    ['a footnote over paragraphs', '[^1]: Foot\n\n    more\nand more'],
+    ['a line under a footnote', '[^1]: Foot\nand more'],
+    ['a closed heading', '## Two ##'],
+    ['the first line of a notice', '> [!NOTE]'],
+    ['an open tag', 'Some <span'],
+    ['an open link', 'Some [link]('],
+    ['an open expression', 'Some {a'],
+    ['a line break', 'Broken\\\n    here'],
+    ['a rule in a quote', '> ---'],
+    ['a rule of stars in a quote', '> ***'],
+    ['a rule in a nested quote', '> > ___'],
+    ['a rule in a list', '- ---'],
+    ['a rule of stars in a list', '1. ***'],
+    ['a rule in a quote in a list', '- > ---'],
+    ['code in a quote', '>     code'],
+    ['a closed heading in a quote', '> ## Two ##'],
+    ['the title of a definition in a quote', '> [a]: /url\n> "Title"'],
+    ['a definition in a list', '- [a]: /url'],
+    ['a comment in a list', '- <!-- note -->'],
+    ['a table in a list', '- | a |\n  |---|\n  | 1 |'],
+    ['an export with blank lines', 'export const a = {\n  b: 1,\n\n  c: 2,\n}'],
+    [
+      'an export with a comparison and a bracket in a string',
+      'export const a = {\n  b: 1 > 0,\n\n  c: "}",\n}',
+    ],
+    ['a function with blank lines', 'export function f() {\n\n  return 1\n}'],
+    ['a template string with blank lines', 'export const a = `b\n\nc`'],
+    ['an import with blank lines', "import {\n  a,\n\n  b,\n} from './a'"],
+    ['an expression with blank lines', '{\n\n  a\n\n}'],
+    ['a comment of MDX with blank lines', '{/* a\n\n}\n\nb */}'],
+    [
+      'a component with blank lines',
+      '<Box a={{\n  b: 1 > 0,\n\n  c: 2,\n}} />',
+    ],
+    ['a component with a blank line in its tag', '<Box\n  a="1"\n\n/>'],
+  ])('is before %s, which shows more', (_label, after) => {
+    expect(marked(`Text.\n\n${after}`)).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a rule further in', '- a\n    - > ---', '- a'],
+    [
+      'a fence in a nested list',
+      '- a\n    - ```\n      code\n      ```',
+      '- a',
+    ],
+    ['dashes after a line that goes on in a quote', '> a\nb\n---', 'b'],
+    ['a rule in an item under a heading', 'a\n- ---', 'a'],
+  ])('shows more after %s', (_label, body, line) => {
+    expect(marked(body)).toStrictEqual([line, 'more']);
+  });
+
+  it('takes a row of dashes under a line of a list for a rule', () => {
+    expect(marked('- one\ntwo\n---')).toStrictEqual(['two', 'more']);
+  });
+
+  it('leaves out the line that turns out to be the head of a table', () => {
+    expect(marked('Text.\n\na | b\n--|--')).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a picture', '![A boat](/a.png)'],
+    ['a link', '[The quay](/quay_(east))'],
+    ['a link by name', '[The quay][q]\n\n[q]: /quay'],
+    ['a name alone', '[quay]'],
+    ['a picture that is a link', '[![A boat](/a.png)](/quay)'],
+    ['several pictures', '![A](/a.png) ![B](/b.png)'],
+    ['pictures on their own lines', '![A](/a.png)\n![B](/b.png)'],
+    ['an address in angles', '<https://example.com/a>'],
+    ['a bare address', 'https://example.com/a?b=1'],
+    ['an address without its scheme', 'www.example.com'],
+    ['a mail address', 'ana@example.com'],
+    ['a link in a list', '- [The quay](/quay)'],
+    ['a link in a quote', '> [The quay](/quay)'],
+    ['a link as a heading', '## [The quay](/quay)'],
+  ])('is before %s alone, which shows more', (_label, after) => {
+    expect(marked(`Text.\n\n${after}`)).toStrictEqual(['Text.', 'more']);
+  });
+
+  it.each([
+    ['a link with words', 'See [the quay](/quay).'],
+    ['words with an address', 'https://example.com tonight'],
+    ['two pictures and a word', '![A](/a.png) and ![B](/b.png)'],
+  ])('is last in %s', (_label, body) => {
+    expect(marked(body)).toStrictEqual([body, 'last']);
+  });
+
+  it('is read in little time from a line of many brackets that stay open', () => {
+    const body = `Text.\n\n[see ${'![a](b)'.repeat(200)} and`;
+    expect(marked(body)?.[1]).toBe('last');
+  });
+
+  it.each([
+    ['a table', '| a |\n|---|\n| b |'],
+    ['footnotes alone', '[^1]: Foot.'],
+    ['a picture alone', '![A boat](/a.png)'],
+  ])('is not made for %s', (_label, body) => {
+    expect(marked(body)).toBeUndefined();
+  });
+
+  it('is a token of the body that is no place of it, after the line', () => {
+    const { body, tokens } = probedMarkdownBody('One.\r\n\r\nTwo.');
+    expect(body).toBe('xcms1x One.\r\n\r\nTwo. xcms2x');
+    expect(tokens.xcms2x).toStrictEqual({
+      document: 'blog/a',
+      path: ['body'],
+      kind: 'markdown',
+      end: 'last',
+    });
+  });
+
+  it.each([['md'], ['mdx']] as const)(
+    'says that a %s body starts with a quote',
+    (format) => {
+      const probe = createProbe();
+      replaceEntry(probe, {
+        data: {},
+        body: '> One.\n>\n> Two.',
+        entry: undefined,
+        format,
+        document: 'blog/a',
+        named: true,
+      });
+      expect(probeResult(probe).tokens.xcms1x?.quote).toBe(true);
+      expect(probeResult(probe).tokens.xcms2x).not.toHaveProperty('quote');
+    },
+  );
+
+  it('takes no place of a field under the cap', () => {
+    const probe = createProbe();
+    // Room for the two bodies and no more.
+    probe.next = PROBE_TOKEN_CAP - 1;
+    for (const document of ['blog/a', 'blog/b'])
+      replaceEntry(probe, {
+        data: {},
+        body: 'Text.',
+        entry: undefined,
+        format: 'md',
+        document,
+      });
+    expect(probeResult(probe).capped).toBe(false);
+    expect(probe.endTokens).toBe(2);
+  });
+
+  it('is not made by a probe that records', () => {
+    const probe = createProbe({ record: true });
+    replaceEntry(probe, {
+      data: {},
+      body: 'Text.',
+      entry: undefined,
+      format: 'md',
+      document: 'blog/a',
+      named: true,
+    });
+    expect(probe.endTokens).toBe(0);
+  });
+
+  it.each([
+    ['a list, a fence and a quote', '- one\n- two\n\n```\na\n```\n\n> three'],
+    ['a table and a line break', '| a |\n|---|\n| b |\n\nBroken  \nline'],
+    ['a heading with a line under it', 'Title\n===\n\n[a]: /url'],
+    ['a rule in a quote', '> Quote\n>\n> ---'],
+    ['a rule of stars in a quote', '> Quote\n>\n> ***'],
+    ['a heading with a line under it in a quote', '> Title\n> ---'],
+    ['a rule in a list', '- a\n- ---'],
+    ['rules at every depth', '> - a\n>\n>   ---\n> - > ***\n\n1. ___'],
+    ['nested items behind spaces and a tab', '- a\n    - b\n\t\t- c'],
+  ])('leaves %s as the elements they are', async (_label, body) => {
+    const processor = await createMarkdownProcessor({ syntaxHighlight: false });
+    const tagsOf = async (markdown: string) =>
+      [
+        ...(
+          await processor.render(markdown, { frontmatter: {} })
+        ).code.matchAll(/<\/?[a-z][\w-]*/g),
+      ].map(String);
+    expect(await tagsOf(probedMarkdownBody(body).body)).toStrictEqual(
+      await tagsOf(body),
+    );
+  });
+
+  it('changes no element with any line that cannot take it, in quotes and lists at any depth', async () => {
+    const processor = await createMarkdownProcessor({ syntaxHighlight: false });
+    const render = async (markdown: string) =>
+      (await processor.render(markdown, { frontmatter: {} })).code
+        .replace(/ id="[^"]*"/g, '')
+        .replace(/\s+/g, ' ');
+    const lines = [
+      '---',
+      '***',
+      '___',
+      'Title\n---',
+      'Title\n===',
+      'Title\n-',
+      '## Two ##',
+      '```\ncode\n```',
+      '    code',
+      '| a |\n|---|\n| 1 |',
+      'a | b\n--|--\n1 | 2',
+      '<div>\nheld\n</div>',
+      '<!--\nnote\n-->',
+      '[r]: /url\n"Title"',
+      '[r]:\n/url',
+      '[^1]: Foot.',
+      '![a](/a.png)',
+      '[t](/u)',
+      '[!NOTE]\nHeld.',
+      'Broken\\\n    here',
+      '$$\nx\n$$',
+      '[link](\n/url)',
+    ];
+    const inside = (first: string, rest: string) => (body: string) =>
+      body
+        .split('\n')
+        .map((line, i) => (i ? rest : first) + line)
+        .join('\n');
+    const quote = inside('> ', '> ');
+    const item = inside('- ', '  ');
+    const nested = [
+      quote,
+      item,
+      inside('1. ', '   '),
+      inside('- [ ] ', '  '),
+      inside('- a\n    - ', '      '),
+      inside('- a\n\t- ', '\t  '),
+      inside('- a\n\n  ', '  '),
+      inside('> a\n>\n> ', '> '),
+    ];
+    const containers = [
+      (body: string) => body,
+      ...nested,
+      ...nested.flatMap((outer) =>
+        [quote, item].map((held) => (body: string) => outer(held(body))),
+      ),
+    ];
+    const changed: string[] = [];
+    for (const wrap of containers)
+      for (const line of lines) {
+        const body = `Text.\n\n${wrap(line)}`;
+        const probed = probedMarkdownBody(body).body;
+        const [live, marks] = [await render(body), await render(probed)];
+        if (
+          live !==
+          marks.replace(/ ?xcms\w+?x ?/g, (token) =>
+            token.startsWith(' ') && token.endsWith(' ') ? ' ' : '',
+          )
+        )
+          changed.push(body);
+      }
+    expect(changed).toStrictEqual([]);
+  }, 60_000);
 });
 
 describe('the token cap', () => {
@@ -1075,7 +1463,8 @@ describe('the token cap', () => {
       document: 'blog/a',
       named: true,
     });
-    expect(result.body).toBe(`xcms${(PROBE_TOKEN_CAP + 1).toString(36)}x Text`);
+    const id = (n: number) => `xcms${(PROBE_TOKEN_CAP + n).toString(36)}x`;
+    expect(result.body).toBe(`${id(1)} Text ${id(2)}`);
     expect(probeResult(probe).capped).toBe(false);
   });
 
@@ -1384,5 +1773,78 @@ describe('excluded places', () => {
       ],
     });
     expect(probe.dataTokens).toBe(1);
+  });
+});
+
+describe('picture paths of data files', () => {
+  const DOCUMENT = 'data:src/data/place.json';
+  const PLACE = {
+    name: 'Walled garden',
+    emblem: '/leaf.svg',
+    size: '40px',
+    gate: { seal: 'seals/gate.PNG' },
+  };
+  const fields = [
+    { document: DOCUMENT, path: ['emblem'], value: '/leaf.svg' },
+    { document: DOCUMENT, path: ['gate', 'seal'], value: 'seals/gate.PNG' },
+  ];
+  const marked = (setup: Parameters<typeof createProbe>[0]) => {
+    const probe = createProbe(setup);
+    replaceData(probe, { document: DOCUMENT, built: PLACE, shown: PLACE });
+    return probeResult(probe);
+  };
+
+  it('names each with its value, and gives it no token', () => {
+    const result = marked({});
+    expect(result.pictures).toStrictEqual({ fields });
+    expect(Object.values(result.tokens).map(({ path }) => path)).toEqual([
+      ['name'],
+    ]);
+  });
+
+  it.each([
+    ['a probe without data tokens', { json: false }],
+    ['an excluded field', { exclude: { [DOCUMENT]: [['emblem']] } }],
+    ['a field build code reads', { buildTimeFields: { [DOCUMENT]: ['*'] } }],
+  ])('names them for %s too', (_label, setup) => {
+    expect(marked(setup).pictures).toStrictEqual({ fields });
+  });
+
+  it('gives the base when the site is not at the root', () => {
+    expect(marked({ base: '/docs' }).pictures).toStrictEqual({
+      base: '/docs',
+      fields,
+    });
+    expect(marked({ base: '/' }).pictures).toStrictEqual({ fields });
+  });
+
+  it.each([
+    [2000, 1],
+    [2001, 0],
+  ])('names a value of %i characters %i times', (length, times) => {
+    const probe = createProbe();
+    const value = 'data:image/png;base64,'.padEnd(length, 'A');
+    const file = { emblem: value };
+    replaceData(probe, { document: DOCUMENT, built: file, shown: file });
+    expect(probeResult(probe).pictures?.fields ?? []).toHaveLength(times);
+    expect(probeResult(probe).skipped).toEqual({ [DOCUMENT]: [['emblem']] });
+  });
+
+  it('names the value of the draft', () => {
+    const probe = createProbe();
+    replaceData(probe, {
+      document: DOCUMENT,
+      built: PLACE,
+      shown: { ...PLACE, emblem: '/fern.svg' },
+    });
+    expect(probeResult(probe).pictures?.fields[0]?.value).toBe('/fern.svg');
+  });
+
+  it('says nothing for a probe that only records, or a file without pictures', () => {
+    expect(marked({ record: true })).not.toHaveProperty('pictures');
+    const probe = createProbe({ base: '/docs' });
+    const plain = { name: 'Walled garden' };
+    replaceData(probe, { document: DOCUMENT, built: plain, shown: plain });
+    expect(probeResult(probe)).not.toHaveProperty('pictures');
   });
 });

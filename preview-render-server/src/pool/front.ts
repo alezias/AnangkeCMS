@@ -245,6 +245,25 @@ async function serveRender(
           ? withBooked(body, page, addressBook())
           : body,
     });
+    const missing =
+      answer.status === 404
+        ? reload?.missing({
+            ticket,
+            cookie: req.headers.cookie,
+            frame: frameId,
+            path: page,
+          })
+        : undefined;
+    if (missing !== undefined) {
+      advertise(pool, res, answer.mode);
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'content-length': missing.length,
+      });
+      res.end(missing);
+      return;
+    }
     // A page the site marks to reload gets its mode in the answer (reload/marks.ts); any other answer goes as it is.
     const reply = probe
       ? answer.body

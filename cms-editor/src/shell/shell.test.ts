@@ -4,7 +4,6 @@ import { PROTOCOL_VERSION } from 'preview-protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { STATUS_POLL_MS } from '../api/status.ts';
-import { createDocumentSession } from '../model/document-session.ts';
 import { splitDocuments } from '../model/document-split.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { answerOf, fieldMarkOf, type ShownFields } from '../model/field-map.ts';
@@ -18,7 +17,12 @@ import { GIVE_UP_MS, RETRY_PAUSE_MS } from '../preview/render-retry.ts';
 import { en } from '../strings/en.ts';
 import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
-import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
+import {
+  createShell,
+  type Shell,
+  type ShellDeps,
+  scheduleTimeout,
+} from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
 
@@ -122,7 +126,6 @@ function harness(
     frameMissing?: boolean;
     drafts?: DraftStore;
     copies?: PreviewCopies;
-    pageRendered?: (documents: readonly string[]) => void;
     pageChanged?: (asked: boolean) => void;
     clickToField?: boolean;
     saveClickToField?: (on: boolean) => void;
@@ -178,9 +181,6 @@ function harness(
     schedule,
     ...(options.drafts === undefined ? {} : { drafts: options.drafts }),
     ...(options.copies === undefined ? {} : { copies: options.copies }),
-    ...(options.pageRendered === undefined
-      ? {}
-      : { pageRendered: options.pageRendered }),
     ...(options.pageChanged === undefined
       ? {}
       : { pageChanged: options.pageChanged }),
@@ -2919,37 +2919,6 @@ describe('the shell and the node', () => {
     expect(h.shell.evidence.value).toBeUndefined();
   });
 
-  it('leaves the shared state as it was when the page-rendered callback throws', async () => {
-    const pageRendered = vi.fn(() => {
-      throw new Error('boom');
-    });
-    const h = harness({ status: statusBody('ready'), pageRendered });
-    h.shell.start();
-    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/blog') });
-    expect(() =>
-      h.deliver({
-        source: h.frame,
-        origin: ORIGIN,
-        data: renderedOf('/blog', ['blog/a'], ['blog']),
-      }),
-    ).toThrow('boom');
-    expect(h.shell.view.value.documents).toStrictEqual([]);
-    expect(h.shell.view.value.collections).toStrictEqual([]);
-    // The reads of the failed render were not kept: a probe for them is for reads the page does not show, and is dropped.
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: shownOf(
-        '/blog',
-        { 'blog/a': { body: [], head: [], allocated: [['title']] } },
-        true,
-      ),
-    });
-    expect(h.shell.evidence.value).toBeUndefined();
-    expect(h.shell.shown.value).toBeUndefined();
-  });
-
   it('drops a shown answer of the old bundle until the frame loads the page of the bundle the node reports', async () => {
     let bundleId = 'b1';
     const previewCalls: string[] = [];
@@ -4662,11 +4631,9 @@ describe('the shell and a page change', () => {
   async function started(
     options: { drafts?: DraftStore; replies?: (url: string) => Reply } = {},
   ) {
-    const pageRendered = vi.fn();
     const pageChanged = vi.fn();
     const h = harness({
       status: statusBody('ready'),
-      pageRendered,
       pageChanged,
       ...options,
     });
@@ -4674,19 +4641,8 @@ describe('the shell and a page change', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     const send = (data: unknown) =>
       h.deliver({ source: h.frame, origin: ORIGIN, data });
-    return { h, pageRendered, pageChanged, send };
+    return { h, pageChanged, send };
   }
-
-  it('reports each successful render with its documents', async () => {
-    const { pageRendered, pageChanged, send } = await started();
-    send(rendered('/', ['blog/a']));
-    expect(pageRendered).toHaveBeenLastCalledWith(['blog/a']);
-    send(rendered('/about', []));
-    expect(pageRendered).toHaveBeenLastCalledWith([]);
-    expect(pageRendered).toHaveBeenCalledTimes(2);
-    // Only a page that announces itself is a page change.
-    expect(pageChanged).not.toHaveBeenCalled();
-  });
 
   const ready = (path: string) => ({
     type: 'preview:ready',
@@ -4752,6 +4708,22 @@ describe('the shell and a page change', () => {
     expect(urlCalls(h)).toHaveLength(2);
   });
 
+  it('counts each page asked for, at once, and not a reload or a page it is already on its way to', async () => {
+    const { h, send } = await started();
+    send(ready('/blog/a'));
+    send(ready('/blog/b'));
+    h.shell.reload();
+    h.shell.showPage('/blog/b');
+    expect(h.shell.navigations()).toBe(0);
+    h.shell.back();
+    h.shell.openPage('/blog/c');
+    h.shell.followPage('/blog/d');
+    h.shell.showPage('/blog/e');
+    h.shell.showPage('/blog/e');
+    expect(h.shell.navigations()).toBe(4);
+    expect(h.shell.view.value.path).toBe('/blog/b');
+  });
+
   it('loads the newest page asked for, also when it is the one the frame is still on', async () => {
     const { h, send } = await started();
     send(ready('/blog/a'));
@@ -4762,95 +4734,13 @@ describe('the shell and a page change', () => {
     );
   });
 
-  it('reports no render for a failed one, but the page change it came with', async () => {
-    const { pageRendered, pageChanged, send } = await started();
+  it('reports the page change that came with a failed render', async () => {
+    const { pageChanged, send } = await started();
     send({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });
     send(rendered('/', ['blog/a']));
     send({ type: 'preview:ready', path: '/about', protocol: PROTOCOL_VERSION });
     send({ type: 'preview:error', path: '/about', status: 500, message: 'x' });
-    expect(pageRendered).toHaveBeenCalledTimes(1);
     expect(pageChanged.mock.calls).toStrictEqual([[false]]);
-  });
-
-  it('reports nothing for an answer to an older draft', async () => {
-    const { h, pageRendered, send } = await started();
-    send({ type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION });
-    h.fireTimers();
-    h.shell.draftsChanged();
-    h.fireTimers();
-    send({ ...rendered('/', ['blog/a']), draftId: 2 });
-    send({ ...rendered('/about', ['pages/about']), draftId: 1 });
-    expect(pageRendered).toHaveBeenCalledTimes(1);
-  });
-
-  describe('with a real session', () => {
-    /** A session over a fetch that answers the schema and any document, with a draft of `blog/a` already in the store. */
-    function sessionOf(store: DraftStore) {
-      const fetchImpl = vi.fn(async (url: string) => {
-        const body = url.startsWith('/api/schema')
-          ? { collections: [{ name: 'blog', schema: { type: 'object' } }] }
-          : {
-              key: decodeURIComponent(url.split('key=')[1] ?? ''),
-              format: 'json',
-              editable: true,
-              revision: 'r1',
-              buildTime: false,
-              value: {},
-            };
-        return Response.json(body);
-      });
-      return createDocumentSession({
-        fetchImpl,
-        store,
-        changed: vi.fn(),
-      });
-    }
-
-    it('marks a restored draft opened after the first render of a page that does not read it', async () => {
-      const store = createDraftStore();
-      const session = sessionOf(store);
-      store.open('blog/a', { revision: 'r1', value: { title: 'Saved' } });
-      store.set('blog/a', ['title'], 'Draft');
-      const h = harness({
-        status: statusBody('ready'),
-        drafts: store,
-        pageRendered: (documents) => session.pageRead(documents),
-        pageChanged: (asked) => session.pageMoved(asked),
-      });
-      h.shell.start();
-      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-      h.deliver({
-        source: h.frame,
-        origin: ORIGIN,
-        data: rendered('/faq', []),
-      });
-      await session.open('blog/a');
-      expect(session.current.value?.key).toBe('blog/a');
-      expect(session.offPage.value).toBe(true);
-    });
-
-    it('clears the mark when a render of the same page reads the document', async () => {
-      const store = createDraftStore();
-      const session = sessionOf(store);
-      store.open('blog/a', { revision: 'r1', value: { title: 'Saved' } });
-      store.set('blog/a', ['title'], 'Draft');
-      const h = harness({
-        status: statusBody('ready'),
-        drafts: store,
-        pageRendered: (documents) => session.pageRead(documents),
-        pageChanged: (asked) => session.pageMoved(asked),
-      });
-      h.shell.start();
-      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-      const send = (data: unknown) =>
-        h.deliver({ source: h.frame, origin: ORIGIN, data });
-      send(rendered('/', []));
-      await session.open('blog/a');
-      expect(session.offPage.value).toBe(true);
-      send(rendered('/', ['blog/a']));
-      expect(session.offPage.value).toBe(false);
-      expect(session.current.value?.key).toBe('blog/a');
-    });
   });
 });
 
@@ -5530,7 +5420,7 @@ describe('what the site refuses of a draft is held back from the preview', () =>
   const addedOf = (held: Awaited<ReturnType<typeof heldShell>>) =>
     held.posted('preview:draft').at(-1)?.added;
 
-  it('names the added rows with their tags, a tint for one with something to fill in', async () => {
+  it('names the added rows, each tinted until the save, with a tag only while something is to fill in', async () => {
     const held = await heldShell([old, { name: '', code: '' }]);
     expect(addedOf(held)).toStrictEqual([
       {
@@ -5548,8 +5438,8 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       {
         document: KEY,
         path: ['rows', 1],
-        tag: en.newTag(en.saveToKeep),
-        mark: undefined,
+        tag: undefined,
+        mark: 'open',
         go: undefined,
       },
     ]);
@@ -5991,5 +5881,222 @@ describe('what the site refuses of a draft is held back from the preview', () =>
       path: ['rows', 0],
       from: ['rows', 1],
     });
+  });
+});
+
+describe('the pages shown, the back arrow and a link of the address', () => {
+  /** A started shell on the home page, with a way to announce a page of the frame. */
+  async function onHome(refused: () => boolean = () => false) {
+    const pageChanged = vi.fn<(asked: boolean) => void>();
+    let status: unknown = statusBody('ready');
+    const answered = standardReplies(() => status);
+    const h = harness({
+      replies: (url) =>
+        refused() && url.startsWith('/api/preview-url')
+          ? { status: 500, body: {} }
+          : answered(url),
+      pageChanged,
+    });
+    const setStatus = (next: unknown) => {
+      status = next;
+    };
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    const arrive = (path: string) => send(readyOf(path));
+    arrive('/');
+    return { h, pageChanged, send, arrive, setStatus };
+  }
+
+  const trailOf = (h: Harness) => h.shell.view.value.history?.trail;
+
+  /** The paths asked for after the first load. */
+  const asked = (h: Harness) =>
+    urlCalls(h)
+      .slice(1)
+      .map((url) =>
+        new URL(url, 'http://cms.invalid').searchParams.get('path'),
+      );
+
+  it('lists each page the frame shows, and a reload adds nothing', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/faq');
+    arrive('/faq');
+    expect(trailOf(h)).toStrictEqual(['/', '/faq']);
+  });
+
+  it('goes back one page for each press, also before the first one arrives', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/']));
+    // The list loses its steps when the page arrives, not before.
+    expect(trailOf(h)).toStrictEqual(['/', '/a', '/b']);
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/']);
+    h.shell.back();
+    await settle();
+    expect(asked(h)).toStrictEqual(['/']);
+  });
+
+  it('adds no step when the page being left announces itself again before the arrow arrives', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    arrive('/b');
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/'));
+  });
+
+  it('goes further back after the first page arrives while the second is on its way', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    h.shell.back();
+    arrive('/a');
+    arrive('/');
+    expect(trailOf(h)).toStrictEqual(['/']);
+  });
+
+  it.each<[string, (shell: Shell) => void, string]>([
+    ['Reload', (shell) => shell.reload(), '/'],
+    ['a page asked for', (shell) => shell.openPage('/c'), '/a'],
+    ['a page shown', (shell) => shell.showPage('/c'), '/a'],
+    ['a link of the address', (shell) => shell.followPage('/c'), '/a'],
+  ])(
+    'waits for no page back once %s takes its place',
+    async (_name, move, next) => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      h.shell.back();
+      move(h.shell);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe(next));
+    },
+  );
+
+  it.each(['the page gone back to redirects', 'a link clicked wins'])(
+    'goes on from the page that arrived when %s',
+    async () => {
+      const { h, arrive } = await onHome();
+      arrive('/a');
+      arrive('/b');
+      h.shell.back();
+      await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+      arrive('/x');
+      expect(trailOf(h)).toStrictEqual(['/', '/a', '/b', '/x']);
+      h.shell.back();
+      await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/b'));
+    },
+  );
+
+  it('gets past a page that sends the preview back to the page it was leaving', async () => {
+    const { h, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive('/b');
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/']));
+  });
+
+  it('asks again for a page back that could not be asked for', async () => {
+    let refused = false;
+    const { h, arrive } = await onHome(() => refused);
+    arrive('/a');
+    arrive('/b');
+    refused = true;
+    h.shell.back();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.message?.level).toBe('error'),
+    );
+    refused = false;
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/a']));
+  });
+
+  it('waits for no page back that shows no page any more', async () => {
+    const { h, send, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    h.shell.back();
+    send({ type: 'preview:missing', path: '/a' });
+    arrive('/a');
+    expect(trailOf(h)).toStrictEqual(['/', '/b', '/a']);
+  });
+
+  it('closes what a link of the page closes, on a move back and on a link of the address', async () => {
+    const { h, pageChanged, arrive } = await onHome();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive('/a');
+    h.shell.back();
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(3));
+    arrive('/');
+    h.shell.followPage('/b');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(4));
+    arrive('/b');
+    expect(pageChanged.mock.calls).toStrictEqual([[true], [false], [false]]);
+  });
+
+  it('goes back from an address with no page to the last page, and keeps that address out of the list', async () => {
+    const { h, pageChanged, send, arrive } = await onHome();
+    arrive('/a');
+    h.shell.followPage('/nothing');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    send({ type: 'preview:missing', path: '/nothing' });
+    expect(pageChanged.mock.lastCall).toStrictEqual([false]);
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
+    h.shell.back();
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/nothing', '/a']));
+  });
+
+  it('forgets a page that shows no page any more', async () => {
+    const { h, send, arrive } = await onHome();
+    arrive('/a');
+    arrive('/b');
+    send({ type: 'preview:missing', path: '/a' });
+    expect(h.shell.view.value.history).toStrictEqual({
+      trail: ['/', '/b'],
+      seen: ['/', '/b'],
+    });
+  });
+
+  it('keeps no list for an address with no page before the first page', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:missing', path: '/gone' },
+    });
+    expect(h.shell.view.value.history).toBeUndefined();
+    h.shell.back();
+    await settle();
+    expect(asked(h)).toStrictEqual([]);
+  });
+
+  it('asks for no page while the node is not ready', async () => {
+    const { h, arrive, setStatus } = await onHome();
+    arrive('/a');
+    setStatus(statusBody('starting'));
+    await vi.waitFor(() => {
+      h.fireTimers();
+      expect(h.shell.view.value.frameText).toBeDefined();
+    });
+    h.shell.back();
+    h.shell.followPage('/b');
+    await settle();
+    expect(asked(h)).toStrictEqual([]);
+    expect(trailOf(h)).toStrictEqual(['/', '/a']);
   });
 });

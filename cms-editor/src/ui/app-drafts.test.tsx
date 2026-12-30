@@ -79,6 +79,9 @@ function shellOf(view: ShellView) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    navigations: () => 0,
+    followPage: vi.fn(),
+    back: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
@@ -104,7 +107,6 @@ function sessionOf(store: DraftStore, open?: string) {
     value: signal<unknown>(undefined),
     failure: signal(undefined),
     expand: createExpandState(),
-    offPage: signal(false),
     dirty: computed(() => {
       const key = current.value?.key;
       return key !== undefined && store.entry(key)?.value.dirty === true;
@@ -119,7 +121,6 @@ function sessionOf(store: DraftStore, open?: string) {
     close: vi.fn(),
     removed: vi.fn(),
     pageMoved: vi.fn(),
-    pageRead: vi.fn(),
     closedByPage: signal(0),
     write: vi.fn(),
     treeOf: async () => undefined,

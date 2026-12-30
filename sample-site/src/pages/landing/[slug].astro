@@ -16,5 +16,5 @@ const { entry } = Astro.props;
 ---
 
 <Base title={entry.data.title} description={entry.data.description}>
-  <BlockList blocks={entry.data.blocks} />
+  <BlockList blocks={entry.data.blocks} document={`landing/${entry.id}`} />
 </Base>

@@ -12,6 +12,11 @@ const NUMBER_OR_SIZE =
 
 const HEX_COLOR = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
 
+/** Whether a text is the path or the URL of an image, or an inline image. */
+export function isImagePath(value: string): boolean {
+  return IMAGE_PATH.test(value.trim());
+}
+
 /** Whether a text is an image path, a number or size, or a hex color. */
 export function isStaticSkip(value: string): boolean {
   const text = value.trim();

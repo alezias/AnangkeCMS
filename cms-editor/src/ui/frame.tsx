@@ -1,10 +1,11 @@
-// The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, Reload, the Edit
-// or Browse choice, the page path). The buttons are icons: each keeps its words (hidden, so its name is what it always was) and
-// shows them in a tooltip. Until the page is drawn the frame shows a wait over its place, and a node that is not ready shows why it
-// is not loaded on a line under the toolbar.
+// The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, the Edit or
+// Browse choice, and one group with the back arrow, Reload and the page's address). The buttons are icons: each keeps its words
+// (hidden, so its name is what it always was) and shows them in a tooltip. Until the page is drawn the frame shows a wait over
+// its place, and a node that is not ready shows why it is not loaded on a line under the toolbar.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
-import type { ComponentChildren, RefObject } from 'preact';
+import { type ComponentChildren, Fragment, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { backPageOf, type TrailPart } from '../model/page-trail.ts';
 import { type PaneSize, previewBoxOf } from '../model/preview-fit.ts';
 import {
   PREVIEW_PIXELS,
@@ -35,6 +36,13 @@ export interface FrameProps {
   };
   /** The width and Fit of the preview. */
   readonly preview: PreviewControl;
+  /** The parts of the address of the page on screen, and what a link among them does. Absent before the first page. */
+  readonly address?:
+    | {
+        readonly parts: readonly TrailPart[];
+        readonly onPage: (page: string) => void;
+      }
+    | undefined;
   /** Where the last click that led to no field was: the note is drawn there. */
   readonly note?: ClickPoint | undefined;
   /** The bubble of a click on a chosen item, while it asks. */
@@ -58,12 +66,21 @@ export interface ClickPoint {
   readonly several?: boolean | undefined;
 }
 
-/** The width of the frame's border, which its page starts after. */
-const FRAME_BORDER = 1;
-
 /** The room the stage gives the Edit edge on each side (its padding in shell.css). clientWidth and clientHeight count it, the
  *  observer's size does not, so the first measure takes it out too. */
 const STAGE_ROOM = 5;
+
+/** The room kept on both sides of a place scrolled into view, so what was clicked shows and not the one point. */
+const PLACE_ROOM = 64;
+
+/** Scrolls the preview's pane sideways when a place of the page, in the frame's own pixels, is not shown well in it. A frame
+ *  that is not fitted keeps its width in a narrower pane, as when the editing panel comes back. */
+export function keepPlaceShown(stage: Element, x: number): void {
+  const at = STAGE_ROOM + x;
+  const shown = at - stage.scrollLeft;
+  if (shown >= PLACE_ROOM && shown <= stage.clientWidth - PLACE_ROOM) return;
+  stage.scrollLeft = at - stage.clientWidth / 2;
+}
 
 /** The wait's pill says the start is slow after this long: the site has not opened yet, which is not yet a fault. */
 const SLOW_START_MS = 20_000;
@@ -111,12 +128,83 @@ function PreviewCover({ children }: { readonly children: ComponentChildren }) {
   return <div class="preview-cover">{children}</div>;
 }
 
+/** The address of the page on screen. The first part and the last one stay; the parts between are cut first. */
+function PageAddress({
+  parts,
+  onPage,
+  path,
+  label,
+  disabled,
+}: NonNullable<FrameProps['address']> & {
+  readonly path: string | undefined;
+  readonly label: string;
+  readonly disabled: boolean;
+}) {
+  const part = ({ name, page, current }: TrailPart) =>
+    page === undefined ? (
+      <span
+        class={current ? 'trail-current' : 'trail-text'}
+        aria-current={current ? 'page' : undefined}
+      >
+        {name}
+      </span>
+    ) : (
+      <button
+        type="button"
+        class="trail-link"
+        aria-disabled={disabled ? 'true' : undefined}
+        // A link reached with the keyboard is shown from end to end. Not after a press: it would move from under the
+        // pointer.
+        onFocus={(event) => {
+          const button = event.currentTarget;
+          if (button.matches(':focus-visible'))
+            button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }}
+        onClick={() => {
+          if (!disabled) onPage(page);
+        }}
+      >
+        {name}
+      </button>
+    );
+  const separator = (
+    <span class="trail-separator" aria-hidden="true">
+      /
+    </span>
+  );
+  const [first, ...rest] = parts;
+  const last = rest.pop();
+  return (
+    <nav class="page-trail" aria-label={label} title={path}>
+      {first && <span class="trail-first">{part(first)}</span>}
+      {rest.length > 0 && (
+        <span class="trail-middle">
+          {rest.map((item, at) => (
+            // The position is the identity of a part of an address.
+            <Fragment key={at}>
+              {separator}
+              {part(item)}
+            </Fragment>
+          ))}
+        </span>
+      )}
+      {last && (
+        <span class="trail-last">
+          {separator}
+          {part(last)}
+        </span>
+      )}
+    </nav>
+  );
+}
+
 export function Frame({
   view,
   shell,
   strings,
   panel,
   preview,
+  address,
   openDocument = NO_OPEN_DOCUMENT,
   firstBuild = false,
   note,
@@ -195,10 +283,15 @@ export function Frame({
   const box = previewBoxOf(PREVIEW_PIXELS[settings.size], settings.fit, pane);
   /** A place of the page, in the pixels of the frame's box. */
   const inBox = (point: { readonly x: number; readonly y: number }) => ({
-    x: (FRAME_BORDER + point.x) * box.scale,
-    y: (FRAME_BORDER + point.y) * box.scale,
+    x: point.x * box.scale,
+    y: point.y * box.scale,
   });
   const boxSize = { width: box.boxWidth, height: box.boxHeight };
+  const nodeAway = view.frameText !== undefined;
+  const noWayBack =
+    nodeAway ||
+    view.history === undefined ||
+    backPageOf(view.history, view.path ?? '') === undefined;
   const panelName = panel.hidden ? strings.showPanel : strings.hidePanel;
   const messages =
     (view.frameText !== undefined && !waiting) ||
@@ -207,94 +300,113 @@ export function Frame({
   return (
     <section aria-label={strings.previewTitle} className="preview-pane">
       <div class="preview-tools">
-        <button
-          type="button"
-          ref={panel.toggleRef}
-          class="panel-toggle btn-icon"
-          aria-controls="editor-pane"
-          aria-expanded={!panel.hidden}
-          aria-keyshortcuts={keyshortcutsOf('\\')}
-          data-tip={`${panelName} (${panelShortcutLabel(isApplePlatform(navigator.platform))})`}
-          onClick={panel.toggle}
-        >
-          <Icon name="panel" />
-          <span class="visually-hidden">{panelName}</span>
-        </button>
-        <span class="tool-separator" aria-hidden="true" />
-        <label class="preview-width">
-          <span class="visually-hidden">{strings.previewWidth}</span>
-          <Icon name="monitor" class="width-icon" />
-          <select
-            value={settings.size}
-            onChange={(event) => {
-              const size = previewSizeOf(event.currentTarget.value);
-              if (size !== undefined) change({ ...settings, size });
+        <div class="preview-controls">
+          <button
+            type="button"
+            ref={panel.toggleRef}
+            class="panel-toggle btn-icon"
+            aria-controls="editor-pane"
+            aria-expanded={!panel.hidden}
+            aria-keyshortcuts={keyshortcutsOf('\\')}
+            data-tip={`${panelName} (${panelShortcutLabel(isApplePlatform(navigator.platform))})`}
+            onClick={panel.toggle}
+          >
+            <Icon name="panel" />
+            <span class="visually-hidden">{panelName}</span>
+          </button>
+          <span class="tool-separator" aria-hidden="true" />
+          <label class="preview-width">
+            <span class="visually-hidden">{strings.previewWidth}</span>
+            <Icon name="monitor" class="width-icon" />
+            <select
+              value={settings.size}
+              onChange={(event) => {
+                const size = previewSizeOf(event.currentTarget.value);
+                if (size !== undefined) change({ ...settings, size });
+              }}
+            >
+              {PREVIEW_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {sizeNameOf(size, strings)}
+                </option>
+              ))}
+            </select>
+            <Icon name="caret" class="width-caret" />
+          </label>
+          <button
+            type="button"
+            class="btn-icon"
+            aria-pressed={settings.fit}
+            aria-description={strings.previewFitHint}
+            data-tip={strings.previewFit}
+            onClick={() => change({ ...settings, fit: !settings.fit })}
+          >
+            <Icon name="fit" />
+            <span class="visually-hidden">{strings.previewFit}</span>
+          </button>
+          <span class="tool-separator" aria-hidden="true" />
+          <div
+            class="preview-clicks"
+            role="radiogroup"
+            aria-label={strings.previewClicks}
+            data-tip={strings.previewClicks}
+          >
+            <label class="preview-clicks-option">
+              <input
+                type="radio"
+                name="preview-clicks"
+                class="visually-hidden"
+                checked={shell.clickToField.value}
+                onChange={() => shell.setClickToField(true)}
+              />
+              <span>{strings.previewEdit}</span>
+            </label>
+            <label class="preview-clicks-option">
+              <input
+                type="radio"
+                name="preview-clicks"
+                class="visually-hidden"
+                checked={!shell.clickToField.value}
+                onChange={() => shell.setClickToField(false)}
+              />
+              <span>{strings.previewBrowse}</span>
+            </label>
+          </div>
+        </div>
+        <div class="preview-nav">
+          <button
+            type="button"
+            class="btn-icon"
+            aria-disabled={noWayBack ? 'true' : undefined}
+            data-tip={strings.previousPage}
+            onClick={() => {
+              if (!noWayBack) shell.back();
             }}
           >
-            {PREVIEW_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {sizeNameOf(size, strings)}
-              </option>
-            ))}
-          </select>
-          <Icon name="caret" class="width-caret" />
-        </label>
-        <button
-          type="button"
-          class="btn-icon"
-          aria-pressed={settings.fit}
-          aria-description={strings.previewFitHint}
-          data-tip={strings.previewFit}
-          onClick={() => change({ ...settings, fit: !settings.fit })}
-        >
-          <Icon name="fit" />
-          <span class="visually-hidden">{strings.previewFit}</span>
-        </button>
-        <span class="tool-separator" aria-hidden="true" />
-        <button
-          type="button"
-          class="btn-icon"
-          ref={reloadButton}
-          aria-busy={view.loading || undefined}
-          data-tip={strings.reloadPreview}
-          onClick={() => shell.reload()}
-        >
-          <Icon name="reload" />
-          <span class="visually-hidden">{strings.reloadPreview}</span>
-        </button>
-        <div
-          class="preview-clicks"
-          role="radiogroup"
-          aria-label={strings.previewClicks}
-          data-tip={strings.previewClicks}
-        >
-          <label class="preview-clicks-option">
-            <input
-              type="radio"
-              name="preview-clicks"
-              class="visually-hidden"
-              checked={shell.clickToField.value}
-              onChange={() => shell.setClickToField(true)}
+            <Icon name="back" />
+            <span class="visually-hidden">{strings.previousPage}</span>
+          </button>
+          <button
+            type="button"
+            class="btn-icon"
+            ref={reloadButton}
+            aria-busy={view.loading || undefined}
+            data-tip={strings.reloadPreview}
+            onClick={() => shell.reload()}
+          >
+            <Icon name="reload" />
+            <span class="visually-hidden">{strings.reloadPreview}</span>
+          </button>
+          {address !== undefined && (
+            <PageAddress
+              {...address}
+              path={view.path}
+              label={strings.breadcrumbPage}
+              disabled={nodeAway}
             />
-            <span>{strings.previewEdit}</span>
-          </label>
-          <label class="preview-clicks-option">
-            <input
-              type="radio"
-              name="preview-clicks"
-              class="visually-hidden"
-              checked={!shell.clickToField.value}
-              onChange={() => shell.setClickToField(false)}
-            />
-            <span>{strings.previewBrowse}</span>
-          </label>
+          )}
         </div>
-        {view.path !== undefined && (
-          <span class="preview-page" title={view.path}>
-            <span class="visually-hidden">{strings.breadcrumbPage} </span>
-            <span class="crumb-page">{view.path}</span>
-          </span>
-        )}
+        <span class="preview-balance" aria-hidden="true" />
       </div>
       {messages && (
         <div class="preview-status">

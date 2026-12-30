@@ -1,6 +1,6 @@
 # Contributing to AnangkeCMS
 
-Thanks for looking. The project is a pre-release with one maintainer, so this page is short and says plainly what helps.
+Thanks for looking. The project is an early release with one maintainer, so this page is short and says plainly what helps.
 
 ## Report a bug
 

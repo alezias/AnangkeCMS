@@ -53,7 +53,7 @@ tests for it; the full unit suite runs in `npm run check`, before a large change
 | Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest, after 10 saves (warm-up) and after 50 saves | `scripts/measure-cms-memory.mjs` | budget (R8, metric changed 2026-11-25): fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50; rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
 | Range of sites | the cost of a site with N entries (default 1,000): the render of an entry page with and without the probe, its markers and the 5,000 cap, the listing render, the address book, the editor's content tree and search, and the document list of cms-server | `scripts/measure-range-site.mjs`, `scripts/measure-range-list.mjs` | neither (numbers to record; the CI tests for the cap and the tree are exact, the timings are not asserted) | local, by hand after a change to the render, the probe, the address book or the list |
 | Publish timing of cms-server | publish latency per `buildCheck` mode, rebuild and swap times, highest rss and commit charge after publishes (a local remote) | `scripts/measure-cms-publish.mjs` | neither (a number to record) | local, by hand after a change to publish, build or swap; not in CI (shared runners are too noisy to compare timings) |
-| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (13 shards, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
+| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (18 shard jobs, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
 
 "Gate" means a failure should stop a change from landing (and fails the
 build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output needs a human reading it.
@@ -111,17 +111,19 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
   a limit:
   - *Bridge size* (`src/client/bridge-size.test.ts`, a unit test): the bridge
     is bundled and gzipped; it must stay under its byte budget (measured
-    6649 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
+    6646 B, budget 6650 B; 6650: fragment and router state kept, per-frame id
     in the window name, with a guard against site use of the name; raised from
     6400), because it ships into every preview page.
   - *Click chunk size* (`src/client/click-size.test.ts`, a unit test): the
     chunk that finds the element a click is aimed at and the block of a Markdown
     body, loaded when edit-clicks turns on, imports nothing and stays under
-    1511 B gzipped (measured 1211 B; lowered from 2050 when the page map took
-    over which field an element stands for, and what stands around it).
+    1988 B gzipped (measured 1688 B; lowered from 2050 when the page map took
+    over which field an element stands for, and what stands around it, and
+    raised from 1511 for the blocks of a body that its outline goes round, and
+    from 1694 for the end of a body and a body that starts with a quote).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 14422 B gzipped (measured 14222 B;
+    first page that takes them, stays under 16178 B gzipped (measured 15878 B;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file
@@ -131,22 +133,32 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     place of the older rules, and from 13111 for the clicks and hovers that the
     map answers and for what stands around a click, both from the click chunk or
     in place of its rules, and from 14273 for positions that count the scripts,
-    styles and links after the other children, read once for each pass).
+    styles and links after the other children, read once for each pass, and
+    from 14422 for looking for each lost text position on its own, from
+    14955 for looking for that position of an edited field by its new value, and
+    from 15085 to 15204 for the blocks of a body that the outline is given, with
+    a scroll that waits for them, and
+    from 15204 to 15319 for naming a card only from an element that holds it and
+    none of its siblings, and ordering the documents met at one element, 115 B on
+    top of the 14904 B of origin/main then, and from 15319 to 15428 for the mark
+    of the end of a body, 109 B on top of the 15019 B of origin/main then, and
+    from 15428 to 16178 for finding a data file's picture by its address).
   - *Outline chunk size* (`src/client/outline-size.test.ts`, a unit test): the
     chunk that draws the outline of the field being edited and the box under a
     resting pointer, loaded on the first highlight or the first movement of a
     mouse in Edit, or the first render with an added item to mark, stays under
-    3553 B gzipped (measured 3323 B, with the field's tag and the tag that
+    4032 B gzipped (measured 3905 B, with the field's tag and the tag that
     stands alone on the corner of the view; raised from 2500 for the box under
     the pointer, from 2600 for the outline, fading tint, tag and line of added items, and
     from 3150 for the broken line of a field that nobody sees now, and for a tag
     that stays inside the right side of the view, and from 3528 for the check
-    that the mark of an added item holds no item beside it).
+    that the mark of an added item holds no item beside it, and from 3553 for
+    the box round the blocks of a body and the flash of the ones that change).
   - *Editor size* (`cms-editor/scripts/build-size.test.ts`, a unit test, so CI runs it in `fast`): the
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 141081 B, budget 141381 B), because the browser downloads the
+    budget (measured 144756 B, budget 144874 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -398,6 +410,54 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was set to 141381 B, the measured size plus 300 B, for a press of Move up
     or Move down with the pointer at rest, which moves the same row again: 410 B
     on top of the 140671 B before it.
+    It was set to 141708 B, the measured size plus 300 B, for two repairs: a
+    click that opens something shows a hidden panel, with the preview scrolled
+    to the clicked place when it is not fitted (230 B), and a question about all
+    documents closes when those documents change (97 B): 327 B on top of the
+    141081 B before them.
+    It was set to 142018 B, the measured size plus 300 B, for the image dialog
+    that keeps its search and buttons in view, with its pictures shown whole on a
+    checkered ground: the parts of the dialog, the scroll of its images and their
+    styles, 239 B on top of the 141479 B of origin/main then.
+    It was set to 142648 B, the measured size plus 300 B, for what a click on the
+    page leaves open in the form: the other rows of each list closed, a row shown
+    closed and tinted, and the first refusal inside a closed row under its
+    heading: 630 B on top of the 141718 B before them.
+    It was set to 142937 B, the measured size plus 300 B, for the two rows of the
+    image fields: the copy and Clear icons of the first row, the rule that cuts a
+    path at its start, the Web address words in both languages, the icon of the
+    copy path and the rule that keeps those icons out of a reveal's focus: 289 B
+    on top of the 142348 B of the head before them.
+    It was set to 143171 B, the measured size plus 300 B, for the list of single
+    images: each image is its picture beside a row of its name and its end, and a
+    row of its buttons; the tips of a path and a web address wrap inside the window;
+    the copy icon is not drawn in a list, and a web picture in it is its host alone,
+    as the link that opens it; and the web address box of a row is in its text
+    column: 523 B on top of the 142348 B of the head before them.
+    It was set to 144290 B, the measured size plus 300 B, for the address and the
+    back arrow above the preview: the list of the pages shown and the parts of an
+    address (`page-trail.ts`), the arrow and the link moves in the shell, the
+    group in the toolbar and its styles: 1119 B on top of the 142871 B before it.
+    It was set to 144400 B, the measured size plus 300 B, for the rule that an optional
+    public image may be empty: the form's mark and the preview's count of it both use
+    `refusesEmptyText`: 110 B on top of the 143990 B of origin/main then.
+    It was set to 144539 B, the measured size plus 300 B, for the places a click
+    on a chosen item is about: the other entries of a collection left out unless
+    one is the closest to the click, then that one alone, and the field named also
+    when one place is left: 139 B on top of the 144100 B of origin/main then.
+    It was set to 144266 B, the measured size plus 300 B, when the switch
+    between two pages in the form gave way to a link in the document's heading:
+    the editor is 273 B smaller than the 144239 B of origin/main then.
+    It was set to 144766 B, the measured size plus 300 B, when a document that
+    opens began to ask the server for its page: the request and its answer in the
+    shared contract, the wait for a page that is still being found, the rule that
+    says whether the preview moves, the count of the pages the person asks for,
+    which cancels that move, and the line for a document that no page shows:
+    500 B on top of the 143966 B before it.
+    It was set to 144874 B, the measured size plus 300 B, for the words of a
+    link or a button that no field holds: the page says the whole text of the
+    control, the editor says Not editable for it, and the hover box is left out:
+    108 B on top of the 144466 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
@@ -656,6 +716,10 @@ that behaviour down).
 - **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before review, not a required check; `mutation-full`
   nightly and by hand before a release); see [ci-pipeline.md](ci-pipeline.md). Locally only through
   `scripts/stryker-run.mjs`, never `npx stryker run`.
+- **Split group in `mutation-full`:** `cms-editor-app` does not fit in one job, so it runs as four shards, its
+  files divided by size (`SHARDS` and `splitPlan` in `scripts/lib/stryker-parts.ts`), with the same config. The verdict
+  fails when a shard has no report, or a file of the group is not in exactly one shard. The per-file baseline still
+  names the group `cms-editor-app`. A new shard needs a line in the workflow's matrix and the new count in `SHARDS`.
 
 ### Running Stryker through the script
 

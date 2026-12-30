@@ -305,15 +305,9 @@ describe('Drawers: asking before a discard', () => {
     expect(find(root, RED).textContent).toBe('Discard all');
   });
 
-  it('follows the list: another count changes the text, and a document that is no longer unsaved takes it away', async () => {
+  it('takes the question about a document away when it is no longer unsaved', async () => {
     const { root, update } = await mount();
     await openUnsaved(root);
-    await press(root, '.drawer-all');
-    await update({ unsaved: ['blog/a'] });
-    expect(questionOf(root)).toBe(
-      'Discard the unsaved changes in 1 document? This cannot be undone.',
-    );
-    await press(root, CANCEL);
     await press(root, linkOf('blog/a'));
     await update({ unsaved: ['blog/z'] });
     expect(questionOf(root)).toBeUndefined();
@@ -698,4 +692,137 @@ describe('Drawers: the undo of saved changes', () => {
       'Undo the saved changes in blog/m? The published version will come back. This cannot be undone.',
     );
   });
+});
+
+describe('Drawers: a question about all belongs to the documents it was asked for', () => {
+  const later = (at: number, revision: string): readonly ChangedDocument[] =>
+    SAVED.map((change, index) =>
+      index === at ? { ...change, revision } : change,
+    );
+
+  const askAll = async (drawer: 'unsaved' | 'saved') => {
+    const onDiscard = vi.fn(async () => true);
+    const onUndo = vi.fn(async () => true);
+    const app = await mount({ onDiscard, onUndo });
+    await press(app.root, `.drawer-${drawer} .drawer-toggle`);
+    await press(app.root, `.drawer-${drawer} .drawer-all`);
+    return { ...app, onDiscard, onUndo };
+  };
+
+  it.each([
+    [
+      'unsaved',
+      'a document comes',
+      { unsaved: ['blog/a', 'blog/b', 'blog/c', 'blog/d'] },
+    ],
+    ['unsaved', 'a document goes', { unsaved: ['blog/a', 'blog/b'] }],
+    [
+      'unsaved',
+      'a document takes the place of another',
+      { unsaved: ['blog/a', 'blog/b', 'blog/d'] },
+    ],
+    [
+      'saved',
+      'a document comes',
+      {
+        saved: [
+          ...SAVED,
+          {
+            key: 'blog/d',
+            status: 'modified' as const,
+            baseRevision: 'r',
+            revision: 'r5',
+          },
+        ],
+      },
+    ],
+    ['saved', 'a document goes', { saved: SAVED.slice(1) }],
+    ['saved', 'a document gets another revision', { saved: later(1, 'r9') }],
+  ] as const)(
+    'closes it in the %s drawer when %s, with nothing done and the focus on its link',
+    async (drawer, _name, change) => {
+      const { root, update, onDiscard, onUndo } = await askAll(drawer);
+      expect(document.activeElement).toBe(find(root, CANCEL));
+      await update(change);
+      expect(questionOf(root)).toBeUndefined();
+      expect(document.activeElement).toBe(
+        find(root, `.drawer-${drawer} .drawer-all`),
+      );
+      expect(onDiscard).not.toHaveBeenCalled();
+      expect(onUndo).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['unsaved', { unsaved: ['blog/a', 'blog/b', 'blog/c', 'blog/d'] }],
+    ['saved', { saved: later(0, 'r9') }],
+  ] as const)(
+    'leaves the focus of the %s drawer in a field the person is typing in',
+    async (drawer, change) => {
+      const { root, update } = await askAll(drawer);
+      const input = document.createElement('input');
+      mounted.push(input);
+      document.body.append(input);
+      input.focus();
+      await update(change);
+      expect(questionOf(root)).toBeUndefined();
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
+  it('closes the question about all saved changes at the first unsaved edit of one, not at more typing', async () => {
+    const { root, update } = await mount({ unsaved: ['blog/m'] });
+    await press(root, '.drawer-saved .drawer-toggle');
+    await press(root, '.drawer-saved .drawer-all');
+    await update({ unsaved: ['blog/m'] });
+    await update({ unsaved: ['blog/m', 'blog/a'] });
+    expect(questionOf(root)).toBeDefined();
+    await update({ unsaved: ['blog/m', 'blog/a', 'blog/new'] });
+    expect(questionOf(root)).toBeUndefined();
+    expect(document.activeElement).toBe(
+      find(root, '.drawer-saved .drawer-all'),
+    );
+  });
+
+  it('gives the focus to the line when the documents of the question are all gone', async () => {
+    const { root, update } = await askAll('unsaved');
+    await update({ unsaved: [] });
+    expect(document.activeElement).toBe(find(root, '#drawer-note-unsaved'));
+  });
+
+  it.each([
+    ['unsaved', { unsaved: ['blog/c', 'blog/b', 'blog/a'] }],
+    ['saved', { saved: [...SAVED].reverse() }],
+  ] as const)(
+    'keeps it in the %s drawer while the documents are the same',
+    async (drawer, change) => {
+      const { root, update } = await askAll(drawer);
+      const asked = questionOf(root);
+      await update(change);
+      expect(questionOf(root)).toBe(asked);
+      expect(asked).toContain('3 documents');
+    },
+  );
+
+  it.each([
+    [
+      'unsaved',
+      linkOf('blog/a'),
+      { unsaved: ['blog/a', 'blog/b', 'blog/c', 'blog/d'] },
+    ],
+    [
+      'saved',
+      '.drawer-saved li[data-key="blog/m"] .drawer-link',
+      { saved: later(0, 'r9') },
+    ],
+  ] as const)(
+    'keeps a question about one document of the %s drawer',
+    async (drawer, link, change) => {
+      const { root, update } = await mount();
+      await press(root, `.drawer-${drawer} .drawer-toggle`);
+      await press(root, link);
+      await update(change);
+      expect(questionOf(root)).toBeDefined();
+    },
+  );
 });

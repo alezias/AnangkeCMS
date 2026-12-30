@@ -34,6 +34,8 @@ export type RevealRequest =
       readonly origin: Origin;
       /** The part itself is asked for, at its heading row, and no field in it. The empty path is the document. */
       readonly part?: true;
+      /** Nothing in the part was aimed at: a row of a list is shown closed. */
+      readonly shut?: true;
     }
   | { readonly kind: 'body'; readonly origin: Origin };
 
@@ -75,10 +77,19 @@ export interface ExpandState {
   set(path: readonly FieldSegment[], open: boolean): void;
   /** Opens the container at a path and every container above it. */
   open(path: readonly FieldSegment[]): void;
-  /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control. */
+  /** Opens every container above a path, and asks the form to bring the field into its band and focus its first control.
+   *  Asked from the page, it first closes the other rows of each list on the way, so the form shows one item of each. */
   reveal(path: readonly FieldSegment[], origin: Origin): void;
-  /** The same for a part, which is opened too: the form brings its heading row into the band and focuses that. */
-  revealPart(path: readonly FieldSegment[], origin: Origin): void;
+  /** The same for a part, which is opened too: the form brings its heading row into the band and focuses that. With `shut`,
+   *  a part that is a row of a list stays closed, and is the tinted one. */
+  revealPart(
+    path: readonly FieldSegment[],
+    origin: Origin,
+    shut?: boolean,
+  ): void;
+  /** The row that is tinted, until something else is chosen. */
+  readonly tinted: ReadonlySignal<readonly FieldSegment[] | undefined>;
+  untint(): void;
   /** Asks the form to bring the Markdown body into its band and focus it. */
   revealBody(origin: Origin): void;
   /** What `reveal` asked for, until the form has answered. */
@@ -102,6 +113,7 @@ export function createExpandState(): ExpandState {
     }
   >();
   const request = signal<RevealRequest | undefined>(undefined);
+  const tinted = signal<readonly FieldSegment[] | undefined>(undefined);
   const entryOf = (
     path: readonly FieldSegment[],
     startsOpen = true,
@@ -121,26 +133,67 @@ export function createExpandState(): ExpandState {
     for (const ancestor of ancestorsOf(path)) set(ancestor, true);
     set(path, true);
   };
+  /** Closes every other row of each list that holds a row on the way to `path`. */
+  const closeOthers = (path: readonly FieldSegment[]): void => {
+    path.forEach((segment, depth) => {
+      if (typeof segment !== 'number') return;
+      const list = path.slice(0, depth);
+      for (const held of entries.values()) {
+        const row = rowOf(held.path, list);
+        if (
+          held.path.length === depth + 1 &&
+          row !== undefined &&
+          row !== segment &&
+          held.entry.peek().open
+        )
+          held.entry.value = { open: false };
+      }
+    });
+  };
+  /** Leaves the containers as a request for `path` wants them. */
+  const arrange = (path: readonly FieldSegment[], origin: Origin): void => {
+    tinted.value = undefined;
+    if (origin === 'page') closeOthers(path);
+    open(path);
+  };
   return {
     entryOf,
     set,
     open,
     reveal(path, origin) {
-      open(path);
+      arrange(path, origin);
       request.value = { kind: 'field', path, origin };
     },
-    revealPart(path, origin) {
-      open(path);
-      request.value = { kind: 'field', path, origin, part: true };
+    revealPart(path, origin, shut) {
+      arrange(path, origin);
+      const part = { kind: 'field', path, origin, part: true } as const;
+      if (shut !== true) {
+        request.value = part;
+        return;
+      }
+      if (typeof path.at(-1) === 'number') {
+        set(path, false);
+        tinted.value = path;
+      }
+      request.value = { ...part, shut };
     },
     revealBody(origin) {
+      tinted.value = undefined;
       request.value = { kind: 'body', origin };
+    },
+    tinted,
+    untint() {
+      tinted.value = undefined;
     },
     request,
     answered(answered) {
       if (request.peek() === answered) request.value = undefined;
     },
     moveRows(list, from) {
+      const held = tinted.peek();
+      // The tint goes with its row, and with a row that is removed.
+      if (held !== undefined && rowOf(held, list) !== undefined)
+        tinted.value = movedPathOf(held, list, from)[0];
       const inRows = [...entries.values()].filter(
         ({ path }) => rowOf(path, list) !== undefined,
       );
@@ -163,6 +216,7 @@ export function createExpandState(): ExpandState {
     reset() {
       entries.clear();
       request.value = undefined;
+      tinted.value = undefined;
     },
   };
 }

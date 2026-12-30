@@ -206,6 +206,19 @@ The form of a Markdown or MDX document offers a body field. If a collection's pa
 
 The editor never drops the text: a save writes the body back byte for byte. A name that is no collection is dropped with a warning: `body hint "<name>" matches no collection, so it is not applied`. `npm run doctor` also fails on such a name once a bundle exists.
 
+### Mark the fields that hold a picture of `public/`
+
+A text field that holds a path such as `/images/logo.png` shows as a plain text box. Give it the `public-image` widget, and the form shows the picture with **Choose image**. `[]` marks the items of a list:
+
+```ts
+uiHints: {
+  'pages.image': { widget: 'public-image' },
+  'services.items[].images[]': { widget: 'public-image' },
+},
+```
+
+The same hint goes in the `uiHints` of [`anangke.json`](#settings-the-site-keeps-itself-anangkejson). A field so marked that the schema requires must not be empty when it is in the document: a save refuses `""`. An optional one may hold `""`, and a save keeps it. An item of a list of such fields is refused empty too, since it has no key. A hint names a field of a collection only, not of a data file. An `image()` field of the schema needs no hint.
+
 ### Say how a document is hidden
 
 A document of a collection with a top-level boolean `draft` field gets a switch in the editor's heading, **Show this page on the site** when the document has a page of its own and **Show on the site** when it has none: on writes `draft: false`, off writes `draft: true`. The CMS does not hide anything itself. **Make the collection's pages leave out a document with `draft: true`** (in `getStaticPaths` and in every list), or turn the convention off for that collection. `visibility` in the preview site config says which, keyed by collection name:
@@ -222,6 +235,8 @@ visibility: {
 - Only a top-level field of a collection's documents counts: never a field of a block or a list item, or a shared data file, and not a `draft` that `uiHints` hides from the form, unless `visibility` names it.
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
+
+To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it.
 
 ## Settings the site keeps itself: `anangke.json`
 
@@ -416,6 +431,7 @@ document.addEventListener('cms:updated', formatPrices);
 - **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
+- **An SVG drawn into the page as code** (`<Logo />`) has no address, so a click on it finds its block and not the field. One shown by `<img>` or `<Image>` opens its field. An SVG cannot be uploaded.
 - **A client directive of the site's own** (such as `client:interaction`, added by an integration) is not supported: a page that uses one fails to render in the preview.
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload. A script of your own can run again after an edit: see [`cms:updated`](#scripts-that-run-again-after-an-edit-cmsupdated).
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.

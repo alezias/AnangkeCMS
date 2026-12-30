@@ -1,0 +1,24 @@
+---
+interface Props {
+  title: string;
+  summary?: string | undefined;
+}
+const { title, summary } = Astro.props;
+---
+<div class="card">
+  <h1>{title}</h1>
+  <p class="summary">{summary}</p>
+</div>
+<style>
+  h1 {
+    color: rgb(0, 90, 60);
+  }
+</style>
+<script>
+  // Notes each run on the window, with the heading it found.
+  const page = window as unknown as { runs?: string[] };
+  page.runs = [
+    ...(page.runs ?? []),
+    document.querySelector('.card h1')?.textContent ?? 'no heading',
+  ];
+</script>

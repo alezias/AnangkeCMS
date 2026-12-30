@@ -1305,12 +1305,13 @@ describe('validate: empty images in a save', () => {
                       ],
                     },
                   },
-                  required: ['type'],
+                  required: ['type', 'image'],
                 },
               ],
               cmsDiscriminator: 'type',
             },
           },
+          banner: { type: 'string', ui: { widget: 'public-image' } },
           loose: {
             type: 'array',
             items: {
@@ -1379,6 +1380,14 @@ describe('validate: empty images in a save', () => {
         kind: 'invalid',
       },
     ]);
+  });
+
+  it('an optional public image may be empty: the save keeps it', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': { quote: 'q', banner: '', blocks: [] },
+      }),
+    ).toEqual([]);
   });
 
   it('a union without cmsDiscriminator is not checked', async () => {
@@ -1481,10 +1490,37 @@ describe('a probe render', () => {
     const rendered = await runWithOverlay(context, async () => {
       const entry = await probeApi.getEntry('blog', 'hello');
       expect(entry.data.title).toBe('Hello xcms1x');
-      expect(entry.body).toBe('xcms2x Saved body');
+      expect(entry.body).toBe('xcms2x Saved body xcms3x');
       return probeApi.render(entry);
     });
-    expect(rendered.Content).toBe('probed:xcms2x Saved body');
+    expect(rendered.Content).toBe('probed:xcms2x Saved body xcms3x');
+  });
+
+  it('records the values and gives the entry as it is when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, async () => {
+      const entry = await probeApi.getEntry('blog', 'hello');
+      expect(entry.data.title).toBe('Hello');
+      expect(entry.body).toBe('Saved body');
+      expect((await probeApi.getCollection('blog'))[0]).toBe(entry);
+      expect((await probeApi.render(entry)).Content).not.toBe(
+        'probed:Saved body',
+      );
+    });
+    expect([...probe.values!.entries()].slice(0, 2)).toStrictEqual([
+      ['xcms1x', 'Hello'],
+      ['xcms2x', 'Saved body'],
+    ]);
+  });
+
+  it('records past the token cap when the probe only records', async () => {
+    const probe = createProbe({ record: true });
+    probe.next = PROBE_TOKEN_CAP + 1;
+    const context = createOverlayContext({ probeState: probe });
+    await runWithOverlay(context, () => probeApi.getEntry('blog', 'hello'));
+    expect(probe.capped).toBe(false);
+    expect([...probe.values!.values()]).toStrictEqual(['Hello', 'Saved body']);
   });
 
   it('leaves a body with no plain Markdown line unmarked: no body token', async () => {

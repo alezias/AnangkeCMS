@@ -2,6 +2,10 @@
 title: Pricing
 description: "meta description"
 draft: false
+billing:
+  monthly: Monthly
+  yearly: Yearly
+  year: year
 plans:
 - title: Basic Plan
   subtitle: Best For Small Individuals

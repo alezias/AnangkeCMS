@@ -8,7 +8,12 @@ import { type CmsConfig, parseConfig } from '../../src/config/schema.ts';
 import { type Running, realDeps, run } from '../../src/run.ts';
 import { instrumentLaunchWithFont } from '../helpers/browser-test-font.ts';
 import { failureRecorderFromEnv } from '../helpers/failure-diagnostics.ts';
-import { makeTestRoot, removeTestRoot, seedRemote } from '../helpers/git.ts';
+import {
+  makeTestRoot,
+  removeTestRoot,
+  type SeedSource,
+  seedRemote,
+} from '../helpers/git.ts';
 
 // Every Chromium launched by a spec gets the fixed wide test font, unless BROWSER_TEST_FONT=off.
 instrumentLaunchWithFont();
@@ -39,16 +44,22 @@ export interface Rig {
 }
 
 /**
- * Starts the CMS and its preview node from `bundle`, then runs `check`. Both are stopped, and the repo removed, whatever
- * `check` does.
+ * Starts the CMS and its preview node from `bundle` (undefined: the CMS builds the site), then runs `check`. Both are
+ * stopped, and the repo removed, whatever `check` does.
  */
 export async function withRig(
-  bundle: string,
+  bundle: string | undefined,
   check: (rig: Rig) => Promise<void>,
   options: {
     readonly labels?: Readonly<Record<string, string>>;
     /** Changes the copied site before the repo starts, so a spec has content the sample site does not. */
     readonly edit?: ((siteFolder: string) => Promise<void>) | undefined;
+    /** Another site than sample-site: its folder, its preview config from the preview node's folder, and its permalinks. */
+    readonly site?: {
+      readonly source: SeedSource;
+      readonly config: string;
+      readonly permalinks: Readonly<Record<string, string>>;
+    };
   } = {},
 ): Promise<void> {
   const root = await makeTestRoot();
@@ -59,15 +70,24 @@ export async function withRig(
   while (previewPort === cmsPort) previewPort = await freePort();
   const cmsOrigin = `http://cms.localhost:${cmsPort}`;
   const previewOrigin = `http://preview.localhost:${previewPort}`;
-  const remote = await seedRemote(root, { edit: options.edit });
+  const { site } = options;
+  const siteConfig = site?.config ?? 'sites/sample-site.config.ts';
+  const remote = await seedRemote(root, {
+    edit: options.edit,
+    source: site?.source ?? 'sample-site',
+  });
   const config: CmsConfig = parseConfig({
     site: 'sample-site',
     remote,
-    previewSiteConfig: 'preview-render-server/sites/sample-site.config.ts',
+    previewSiteConfig: `preview-render-server/${siteConfig}`,
     origins: { cms: cmsOrigin, preview: previewOrigin },
-    // The blog posts have their page at /blog/<id>; no other collection has a permalink.
+    // On sample-site the blog posts have their page at /blog/<id>; no other collection has a permalink.
     collections: {
-      blog: { permalink: '/blog/{id}' },
+      ...Object.fromEntries(
+        Object.entries(site?.permalinks ?? { blog: '/blog/{id}' }).map(
+          ([name, permalink]) => [name, { permalink }],
+        ),
+      ),
       ...Object.fromEntries(
         Object.entries(options.labels ?? {}).map(([name, label]) => [
           name,
@@ -81,18 +101,14 @@ export async function withRig(
   let failed = true;
   try {
     running = await run(
-      ['--bundle', bundle, configPath],
+      [...(bundle === undefined ? [] : ['--bundle', bundle]), configPath],
       {},
       {
         ...realDeps,
         loadConfig: () =>
           Promise.resolve({
             ...config,
-            previewSiteConfig: path.join(
-              RENDERER_DIR,
-              'sites',
-              'sample-site.config.ts',
-            ),
+            previewSiteConfig: path.join(RENDERER_DIR, siteConfig),
           }),
         logger,
       },

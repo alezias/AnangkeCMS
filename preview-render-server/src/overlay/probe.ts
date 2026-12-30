@@ -10,13 +10,14 @@ import type {
   FieldPath,
   FieldReference,
   ListItemId,
+  PictureField,
   ProbeKind,
   ProbeResult,
   ProbeToken,
 } from 'preview-protocol';
 import { probeToken } from 'preview-protocol';
 import { entryKey, splitKey } from './keys.ts';
-import { isBuildTimePath, isStaticSkip } from './probe-skips.ts';
+import { isBuildTimePath, isImagePath, isStaticSkip } from './probe-skips.ts';
 
 /** The most tokens one probe allocates to the entries of collections. Past it the probe is capped and the
  *  rest of the values are left alone. */
@@ -31,6 +32,10 @@ export const PROBE_OWN_TOKEN_CAP = 500;
  *  a large data file takes no token from the entries of the page. */
 export const PROBE_DATA_TOKEN_CAP = 2000;
 
+/** The longest picture path the probe names for the page to find by address. A longer one is an inline image, which every
+ *  answer of the probe would carry whole. */
+const PICTURE_PATH_CAP = 2000;
+
 /** Marks a probe-tagged ImageMetadata, so the image service passes it through
  *  unchanged instead of optimizing it. */
 const PROBE_TAG = Symbol.for('preview-render-server.probe');
@@ -40,15 +45,21 @@ const PROBE_TAG = Symbol.for('preview-render-server.probe');
  *  of the built renderer, which would show the saved body. */
 export const PROBED = Symbol.for('preview-render-server.probed');
 
-/** ImageMetadata the probe tagged: its `src` carries the token as a fragment. */
+/** ImageMetadata the probe tagged: its `src` carries the token as a fragment. That of an SVG is a component too. */
 export type TaggedProbeImage = ImageMetadata & { [PROBE_TAG]: true };
 
 /** Whether a value is a probe-tagged image. */
 export function isProbeMetadata(value: unknown): value is TaggedProbeImage {
   return (
-    typeof value === 'object' &&
-    value !== null &&
+    isObjectOrFunction(value) &&
     (value as Record<symbol, unknown>)[PROBE_TAG] === true
+  );
+}
+
+/** Astro gives an SVG as a component: a function that holds the metadata. */
+function isObjectOrFunction(value: unknown): value is object {
+  return (
+    typeof value === 'function' || (typeof value === 'object' && value !== null)
   );
 }
 
@@ -70,6 +81,11 @@ export interface ProbeSetup {
   after?: number;
   /** Whether the page's address shows the id of this document. */
   shown?: (document: string) => boolean;
+  /** True: the render keeps the site's values, and the probe only records the value of each token. Nothing limits how
+   *  many it records. */
+  record?: boolean;
+  /** The site's `base`. */
+  base?: string;
 }
 
 /** The state of one probe render: the tokens it allocated and the cap flag. */
@@ -82,6 +98,9 @@ export interface ProbeState {
   readonly references: Map<string, FieldReference[]>;
   /** Document key to its list items that have an id. */
   readonly items: Map<string, ListItemId[]>;
+  /** The fields of data files whose value is the path of a picture. */
+  readonly pictures: PictureField[];
+  readonly base: string;
   /** Documents that were also read where the probe has no say: a field of theirs that is not found may be on the page. */
   readonly unsure: Set<string>;
   readonly json: boolean;
@@ -93,6 +112,8 @@ export interface ProbeState {
   dataTokens: number;
   /** How many of the tokens were given past PROBE_TOKEN_CAP. */
   ownTokens: number;
+  /** How many of the tokens mark the end of a body: they take no place of a field under the cap. */
+  endTokens: number;
   /** Documents with a value that got no token because of the cap. */
   readonly short: Set<string>;
   readonly shown: (document: string) => boolean;
@@ -100,6 +121,8 @@ export interface ProbeState {
   /** The number before this probe's first marker: the caps count from there. */
   readonly after: number;
   next: number;
+  /** Of a probe that records: the value each token stands for. The pages of such a probe read the values themselves. */
+  readonly values?: Map<string, string>;
 }
 
 export function createProbe(setup: ProbeSetup = {}): ProbeState {
@@ -108,6 +131,8 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     skipped: new Map(),
     references: new Map(),
     items: new Map(),
+    pictures: [],
+    base: setup.base ?? '/',
     unsure: new Set(setup.clientRead),
     json: setup.json ?? true,
     exclude: new Map(
@@ -120,11 +145,13 @@ export function createProbe(setup: ProbeSetup = {}): ProbeState {
     buildTimeFields: new Map(Object.entries(setup.buildTimeFields ?? {})),
     dataTokens: 0,
     ownTokens: 0,
+    endTokens: 0,
     short: new Set(),
     shown: setup.shown ?? (() => false),
     capped: false,
     after: setup.after ?? 0,
     next: (setup.after ?? 0) + 1,
+    ...(setup.record === true && { values: new Map<string, string>() }),
   };
 }
 
@@ -155,20 +182,27 @@ export function probeResult(probe: ProbeState): ProbeResult {
   const skipped = new Map(
     [...probe.skipped].map(([document, paths]) => [document, [...paths]]),
   );
-  for (const { document, path } of probe.entries.values())
+  for (const { document, path, end } of probe.entries.values())
     if (
-      probe.unsure.has(document) ||
-      (document.startsWith('data:') && path.length === 1)
+      end === undefined &&
+      (probe.unsure.has(document) ||
+        (document.startsWith('data:') && path.length === 1))
     )
       addTo(skipped, document, path);
   const references = [...probe.references.values()].flat();
   const items = [...probe.items.values()].flat();
+  const { pictures, base } = probe;
   return {
     tokens: Object.fromEntries(probe.entries),
     capped: probe.capped,
     ...(skipped.size === 0 ? {} : { skipped: Object.fromEntries(skipped) }),
     ...(references.length === 0 ? {} : { references }),
     ...(items.length === 0 ? {} : { items }),
+    ...(pictures.length === 0
+      ? {}
+      : {
+          pictures: { ...(base !== '/' && { base }), fields: [...pictures] },
+        }),
   };
 }
 
@@ -253,10 +287,39 @@ function isObject(value: unknown): value is Obj {
 
 function isImageMetadata(value: unknown): value is ImageMetadata {
   return (
-    typeof value === 'object' &&
-    value !== null &&
+    isObjectOrFunction(value) &&
     typeof (value as { src?: unknown }).src === 'string'
   );
+}
+
+/** A tagged copy of an image, whose `src` is `src`. The image itself is shared with the site's pages, so it is never
+ *  changed. The copy of a component stays one, with every property of Astro's on it. */
+function taggedImage(image: ImageMetadata, src: string): TaggedProbeImage {
+  if (typeof image !== 'function')
+    return { ...(image as ImageMetadata), src, [PROBE_TAG]: true };
+  const component = image as unknown as (...args: unknown[]) => unknown;
+  const copy = (...args: unknown[]) => component(...args);
+  const toJSON = (image as { toJSON?: () => object }).toJSON;
+  Object.defineProperties(copy, {
+    ...Object.getOwnPropertyDescriptors(component),
+    src: {
+      value: src,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    },
+    [PROBE_TAG]: { value: true, enumerable: true },
+    // An island's props are written through this, which must give the token too.
+    ...(toJSON !== undefined && {
+      toJSON: {
+        value: () => ({
+          ...toJSON(),
+          src: (copy as unknown as { src: string }).src,
+        }),
+      },
+    }),
+  });
+  return copy as unknown as TaggedProbeImage;
 }
 
 /** The next id and its token, or undefined past the cap (which is then set). An `own` value has a few more. */
@@ -264,9 +327,15 @@ function nextToken(
   probe: ProbeState,
   own: boolean,
 ): { id: number; token: string } | undefined {
+  // A probe that records changes nothing on the page, so it has no cap.
   if (
-    probe.next - probe.after - probe.dataTokens - probe.ownTokens >
-    PROBE_TOKEN_CAP
+    probe.values === undefined &&
+    probe.next -
+      probe.after -
+      probe.dataTokens -
+      probe.ownTokens -
+      probe.endTokens >
+      PROBE_TOKEN_CAP
   ) {
     if (!own || probe.ownTokens >= PROBE_OWN_TOKEN_CAP) {
       probe.capped = true;
@@ -285,7 +354,8 @@ function allocate(
   { document, frontmatter, own = false }: WalkTarget,
   path: FieldPath,
   kind: ProbeKind,
-  list = false,
+  value: string,
+  start: Pick<ProbeToken, 'list' | 'quote'> = {},
 ): string | undefined {
   if (isExcluded(probe, document, path)) {
     addTo(probe.skipped, document, path);
@@ -300,9 +370,10 @@ function allocate(
     document,
     path,
     kind,
-    ...(list && { list }),
+    ...start,
     ...(frontmatter && { frontmatter }),
   });
+  probe.values?.set(allocated.token, value);
   return allocated.token;
 }
 
@@ -395,6 +466,276 @@ function bodyTarget(
   return undefined;
 }
 
+// The patterns below read a line without the quote and list markers it stands in.
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}$/;
+const SETEXT_UNDERLINE = /^(?:=+|-+)$/;
+const DEFINITION = /^\[[^\]]+\]:/;
+const DEFINITION_TITLE = /^["'(].*["')]$/;
+/** The elements whose HTML block runs to its closing tag, and not to a blank line. */
+const RAW_HTML = /^<(pre|script|style|textarea)\b/i;
+const CLOSED_HEADING = /^#{1,6}[ \t].*[ \t]#+$/;
+/** A tag, the address of a link or an expression that the line leaves open: text after it would be part of that. Or a
+ *  backslash that breaks the line, which text after it would turn into a backslash of the text. */
+const LEFT_OPEN = /(?:<[a-z/!][^>]*|\]\([^)]*|\{[^}]*|\\)$/i;
+
+/** A link or a picture as Markdown writes one, or an address by itself. */
+const LINK =
+  /!?\[(?:[^[\]!]|!(?!\[)|!?\[[^\]]*\](?:\([^)]*\)|(?!\()))*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
+
+const QUOTES = /^(?: {0,3}>[ \t]?)*/;
+const ITEM = /^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+const TASK_BOX = /^\[[ xX]\](?=[ \t])/;
+
+const widthOf = (space: string): number =>
+  space.replaceAll('\t', '    ').length;
+
+/** What a line holds inside its quote and list markers. `columns` are where the text of each open list item starts, and
+ *  is brought up to date: a line indented four past the last of them that it reaches is code. */
+function innerLine(
+  line: string,
+  columns: number[],
+  afterBlank: boolean,
+): {
+  text: string;
+  indent: number;
+  item: boolean;
+  quoted: boolean;
+  code: boolean;
+} {
+  let rest = line;
+  const space = (): string => /^[ \t]*/.exec(rest)?.[0] ?? '';
+  const indent = widthOf(space());
+  const base = columns.findLast((column) => column <= indent) ?? 0;
+  let code = indent - base >= 4;
+  let item = false;
+  /** A quote that the line opens after the marker of an item. */
+  let quoted = false;
+  if (afterBlank && rest.trim() !== '')
+    while ((columns.at(-1) ?? 0) > indent) columns.pop();
+  let at = 0;
+  // A row of marks that is a rule or an underline stays whole.
+  while (!code) {
+    const before = space();
+    at += widthOf(before);
+    rest = rest.slice(before.length);
+    const trimmed = rest.trimEnd();
+    if (THEMATIC_BREAK.test(trimmed) || SETEXT_UNDERLINE.test(trimmed)) break;
+    const quote = rest.startsWith('>');
+    const marker = quote ? '>' : ITEM.exec(rest)?.[0];
+    if (marker === undefined) break;
+    rest = rest.slice(marker.length);
+    at += marker.length;
+    const gap = widthOf(space());
+    // One space belongs to the marker; past four more, the item or quote holds code.
+    code = gap > 4;
+    quoted ||= quote;
+    if (quote) continue;
+    item = true;
+    while ((columns.at(-1) ?? 0) >= at) columns.pop();
+    columns.push(at + (code ? 1 : gap || 1));
+    // What follows a task box is text, also when it looks like a marker.
+    const task = TASK_BOX.exec(rest.trimStart())?.[0];
+    if (task !== undefined) {
+      rest = rest.trimStart().slice(task.length);
+      break;
+    }
+  }
+  return { text: rest.trim(), indent, item, quoted, code };
+}
+
+const CODE_TOKEN =
+  /\/\*|\*\/|\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*|`|[{}()[\]]|<(?=[A-Za-z/>])|=>|>/g;
+
+/** Whether a line ends the MDX export, expression or component that the lines given so far start. A blank line does,
+ *  once no bracket, tag, comment or template string is open: it can stand inside one. */
+function blockEnd(tags: boolean): (text: string) => boolean {
+  let brackets = 0;
+  let angles = 0;
+  let inside: '*/' | '`' | undefined;
+  return (text) => {
+    for (const [token] of text.matchAll(CODE_TOKEN)) {
+      if (inside !== undefined) {
+        if (token === inside) inside = undefined;
+      } else if (token === '/*') inside = '*/';
+      else if (token === '`') inside = '`';
+      else if ('{(['.includes(token)) brackets += 1;
+      else if ('})]'.includes(token)) brackets -= 1;
+      // A comparison inside an expression is no tag.
+      else if (tags && brackets <= 0) {
+        if (token === '<') angles += 1;
+        else if (token === '>' && angles > 0) angles -= 1;
+      }
+    }
+    return text === '' && brackets <= 0 && angles === 0 && inside === undefined;
+  };
+}
+
+/** The last line of `body` that can take a mark at its end and stay what it is, and whether the body shows something
+ *  after the block of that line. Never a line of a definition, of a fence, of HTML, of an MDX import, export or
+ *  component, of a table, of links and pictures alone, or the underline of a heading. Undefined when there is no such line. */
+function endTarget(body: string): { index: number; more: boolean } | undefined {
+  const lines = body.split(/\r?\n/);
+  let last = -1;
+  /** The one before `last`: a table's header is known to be one only at the line under it. */
+  let earlier = -1;
+  let more = false;
+  /** Footnotes are shown after everything else, wherever they are written. */
+  let footnote = false;
+  /** Inside something that runs over lines: whether a line, without its quote markers, is its last. */
+  let closes: ((text: string) => boolean) | undefined;
+  /** How many quotes it stands in: it ends with them, but for a footnote, whose paragraph a line outside goes on. */
+  let depth = 0;
+  let lazy = false;
+  /** Where the line before was plain text of a paragraph, which an underline there makes a heading of. */
+  let paragraph: { quotes: number; column: number } | undefined;
+  /** The line before was part of a link's definition. */
+  let definition = false;
+  const columns: number[] = [];
+  let previous = { quotes: 0, blank: true };
+  for (const [index, line] of lines.entries()) {
+    const marks = QUOTES.exec(line)?.[0] ?? '';
+    const quotes = marks.split('>').length - 1;
+    const rest = line.slice(marks.length);
+    const before = previous;
+    previous = { quotes, blank: rest.trim() === '' };
+    const over = paragraph;
+    const inDefinition = definition;
+    paragraph = undefined;
+    definition = false;
+    if (closes !== undefined && (quotes >= depth || (lazy && !before.blank))) {
+      const inner = line.replace(
+        new RegExp(`^(?: {0,3}>[ \\t]?){0,${depth}}`),
+        '',
+      );
+      if (closes(inner.trim())) closes = undefined;
+      continue;
+    }
+    closes = undefined;
+    depth = quotes;
+    lazy = false;
+    if (quotes !== before.quotes) columns.length = 0;
+    const inner = innerLine(rest, columns, before.blank);
+    const text = inner.text.slice(markerLength(inner.text)).trim();
+    if (inner.text === '') continue;
+    if (
+      inDefinition &&
+      (DEFINITION_TITLE.test(inner.text) ||
+        lines[index - 1]?.trimEnd().endsWith(':'))
+    )
+      continue;
+    if (inner.code) {
+      // After a footnote, an indented line can be a paragraph of it, which the lines under it go on.
+      if (footnote) {
+        closes = blockEnd(false);
+        closes(text);
+        lazy = true;
+      }
+      more = true;
+      continue;
+    }
+    // An underline, or a line of its own that looks like one: no line for the mark either way.
+    if (SETEXT_UNDERLINE.test(inner.text)) {
+      // It underlines only a paragraph it stands in: with no marker of its own, and as far in.
+      more ||= !(
+        over?.quotes === quotes &&
+        !inner.item &&
+        !inner.quoted &&
+        inner.indent >= over.column
+      );
+      continue;
+    }
+    if (THEMATIC_BREAK.test(inner.text)) {
+      more = true;
+      continue;
+    }
+    // A definition or a comment shows nothing, but an item or a quote that holds it is an element all the same.
+    const inContainer = inner.item || quotes > 0;
+    const fence = fenceOpener(text);
+    if (fence !== undefined) {
+      more = true;
+      closes = (next) => closesFence(next, fence);
+      continue;
+    }
+    if (text.startsWith('<!--')) {
+      more ||= inContainer;
+      if (!text.includes('-->')) closes = (next) => next.includes('-->');
+      else if (!text.endsWith('-->')) more = true;
+      continue;
+    }
+    if (text.startsWith('<')) {
+      more = true;
+      const raw = RAW_HTML.exec(text)?.[1]?.toLowerCase();
+      if (raw === undefined) {
+        closes = blockEnd(true);
+        closes(text);
+      } else if (!text.toLowerCase().includes(`</${raw}>`))
+        closes = (next) => next.toLowerCase().includes(`</${raw}>`);
+      continue;
+    }
+    if (text.startsWith('$$')) {
+      more = true;
+      if (text.length < 4 || !text.endsWith('$$'))
+        closes = (next) => next.endsWith('$$');
+      continue;
+    }
+    // A directive's own lines show nothing, and what it holds is read as any text.
+    if (text.startsWith(':::')) continue;
+    if (DEFINITION.test(text)) {
+      more ||= inContainer;
+      if (text.startsWith('[^')) {
+        footnote = true;
+        // The lines right under it are part of the footnote.
+        closes = blockEnd(false);
+        closes(text);
+        lazy = true;
+      } else definition = true;
+      continue;
+    }
+    // A plugin can make something else of a link or a picture that stands alone, and would not with a mark behind it.
+    if (text.replace(LINK, '').trim() === '') {
+      more = true;
+      continue;
+    }
+    if (IMPORT_EXPORT.test(text) || text.startsWith('{')) {
+      more = true;
+      closes = blockEnd(false);
+      closes(text);
+      continue;
+    }
+    if (isTableDelimiterLine(inner.text)) {
+      if (last === index - 1) last = earlier;
+      more = true;
+      // A block of MDX can follow the rows with no blank line between, so its brackets are counted from here.
+      closes = blockEnd(false);
+      continue;
+    }
+    if (
+      inner.text.startsWith('|') ||
+      CLOSED_HEADING.test(inner.text) ||
+      // The line that makes a quote a notice.
+      text.startsWith('[!') ||
+      LEFT_OPEN.test(text)
+    ) {
+      more = true;
+      continue;
+    }
+    earlier = last;
+    last = index;
+    more = false;
+    // Not a heading, nor a line that goes on in a quote or a list it does not show: a row of dashes under that is a
+    // rule, not an underline.
+    if (
+      !inner.text.startsWith('#') &&
+      (inner.item ||
+        before.blank ||
+        quotes > before.quotes ||
+        over?.quotes === quotes)
+    )
+      paragraph = { quotes, column: columns.at(-1) ?? 0 };
+  }
+  return last < 0 ? undefined : { index: last, more: more || footnote };
+}
+
 /** `body` with `token` inserted as text at its target line, after the line's
  *  block markers, leaving the element structure of the rendered Markdown. */
 function insertToken(
@@ -414,29 +755,54 @@ function insertToken(
 /** A line that opens a list, not one inside a quote. */
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 
+/** A line of a quote. */
+const QUOTE_LINE = /^\s*>/;
+
 /** `source` with a token from `allocateToken` inserted at its first content line;
  *  a source with no such line is returned unchanged (and no token is allocated). */
 function probedMarkdown(
   source: string,
-  allocateToken: (list: boolean) => string | undefined,
+  allocateToken: (
+    start: Pick<ProbeToken, 'list' | 'quote'>,
+  ) => string | undefined,
 ): string {
   const target = bodyTarget(source);
   if (target === undefined) return source;
   const line = source.split(/\r?\n/)[target.index] as string;
-  const token = allocateToken(LIST_ITEM.test(line));
+  const token = allocateToken({
+    ...(LIST_ITEM.test(line) && { list: true }),
+    ...(QUOTE_LINE.test(line) && { quote: true }),
+  });
   return token === undefined ? source : insertToken(source, target, token);
 }
 
-/** The body with its token inserted into the first content line (no extra
- *  element is added). */
+/** The body with its token inserted into the first content line, and the mark
+ *  of its end after the last line that can take it (no extra element is added). */
 function probedBody(
   probe: ProbeState,
   body: string,
   target: WalkTarget,
 ): string {
-  return probedMarkdown(body, (list) =>
-    allocate(probe, target, ['body'], 'markdown', list),
+  const probed = probedMarkdown(body, (start) =>
+    allocate(probe, target, ['body'], 'markdown', body, start),
   );
+  // A probe that records changes nothing on the page, and a body without a token has no use for the mark.
+  const end =
+    probed === body || probe.values !== undefined ? undefined : endTarget(body);
+  if (end === undefined) return probed;
+  const id = probe.next;
+  probe.next += 1;
+  probe.endTokens += 1;
+  probe.entries.set(probeToken(id), {
+    document: target.document,
+    path: ['body'],
+    kind: 'markdown',
+    end: end.more ? 'more' : 'last',
+  });
+  const newline = body.includes('\r\n') ? '\r\n' : '\n';
+  const lines = probed.split(newline);
+  lines[end.index] = `${lines[end.index]} ${probeToken(id)}`;
+  return lines.join(newline);
 }
 
 /** The document a walk is in, and which of its strings the walk leaves alone (none when absent). */
@@ -497,7 +863,7 @@ function walk(
           : isLink(value)
             ? 'link'
             : 'string';
-      const token = allocate(probe, target, path, kind);
+      const token = allocate(probe, target, path, kind, value);
       if (token === undefined) return value;
       if (kind === 'link' && MARKDOWN_LINK.test(value))
         return `${value.slice(0, -1)}#${token})`;
@@ -509,14 +875,14 @@ function walk(
     case 'markdown': {
       if (typeof value !== 'string') return value;
       return probedMarkdown(value, () =>
-        allocate(probe, target, path, 'markdown'),
+        allocate(probe, target, path, 'markdown', value),
       );
     }
     case 'image': {
       if (!isImageMetadata(value)) return value;
-      const token = allocate(probe, target, path, 'image');
+      const token = allocate(probe, target, path, 'image', value.src);
       if (token === undefined) return value;
-      return { ...value, src: `${value.src}#${token}`, [PROBE_TAG]: true };
+      return taggedImage(value, `${value.src}#${token}`);
     }
     case 'list': {
       if (!Array.isArray(value)) return value;
@@ -605,6 +971,11 @@ export function replaceData(
   return replaceFields(probe, fields, shown, [], {
     document,
     leaves: (node, value, path) => {
+      // A probe that records changes nothing on the page, so it leaves no text out.
+      if (probe.values !== undefined) return false;
+      // Named whether it gets a token or not: the page finds a picture by its address, which changes nothing.
+      if (value.length <= PICTURE_PATH_CAP && isImagePath(value))
+        probe.pictures.push({ document, path, value });
       if (
         !probe.json ||
         // Asked here too, so that an excluded field takes no place in the count of the data tokens.

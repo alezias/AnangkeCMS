@@ -146,6 +146,27 @@ async function waitForScaleUnder(page: Page, limit: number): Promise<void> {
   }, limit);
 }
 
+interface SeenWidth {
+  /** The width of the page's viewport, as the page inside the frame reads it. */
+  readonly innerWidth: number;
+  /** A `min-width` query at that width holds. */
+  readonly atWidth: boolean;
+  /** The same query one pixel wider does not hold, so the width is exact. */
+  readonly pastWidth: boolean;
+}
+
+/** The viewport width of the page in the frame, and whether a `min-width` query at that width holds exactly there. */
+function widthSeenBy(frame: Frame, width: number): Promise<SeenWidth> {
+  return frame.evaluate(
+    (px: number): SeenWidth => ({
+      innerWidth: window.innerWidth,
+      atWidth: matchMedia(`(min-width: ${px}px)`).matches,
+      pastWidth: matchMedia(`(min-width: ${px + 1}px)`).matches,
+    }),
+    width,
+  );
+}
+
 /** Waits until the preview element is inside the frame's viewport. */
 async function waitInViewport(frame: Frame, selector: string): Promise<void> {
   await frame.waitForFunction(
@@ -372,6 +393,63 @@ describe('the preview toolbar', () => {
     });
   }, 180_000);
 
+  it('gives the page inside the frame the width of each size, scaled by Fit or not, so a breakpoint at that width holds', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        const frame = await openPage(page, cmsOrigin, previewOrigin, '/');
+        await waitForScaleUnder(page, 1);
+        for (const [choice, width] of [
+          ['desktop', 1024],
+          ['tablet', 768],
+          ['mobile', 390],
+        ] as const) {
+          await page.getByLabel(/^Width/).selectOption(choice);
+          await page.waitForFunction(
+            (expected) =>
+              document.querySelector<HTMLIFrameElement>('#preview')
+                ?.offsetWidth === expected,
+            width,
+          );
+          // Fit is on by default: the frame is drawn scaled, and the page inside keeps the width of the size.
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .waitFor();
+          expect(await widthSeenBy(frame, width)).toStrictEqual({
+            innerWidth: width,
+            atWidth: true,
+            pastWidth: false,
+          });
+
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .click();
+          await page
+            .getByRole('button', { name: 'Fit', pressed: false })
+            .waitFor();
+          await waitForDrawnWidth(page, width);
+          expect(await widthSeenBy(frame, width)).toStrictEqual({
+            innerWidth: width,
+            atWidth: true,
+            pastWidth: false,
+          });
+
+          await page
+            .getByRole('button', { name: 'Fit', pressed: false })
+            .click();
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .waitFor();
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
   it('resizes the same iframe on a width change: it does not load again and sends no new preview:ready', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext({
@@ -552,13 +630,25 @@ describe('the preview toolbar', () => {
   }, 180_000);
 
   it.each([
-    { locale: 'en-US', width: 1024, height: 768, hide: 'Hide panel' },
-    { locale: 'en-US', width: 1440, height: 900, hide: 'Hide panel' },
-    { locale: 'es-ES', width: 1024, height: 768, hide: 'Ocultar panel' },
-    { locale: 'es-ES', width: 1440, height: 900, hide: 'Ocultar panel' },
+    { locale: 'en-US', width: 1024, height: 768, hide: 'Hide panel', rows: 72 },
+    { locale: 'en-US', width: 1440, height: 900, hide: 'Hide panel', rows: 32 },
+    {
+      locale: 'es-ES',
+      width: 1024,
+      height: 768,
+      hide: 'Ocultar panel',
+      rows: 72,
+    },
+    {
+      locale: 'es-ES',
+      width: 1440,
+      height: 900,
+      hide: 'Ocultar panel',
+      rows: 32,
+    },
   ])(
-    'keeps the toolbar on one row, with only the page path shrinking: $locale at $width x $height',
-    async ({ locale, width, height, hide }) => {
+    'keeps the tools on one row, and gives the address group its own row only where it does not fit: $locale at $width x $height',
+    async ({ locale, width, height, hide, rows }) => {
       await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
         const context = await browserOf().newContext({
           locale,
@@ -570,52 +660,42 @@ describe('the preview toolbar', () => {
           await vi.waitFor(() => frameOf(page, previewOrigin), {
             timeout: 30_000,
           });
-          // The longest path of the sample site, so the chip has to give way.
+          // The longest path of the sample site.
           await frameOf(page, previewOrigin).evaluate(() => {
             location.assign('/blog/blog-1');
           });
-          await page.locator('.preview-tools .crumb-page').waitFor();
+          await page
+            .locator('.page-trail .trail-current', { hasText: 'blog-1' })
+            .waitFor();
           await page.getByRole('button', { name: hide }).waitFor();
           const row = await page.evaluate(() => {
             const tools = document.querySelector<HTMLElement>('.preview-tools');
             if (tools === null) throw new Error('no toolbar');
-            const items = [...tools.children].map((child) => {
-              const box = child.getBoundingClientRect();
-              return {
-                name: child.className,
-                top: box.top,
-                bottom: box.bottom,
-                width: box.width,
-                left: box.left,
-                right: box.right,
-              };
-            });
+            const boxes = (selector: string) =>
+              [...tools.querySelectorAll(selector)].map((child) =>
+                child.getBoundingClientRect(),
+              );
+            const bands = (selector: string) =>
+              new Set(
+                boxes(selector).map((box) =>
+                  Math.round(box.y + box.height / 2),
+                ),
+              ).size;
             return {
-              tools: tools.getBoundingClientRect().height,
-              items,
+              height: tools.getBoundingClientRect().height,
+              toolRows: bands('.preview-controls > *'),
+              buttons: boxes('.btn-icon').map((box) => box.width),
+              right: boxes('.preview-nav')[0]?.right,
               pane: document
                 .querySelector('.preview-pane')
                 ?.getBoundingClientRect().right,
             };
           });
-          // One row: every item sits inside the first button's band, and the bar is as tall as a 32 px button.
-          expect(row.tools).toBe(32);
-          const band = row.items[0];
-          if (band === undefined) throw new Error('no first item');
-          for (const item of row.items) {
-            expect(item.top).toBeGreaterThanOrEqual(band.top);
-            expect(item.bottom).toBeLessThanOrEqual(band.bottom);
-          }
-          // The buttons keep their 32 px, and the path takes what is left, inside the pane.
-          const buttons = row.items.filter((item) =>
-            item.name.includes('btn-icon'),
-          );
-          expect(buttons).toHaveLength(3);
-          for (const button of buttons) expect(button.width).toBe(32);
-          const path = row.items.at(-1);
-          expect(path?.name).toBe('preview-page');
-          expect(path?.right).toBeLessThanOrEqual((row.pane ?? 0) - 16 + 0.5);
-          expect(path?.width).toBeGreaterThan(48);
+          expect(row.height).toBe(rows);
+          expect(row.toolRows).toBe(1);
+          // The buttons keep their 32 px, and the group ends inside the pane.
+          expect(row.buttons).toStrictEqual([32, 32, 32, 32]);
+          expect(row.right).toBeLessThanOrEqual((row.pane ?? 0) - 16 + 0.5);
         } finally {
           await context.close();
         }
@@ -712,7 +792,9 @@ describe('the preview toolbar', () => {
           await frame.evaluate(() => {
             location.assign('/blog/blog-1');
           });
-          await page.locator('.preview-tools .crumb-page').waitFor();
+          await page
+            .locator('.page-trail .trail-current', { hasText: 'blog-1' })
+            .waitFor();
           await page.getByLabel(/^Ancho/).waitFor();
           await page.getByRole('button', { name: 'Ajustar' }).waitFor();
           const overflow = await page.evaluate(() => {
@@ -720,7 +802,9 @@ describe('the preview toolbar', () => {
             const pane = document.querySelector<HTMLElement>('.preview-pane');
             if (tools === null || pane === null) throw new Error('no toolbar');
             const paneBox = pane.getBoundingClientRect();
-            const outside = [...tools.children].filter((child) => {
+            const outside = [
+              ...tools.querySelectorAll('.preview-controls > *, .preview-nav'),
+            ].filter((child) => {
               const box = child.getBoundingClientRect();
               return box.right > paneBox.right + 0.5 || box.left < paneBox.left;
             });

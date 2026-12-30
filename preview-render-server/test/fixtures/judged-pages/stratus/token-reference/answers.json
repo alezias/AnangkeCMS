@@ -1,17 +1,4 @@
 {
- "wrong": {
-  "another page of the group stands at the breadcrumb": [
-   "docs/theming#data.description",
-   "docs/theming#data.order",
-   "docs/theming#data.image",
-   "docs/theming#data.noindex",
-   "docs/theming#data.showTableOfContents",
-   "docs/theming#data.showFeedback",
-   "docs/theming#data.showCopyPage",
-   "docs/theming#data.showPager",
-   "docs/theming#body"
-  ]
- },
  "rows": {
   "changelog/000#data.version": "none",
   "changelog/000#data.date": "none",
@@ -243,16 +230,16 @@
   "docs/search#data.showPager": "none",
   "docs/search#body": "none",
   "docs/theming#data.title": "own a[31] \"Theming\"",
-  "docs/theming#data.description": "near li[27] \"Customizing\"",
+  "docs/theming#data.description": "near a[12] \"Theming\"",
   "docs/theming#data.group": "own span[32] \"Customizing\"",
-  "docs/theming#data.order": "near li[27] \"Customizing\"",
-  "docs/theming#data.image": "near li[27] \"Customizing\"",
-  "docs/theming#data.noindex": "near li[27] \"Customizing\"",
-  "docs/theming#data.showTableOfContents": "near li[27] \"Customizing\"",
-  "docs/theming#data.showFeedback": "near li[27] \"Customizing\"",
-  "docs/theming#data.showCopyPage": "near li[27] \"Customizing\"",
-  "docs/theming#data.showPager": "near li[27] \"Customizing\"",
-  "docs/theming#body": "near li[27] \"Customizing\"",
+  "docs/theming#data.order": "near a[12] \"Theming\"",
+  "docs/theming#data.image": "near a[12] \"Theming\"",
+  "docs/theming#data.noindex": "near a[12] \"Theming\"",
+  "docs/theming#data.showTableOfContents": "near a[12] \"Theming\"",
+  "docs/theming#data.showFeedback": "near a[12] \"Theming\"",
+  "docs/theming#data.showCopyPage": "near a[12] \"Theming\"",
+  "docs/theming#data.showPager": "near a[12] \"Theming\"",
+  "docs/theming#body": "near a[12] \"Theming\"",
   "docs/theming/token-reference#data.title": "own span[37] \"Token reference\"",
   "docs/theming/token-reference#data.description": "own p[5] \"Every semantic token a component may con\"",
   "docs/theming/token-reference#data.group": "page",

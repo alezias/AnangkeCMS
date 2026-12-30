@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import type { ProbeToken } from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildLocators } from './locate.ts';
+import {
+  buildLocators,
+  elementHash,
+  elementKey,
+  hashPositions,
+} from './locate.ts';
 import {
   evidenceOf,
   isInClosedPanel,
@@ -97,6 +102,46 @@ describe('evidenceOf', () => {
       { document: DOCUMENT, path: ['body'], element: byId('b'), list: true },
     ]);
     expect([...found.markdown]).toEqual([DOCUMENT]);
+  });
+
+  it('gives each body the marks of its end and whether it starts with a quote, and takes a mark for no position', () => {
+    const found = evidence(
+      '<p id="a">One</p><p id="b" title="x">Two</p><p id="c">Three</p>',
+      '<body><p>xcms1x One</p><p title="xcms2x">Two xcms2x</p><p>Three xcms3x</p></body>',
+      {
+        xcms1x: token(['body'], 'markdown', { quote: true }),
+        xcms2x: token(['body'], 'markdown', { end: 'last' }),
+        xcms3x: token(['body'], 'markdown', {
+          end: 'more',
+          document: 'blog/b',
+        }),
+      },
+    );
+    expect(found.bodies).toStrictEqual([
+      {
+        document: DOCUMENT,
+        path: ['body'],
+        element: byId('a'),
+        list: undefined,
+        quote: true,
+        ends: [{ document: DOCUMENT, element: byId('b'), last: true }],
+      },
+    ]);
+    expect(found.evidence.map((one) => one.element)).toStrictEqual([byId('a')]);
+    expect([...found.markdown]).toStrictEqual([DOCUMENT]);
+  });
+
+  it('takes no mark of an end from a position that shows something else now', () => {
+    const found = evidence(
+      '<p id="a">One</p><p id="b" class="changed">Two</p>',
+      '<body><p>xcms1x One</p><p>Two xcms2x</p></body>',
+      {
+        xcms1x: token(['body'], 'markdown'),
+        xcms2x: token(['body'], 'markdown', { end: 'more' }),
+      },
+    );
+    expect(found.bodies).toHaveLength(1);
+    expect(found.bodies[0]).not.toHaveProperty('ends');
   });
 
   it('names the fields in the head and the Markdown documents', () => {
@@ -267,6 +312,360 @@ describe('evidenceOf', () => {
         { xcms1x: token(['url'], 'link') },
       );
       expect(image.evidence).toEqual([]);
+    });
+  });
+
+  describe('a text position that is lost beside one that holds', () => {
+    /** The evidence as the bridge finds it: a position holds only where the page and its marker render have the same
+     *  elements on the way to it, and the element the same text. */
+    const compared = (
+      page: string,
+      marked: string,
+      tokens: Record<string, ProbeToken> = {
+        xcms1x: token(['name']),
+        xcms2x: token(['mooring']),
+      },
+      more: Partial<Positions> = {},
+    ) => {
+      document.body.innerHTML = page;
+      const located = buildLocators(window, marked, tokens);
+      const hashes = hashPositions(
+        window,
+        page,
+        [...located.values()].flatMap(({ locators }) => locators),
+        marked,
+      );
+      return evidenceOf(document, {
+        tokens,
+        located,
+        trusted: (element, locator) =>
+          hashes.get(elementKey(locator.tagName, locator.indexes)) ===
+          elementHash(element),
+        ...more,
+      });
+    };
+    // The site's template draws the mooring only when it is not `Main`. In the marker render the value carries a
+    // marker, so the comparison fails and the block of the heading has one line more than on the page.
+    const CRUMB = '<nav><span id="crumb">Heron</span></nav>';
+    const MARKED =
+      '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+    const shownOf = ({ evidence }: ReturnType<typeof evidenceOf>) =>
+      evidence.map(({ element, searched }) => [element.id, !!searched]);
+    const onPage = (main: string, marked = MARKED) =>
+      shownOf(compared(`${CRUMB}<main>${main}</main>`, marked));
+
+    it('is found by its own tag, landmark and text', () => {
+      const found = compared(
+        `${CRUMB}<main><div><h1 id="title">Heron</h1></div></main>`,
+        MARKED,
+      );
+      expect(found.doubted.map(({ element }) => element.id)).toEqual(['title']);
+      expect(found.evidence[1]).toEqual({
+        document: DOCUMENT,
+        path: ['name'],
+        element: byId('title'),
+        presence: 'text',
+        source: 'marker',
+        searched: true,
+      });
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is found also when its chain of elements is gone from the page', () => {
+      expect(onPage('<h1 id="title">Heron</h1>')).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['two elements could be it', '<h1>Heron</h1><h1>Heron</h1>'],
+      ['its text is gone', '<div><h1>Osprey</h1></div>'],
+      ['the text stands in another tag', '<div><h2>Heron</h2></div>'],
+    ])('is not found when %s', (_, main) => {
+      expect(onPage(main)).toEqual([['crumb', false]]);
+    });
+
+    it('is not found when the text stands in another landmark', () => {
+      const found = compared(
+        `${CRUMB}<main></main><footer><h1>Heron</h1></footer>`,
+        MARKED.replace('</body>', '<footer></footer></body>'),
+      );
+      expect(shownOf(found)).toEqual([['crumb', false]]);
+    });
+
+    it('takes the element in a wrapper that shows the same text, and not the wrapper', () => {
+      expect(
+        onPage(
+          '<div><div><h1 id="title">Heron</h1></div></div>',
+          MARKED.replace(
+            '<h1>xcms1x Heron</h1>',
+            '<div><h1>xcms1x Heron</h1></div>',
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+      // Two of one tag, one in the other: only the inner one shows the text on its own.
+      expect(
+        onPage(
+          '<h1 id="outer"><h1 id="title">Heron</h1></h1>'.replace(/h1/g, 'div'),
+          MARKED.replace(/h1/g, 'div'),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is found also when it stands before the position that holds', () => {
+      const found = compared(
+        '<main><div><h1 id="title">Heron</h1></div></main><footer><span id="crumb">Heron</span></footer>',
+        '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main><footer><span>xcms1x Heron</span></footer></body>',
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is not looked for when only a label of the field holds', () => {
+      const found = compared(
+        '<nav><img id="crumb" alt="Heron"></nav><main><div><h1>Heron</h1></div></main>',
+        MARKED.replace('<span>xcms1x Heron</span>', '<img alt="xcms1x Heron">'),
+      );
+      expect(shownOf(found)).toEqual([['crumb', false]]);
+    });
+
+    it('is left to the search of the whole page when no position holds', () => {
+      const marked =
+        '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+      const alone = (main: string) =>
+        shownOf(compared(`<main>${main}</main>`, marked));
+      // One element has the tag, and the text stands twice.
+      expect(alone('<h1>Heron</h1><b>Heron</b>')).toEqual([]);
+      expect(alone('<b id="other">Heron</b>')).toEqual([['other', true]]);
+    });
+
+    const TWO = {
+      xcms1x: token(['boats', 0, 'name']),
+      xcms2x: token(['mooring']),
+      xcms3x: token(['boats', 1, 'name']),
+    };
+
+    it('takes no element where the text of another field holds', () => {
+      const found = compared(
+        '<nav><b id="a">Heron</b><b id="b">Heron</b></nav><main><section></section><article><h2 id="second">Heron</h2></article></main>',
+        '<body><nav><b>xcms1x Heron</b><b>xcms3x Heron</b></nav><main><section><h2>xcms1x Heron</h2><p>xcms2x Main</p></section><article><h2>xcms3x Heron</h2></article></main></body>',
+        TWO,
+      );
+      expect(shownOf(found)).toEqual([
+        ['a', false],
+        ['b', false],
+        ['second', false],
+      ]);
+    });
+
+    it('is found for each of two fields that are lost together in one element', () => {
+      const found = compared(
+        '<nav><b id="a">Heron</b><b id="b">Grey</b></nav><main><div><h1 id="title">Heron Grey</h1></div></main>',
+        '<body><nav><b>xcms1x Heron</b><b>xcms3x Grey</b></nav><main><div><h1>xcms1x Heron xcms3x Grey</h1><p>xcms2x Main</p></div></main></body>',
+        TWO,
+      );
+      expect(found.evidence.slice(2).map(({ path }) => path)).toEqual([
+        ['boats', 0, 'name'],
+        ['boats', 1, 'name'],
+      ]);
+      expect(shownOf(found).slice(2)).toEqual([
+        ['title', true],
+        ['title', true],
+      ]);
+    });
+
+    it('takes an element where only an attribute of another field holds', () => {
+      const found = compared(
+        `${CRUMB}<main><div></div><h1 id="title" title="Grey">Heron</h1></main>`,
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div><h1 title="xcms3x Grey">Heron</h1></main></body>',
+        TWO,
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', false],
+        ['title', true],
+      ]);
+    });
+
+    it('is found once when two positions of the field are lost and one element could be them', () => {
+      const found = compared(
+        `${CRUMB}<main><div><h1 id="title">Heron</h1></div></main>`,
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><h1>xcms1x Heron</h1><h1>xcms1x Heron</h1></div></main></body>',
+      );
+      expect(shownOf(found)).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    describe('of a field that was edited after the probe', () => {
+      /** The page after the edit, with the probe's marker render of the old value. `name` is what the field says now. */
+      const afterEdit = (page: string, name: unknown, marked = MARKED) =>
+        compared(page, marked, undefined, {
+          edited: ({ path }) => (path[0] === 'name' ? name : undefined),
+        });
+      const NOW = '<nav><span id="crumb">Osprey</span></nav>';
+
+      it('is found by the new text, and not where the old one stands', () => {
+        const found = afterEdit(
+          `${NOW}<main><div><h1 id="title">Osprey</h1></div><h1>Heron</h1><b>Osprey</b></main><footer><h1>Osprey</h1></footer>`,
+          'Osprey',
+          MARKED.replace(
+            '</main>',
+            '<h1>Heron</h1><b>Osprey</b></main><footer><h1>Osprey</h1></footer>',
+          ),
+        );
+        expect(shownOf(found)).toEqual([
+          ['crumb', false],
+          ['title', true],
+        ]);
+      });
+
+      it('takes the element in a wrapper that shows the new text, and not the wrapper', () => {
+        const found = afterEdit(
+          `${NOW}<main><div><div><h1 id="title">Osprey</h1></div></div></main>`.replace(
+            /h1/g,
+            'div',
+          ),
+          'Osprey',
+          MARKED.replace(/h1/g, 'div'),
+        );
+        expect(shownOf(found)).toEqual([
+          ['crumb', false],
+          ['title', true],
+        ]);
+      });
+
+      it.each([
+        [
+          'two elements show the new value',
+          '<h1>Osprey</h1><h1>Osprey</h1>',
+          'Osprey',
+        ],
+        ['it is empty now', '<h1></h1>', ''],
+        ['only the old text stands there', '<h1>Heron</h1>', 'Osprey'],
+      ])('is not found when %s', (_, main, name) => {
+        expect(shownOf(afterEdit(`${NOW}<main>${main}</main>`, name))).toEqual([
+          ['crumb', false],
+        ]);
+      });
+
+      it('is not looked for by its old text when no position holds', () => {
+        const marked =
+          '<body><main><div><h1>xcms1x Heron</h1><p>xcms2x Main</p></div></main></body>';
+        const page = '<main><b id="other">Heron</b></main>';
+        expect(shownOf(afterEdit(page, 'Osprey', marked))).toEqual([]);
+        expect(shownOf(afterEdit(page, undefined, marked))).toEqual([
+          ['other', true],
+        ]);
+      });
+    });
+
+    it('takes no element that shows the field already', () => {
+      const marked =
+        '<body><nav><span>xcms1x Heron</span></nav><main><div><span>xcms1x Heron</span><p>xcms2x Main</p></div></main></body>';
+      // Outside a landmark, the two positions differ in nothing but the place.
+      expect(
+        shownOf(
+          compared(
+            '<span id="crumb">Heron</span><div><span id="title">Heron</span></div>',
+            marked.replace(/<\/?(nav|main)>/g, ''),
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['another document', { document: 'blog/b', path: ['name'] }, true],
+      ['another field', { document: DOCUMENT, path: ['mooring'] }, true],
+      ['the same field', { document: DOCUMENT, path: ['name'] }, false],
+    ])(
+      'takes an element that the site marked for %s: %#',
+      (_, field, taken) => {
+        const found = compared(
+          `${CRUMB}<main><h1 id="title" data-cms="m">Heron</h1></main>`,
+          MARKED,
+          undefined,
+          { marked: () => field },
+        );
+        expect(found.evidence.filter(({ searched }) => searched)).toHaveLength(
+          Number(taken),
+        );
+      },
+    );
+
+    it('is looked for by the address as written when it is the text of a link', () => {
+      const tokens = {
+        xcms1x: token(['url'], 'link'),
+        xcms2x: token(['tide']),
+      };
+      expect(
+        shownOf(
+          compared(
+            '<nav><a id="crumb">/a-b</a></nav><main><div><b id="title">/a-b</b><b>/ab</b></div></main>',
+            '<body><nav><a>/a-b#xcms1x</a></nav><main><div><b>/a-b#xcms1x</b><p>xcms2x Low</p></div></main></body>',
+            tokens,
+          ),
+        ),
+      ).toEqual([
+        ['crumb', false],
+        ['title', true],
+      ]);
+    });
+
+    it.each([
+      ['a longer text', '<h1>Heron</h1>', '<h1>xcms1x Heron</h1>', 'markdown'],
+      [
+        'an attribute',
+        '<h1 title="x">Heron</h1>',
+        '<h1 title="xcms1x Heron">Heron</h1>',
+        'string',
+      ],
+      [
+        'kept in a template of the page',
+        '<template>Heron</template>',
+        '<template></template><template>xcms1x Heron</template>',
+        'string',
+      ],
+      ['no text of its own', '<h1></h1>', '<h1>xcms1x</h1>', 'string'],
+    ] as const)('is not looked for when it is %s', (_, page, marked, kind) => {
+      const found = compared(
+        `${CRUMB}<main><div>${page}</div></main>`,
+        `<body><nav><span>xcms1x Heron</span></nav><main><div>${marked}<p>xcms2x Main</p></div></main></body>`,
+        { xcms1x: token(['name'], kind), xcms2x: token(['mooring']) },
+      );
+      expect(shownOf(found)).toEqual([['crumb', false]]);
+    });
+
+    it('reads the elements of the page once, however many positions are lost', () => {
+      const read = vi.spyOn(document.body, 'getElementsByTagName');
+      const found = compared(
+        '<nav><b id="one">One</b><b id="two">Two</b></nav><main><h1 id="h">One</h1><h2 id="i">Two</h2></main>',
+        '<body><nav><b>xcms1x One</b><b>xcms2x Two</b></nav><main><div><h1>xcms1x One</h1><h2>xcms2x Two</h2></div></main></body>',
+        { xcms1x: token(['one']), xcms2x: token(['two']) },
+      );
+      expect(shownOf(found)).toEqual([
+        ['one', false],
+        ['two', false],
+        ['h', true],
+        ['i', true],
+      ]);
+      expect(read).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -446,5 +845,41 @@ describe('isInClosedPanel', () => {
   ])('%s', (html, answer) => {
     document.body.innerHTML = html;
     expect(isInClosedPanel(byId('leaf') as Element)).toBe(answer);
+  });
+});
+
+describe('evidenceOf: pictures found by their address', () => {
+  const pictures = {
+    fields: [{ document: DOCUMENT, path: ['emblem'], value: '/a.svg' }],
+  };
+
+  it('adds each as a picture, beside what has a position', () => {
+    const found = evidence(
+      '<p id="p">Hello</p><img id="i" src="/a.svg">',
+      '<body><p>xcms1x Hello</p><img src="/a.svg"></body>',
+      { xcms1x: token(['title']) },
+      { pictures },
+    );
+    expect(found.evidence).toHaveLength(2);
+    expect(found.evidence[1]).toEqual({
+      document: DOCUMENT,
+      path: ['emblem'],
+      element: byId('i'),
+      presence: 'picture',
+      attribute: 'src',
+      source: 'address',
+    });
+  });
+
+  it('stands a source for its picture, and marks the file that is not in use', () => {
+    const found = evidence(
+      '<picture><source media="(max-width: 1px)" srcset="/a.svg"><img id="i" src="/b.svg"></picture>',
+      '<body></body>',
+      {},
+      { pictures },
+    );
+    expect(found.evidence).toEqual([
+      expect.objectContaining({ element: byId('i'), unused: true }),
+    ]);
   });
 });

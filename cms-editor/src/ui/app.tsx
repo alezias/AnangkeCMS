@@ -7,6 +7,11 @@ import {
   collectionOfKey,
   documentName,
   MARK_NONE,
+  ownDocumentOf,
+  pageOwnOf,
+  pagePathOfKey,
+  pageTitleOf,
+  samePage,
   underBase,
   withBase,
   withoutBase,
@@ -46,6 +51,12 @@ import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
 import type { DocumentNames } from '../model/document-names.ts';
+import {
+  isLocated,
+  type OpenedFrom,
+  pageShows,
+  pageToShow,
+} from '../model/document-page.ts';
 import type {
   DocumentSession,
   OpenDocument,
@@ -63,20 +74,12 @@ import { linkedDocumentOf } from '../model/linked-document.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
-  ownDocumentOf,
-  pageOwnOf,
-  pageTitleOf,
-  samePage,
-} from '../model/page-owner.ts';
-import {
   ownPagePathOf,
   type PageMemory,
   pageMemoryOf,
-  type SeenPage,
-  switchNamesOf,
-} from '../model/page-switch.ts';
+} from '../model/page-memory.ts';
+import { knownPagesOf, trailOf } from '../model/page-trail.ts';
 import { DEFAULT_PANEL_WIDTH } from '../model/panel-width.ts';
-import { pagePathOfKey } from '../model/permalink.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import {
   createPreviewControl,
@@ -104,15 +107,18 @@ import type { ContentReveal, ContentTreeProps } from './content-tree.tsx';
 import { DocumentForm } from './document-form.tsx';
 import { Drawers } from './drawers.tsx';
 import type { FieldServices } from './fields/field-props.ts';
-import { type ClickPoint, Frame } from './frame.tsx';
+import { type ClickPoint, Frame, keepPlaceShown } from './frame.tsx';
 import type { ItemQuestion } from './item-bubble.tsx';
 import { PagePicker } from './page-picker.tsx';
-import { PageSwitch } from './page-switch.tsx';
 import { PanelSeparator } from './panel-separator.tsx';
 import { SaveMessages } from './save-messages.tsx';
 import { type ListTab, SidePanel } from './side-panel.tsx';
 import { type LanguageChoice, StatusBar } from './status-bar.tsx';
 import { UndoHold } from './undo-hold.tsx';
+import {
+  type DocumentPageRequest,
+  useDocumentPage,
+} from './use-document-page.ts';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
 interface AlsoState {
@@ -137,6 +143,8 @@ const NO_ENTRIES: ReadonlyMap<
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
+  /** Asks for the page of a document. Without it only the settings file and the permalinks name a document's page. */
+  readonly documentPage?: DocumentPageRequest;
   /** The requests the form's widgets make. */
   readonly services: FieldServices;
   readonly strings: Strings;
@@ -190,6 +198,7 @@ export interface AppProps {
 export function App({
   shell,
   session,
+  documentPage,
   services,
   strings,
   language,
@@ -270,12 +279,16 @@ export function App({
   // The key of the document a list row opened, and whether the focus was in the document view when it closed. When the view
   // closes with the focus in it, the focus goes to the row that opened the document, or else to the tab, instead of being lost.
   const openedFrom = useRef<string | undefined>(undefined);
-  // The page the person was on while the document is open: the switch on top of the form and the back button read it.
+  // The page the person was on while the document is open: the back button returns there.
   const pageMemory = useRef<PageMemory | undefined>(undefined);
-  /** The page an open left that moved the preview itself, and the number of that open: a later one drops it. */
-  const leftPage = useRef<{ at: number; page: SeenPage | undefined }>(
-    undefined,
-  );
+  /** The last open that may move the preview: its number, how it was made, the page the preview was on and the pages
+   *  asked for by then. */
+  const moving = useRef<{
+    at: number;
+    how: OpenedFrom;
+    page: string | undefined;
+    navigations: number;
+  }>(undefined);
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
   // A list that takes the place of a form, or of another page's list, starts at its top: the pane would keep the scroll of
@@ -313,6 +326,45 @@ export function App({
     changePanel(!panelHidden);
     panelToggle.current?.focus();
   };
+  // What a click opens has to be seen and typed in, so it shows a hidden panel. Nothing in a hidden panel takes the focus or
+  // scrolls, so the document's heading takes it once the panel is drawn, and a field a reveal asks for takes it from there.
+  const panelIsHidden = useRef(panelHidden);
+  panelIsHidden.current = panelHidden;
+  const owed = useRef<'heading' | 'top' | 'failure' | undefined>(undefined);
+  const showForClick = (at: 'heading' | 'top' | 'failure'): void => {
+    if (!panelIsHidden.current) return;
+    owed.current = at;
+    changePanel(false);
+  };
+  /** Shows the panel for what a click's open came to: the document, or why it could not be opened. True for the document. */
+  const showOpened = (key: string, at: 'heading' | 'top'): boolean => {
+    const opened = session.current.peek()?.key === key;
+    if (opened) showForClick(at);
+    // The message is in view and no heading takes the focus: a document that is still there is another one.
+    else if (session.failure.peek() !== undefined) showForClick('failure');
+    return opened;
+  };
+  useLayoutEffect(() => {
+    const at = owed.current;
+    const pane = paneScroll.current;
+    if (panelHidden || at === undefined || pane === null) return;
+    owed.current = undefined;
+    // A fitted frame is scaled to the narrower pane, so all of it stays shown.
+    const clicked = shell.click.peek();
+    const stage = document.querySelector('.preview-stage');
+    if (!preview.settings.peek().fit && clicked !== undefined && stage !== null)
+      keepPlaceShown(stage, clicked.x);
+    if (at === 'failure') {
+      pane
+        .querySelector('[data-open-failure]')
+        ?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (at === 'top') pane.scrollTop = 0;
+    pane
+      .querySelector<HTMLElement>('[data-document-heading]')
+      ?.focus({ preventScroll: true });
+  }, [panelHidden]);
   // Ctrl or Command with S saves when Save is enabled; the browser's own save dialog never opens. The same keys typed in the
   // preview come from the shell. The listeners are set once and read the newest actions through the ref.
   const shortcutActions = useRef<Record<Shortcut, () => void>>({
@@ -381,7 +433,7 @@ export function App({
     restoration === undefined || restoration.ready.peek();
   /** Opens a document from a click in the preview and reveals its field; only the newest click may reveal. */
   async function openAndReveal(
-    { document: documentKey, path, part }: ClickTarget,
+    { document: documentKey, path, part, shut }: ClickTarget,
     seq: number,
     origin: Origin,
     entriesOf: (open: OpenDocument) => readonly AlsoEntry[],
@@ -393,7 +445,7 @@ export function App({
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
     const open = session.current.peek();
-    if (open?.key !== documentKey) return;
+    if (!showOpened(documentKey, 'heading') || open === undefined) return;
     setAlso({
       generation: open.generation,
       opened: { document: documentKey, path },
@@ -402,7 +454,7 @@ export function App({
     });
     const body = open.tree.body !== undefined && sameFieldPath(path, ['body']);
     if (body) session.expand.revealBody(origin);
-    else if (part) session.expand.revealPart([...path], origin);
+    else if (part) session.expand.revealPart([...path], origin, shut);
     else session.expand.reveal([...path], origin);
   }
   /** Opens a document from a click on a mark that names no field of it, at its top. */
@@ -412,6 +464,7 @@ export function App({
     shell.noteOpened(documentKey);
     await session.open(documentKey);
     if (clickSeq.current !== seq) return;
+    showOpened(documentKey, 'top');
     if (paneScroll.current !== null) paneScroll.current.scrollTop = 0;
   }
   /** Asks what a click on a chosen item is for. False when nobody chose the item for that place: it then opens at once. */
@@ -517,6 +570,7 @@ export function App({
     if (click === undefined) return;
     const seq = ++clickSeq.current;
     forgetClick();
+    session.expand.untint();
     void (async () => {
       if (!canOpen()) return;
       // The site's mark comes before everything else the click says.
@@ -573,10 +627,12 @@ export function App({
         await openTop(seq);
         return;
       }
-      // What a mark names opens whatever text is at the place.
+      // What a mark names opens whatever text is at the place, and counts as aimed at: a row it names opens.
       const { mark: _, ...unmarked } = click;
       targets = await targetsOfClick(
-        marked === undefined ? click : { ...unmarked, ...marked, text: '' },
+        marked === undefined
+          ? click
+          : { ...unmarked, ...marked, text: '', target: 'text' },
         {
           documents: view.documents,
           read: (key) => session.searchable(key),
@@ -807,8 +863,6 @@ export function App({
           (key) => nameOf?.(key),
           strings.homeName,
         );
-  const shownPage =
-    sitePath === undefined ? undefined : { path: sitePath, own: pageKey };
   if (view.originOnly)
     return (
       <main>
@@ -918,58 +972,85 @@ export function App({
       ? undefined
       : pagePathOfKey(permalinks?.value ?? NO_PERMALINKS, openKey);
   // A new document has no page to go to until it is saved.
-  const itsPage =
-    openKey === undefined || drafts?.entry(openKey)?.value.baseRevision === null
-      ? undefined
-      : ownPagePathOf(openKey, namedPages, permalinkMap);
+  const saved =
+    openKey !== undefined &&
+    drafts?.entry(openKey)?.value.baseRevision !== null;
+  const showPage = (path: string): void =>
+    shell.showPage(withBase(base?.value, path));
+  // Saving a new document later is no open: it moves nothing.
+  if (!saved && openNow !== undefined && moving.current?.at === openNow.opened)
+    moving.current = undefined;
+  const found = useDocumentPage(documentPage, openNow, saved, (answer) => {
+    const move = moving.current;
+    if (
+      openNow === undefined ||
+      move === undefined ||
+      move.at !== openNow.opened
+    )
+      return;
+    // The first answer of an open decides for good: no later one moves anything.
+    moving.current = undefined;
+    if (shell.view.peek().frameText !== undefined) return;
+    const { key } = openNow;
+    // With no answer, a document opened from All site content still goes to the page the site declares for it.
+    const declared =
+      answer === undefined && move.how === 'content'
+        ? ownPagePathOf(key, namedPages, permalinkMap)
+        : undefined;
+    const page = answer?.state === 'page' ? answer.path : declared;
+    const own =
+      answer === undefined || (answer.state === 'page' && answer.own === true);
+    const path = shell.view.peek().path;
+    const current =
+      path === undefined ? undefined : withoutBase(base?.value, path);
+    // The person went to another page while the answer was on its way: they stay there.
+    const wentElsewhere =
+      current !== move.page || shell.navigations() !== move.navigations;
+    if (page === undefined || wentElsewhere) return;
+    const to =
+      current === undefined
+        ? page
+        : pageToShow({
+            opened: move.how,
+            page,
+            own,
+            current,
+            shows: pageShows(
+              key,
+              shell.evidence.peek(),
+              shell.view.peek().pageReads,
+            ),
+          });
+    if (to !== undefined) showPage(to);
+  });
+  // The page the server found; until it answers, the one the settings file or the permalink declares.
+  const itsPage = !(openKey !== undefined && saved)
+    ? undefined
+    : found === undefined
+      ? ownPagePathOf(openKey, namedPages, permalinkMap)
+      : found.state === 'page'
+        ? found.path
+        : undefined;
   pageMemory.current = pageMemoryOf(
     pageMemory.current,
     openNow,
-    shownPage,
+    sitePath,
     itsPage,
-    leftPage.current?.at === session.openCount()
-      ? leftPage.current.page
-      : shownPage,
   );
-  const cameFrom = pageMemory.current?.from;
-  const showPage = (path: string): void =>
-    shell.showPage(withBase(base?.value, path));
-  // The switch is offered when the document opened while the preview was on another page than its own.
-  const seeOn =
-    openNow !== undefined &&
-    cameFrom !== undefined &&
-    sitePath !== undefined &&
+  // The heading offers the document's own page while the preview is on another one and can be asked for it.
+  const seeItsPage =
     itsPage !== undefined &&
-    !samePage(cameFrom.path, itsPage) ? (
-      <PageSwitch
-        label={strings.seeItOn}
-        names={switchNamesOf(
-          cameFrom,
-          { path: itsPage, own: openNow.key },
-          (key) => nameOf?.(key),
-          strings.homeName,
-        )}
-        paths={[cameFrom.path, itsPage]}
-        shown={sitePath}
-        disabled={view.frameText !== undefined}
-        onShow={showPage}
-      />
-    ) : undefined;
+    sitePath !== undefined &&
+    view.frameText === undefined &&
+    !samePage(sitePath, itsPage)
+      ? () => showPage(itsPage)
+      : undefined;
   // On the page's tab the back button goes to the page the person was on; All site content stays as it is.
-  const returnTo = listTab === 'page' ? cameFrom : undefined;
+  const returnTo = listTab === 'page' ? pageMemory.current?.from : undefined;
   const listLabel =
-    listTab !== 'page'
-      ? strings.contentHeading
-      : returnTo === undefined
-        ? pageName
-        : pageTitleOf(
-            returnTo.path,
-            returnTo.own,
-            (key) => nameOf?.(key),
-            strings.homeName,
-          );
-  /** The back button, of the heading and of the bar; `bare` is the arrow alone. */
-  const backButton = (kind: string, bare = false) => (
+    listTab === 'page' ? strings.byPageTab : strings.contentHeading;
+  /** The back button, of the heading and of the bar. */
+  const backButton = (kind: string) => (
     <button
       type="button"
       class={`${kind} btn-text`}
@@ -977,11 +1058,11 @@ export function App({
       title={listLabel}
       onClick={() => {
         session.close();
-        if (returnTo !== undefined) showPage(returnTo.path);
+        if (returnTo !== undefined) showPage(returnTo);
       }}
     >
       <span class="back-mark" aria-hidden="true" />
-      {!bare && <span class="panel-back-name">{listLabel}</span>}
+      <span class="panel-back-name">{listLabel}</span>
     </button>
   );
   // The cover of a removed page offers Discard changes only when discarding can bring the page back: the page reads the open
@@ -1073,14 +1154,24 @@ export function App({
     const seq = ++clickSeq.current;
     if (target.path.length === 0) void openAtTop(target.document, seq);
     else void openAndReveal(target, seq, 'form', () => []);
+    mayMove('elsewhere');
   };
-  /** A row of the page's list, or of a drawer, opens its document. */
+  /** A row of the page's list opens its document. */
   const openRow = (key: string): void => {
     if (!canOpen()) return;
     invalidateSearch();
     openedFrom.current = key;
     shell.noteOpened(key);
     void session.open(key);
+  };
+  /** Says that the open just started may take the preview to its document's page, once the server names it. */
+  const mayMove = (how: OpenedFrom): void => {
+    moving.current = {
+      at: session.openCount(),
+      how,
+      page: sitePath,
+      navigations: shell.navigations(),
+    };
   };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
@@ -1137,6 +1228,7 @@ export function App({
                               'form',
                               () => [],
                             );
+                            mayMove('elsewhere');
                           }}
                         >
                           {strings.fieldPathLabel(
@@ -1278,17 +1370,7 @@ export function App({
                         invalidateSearch();
                         openedFrom.current = key;
                         void session.open(key, { pinned: true });
-                        // The preview follows: a document opened from the tree shows its page, when it has one.
-                        leftPage.current = {
-                          at: session.openCount(),
-                          page: shownPage,
-                        };
-                        const page = ownPagePathOf(
-                          key,
-                          namedPages,
-                          permalinkMap,
-                        );
-                        if (page !== undefined) showPage(page);
+                        mayMove('content');
                       }
                     },
                     openCount: () => session.openCount(),
@@ -1313,7 +1395,7 @@ export function App({
             hidden={formOpen}
           />
           {!formOpen && session.failure.value !== undefined && (
-            <p role="alert">
+            <p role="alert" data-open-failure>
               {failureSentenceOf(
                 session.failure.value,
                 (text) => strings.documentFailed(text),
@@ -1331,12 +1413,17 @@ export function App({
                     : (key) => void workflow.remove(key)
                 }
                 onOpenPlace={openPlace}
+                noPage={
+                  found?.state === 'none' &&
+                  // Not beside the chip that says other pages use it.
+                  !openShared &&
+                  !isLocated(openKey ?? '', shell.evidence.value)
+                }
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
                 hasPage={namedPage !== undefined}
-                // Under the page switch, which names the page, the bar's button is its arrow alone.
-                back={backButton('bar-back', seeOn !== undefined)}
-                seeOn={seeOn}
+                back={backButton('bar-back')}
+                onSeePage={seeItsPage}
                 shared={openShared}
                 goToPage={(text) => {
                   const address = pageAddressOf(text, {
@@ -1380,7 +1467,10 @@ export function App({
               openDocument={openKey}
               nameOf={nameOf}
               strings={strings}
-              onOpen={openRow}
+              onOpen={(key) => {
+                openRow(key);
+                mayMove('elsewhere');
+              }}
               onDiscard={discardAsked}
               onUndo={undoAsked}
             />
@@ -1527,6 +1617,26 @@ export function App({
           toggleRef: panelToggle,
         }}
         preview={preview}
+        address={
+          sitePath === undefined
+            ? undefined
+            : {
+                parts: trailOf(
+                  sitePath,
+                  knownPagesOf(
+                    fixedList ?? [],
+                    view.history?.seen ?? [],
+                    base?.value,
+                  ),
+                  strings.homeName,
+                ),
+                // As a page chosen in the picker: the panel shows that page's list.
+                onPage: (page) => {
+                  setTab('page');
+                  shell.followPage(withBase(base?.value, page));
+                },
+              }
+        }
         firstBuild={view.firstBuild}
         note={note}
         question={

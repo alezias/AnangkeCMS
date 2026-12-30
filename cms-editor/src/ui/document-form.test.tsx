@@ -2499,9 +2499,9 @@ describe('DocumentForm: image marks of a render', () => {
     expect(noteOf(titled, 'Title')).toBeUndefined();
   });
 
-  it('marks an empty image field when the render used an empty src', async () => {
+  it('does not mark an empty optional public image, though the render used an empty src', async () => {
     const root = await markedFormOf('', placeholders(['']));
-    expect(noteOf(root, 'Image')).toBe('image missing, placeholder shown');
+    expect(noteOf(root, 'Image')).toBeUndefined();
   });
 
   it('marks nothing for a document the render did not read', async () => {
@@ -2555,31 +2555,10 @@ describe('DocumentForm: a nullable group set to null and a refused-key group', (
   });
 });
 
-describe('DocumentForm when the page moved away from the document', () => {
-  it('shows no off-page notice or Close button for a document on the page', async () => {
+describe('DocumentForm: a document no page shows', () => {
+  it('says nothing about the page by default', async () => {
     const { root } = await formOf('blog/a');
-    expect(root.textContent).not.toContain(en.notOnThisPage);
-    expect(root.textContent).not.toContain(en.closeDocument);
-  });
-
-  it('labels a document that the page does not read, and Close keeps its draft', async () => {
-    const { root, session, store } = await formOf('blog/a');
-    await act(() => {
-      session.write(['data', 'title'], 'Edited');
-    });
-    await act(() => {
-      session.pageRead([]);
-    });
-    expect(root.querySelector('.off-page h3')?.textContent).toBe(
-      en.notOnThisPage,
-    );
-    expect(root.querySelector('.off-page p')).toBeNull();
-    const close = root.querySelector('.off-page button') as HTMLButtonElement;
-    expect(close.textContent).toBe(en.closeDocument);
-    await act(() => close.click());
-    expect(session.current.value).toBeUndefined();
-    expect(root.innerHTML).toBe('');
-    expect(store.dirtyKeys()).toEqual(['blog/a']);
+    expect(root.querySelector('.no-page')).toBeNull();
   });
 });
 

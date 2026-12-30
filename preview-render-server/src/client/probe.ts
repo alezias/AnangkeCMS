@@ -24,11 +24,18 @@ import {
   type PageMessage,
   PROBE_KINDS,
   type ProbeOptions,
+  type ProbePictures,
   type ProbeToken,
   type RenderResponse,
 } from 'preview-protocol';
 
-import type { aimClick, Clicked, resolveClick } from './click.ts';
+import type {
+  aimClick,
+  BodyOnPage,
+  bodyBlocks,
+  Clicked,
+  resolveClick,
+} from './click.ts';
 import { boxOf, isInView, revealElement } from './landing.ts';
 import {
   buildLocators,
@@ -66,6 +73,7 @@ import {
 } from './page-map.ts';
 import { fieldOfMark } from './page-marks.ts';
 import type { Field } from './page-nodes.ts';
+import { isProbePictures } from './page-pictures.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -99,6 +107,7 @@ interface ProbeAnswer {
   shown: Shown;
   references: readonly FieldReference[];
   items: readonly ListItemId[];
+  pictures: ProbePictures | undefined;
   own: string | undefined;
   capped: boolean;
 }
@@ -144,6 +153,7 @@ export function startProbe(deps: {
   loadClick: () => PromiseLike<{
     aimClick: typeof aimClick;
     resolveClick: typeof resolveClick;
+    bodyBlocks: typeof bodyBlocks;
   }>;
 }): ProbeBridge {
   const { win, send, currentPath, frame, bundleId = '' } = deps;
@@ -175,6 +185,7 @@ export function startProbe(deps: {
   /** The same probe's references, list items with an id, and the page's own document. */
   let references: readonly FieldReference[] = [];
   let items: readonly ListItemId[] = [];
+  let pictures: ProbePictures | undefined;
   let ownDocument: string | undefined;
   /** Which element of the page stands for what, until the page or its positions change. */
   let map: PageMap | undefined;
@@ -226,12 +237,14 @@ export function startProbe(deps: {
     readonly skipped?: Record<string, FieldPath[]>;
     readonly references?: FieldReference[];
     readonly items?: ListItemId[];
+    readonly pictures?: ProbePictures;
   } =>
     isObject(value) &&
     typeof value.capped === 'boolean' &&
     isObject(value.tokens) &&
     Object.values(value.tokens).every(isProbeToken) &&
-    (value.skipped === undefined || isPathLists(value.skipped));
+    (value.skipped === undefined || isPathLists(value.skipped)) &&
+    (value.pictures === undefined || isProbePictures(value.pictures));
 
   const isMarkdownDocument = (
     value: unknown,
@@ -242,6 +255,28 @@ export function startProbe(deps: {
     typeof parent === 'object' && parent !== null && Object.hasOwn(parent, part)
       ? (parent as Record<string | number, unknown>)[part]
       : undefined;
+
+  /** The token's field in the draft, beside what the probe ran with. Undefined for a document that is not in the draft.
+   *  `value` is undefined where the draft does not set the field, and `parent` then is what would hold it. */
+  const draftOf = ({ document, path }: ProbeToken) => {
+    let value: unknown = overlay.documents[document];
+    if (value === undefined) return undefined;
+    let probed: unknown = probeDocuments[document];
+    let parent: unknown;
+    for (const part of path) {
+      parent = value;
+      value = childOf(parent, part);
+      probed = childOf(probed, part);
+      if (value === undefined) break;
+    }
+    return { value, probed, parent };
+  };
+
+  /** The field's value in the draft when it differs from the one the probe ran with. */
+  const edited = (token: ProbeToken): unknown => {
+    const draft = draftOf(token);
+    return draft && draft.value !== draft.probed ? draft.value : undefined;
+  };
 
   /** Whether the element shows the token's value in the draft. A document that is not in the draft has no value here,
    *  so a string or a link is compared with what the probe had at the position: the tokens themselves can change the order
@@ -255,15 +290,10 @@ export function startProbe(deps: {
     locator: Locator,
   ): boolean => {
     const asProbed = () => showsProbeText(element, token.kind, locator);
-    let value: unknown = overlay.documents[token.document];
-    if (value === undefined) return asProbed();
-    let probed: unknown = probeDocuments[token.document];
-    for (const part of token.path) {
-      const parent: unknown = value;
-      value = childOf(parent, part);
-      probed = childOf(probed, part);
-      if (value === undefined) return !Array.isArray(parent);
-    }
+    const draft = draftOf(token);
+    if (draft === undefined) return asProbed();
+    const { value, probed, parent } = draft;
+    if (value === undefined) return !Array.isArray(parent);
     return (
       showsValue(element, token.kind, value, locator.attribute) ||
       (value === probed && asProbed())
@@ -391,8 +421,10 @@ export function startProbe(deps: {
       fields.set(key, field);
       return field;
     };
+    // The mark at the end of a body is no position of the field.
     for (const [token, entry] of Object.entries(nextTokens))
-      fieldOf(entry).found.push(nextLocated.get(token) as LocatedField);
+      if (!entry.end)
+        fieldOf(entry).found.push(nextLocated.get(token) as LocatedField);
     const left = new Set(
       Object.entries(skipped).flatMap(([document, paths]) =>
         paths.map((path) => fieldOf({ document, path })),
@@ -633,6 +665,7 @@ export function startProbe(deps: {
         shown: groupShown(probe.tokens, located, probe.skipped),
         references: probe.references ?? [],
         items: probe.items ?? [],
+        pictures: probe.pictures,
         own: own?.document,
         capped: probe.capped,
       };
@@ -655,6 +688,7 @@ export function startProbe(deps: {
       located = answer.located;
       references = answer.references;
       items = answer.items;
+      pictures = answer.pictures;
       ownDocument = answer.own;
       map = undefined;
       probeHtml = answer.html;
@@ -964,7 +998,7 @@ export function startProbe(deps: {
     own: input.own,
     at: hitsOf(input, built),
     clues: (element: Element, document: string) =>
-      cluesOf(input, element, document),
+      cluesOf(input, built, element, document),
     /** Whether the mark on an element has nothing to add to the answer: that stands inside the element, or is closer on it,
      *  or the mark names the whole page. */
     isSettled: (marked: Element, answer: Clicked | undefined): boolean => {
@@ -998,7 +1032,10 @@ export function startProbe(deps: {
       tokens: tokens ?? {},
       located: now,
       trusted,
+      edited,
       marked: markedField,
+      // After a change of structure a path can be another item's by now.
+      pictures: invalidated ? undefined : pictures,
     });
     const input: MapInput = {
       ...found,
@@ -1047,6 +1084,8 @@ export function startProbe(deps: {
    *  whole page would mark nothing. */
   interface Place extends Answer {
     box: Element | undefined;
+    /** The body it is, when it is one. */
+    body?: BodyOnPage | undefined;
   }
   const placeOf = (document: string, path: FieldPath): Place => {
     const answer = pageMap().resolve(document, path);
@@ -1055,6 +1094,23 @@ export function startProbe(deps: {
       answer.step === 'near' && isLost() ? { step: 'none' } : answer;
     const box = element && hidden ? visibleAncestor(element) : element;
     return { ...answer, box: box === doc.body ? undefined : box };
+  };
+
+  /** The blocks of the body that a field is, when it is one that is seen. */
+  const blocksOf = (
+    document: string,
+    path: FieldPath,
+    place: Place,
+  ): Element[] | undefined => {
+    const { box, hidden } = place;
+    if (!box || hidden || !clicks || !clicksOf) return undefined;
+    place.body = clicks.bodyBlocks(
+      clicksOf,
+      { document, path },
+      box,
+      place.body,
+    );
+    return place.body?.blocks;
   };
 
   /** Whether the element shows the field itself. */
@@ -1106,7 +1162,15 @@ export function startProbe(deps: {
     }
     const target = box && boxOf(box, true);
     // With `ifAway`, a page that shows any part of what the mark goes round stays where it is.
-    if (target && !(ifAway && isInView(target, win)))
+    if (
+      target &&
+      !(
+        ifAway &&
+        (blocksOf(document, path, place) ?? [target]).some((one) =>
+          isInView(one, win),
+        )
+      )
+    )
       revealElement(target, win, !!(node?.target || node?.children.size));
     sendScroll(
       requestId,
@@ -1148,7 +1212,13 @@ export function startProbe(deps: {
       marked?.tag && drawn && drawn.step !== 'own'
         ? `${marked.tag}${word ? ` · ${word}` : ''}`
         : undefined;
-    outline?.show(box, why, tag, hidden);
+    outline?.show(
+      box,
+      why,
+      tag,
+      hidden,
+      drawn && marked && blocksOf(marked.document, marked.path, drawn),
+    );
     // A field with no place: its tag stands alone on the corner, once the page reads its document. Its positions are
     // known once a probe has answered for the render (`located`), with none due; the outline waits for them only for a
     // new field.
@@ -1400,7 +1470,19 @@ export function startProbe(deps: {
       if (isScrollToMessage(data)) {
         // One request waits at a time, and each gets its answer: the editor waits for every one.
         release('scroll', true);
-        scrollTo(data, true);
+        // Whether any block of a body is in view is the click module's to say, so the request waits for it. After a load
+        // that fails it is answered without.
+        if (data.ifAway && !clicks && String(data.path) === 'body') {
+          hold('scroll', (dropped) => {
+            if (dropped) sendScroll(data.requestId, 'no');
+            else scrollTo(data, true);
+          });
+          // A newer request can be held by the time the module is there: that one waits for its probe.
+          const own = held.get('scroll');
+          void loadClick().then(() => {
+            if (held.get('scroll') === own) release('scroll');
+          });
+        } else scrollTo(data, true);
         return;
       }
       if (isHighlightMessage(data)) {
@@ -1431,9 +1513,11 @@ export function startProbe(deps: {
               }
             : undefined;
         // Clearing a mark that was never drawn loads nothing.
-        if (marked !== undefined)
+        if (marked !== undefined) {
           void loadOutline().then(() => mark(again ? undefined : 'field'));
-        else void loading?.then(() => mark('field'));
+          // The blocks of a body are the click module's to say.
+          if (!clicks) void loadClick().then(() => mark('positions'));
+        } else void loading?.then(() => mark('field'));
         return;
       }
       if (isFieldsMessage(data)) {

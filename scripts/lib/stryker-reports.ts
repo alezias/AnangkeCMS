@@ -97,6 +97,50 @@ export function missingReports(root: string, parts: readonly Part[]): string[] {
   );
 }
 
+/** The folder of one shard of a group in a full run. The shard's artifact has the same name, so the merge job finds the
+ *  downloaded files at the same path. */
+export function shardFolder(
+  root: string,
+  group: string,
+  shard: number,
+): string {
+  return join(root, `mutation-${group}-${shard}`);
+}
+
+/** What the shards of one group left out or did twice. Every shard needs its own report, and the files the shards were
+ *  given (each shard's plan.json) must be the files of the group, each in one shard. */
+export function shardFailures(
+  root: string,
+  group: string,
+  shards: number,
+  files: readonly string[],
+): string[] {
+  const failures: string[] = [];
+  const given = new Map<string, number>();
+  for (let shard = 1; shard <= shards; shard += 1) {
+    const folder = shardFolder(root, group, shard);
+    if (!existsSync(join(folder, group, 'mutation', `triage-${group}.json`)))
+      failures.push(
+        `no Stryker report for group ${group} of shard ${shard}: the run did not finish`,
+      );
+    const plan = join(folder, 'plan.json');
+    if (!existsSync(plan)) continue;
+    for (const file of readPlan(plan).groups[group] ?? [])
+      given.set(file, (given.get(file) ?? 0) + 1);
+  }
+  for (const file of files) {
+    const times = given.get(file) ?? 0;
+    if (times !== 1)
+      failures.push(
+        `${file} is in ${times} shards of group ${group}, not in 1`,
+      );
+  }
+  for (const file of given.keys())
+    if (!files.includes(file))
+      failures.push(`${file} is in a shard but not in group ${group}`);
+  return failures;
+}
+
 export function readWaivers(file: string): Waiver[] {
   if (!existsSync(file)) return [];
   return parseWaivers(JSON.parse(readFileSync(file, 'utf8')));

@@ -4,7 +4,6 @@ import type { JSX } from 'preact';
 
 /** The shapes of each icon, in the 24 grid. Each is made when the icon is drawn, not when the module loads. */
 const SHAPES = {
-  page: () => <path d="M6 3h8l4 4v14H6zM14 3v4h4" />,
   panel: () => (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -14,6 +13,7 @@ const SHAPES = {
   fit: () => (
     <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
   ),
+  back: () => <path d="M19 12H5M11 6l-6 6 6 6" />,
   reload: () => <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />,
   monitor: () => (
     <>
@@ -31,6 +31,7 @@ const SHAPES = {
   trash: () => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
   ),
+  copy: () => <path d="M9 9h11v11H9zM15 9V4H4v11h5" />,
   plus: () => <path d="M12 5v14M5 12h14" />,
   pencil: () => <path d="M4 20h4L19 9l-4-4L4 16z" />,
   swap: () => <path d="M4 8h15l-4-4M20 16H5l4 4" />,

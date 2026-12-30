@@ -51,6 +51,10 @@ function schemaOf() {
               icon: publicImage,
               logo: { ...publicImage, minLength: 1 },
             }),
+            objectOf(
+              { type: { ...text, const: 'note' }, banner: publicImage },
+              ['banner'],
+            ),
           ],
         },
       },
@@ -698,6 +702,13 @@ describe('an element that the site refuses', () => {
     expect(copies.refused(at('logo')).again).toBe(true);
     await send(picture('x', '/x', '/y'));
     expect(copies.refused(at('image')).again).toBe(true);
+  });
+
+  it('holds back an empty optional public image that the site refuses, since the check does not name it', async () => {
+    const { copies, send } = copiesOf({ title: 'T' });
+    await send({ title: 'T', blocks: [{ type: 'note', banner: '' }] });
+    const at = [refusal(['blocks', 0, 'banner'])];
+    expect(copies.refused(at).again).toBe(true);
   });
 
   it('gives way to a correction of the whole list around it', async () => {

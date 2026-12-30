@@ -18,6 +18,7 @@ import { newBundleId, readSiteCommit } from './bundle.ts';
 import { CLIENT_DATA_FILE } from './client-data.ts';
 import { errorMessage } from './error-message.ts';
 import {
+  type DataStore,
   dataFolderOf,
   readDataStore,
   shapeDocuments,
@@ -27,6 +28,7 @@ import type { ProjectScan } from './manifest/import-scan.ts';
 import { scanProject } from './manifest/import-scan.ts';
 import { collectLanguages, LANGUAGES_FILE } from './manifest/languages.ts';
 import { shapeRoutes } from './manifest/routes.ts';
+import type { BuildTimeFields } from './manifest/types.ts';
 import { MIDDLEWARE_WARNING, middlewareProbe } from './middleware-probe.ts';
 import { previewImageService } from './overlay/image-service.ts';
 import {
@@ -34,6 +36,13 @@ import {
   dataModules,
   serverOnlyTripwire,
 } from './overlay/plugins.ts';
+import {
+  loadPictureCheck,
+  namedFiles,
+  PICTURE_EXTENSIONS,
+  type SvgOptimizer,
+  unreadablePictures,
+} from './pictures.ts';
 import {
   findContentConfig,
   loadCmsCollections,
@@ -73,15 +82,6 @@ export const RESOLVED_STATIC_ID = `\0${STATIC_ID}`;
  *  about 1,400 modules. */
 export const MARKDOWN_ID = 'virtual:preview-markdown';
 export const RESOLVED_MARKDOWN_ID = `\0${MARKDOWN_ID}`;
-const IMAGE_EXTENSIONS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-  '.avif',
-  '.gif',
-]);
-
 // Added only to the preview build. It:
 // - injects the render routes /__preview/render, /__preview/validate and
 //   /__preview/warm, the listing of addresses /__preview/addresses, the editor origins route /__preview/config (and, with
@@ -94,8 +94,8 @@ const IMAGE_EXTENSIONS = new Set([
 // - writes the build manifests (bundle.json, schema.json, routes.json,
 //   documents.json with a revision per document, images.json) to
 //   site.manifestDir;
-// - generates the virtual modules that hand the routes the site's pages, every
-//   image under src/ and the site's CMS schemas (virtual:preview-site), the
+// - generates the virtual modules that hand the routes the site's pages, the
+//   images under src/ and the site's CMS schemas (virtual:preview-site), the
 //   build facts (virtual:preview-static) and the site's markdown config
 //   (virtual:preview-markdown).
 // `siteAstro` is the Astro the site resolves (site-astro.ts). Its package is linked into the bundle, so the render
@@ -137,6 +137,53 @@ export default function previewRenderServer(
   let readOnlyNames: string[] = lists.readOnlyCollections;
   // Set by the middleware probe at the end of the build (middleware-probe.ts), and reported by astro:build:done.
   let middlewareFound = false;
+  // The pictures under src/ that neither the bundle nor images.json holds: the SVGs that no content names, and those
+  // Astro cannot read. Known at build start, when the content has been read.
+  let leftOut: ReadonlySet<string> = new Set();
+  let svgOptimizer: SvgOptimizer;
+
+  async function picturesLeftOut(
+    warn: (message: string) => void,
+  ): Promise<ReadonlySet<string>> {
+    const srcDir = path.join(site.root, 'src');
+    const pictures = fs.existsSync(srcDir) ? findImages(srcDir) : [];
+    const svgs = pictures.filter(
+      (file) => path.extname(file).toLowerCase() === '.svg',
+    );
+    // With collections but no store, what the content names is not known, so every SVG counts as named.
+    const named =
+      contentConfig && !fs.existsSync(path.join(cacheDir, 'data-store.json'))
+        ? new Set(svgs)
+        : namedFiles(
+            svgs,
+            documentValues(
+              site.root,
+              readDataStore(cacheDir),
+              scan,
+              buildTimeFieldsWith(
+                site.buildTimeFields,
+                siteSettings?.settings.buildTimeFields,
+                scan,
+                site.root,
+              ).fields,
+            ),
+          );
+    const unnamed = new Set(svgs.filter((file) => !named.has(file)));
+    const imported = pictures.filter((file) => !unnamed.has(file));
+    if (imported.length === 0) return unnamed;
+    const check = await loadPictureCheck(
+      siteAstro.packageRoot,
+      warn,
+      svgOptimizer,
+    );
+    if (check === undefined) return unnamed;
+    const unreadable = await unreadablePictures(imported, check);
+    for (const file of unreadable)
+      warn(
+        `"${toPosix(path.relative(site.root, file))}" is left out of the preview: Astro cannot read it as a picture`,
+      );
+    return new Set([...unnamed, ...unreadable]);
+  }
 
   return {
     name: 'preview-render-server',
@@ -223,6 +270,7 @@ export default function previewRenderServer(
                 () => urlRules,
                 () => injectedPageList,
                 () => markdownBodies,
+                () => leftOut,
               ),
               regionWrappers(wrappers),
               ...(contentConfig
@@ -329,12 +377,14 @@ export default function previewRenderServer(
       // Clears the output of the previous build.
       // The link goes in after the clear-out, which removes everything in outDir, and before the build, so the
       // prerender and the server entry resolve the site's Astro.
-      'astro:build:start': () => {
+      'astro:build:start': async ({ logger }) => {
         clearBundle(site.outDir);
         linkSiteAstro(site.outDir, siteAstro.packageRoot);
+        leftOut = await picturesLeftOut((message) => logger.warn(message));
       },
       'astro:config:done': ({ config }) => {
         cacheDir = fileURLToPath(config.cacheDir);
+        svgOptimizer = config.experimental?.svgOptimizer;
         urlRules = { base: config.base, trailingSlash: config.trailingSlash };
         astroSite = config.site;
       },
@@ -366,7 +416,7 @@ export default function previewRenderServer(
               : {}),
           };
           writeManifest(site, 'bundle.json', bundle);
-          writeManifest(site, 'images.json', imageManifest(site.root));
+          writeManifest(site, 'images.json', imageManifest(site.root, leftOut));
           // A site without a content config still gets a schema.json (empty): the CMS reads all five files.
           writeManifest(site, 'schema.json', schemaManifest ?? {});
         } catch (error) {
@@ -637,6 +687,8 @@ export function siteModule(
   injected: () => InjectedPage[] = () => [],
   /** Whether a collection may hold Markdown or MDX bodies, known once the content config is loaded. */
   markdownBodies: () => boolean = () => false,
+  /** The pictures under src/ that the build does not import, known at build start. */
+  leftOut: () => ReadonlySet<string> = () => new Set(),
 ): Plugin {
   return {
     name: 'preview-render-server:regions',
@@ -658,7 +710,11 @@ export function siteModule(
       // `lines` collects the import statements; the exports below use them.
       const lines: string[] = [];
       // Importing an image makes Vite emit it and gives back its ImageMetadata.
-      const imageEntries = findImages(path.join(root, 'src')).map((file, i) => {
+      const skipped = leftOut();
+      const pictures = findImages(path.join(root, 'src')).filter(
+        (file) => !skipped.has(file),
+      );
+      const imageEntries = pictures.map((file, i) => {
         lines.push(`import image${i} from ${importPath(root, file)};`);
         return `${jsString(toPosix(path.relative(root, file)))}: image${i}`;
       });
@@ -734,17 +790,52 @@ export function findImages(dir: string): string[] {
     .filter(
       (entry) =>
         entry.isFile() &&
-        IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()),
+        PICTURE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()),
     )
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
-/** The images under the site's src/, sorted by path, each with the hash of its
+/** What the documents of the manifest hold: the parsed data and body of each content entry, and each data file, as its
+ *  text when it does not parse. */
+function documentValues(
+  root: string,
+  store: DataStore,
+  scan: ProjectScan,
+  buildTimeFields: BuildTimeFields,
+): unknown[] {
+  const values: unknown[] = [];
+  for (const entries of store.values())
+    for (const { data, body } of entries.values()) values.push(data, body);
+  const documents = shapeDocuments({
+    store: new Map(),
+    loaderKinds: {},
+    scan,
+    buildTimeFields,
+  });
+  for (const { file = '' } of documents) {
+    const full = path.join(root, file);
+    // A file that buildTimeFields names and the site lacks fails the build later, with its name.
+    if (!fs.existsSync(full)) continue;
+    const text = fs.readFileSync(full, 'utf8');
+    try {
+      values.push(JSON.parse(text));
+    } catch {
+      values.push(text);
+    }
+  }
+  return values;
+}
+
+/** The images under the site's src/ that the bundle holds, sorted by path, each with the hash of its
  *  bytes (images.json). The bytes are hashed as they are, never decoded. */
-function imageManifest(root: string): ImageRecord[] {
+function imageManifest(
+  root: string,
+  leftOut: ReadonlySet<string>,
+): ImageRecord[] {
   const src = path.join(root, 'src');
   if (!fs.existsSync(src)) return [];
   return findImages(src)
+    .filter((file) => !leftOut.has(file))
     .map((file) => ({
       path: toPosix(path.relative(root, file)),
       hash: revisionOf(fs.readFileSync(file)),

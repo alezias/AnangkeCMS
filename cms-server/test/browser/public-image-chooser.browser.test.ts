@@ -98,7 +98,180 @@ async function save(page: Page): Promise<void> {
   await page.getByText('Saved.', { exact: true }).waitFor();
 }
 
+/** Whether the whole of `inner` is inside `outer`, to the pixel. */
+async function isInside(inner: Locator, outer: Locator): Promise<boolean> {
+  const [a, b] = await Promise.all([inner.boundingBox(), outer.boundingBox()]);
+  if (a === null || b === null) return false;
+  return a.y >= b.y - 1 && a.y + a.height <= b.y + b.height + 1;
+}
+
+/** Opens the picker of the banner's image in a window of this size. */
+async function openPicker(
+  page: Page,
+  cmsOrigin: string,
+  previewOrigin: string,
+  size: { readonly width: number; readonly height: number },
+): Promise<{ image: Locator; picker: Locator }> {
+  await page.setViewportSize(size);
+  const image = await openBannerImage(page, cmsOrigin, previewOrigin);
+  await image.getByRole('button', { name: 'Choose image' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose an image' });
+  await picker.getByRole('radio').first().waitFor();
+  return { image, picker };
+}
+
 describe('the public image chooser at /editor/ on the CMS origin', () => {
+  it('keeps the search and the buttons in view while the images scroll', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext({
+        colorScheme: 'light',
+      });
+      try {
+        const page = await context.newPage();
+        const { picker } = await openPicker(page, cmsOrigin, previewOrigin, {
+          width: 1280,
+          height: 720,
+        });
+        const images = picker.locator('.picker-images');
+        const last = picker.locator('.picker-item').last();
+        expect(await isInside(last, images)).toBe(false);
+        await last.scrollIntoViewIfNeeded();
+        expect(await isInside(last, images)).toBe(true);
+        for (const part of [
+          picker.getByRole('searchbox'),
+          picker.getByRole('button', { name: 'Previous page' }),
+          picker.getByRole('button', { name: 'Next page' }),
+          picker.getByRole('button', { name: 'Cancel' }),
+          picker.getByRole('button', { name: 'Use this image' }),
+        ]) {
+          await browserExpect(part).toBeInViewport({ ratio: 1 });
+          expect(await isInside(part, picker)).toBe(true);
+        }
+        expect(await picker.evaluate((dialog) => dialog.scrollTop)).toBe(0);
+
+        // The pictures: whole, never enlarged, on the same ground in both themes.
+        const look = () =>
+          picker
+            .locator('.picker-item img')
+            .first()
+            .evaluate((img) => {
+              const style = getComputedStyle(img);
+              return [style.objectFit, style.backgroundImage];
+            });
+        const light = await look();
+        expect(light[0]).toBe('scale-down');
+        expect(light[1]).toContain('conic-gradient');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        expect(await look()).toEqual(light);
+
+        // Another page starts at the top; a search that finds nothing leaves the dialog as tall as it was.
+        await picker.getByRole('button', { name: 'Next page' }).click();
+        expect(await images.evaluate((part) => part.scrollTop)).toBe(0);
+        const before = await picker.boundingBox();
+        await picker.getByRole('searchbox').fill('no-such-picture');
+        await browserExpect(picker.getByRole('radio')).toHaveCount(0);
+        expect((await picker.boundingBox())?.height).toBe(before?.height);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('brings the image the arrow keys choose, and the current one on open, into view', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const { image, picker } = await openPicker(
+          page,
+          cmsOrigin,
+          previewOrigin,
+          { width: 1280, height: 640 },
+        );
+        const images = picker.locator('.picker-images');
+        const chosen = picker.locator('.picker-item:has(input:checked)');
+        const radios = picker.getByRole('radio');
+        const count = await radios.count();
+        await radios.first().focus();
+        await page.keyboard.press('Space');
+        // Down to the last image, around to the first, and back to the last.
+        for (const key of [
+          ...Array<string>(count).fill('ArrowDown'),
+          'ArrowUp',
+        ]) {
+          await page.keyboard.press(key);
+          expect(await isInside(chosen, images)).toBe(true);
+          await browserExpect(picker.getByRole('searchbox')).toBeInViewport({
+            ratio: 1,
+          });
+        }
+        await page.keyboard.press('Enter');
+        await picker.getByRole('button', { name: 'Use this image' }).click();
+        await picker.waitFor({ state: 'hidden' });
+
+        await image.getByRole('button', { name: 'Choose image' }).click();
+        await chosen.waitFor();
+        await browserExpect
+          .poll(() => isInside(chosen, images), { timeout: 10_000 })
+          .toBe(true);
+        expect(await images.evaluate((part) => part.scrollTop)).toBeGreaterThan(
+          0,
+        );
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it.each([
+    ['a low window', { width: 1280, height: 420 }, 16],
+    ['text at 200 %', { width: 1280, height: 720 }, 32],
+  ])(
+    'scrolls the whole dialog in %s, so nothing is out of reach',
+    async (_name, size, fontSize) => {
+      await withRig(
+        inject('bundleDir'),
+        async ({ cmsOrigin, previewOrigin }) => {
+          const context: BrowserContext = await browserOf().newContext();
+          try {
+            const page = await context.newPage();
+            const devtools = await context.newCDPSession(page);
+            const { picker } = await openPicker(
+              page,
+              cmsOrigin,
+              previewOrigin,
+              size,
+            );
+            await devtools.send('Page.enable');
+            await devtools.send('Page.setFontSizes', {
+              fontSizes: { standard: fontSize },
+            });
+            await browserExpect
+              .poll(
+                () =>
+                  picker
+                    .locator('.picker-images')
+                    .evaluate((part) => getComputedStyle(part).overflowY),
+                { timeout: 10_000 },
+              )
+              .toBe('visible');
+            for (const part of [
+              picker.getByRole('button', { name: 'Use this image' }),
+              picker.locator('.picker-item').last(),
+              picker.getByRole('searchbox'),
+            ]) {
+              await part.scrollIntoViewIfNeeded();
+              await browserExpect(part).toBeInViewport({ ratio: 1 });
+            }
+          } finally {
+            await context.close();
+          }
+        },
+      );
+    },
+    240_000,
+  );
+
   it('chooses a public image in the picker, saves, and the preview shows it', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
@@ -108,12 +281,12 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
 
-        // The banner has no image: no path, no thumbnail, and the three actions.
+        // The banner has no image: no path, no thumbnail, and no Clear icon; its second row has the two buttons.
         await browserExpect(image.locator('.value')).toHaveCount(0);
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         await browserExpect(
           image.getByRole('button', { name: 'Clear' }),
-        ).toBeDisabled();
+        ).toHaveCount(0);
 
         await image.getByRole('button', { name: 'Choose image' }).click();
         const picker = page.getByRole('dialog', { name: 'Choose an image' });
@@ -130,7 +303,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await picker.waitFor({ state: 'hidden' });
 
         // The path is read-only text; the field shows the thumbnail; focus is back on the button that opened the picker.
-        await browserExpect(image.locator('.value .path')).toHaveText(
+        await browserExpect(image.locator('.path')).toHaveText(
           '/images/banner-art.png',
         );
         await browserExpect(image.locator('input[type="text"]')).toHaveCount(0);
@@ -215,9 +388,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await picker.getByRole('button', { name: 'Use this image' }).focus();
         await page.keyboard.press('Enter');
         await picker.waitFor({ state: 'hidden' });
-        await browserExpect(image.locator('.value .path')).toHaveText(
-          values[1] ?? '',
-        );
+        await browserExpect(image.locator('.path')).toHaveText(values[1] ?? '');
         await browserExpect(
           image.getByRole('button', { name: 'Choose image' }),
         ).toBeFocused();
@@ -237,7 +408,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
         const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.example.com`;
         expect(host.length).toBeGreaterThanOrEqual(200);
-        await image.getByRole('button', { name: 'Use a web address' }).click();
+        await image.getByRole('button', { name: 'Web address' }).click();
         await image.getByLabel('Web address').fill(`https://${host}/a.png`);
         await image.getByRole('button', { name: 'Use this address' }).click();
         await browserExpect(image.locator('.host')).toHaveText(host);
@@ -295,11 +466,14 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
 
-        await image.getByRole('button', { name: 'Use a web address' }).click();
+        await image.getByRole('button', { name: 'Web address' }).click();
         await image.getByLabel('Web address').fill(EXTERNAL);
         await image.getByRole('button', { name: 'Use this address' }).click();
 
-        await browserExpect(image.locator('.value .path')).toHaveText(EXTERNAL);
+        await browserExpect(image.locator('.external')).toHaveAttribute(
+          'data-tip',
+          EXTERNAL,
+        );
         await browserExpect(image.locator('.badge')).toHaveText(
           'External image',
         );
@@ -313,7 +487,10 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         ).toHaveAttribute('href', EXTERNAL);
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         await save(page);
-        await browserExpect(image.locator('.value .path')).toHaveText(EXTERNAL);
+        await browserExpect(image.locator('.external')).toHaveAttribute(
+          'data-tip',
+          EXTERNAL,
+        );
         await browserExpect(image.locator('img.thumbnail')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
       } finally {
@@ -336,9 +513,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
           try {
             const page = await context.newPage();
             const image = await openBannerImage(page, cmsOrigin, previewOrigin);
-            await image
-              .getByRole('button', { name: 'Use a web address' })
-              .click();
+            await image.getByRole('button', { name: 'Web address' }).click();
             await image.getByLabel('Web address').fill(address);
             await image
               .getByRole('button', { name: 'Use this address' })
