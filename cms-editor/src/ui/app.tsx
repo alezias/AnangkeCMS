@@ -981,6 +981,11 @@ export function App({
   const showPage = (path: string): void =>
     shell.showPage(withBase(base?.value, path));
   const newPage = useNewPage({ session, shell, view, saved, strings });
+  /** The address above the preview: the new page's while a line stands for it, else that of the page on screen. */
+  const shownPath =
+    newPage.address === undefined
+      ? sitePath
+      : withoutBase(base?.value, newPage.address);
   const pageKinds = useMemo(
     () => pageKindsOf([...(schemaEntries?.values() ?? [])]),
     [schemaEntries],
@@ -1046,8 +1051,9 @@ export function App({
     itsPage,
   );
   // The heading offers the document's own page while the preview is on another one and can be asked for it.
+  // A new page the preview could not show is asked for from here too; one with fields to fill in is not.
   const seeItsPage =
-    newPage.cover === undefined &&
+    newPage.cover?.kind !== 'fill' &&
     itsPage !== undefined &&
     sitePath !== undefined &&
     view.frameText === undefined &&
@@ -1661,11 +1667,12 @@ export function App({
         }}
         preview={preview}
         address={
-          sitePath === undefined
+          shownPath === undefined
             ? undefined
             : {
+                path: newPage.address,
                 parts: trailOf(
-                  sitePath,
+                  shownPath,
                   knownPagesOf(
                     fixedList ?? [],
                     view.history?.seen ?? [],

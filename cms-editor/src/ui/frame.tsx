@@ -39,6 +39,8 @@ export interface FrameProps {
   /** The parts of the address of the page on screen, and what a link among them does. Absent before the first page. */
   readonly address?:
     | {
+        /** Given when the address is of a page the frame is not on: a new page that a line stands for. */
+        readonly path?: string | undefined;
         readonly parts: readonly TrailPart[];
         readonly onPage: (page: string) => void;
       }
@@ -138,7 +140,6 @@ function PageAddress({
   label,
   disabled,
 }: NonNullable<FrameProps['address']> & {
-  readonly path: string | undefined;
   readonly label: string;
   readonly disabled: boolean;
 }) {
@@ -403,7 +404,7 @@ export function Frame({
           {address !== undefined && (
             <PageAddress
               {...address}
-              path={view.path}
+              path={address.path ?? view.path}
               label={strings.breadcrumbPage}
               disabled={nodeAway}
             />

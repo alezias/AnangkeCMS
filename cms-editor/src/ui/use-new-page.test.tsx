@@ -19,6 +19,7 @@ const VIEW: ShellView = {
   originOnly: false,
   frameSrc: 'http://localhost:4330/club/',
   frameLoads: 1,
+  frameBuild: 'one',
   frameText: undefined,
   frameWaits: false,
   firstBuild: false,
@@ -233,18 +234,57 @@ describe('New page in the App', () => {
     expect(app.openPage).toHaveBeenCalledTimes(1);
   });
 
-  it('says that a publish comes first when the load ends elsewhere, and asks again on each new load', async () => {
+  it('says that a publish comes first when the load ends elsewhere, and asks again once the site is built again', async () => {
     const app = mount({ required: ['title'] });
     await app.create();
     await app.patch(ELSEWHERE);
     expect(app.cover()).toBe(en.newPageAfterPublish);
     expect(app.openPage).toHaveBeenCalledTimes(1);
-    // The frame is loaded again, as after a publish and its build.
-    await app.patch({ frameLoads: 3 });
+    // The frame is loaded from a new build, as after a publish.
+    await app.patch({ frameLoads: 3, frameBuild: 'two' });
     expect(app.openPage.mock.calls).toEqual([[NEW], [NEW]]);
     expect(app.cover()).toBe(en.newPageAfterPublish);
     await app.patch({ frameLoads: 4, path: NEW, renderedPath: NEW });
     expect(app.cover()).toBeUndefined();
+  });
+
+  it('does not ask again for a page of the same build, however often it loads', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    await app.patch(ELSEWHERE);
+    await app.patch({ frameLoads: 3 });
+    await app.patch({ frameLoads: 4 });
+    expect(app.openPage.mock.calls).toEqual([[NEW]]);
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+  });
+
+  it('asks again from See its page under the line, which stays', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    await app.patch(ELSEWHERE);
+    // The heading offers the document's page from its first save on.
+    await act(async () => {
+      app.store.saved(
+        'walks/long-way',
+        'r1',
+        app.store.entry('walks/long-way')?.peek().value,
+      );
+    });
+    await app.patch({ updating: false });
+    await app.press('.see-page-end button');
+    expect(app.openPage.mock.calls).toEqual([[NEW], [NEW]]);
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+  });
+
+  it('names the new page above the preview while a line stands for it', async () => {
+    const app = mount();
+    await app.create();
+    const address = () => app.root.querySelector('.page-trail');
+    expect(address()?.getAttribute('title')).toBe(NEW);
+    expect(address()?.textContent).toContain('long-way');
+    app.navigate();
+    await app.patch({ path: '/club/' });
+    expect(address()?.getAttribute('title')).toBe('/club/');
   });
 
   it('says that a hidden page is hidden, since a publish does not show it', async () => {

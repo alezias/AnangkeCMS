@@ -23,8 +23,10 @@ interface Asked {
   readonly stage: 'waiting' | 'asked' | 'later' | 'left';
   /** It did not show the last time either, so the line that says so stays while it is asked for again. */
   readonly again: boolean;
-  /** The pages loaded when it was last asked for, or when it did not show. */
+  /** The frame's loads when it was last asked for: only a later one says whether it showed. */
   readonly loads: number;
+  /** The build the frame was on then: it is asked for again only on another one. */
+  readonly build: string | undefined;
   /** The pages the person had asked for then. */
   readonly navigations: number;
 }
@@ -42,6 +44,8 @@ interface NewPageState {
   /** Whether the open document takes the line about menus. */
   readonly hint: boolean;
   readonly cover: NewPageCover | undefined;
+  /** The new page's address, with the site's base, while a line stands in its place. */
+  readonly address: string | undefined;
 }
 
 export function useNewPage({
@@ -106,9 +110,10 @@ export function useNewPage({
     const outcome = outcomeOf(view, page.path, page.loads);
     if (outcome === 'shown') setPage(undefined);
     else if (page.stage === 'asked' && outcome === 'elsewhere')
-      setPage({ ...page, stage: 'later', loads: view.frameLoads });
-    // The frame was loaded again, as after a publish and its build: the page is asked for once more.
-    else if (page.stage === 'later' && view.frameLoads > page.loads)
+      setPage({ ...page, stage: 'later' });
+    // The site was built again, as after a publish: the page is asked for once more. A load of the same build is not a
+    // reason to: the answer would be the same, again and again.
+    else if (page.stage === 'later' && view.frameBuild !== page.build)
       setPage({ ...page, stage: 'waiting', again: true });
   }, [view, page, here]);
 
@@ -117,12 +122,13 @@ export function useNewPage({
     if (unfilled?.key !== page.key || unfilled.fields !== '') return;
     // A page the person asked for meanwhile is not taken from them.
     if (shell.navigations() !== page.navigations) return;
-    const loads = shell.view.peek().frameLoads;
+    const { frameLoads: loads, frameBuild: build } = shell.view.peek();
     shell.openPage(page.path);
     setPage({
       ...page,
       stage: 'asked',
       loads,
+      build,
       navigations: shell.navigations(),
     });
   }, [waiting, unfilled, view.frameText]);
@@ -147,6 +153,7 @@ export function useNewPage({
     return fields === '' ? later : { kind: 'fill', fields };
   };
 
+  const cover = coverOf();
   return {
     start(key, path) {
       made.current.add(key);
@@ -157,6 +164,7 @@ export function useNewPage({
         stage: 'waiting',
         again: false,
         loads: 0,
+        build: undefined,
         navigations: shell.navigations(),
       });
     },
@@ -166,12 +174,14 @@ export function useNewPage({
       setPage({
         ...page,
         stage: 'waiting',
-        again: false,
+        // The line stays while the page is asked for again, so the page the frame is on does not show through.
+        again: page.stage === 'later' || page.again,
         navigations: shell.navigations(),
       });
       return true;
     },
     hint: openKey !== undefined && !saved && made.current.has(openKey),
-    cover: coverOf(),
+    cover,
+    address: cover === undefined ? undefined : page?.path,
   };
 }

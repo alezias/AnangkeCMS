@@ -1008,6 +1008,12 @@ describe('the shell and the node', () => {
       expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
     );
     expect(urlCalls(h)).toHaveLength(1);
+    expect(h.shell.view.value.frameBuild).toBe('b1');
+    // The page loading itself again is not a load the shell asked for.
+    const loads = h.shell.view.value.frameLoads;
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/') });
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf('/') });
+    expect(h.shell.view.value.frameLoads).toBe(loads);
 
     status = statusBody('ready');
     h.setStatus(status);
@@ -1026,6 +1032,7 @@ describe('the shell and the node', () => {
     h.fireTimers();
     await settle();
     expect(urlCalls(h)).toHaveLength(2);
+    await vi.waitFor(() => expect(h.shell.view.value.frameBuild).toBe('b2'));
   });
 
   it('discards an old openPreview answer released last after a swap and a newer answer', async () => {

@@ -217,6 +217,34 @@ describe('New page', () => {
     180_000,
   );
 
+  it('does not ask for the new page again when the page in the preview loads itself again', async () => {
+    await onEditor(bundle, async (page) => {
+      let asked = 0;
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/club/talks/spring') asked++;
+      });
+      await create(page, 'talks', 'Spring');
+      await browserExpect(cover(page)).toHaveText(LATER, { timeout: 30_000 });
+      await browserExpect(page.locator('.page-trail')).toContainText('spring');
+      const before = asked;
+      for (let load = 0; load < 2; load++) {
+        const again = page.waitForEvent('requestfinished', (request) =>
+          request.isNavigationRequest(),
+        );
+        await frame(page)
+          .locator('body')
+          .evaluate(() => location.reload());
+        await again;
+        // The page on screen is the site's home, where the route sends an entry it does not know.
+        await browserExpect(
+          renderedAt(page, '/club').or(renderedAt(page, '/club/')),
+        ).toBeAttached({ timeout: 30_000 });
+      }
+      expect(asked).toBe(before);
+      await browserExpect(cover(page)).toHaveText(LATER);
+    });
+  }, 180_000);
+
   it('shows each of those pages once it is published', async () => {
     await onEditor(undefined, async (page) => {
       const kinds = ['meals', 'outings', 'notices', 'talks'];
