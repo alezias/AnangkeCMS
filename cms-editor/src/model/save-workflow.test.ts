@@ -3263,6 +3263,10 @@ describe('save workflow: the lines of a refused Save', () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: {} });
     store.set('a', [], value);
+    const invalid =
+      vi.fn<
+        NonNullable<Parameters<typeof createSaveWorkflow>[0]['onInvalid']>
+      >();
     const fetchImpl = vi.fn<FetchLike>(async () =>
       Response.json(
         {
@@ -3292,8 +3296,9 @@ describe('save workflow: the lines of a refused Save', () => {
       }),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
+      onInvalid: invalid,
     });
-    return { store, workflow };
+    return { store, workflow, invalid };
   }
   const textsOf = (workflow: ReturnType<typeof refusing>['workflow']) =>
     workflow.messages.value.map((message) => message.text);
@@ -3364,6 +3369,18 @@ describe('save workflow: the lines of a refused Save', () => {
     await workflow.save();
     expect(workflow.messages.value.map(({ path }) => path)).toStrictEqual([
       ['data', 'price'],
+    ]);
+  });
+
+  it('hands the field of a refused image the words of the editor', async () => {
+    const { workflow, invalid } = refusing(
+      { data: { title: 'Homepage', price: 1 }, body: '' },
+      'md',
+      { path: ['data', 'price'], code: 'media-collision' },
+    );
+    await workflow.save();
+    expect(invalid.mock.lastCall?.[0]).toStrictEqual([
+      { key: 'a', path: ['data', 'price'], message: en.mediaCollisionIssue },
     ]);
   });
 

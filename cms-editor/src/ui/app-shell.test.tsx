@@ -195,7 +195,6 @@ function fieldPropsOf(overrides: Partial<FieldProps> = {}): FieldProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     services: servicesStub(),
     strings: en,
     onChange: vi.fn(),

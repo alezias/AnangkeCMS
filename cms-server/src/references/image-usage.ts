@@ -115,7 +115,7 @@ export function relativeFilesOf(text: string, holdingFile: string): string[] {
  * Calls `visit` with the path and the text of each string in `value`, in the order of the value. `above` holds the
  * arrays and objects that hold `value`, so a YAML alias that holds itself ends the walk.
  */
-function forEachString(
+export function forEachString(
   value: unknown,
   path: readonly PathSegment[],
   above: Set<object>,

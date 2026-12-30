@@ -399,6 +399,7 @@ export const es: Strings = {
     `Abrir la imagen de ${host} en una pestaña nueva`,
   webAddressLabel: 'Dirección web',
   useAddress: 'Usar esta dirección',
+  useWebAddress: 'Usar una dirección web',
   cancel: 'Cancelar',
   webAddressRefused:
     'Escribe una dirección que empiece por https://. No se pueden usar direcciones que empiecen por http:, javascript: o data:.',
@@ -408,8 +409,6 @@ export const es: Strings = {
   imagesFailed: (text) => `No se pudieron cargar las imágenes: ${text}`,
   tryAgain: 'Reintentar',
   noPublicImages: 'No hay imágenes en la carpeta pública.',
-  howToAddImage:
-    'Para añadir una imagen nueva, ponla en la carpeta pública del sitio.',
   howToUploadImage: 'Para añadir una nueva, usa Subir imagen.',
   noSiteImages: 'No hay imágenes para elegir.',
   noMatchingImages: (query) => `Ninguna imagen coincide con «${query}».`,

@@ -6,18 +6,21 @@ import { apiError } from 'cms-contract';
 import type { Hono } from 'hono';
 import { listPublicImages, PUBLIC_IMAGE_CAP } from '../media/public-images.ts';
 import { publicValueOf } from '../media/public-uploads.ts';
+import type { FormValue } from '../references/public-form.ts';
 import { errorJson } from './errors.ts';
 
 /** Registers GET /api/media/public on `app`. `siteFolder` is the working copy's site folder, and `base` the site's
- *  `base` in the current build. */
+ *  `base` in the current build. `formValue` gives the value whose form the paths take (`formValueOf`). */
 export function registerPublicMediaRoutes(
   app: Hono,
   siteFolder: string,
   base: () => Promise<string | undefined>,
+  formValue?: FormValue,
 ): void {
   app.get('/api/media/public', async (c) => {
-    const current = c.req.query('current');
     const prefix = await base();
+    const asked = c.req.query('current');
+    const current = formValue ? await formValue(asked, prefix) : asked;
     const listing = await listPublicImages(
       siteFolder,
       c.req.query('folder') ?? '',

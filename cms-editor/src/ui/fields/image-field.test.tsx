@@ -34,7 +34,6 @@ function propsOf(
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     strings: en,
     onChange: () => undefined,
     ...overrides,

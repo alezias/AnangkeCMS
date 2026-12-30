@@ -26,7 +26,6 @@ function propsOf(overrides: Partial<FieldFrameProps> = {}): FieldFrameProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     services: {} as FieldProps['services'],
     strings: en,
     onChange: vi.fn(),

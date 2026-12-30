@@ -2,6 +2,7 @@
 
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiFailure } from '../../api/api.ts';
 import { en } from '../../strings/en.ts';
 import { es } from '../../strings/es.ts';
 import { targetOf } from '../reveal-target.ts';
@@ -10,8 +11,6 @@ import { PublicImageField } from './public-image-field.tsx';
 
 const PREVIEW = 'http://preview.localhost:4401';
 
-const REFUSED =
-  'Enter an address that starts with https://. Addresses that start with http:, javascript: or data: cannot be used.';
 const NOT_COPIED =
   'The path could not be copied. Select it and copy it yourself.';
 
@@ -30,7 +29,6 @@ function propsOf(overrides: Partial<FieldProps> = {}): FieldProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: PREVIEW,
     services: {
       uploadImage: () => Promise.reject(new Error('not used')),
       listCollection: () => Promise.reject(new Error('not used')),
@@ -172,7 +170,7 @@ describe('PublicImageField: an empty value', () => {
     expect(root.querySelector('.image-line')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
     expect(button(root, 'Choose image').disabled).toBe(false);
-    expect(button(root, 'Web address').disabled).toBe(false);
+    expect(button(root, 'Upload image').disabled).toBe(false);
     expect(hasButton(root, 'Clear')).toBe(false);
     expect(hasButton(root, 'Copy path')).toBe(false);
   });
@@ -180,7 +178,7 @@ describe('PublicImageField: an empty value', () => {
   it('disables the actions of a disabled field, and keeps Copy path for a value', () => {
     const root = mount(propsOf({ value: '/images/a.png', disabled: true }));
     expect(button(root, 'Choose image').disabled).toBe(true);
-    expect(button(root, 'Web address').disabled).toBe(true);
+    expect(button(root, 'Upload image').disabled).toBe(true);
     expect(button(root, 'Clear').disabled).toBe(true);
     expect(button(root, 'Copy path').disabled).toBe(false);
   });
@@ -307,146 +305,147 @@ describe('PublicImageField: Clear', () => {
   });
 });
 
-describe('PublicImageField: Use a web address', () => {
-  /** Opens the web address form of a field and returns its input. */
-  async function open(root: HTMLElement): Promise<HTMLInputElement> {
-    button(root, 'Web address').click();
-    await settled();
-    const input = root.querySelector<HTMLInputElement>('.address input');
-    if (input === null) throw new Error('no address input');
-    return input;
+describe('PublicImageField: Upload image', () => {
+  const FILE = new File(['x'], 'Team Photo.png', { type: 'image/png' });
+
+  const answered = (path: string | undefined) => ({
+    ok: true as const,
+    body: {
+      id: 'a'.repeat(64),
+      url: 'http://cms.localhost/media/staging/a.png',
+      width: 1,
+      height: 1,
+      format: 'png' as const,
+      path,
+    },
+  });
+
+  const refused = (failure: Partial<ApiFailure>) => ({
+    ok: false as const,
+    failure: {
+      kind: 'http',
+      status: 415,
+      text: 'why',
+      ...failure,
+    } as ApiFailure,
+  });
+
+  /** A field whose uploads answer with `upload`. */
+  function uploading(
+    upload: FieldProps['services']['uploadImage'],
+    overrides: Partial<FieldProps> = {},
+  ): FieldProps {
+    const props = propsOf(overrides);
+    return { ...props, services: { ...props.services, uploadImage: upload } };
   }
 
-  it('opens and closes the form with its button, and marks it expanded', async () => {
+  /** Picks a file in the field's hidden file box, as the computer's file box would. */
+  async function pick(root: HTMLElement, file: File | undefined) {
+    const box = root.querySelector<HTMLInputElement>('input[type="file"]');
+    if (box === null) throw new Error('no file box');
+    Object.defineProperty(box, 'files', {
+      configurable: true,
+      value: file === undefined ? [] : [file],
+    });
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await settled();
+  }
+
+  it('opens the file box, which is hidden and takes the types of an upload', () => {
     const root = mount(propsOf());
-    expect(root.querySelector('.address')).toBeNull();
-    expect(button(root, 'Web address').getAttribute('aria-expanded')).toBe(
-      'false',
+    const box = root.querySelector<HTMLInputElement>('input[type="file"]');
+    const click = vi.fn();
+    if (box !== null) box.click = click;
+    button(root, 'Upload image').click();
+    expect(click).toHaveBeenCalledOnce();
+    expect(box?.hidden).toBe(true);
+    expect(box?.getAttribute('accept')).toBe(
+      'image/png,image/jpeg,image/webp,image/avif,image/gif',
     );
-    const input = await open(root);
-    expect(input.getAttribute('placeholder')).toBe('https://');
-    expect(root.querySelector('.address label')?.textContent).toContain(
-      'Web address',
-    );
-    expect(button(root, 'Web address').getAttribute('aria-expanded')).toBe(
-      'true',
-    );
-    button(root, 'Web address').click();
-    await settled();
-    expect(root.querySelector('.address')).toBeNull();
-  });
-
-  it('writes an https address, closes the form and shows no error', async () => {
-    const onChange = vi.fn();
-    const root = mount(propsOf({ onChange }));
-    await type(await open(root), '  https://cdn.example.com/a.png ');
-    button(root, 'Use this address').click();
-    await settled();
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      'https://cdn.example.com/a.png',
-    );
-    expect(root.querySelector('.address')).toBeNull();
-    expect(root.querySelector('.error')).toBeNull();
-  });
-
-  it('saves the normalized form of an address, with the scheme and host in lower case', async () => {
-    const onChange = vi.fn();
-    const root = mount(propsOf({ onChange }));
-    await type(await open(root), 'HTTPS://CDN.Example.COM/A.png');
-    button(root, 'Use this address').click();
-    await settled();
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      'https://cdn.example.com/A.png',
-    );
-  });
-
-  it('writes the address when Enter is pressed in the input', async () => {
-    const onChange = vi.fn();
-    const root = mount(propsOf({ onChange }));
-    const input = await open(root);
-    await type(input, 'https://cdn.example.com/a.png');
-    const enter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    input.dispatchEvent(enter);
-    await settled();
-    expect(enter.defaultPrevented).toBe(true);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      'https://cdn.example.com/a.png',
-    );
-  });
-
-  it('does not take another key for Enter', async () => {
-    const onChange = vi.fn();
-    const root = mount(propsOf({ onChange }));
-    const input = await open(root);
-    await type(input, 'https://cdn.example.com/a.png');
-    const other = new KeyboardEvent('keydown', {
-      key: 'a',
-      bubbles: true,
-      cancelable: true,
-    });
-    input.dispatchEvent(other);
-    await settled();
-    expect(other.defaultPrevented).toBe(false);
-    expect(onChange).not.toHaveBeenCalled();
   });
 
   it.each([
-    'http://cdn.example.com/a.png',
-    'javascript:alert(1)',
-    'data:image/png;base64,AAAA',
-    'cdn.example.com/a.png',
-    '/images/a.png',
-    'https://user:secret@example.com/a.png',
-    'https://example.com/a\u0000.png',
-    'https://example.com/a\u007f.png',
-    'https://exa mple.com/a.png',
-    'https://example.com/a\tb.png',
-    '',
-  ])('refuses %j with a plain message and writes nothing', async (text) => {
-    const onChange = vi.fn();
-    const root = mount(propsOf({ onChange }));
-    const input = await open(root);
-    await type(input, text);
-    button(root, 'Use this address').click();
+    [undefined, ''],
+    ['/images/old.png', '/images/old.png'],
+  ])(
+    'uploads for the value %j, and writes the path of the answer, not its URL',
+    async (value, current) => {
+      const upload = vi.fn(() =>
+        Promise.resolve(answered('/images/team-photo-0a1b2c3d.png')),
+      );
+      const onChange = vi.fn();
+      const root = mount(uploading(upload, { value, onChange }));
+      await pick(root, FILE);
+      expect(upload).toHaveBeenCalledExactlyOnceWith(FILE, {
+        name: 'Team Photo.png',
+        current,
+      });
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        '/images/team-photo-0a1b2c3d.png',
+      );
+    },
+  );
+
+  it('says it is uploading, and takes no other change meanwhile', async () => {
+    let answer: (value: ReturnType<typeof answered>) => void = () => undefined;
+    const root = mount(
+      uploading(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+        { value: '/images/a.png' },
+      ),
+    );
+    await pick(root, FILE);
+    expect(root.querySelector('p[role="status"]')?.textContent).toBe(
+      'Uploading the image…',
+    );
+    for (const name of ['Choose image', 'Upload image', 'Clear'])
+      expect(button(root, name).disabled).toBe(true);
+    answer(answered('/images/b.png'));
     await settled();
-    expect(onChange).not.toHaveBeenCalled();
-    expect(root.querySelector('.error')?.textContent).toBe(REFUSED);
-    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('p[role="status"]')).toBeNull();
+    for (const name of ['Choose image', 'Upload image', 'Clear'])
+      expect(button(root, name).disabled).toBe(false);
   });
 
-  it('drops the message when the user types again, and when the form closes', async () => {
-    const root = mount(propsOf());
-    const input = await open(root);
-    await type(input, 'http://a');
-    button(root, 'Use this address').click();
-    await settled();
+  it.each([
+    ['media-type', 'Use a PNG, JPEG, WebP, AVIF or GIF image.'],
+    ['media-size', 'The image is over 10 MB. Use a smaller one.'],
+  ] as const)(
+    'says why a %s upload was refused, and writes nothing',
+    async (code, words) => {
+      const onChange = vi.fn();
+      const root = mount(
+        uploading(() => Promise.resolve(refused({ code })), { onChange }),
+      );
+      await pick(root, FILE);
+      expect(root.querySelector('.error')?.textContent).toBe(words);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('drops the refusal when the value changes', async () => {
+    const root = mount(
+      uploading(() => Promise.resolve(refused({ code: 'media-size' }))),
+    );
+    await pick(root, FILE);
     expect(root.querySelector('.error')).not.toBeNull();
-    await type(input, 'https://a');
+    render(<PublicImageField {...propsOf({ value: '/images/a.png' })} />, root);
     await settled();
     expect(root.querySelector('.error')).toBeNull();
-    expect(input.getAttribute('aria-invalid')).toBeNull();
-    await type(input, 'http://a');
-    button(root, 'Use this address').click();
-    await settled();
-    button(root, 'Cancel').click();
-    await settled();
-    expect(root.querySelector('.error')).toBeNull();
-    expect(root.querySelector('.address')).toBeNull();
-    expect((await open(root)).value).toBe('');
   });
 
-  it('shows the error of the field until an address is refused, then the refusal', async () => {
-    const root = mount(propsOf({ error: 'Required' }));
-    expect(root.querySelector('.error')?.textContent).toBe('Required');
-    const input = await open(root);
-    await type(input, 'http://a');
-    button(root, 'Use this address').click();
-    await settled();
-    expect(root.querySelector('.error')?.textContent).toBe(REFUSED);
+  it('uploads nothing when no file is picked, and writes nothing for an answer with no path', async () => {
+    const upload = vi.fn(() => Promise.resolve(answered(undefined)));
+    const onChange = vi.fn();
+    const root = mount(uploading(upload, { onChange }));
+    await pick(root, undefined);
+    expect(upload).not.toHaveBeenCalled();
+    await pick(root, FILE);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -473,6 +472,24 @@ describe('PublicImageField: Choose image', () => {
     await settled();
     expect(root.querySelector('dialog')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('writes a web address typed in the dialog, and closes it', async () => {
+    const onChange = vi.fn();
+    const root = mount(propsOf({ onChange }));
+    button(root, 'Choose image').click();
+    await settled();
+    button(root, 'Use a web address').click();
+    await settled();
+    const input = root.querySelector<HTMLInputElement>('input[type="url"]');
+    if (input === null) throw new Error('no address input');
+    await type(input, 'https://cdn.example.com/a.png');
+    button(root, 'Use this address').click();
+    await settled();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      'https://cdn.example.com/a.png',
+    );
+    expect(root.querySelector('dialog')).toBeNull();
   });
 
   it('forgets a copy message when an image is chosen', async () => {
@@ -503,7 +520,7 @@ describe('PublicImageField: the two rows', () => {
     ]);
     expect(
       [...root.querySelectorAll('button')].map((item) => nameOf(item)),
-    ).toStrictEqual(['Copy path', 'Clear', 'Choose image', 'Web address']);
+    ).toStrictEqual(['Copy path', 'Clear', 'Choose image', 'Upload image']);
   });
 
   it('puts the focus on Choose image after Clear, since the Clear icon goes with the value', () => {
@@ -554,7 +571,7 @@ describe('PublicImageField: the two rows', () => {
     expect(hasButton(root, 'Clear')).toBe(false);
     expect(
       [...root.querySelectorAll('button')].map((item) => nameOf(item)),
-    ).toStrictEqual(['Choose image', 'Web address']);
+    ).toStrictEqual(['Choose image', 'Upload image']);
   });
 
   it('shows only the host of a web image in a list, as the link that opens it, with its whole address in the tooltip', () => {
@@ -598,19 +615,14 @@ describe('PublicImageField: the two rows', () => {
     expect(empty.querySelector('.image-line')).toBeNull();
     expect(
       [...empty.querySelectorAll('button')].map((item) => nameOf(item)),
-    ).toStrictEqual(['Choose image', 'Web address']);
+    ).toStrictEqual(['Choose image', 'Upload image']);
   });
 
   it('writes the same words in Spanish: the copy and Clear icons by their labels, and the address button', () => {
     const root = mount(propsOf({ value: '/images/a.png', strings: es }));
     expect(
       [...root.querySelectorAll('button')].map((item) => nameOf(item)),
-    ).toStrictEqual([
-      'Copiar ruta',
-      'Quitar',
-      'Elegir imagen',
-      'Dirección web',
-    ]);
+    ).toStrictEqual(['Copiar ruta', 'Quitar', 'Elegir imagen', 'Subir imagen']);
     expect(root.querySelector('.path bdi')?.textContent).toBe('/images/a.png');
   });
 });

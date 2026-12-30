@@ -39,6 +39,7 @@ describe('en', () => {
       'Open the image on cdn.example.com in a new tab',
     );
     expect(en.useAddress).toBe('Use this address');
+    expect(en.useWebAddress).toBe('Use a web address');
     expect(en.cancel).toBe('Cancel');
     expect(en.pickerTitle).toBe('Choose an image');
     expect(en.searchImages).toBe('Search images');
@@ -48,9 +49,6 @@ describe('en', () => {
     );
     expect(en.tryAgain).toBe('Try again');
     expect(en.noPublicImages).toBe('There are no images in the public folder.');
-    expect(en.howToAddImage).toBe(
-      "To add a new picture, put it in the site's public folder.",
-    );
     expect(en.noMatchingImages('cat')).toBe('No images match "cat".');
     expect(en.listTruncated(5000)).toBe(
       'The list stops at 5000 images, so some images are not shown.',

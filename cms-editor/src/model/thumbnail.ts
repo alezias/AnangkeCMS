@@ -1,5 +1,5 @@
-// The address of a field's thumbnail. A public image's path is a file of the site, which the preview serves.
-// An image field also shows a staged upload, which the CMS serves at `<cms origin>/media/staging/<name>` (cms-server
+// The address of a field's thumbnail. A public image's path is a file of the site's `public/` folder or an upload that
+// no save has written yet, and the CMS serves both (GET /media/public/<path>). An image field also shows a staged upload, which the CMS serves at `<cms origin>/media/staging/<name>` (cms-server
 // media.ts), and the file a relative path names, which the CMS serves from the working copy (GET /api/media/file).
 // Any other value has no thumbnail.
 import type { FieldNode } from 'cms-contract';
@@ -15,6 +15,11 @@ export function isStagedUpload(value: string): boolean {
 
 /** The start of the address of a picture read from the working copy. */
 export const SITE_IMAGE = '/api/media/file?';
+
+/** The address of the picture of a public image path, saved or still staged. */
+export function publicImageOf(path: string): string {
+  return `/media/public${path}`;
+}
 
 /** The address of the picture of a file of the working copy, a path from the site folder. */
 export function siteImageOf(file: string): string {
@@ -43,7 +48,7 @@ export function thumbnailAddressOf(
     return (
       file && SITE_IMAGE + new URLSearchParams({ from: file, path: value })
     );
-  if (previewOrigin === undefined || kindOf(value) !== 'local')
-    return undefined;
-  return `${previewOrigin}${value}`;
+  if (kindOf(value) !== 'local') return undefined;
+  if (node.kind !== 'image') return publicImageOf(value);
+  return previewOrigin && `${previewOrigin}${value}`;
 }

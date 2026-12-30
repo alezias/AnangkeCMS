@@ -7,7 +7,6 @@ What comes after `v0.1.0`, and what will happen with its [known limitations](rel
 New in the editor:
 
 - **New page.** Create a page of a kind your site already has, such as a blog post, from the page picker, or start from a copy of another page.
-- **One way to pick a picture.** Every image field will let you choose a picture your site already has or upload a new one.
 - **Put documents in order.** Arrange a list, such as products, in the order your site shows it.
 
 Limits this will cover:

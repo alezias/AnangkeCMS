@@ -463,6 +463,7 @@ export interface Strings {
   /** The web address form: its label, its buttons, and the one message for every address that is not `https://`. */
   readonly webAddressLabel: string;
   readonly useAddress: string;
+  readonly useWebAddress: string;
   readonly cancel: string;
   readonly webAddressRefused: string;
   /** The picker dialog: its title, search, states, grid and pages. */
@@ -473,7 +474,6 @@ export interface Strings {
   readonly tryAgain: string;
   readonly noPublicImages: string;
   /** Under the dialog's title: it has no upload. */
-  readonly howToAddImage: string;
   readonly howToUploadImage: string;
   readonly noSiteImages: string;
   readonly noMatchingImages: (query: string) => string;

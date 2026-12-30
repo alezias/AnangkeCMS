@@ -1800,7 +1800,6 @@ function FieldView({
     dateTime: node.kind === 'date' && node.dateTime === true,
     collection,
     thumbnail: thumbnailAddressOf(node, value, previewOrigin, fieldMap.file),
-    previewOrigin,
     services,
     strings,
     onChange: refused ? () => undefined : edit,

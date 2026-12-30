@@ -3940,6 +3940,55 @@ describe('the shell and the frame', () => {
     );
   });
 
+  it('registers nothing for an upload into the public folder: the draft holds its path', async () => {
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });
+    const answer = {
+      id: 'a'.repeat(64),
+      url: `${ORIGIN}/media/staging/a.png`,
+      width: 1,
+      height: 1,
+      format: 'png',
+      path: '/images/a-aaaaaaaa.png',
+    };
+    const h = harness({
+      status: statusBody('ready'),
+      drafts: store,
+      replies: (url) => {
+        if (url.startsWith('/api/media?for=public'))
+          return { status: 201, body: answer };
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    h.fireTimers();
+    const uploaded = await h.shell.uploadImage(
+      new File(['png'], 'a.png', { type: 'image/png' }),
+      { name: 'a.png', current: '' },
+    );
+    expect(uploaded).toEqual({ ok: true, body: answer });
+    store.set('authors/ana', ['avatar'], answer.path);
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ media: {} }),
+      ORIGIN,
+    );
+  });
+
   it('registers no image whose upload failed', async () => {
     const store = createDraftStore();
     store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });

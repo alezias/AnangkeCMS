@@ -7,14 +7,17 @@ const PREVIEW = 'http://preview.localhost:4401';
 const STAGED = 'http://cms.localhost:4400/media/staging/abc123.png';
 
 describe('thumbnailAddressOf: the address of a thumbnail', () => {
-  it('reads a public image path from the preview', () => {
+  it('reads a public image path from the CMS, which holds it before a save too', () => {
     const node: FieldNode = { ...base, kind: 'string', publicImage: true };
     expect(thumbnailAddressOf(node, '/images/a.png', PREVIEW)).toBe(
-      `${PREVIEW}/images/a.png`,
+      '/media/public/images/a.png',
+    );
+    expect(thumbnailAddressOf(node, '/images/a.png', undefined)).toBe(
+      '/media/public/images/a.png',
     );
   });
 
-  it('reads an image field path from the preview, as a public image does', () => {
+  it('reads an image field path from the preview', () => {
     const node: FieldNode = { ...base, kind: 'image' };
     expect(thumbnailAddressOf(node, '/images/a.png', PREVIEW)).toBe(
       `${PREVIEW}/images/a.png`,
@@ -109,8 +112,8 @@ describe('thumbnailAddressOf: the address of a thumbnail', () => {
     ).toBeUndefined();
   });
 
-  it('gives no thumbnail without a preview origin', () => {
-    const node: FieldNode = { ...base, kind: 'string', publicImage: true };
+  it('gives an image field path no thumbnail without a preview origin', () => {
+    const node: FieldNode = { ...base, kind: 'image' };
     expect(
       thumbnailAddressOf(node, '/images/a.png', undefined),
     ).toBeUndefined();

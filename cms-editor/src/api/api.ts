@@ -315,23 +315,42 @@ export function publishChanges(
   });
 }
 
-/** `POST /api/media`: stages an image; the answer's `url` is what a document's image field holds. */
+/** An upload for a public image field: the name of the picked file, and the value the field holds. */
+export interface PublicUploadTarget {
+  readonly name: string;
+  readonly current: string;
+}
+
+/** `POST /api/media`: stages an image; the answer's `url` is what a document's image field holds. An upload for a public
+ *  image field (`forPublic`) also answers `path`, the value that field takes. */
 export function uploadMedia(
   fetchImpl: FetchLike,
   file: Blob,
+  forPublic?: PublicUploadTarget,
 ): Promise<ApiResult<MediaBody>> {
-  return request(fetchImpl, '/api/media', mediaAnswerSchema, {
+  const url =
+    forPublic === undefined
+      ? '/api/media'
+      : `/api/media?${new URLSearchParams({ for: 'public', ...forPublic })}`;
+  return request(fetchImpl, url, mediaAnswerSchema, {
     method: 'POST',
     headers: { 'Content-Type': file.type },
     body: file,
   });
 }
 
-/** `GET /api/media/public`: the image files of the site's `public/` folder, for the public image chooser. */
+/** `GET /api/media/public`: the image files of the site's `public/` folder, for the public image chooser. `current` is
+ *  the value the field holds, whose form the listed paths keep. */
 export function getPublicImages(
   fetchImpl: FetchLike,
+  current = '',
 ): Promise<ApiResult<PublicMediaBody>> {
-  return request(fetchImpl, '/api/media/public', publicMediaAnswerSchema);
+  const query = current === '' ? '' : `?${new URLSearchParams({ current })}`;
+  return request(
+    fetchImpl,
+    `/api/media/public${query}`,
+    publicMediaAnswerSchema,
+  );
 }
 
 /** `GET /api/media/source`: the images of the site's `src/` folder, with the path a field of `document` writes for each.
