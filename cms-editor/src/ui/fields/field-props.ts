@@ -5,6 +5,8 @@ import type {
   DocumentListBody,
   MediaBody,
   PublicMediaBody,
+  SourceMediaBody,
+  SourceMediaFile,
 } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import type { ApiResult } from '../../api/api.ts';
@@ -14,12 +16,28 @@ import type { NumberLimits } from '../../model/number-text.ts';
 import type { ScrollOutcome } from '../../preview/controller.ts';
 import type { Strings } from '../../strings/strings.ts';
 
+/** What an image() field needs to offer the images the site already has. */
+export interface SourceImages {
+  /** The images under `src/`, each with the path a field of this document writes for it (`GET /api/media/source`). */
+  readonly list: (
+    documentKey: string,
+    current: string,
+  ) => Promise<ApiResult<SourceMediaBody>>;
+  /** Registers a chosen file the bundle does not hold with the preview, so that the draft shows it. */
+  readonly use: (
+    file: string,
+    media: NonNullable<SourceMediaFile['media']>,
+  ) => void;
+}
+
 /** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
 export interface FieldServices {
   /** Uploads an image (`POST /api/media`). The answer's URL is what the field holds. */
   readonly uploadImage: (file: Blob) => Promise<ApiResult<MediaBody>>;
   /** The image files of the site's `public/` folder (`GET /api/media/public`), for the public image chooser. */
   readonly listPublicImages: () => Promise<ApiResult<PublicMediaBody>>;
+  /** The images of the site's `src/` folder, for an image() field's chooser; without it the field offers no choice. */
+  readonly sourceImages?: SourceImages | undefined;
   /** The documents of a collection (`GET /api/documents?collection=`), for a reference's choices. */
   readonly listCollection: (
     collection: string,
@@ -45,6 +63,8 @@ export interface FieldPreview {
 export interface FieldProps {
   /** The id of the field's control, which its label names. */
   readonly id: string;
+  /** The key of the document that holds the field, for an image() field's chooser. */
+  readonly documentKey?: string | undefined;
   /** The field's place in the document as the key of the form's open state (`pathKeyOf`): the json fallback marks its control
    *  with it, so `reveal` can tell which path a json text stands for. */
   readonly pathKey?: string;

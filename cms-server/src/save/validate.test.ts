@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLog } from '../../test/helpers/repo.ts';
 import {
+  bundleOf,
+  documentOf,
   MEDIA,
   mediaEntry,
   previewSays,
@@ -168,6 +171,75 @@ describe('validateChanges', () => {
         status: 500,
       },
     );
+  });
+});
+
+describe('validateChanges: an image of src/ that images.json lacks', () => {
+  const SVG = '<svg width="4" height="3"/>';
+  const collections = new Map([
+    [
+      'authors',
+      {
+        loader: {
+          kind: 'glob' as const,
+          pattern: '**/*.json',
+          base: 'src/content/authors',
+        },
+        schema: {
+          type: 'object',
+          properties: {
+            avatar: { type: 'string', cms: 'image' },
+            name: { type: 'string' },
+          },
+        },
+      },
+    ],
+  ]);
+
+  it('sends an entry for the one a changed document names, under its path from the site folder', async () => {
+    const siteFolder = await tempWorkingCopy({
+      'src/assets/mark.svg': SVG,
+      'src/assets/unnamed.svg': SVG,
+      'src/assets/built.svg': SVG,
+    });
+    const preview = previewSays();
+    const bundle = bundleOf([], collections);
+    const ctx = saveContext({
+      siteFolder,
+      preview,
+      bundle: {
+        ...bundle,
+        images: [{ path: 'src/assets/built.svg', hash: 'a'.repeat(16) }],
+      },
+      documents: bundleOf([documentOf('authors/ana')]).documents,
+      changes: [
+        {
+          document: 'authors/ana',
+          baseRevision: 'r',
+          deleted: false,
+          data: {
+            avatar: '../../assets/mark.svg',
+            name: '../../assets/unnamed.svg',
+          },
+        },
+        {
+          document: 'authors/bo',
+          baseRevision: 'r',
+          deleted: false,
+          data: { avatar: '../../assets/built.svg' },
+        },
+      ],
+    });
+    expect(await validateChanges(ctx)).toBeUndefined();
+    const media = vi.mocked(preview.validate).mock.calls[0]?.[1];
+    expect(media).toStrictEqual({
+      'src/assets/mark.svg': {
+        url: `${MEDIA.cmsOrigin}/media/source/${createHash('sha256').update(SVG).digest('hex')}?path=src%2Fassets%2Fmark.svg`,
+        width: 4,
+        height: 3,
+        format: 'svg',
+      },
+    });
   });
 });
 

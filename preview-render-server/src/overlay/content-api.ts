@@ -124,9 +124,11 @@ export function createContentApi(deps: ContentApiDeps) {
     context: OverlayContext,
     ref: string,
   ): ImageMetadata | undefined {
-    // Relative to the folder of the file that holds the document.
+    // Relative to the folder of the file that holds the document; a `/src/` path starts at the site folder.
     const projectPath = posix.normalize(
-      posix.join(posix.dirname(parsingFile), ref),
+      ref.startsWith('/src/')
+        ? ref.slice(1)
+        : posix.join(posix.dirname(parsingFile), ref),
     );
     // Own keys only: a ref such as `constructor` must not find Object.prototype.
     const normalized = posix.normalize(ref);

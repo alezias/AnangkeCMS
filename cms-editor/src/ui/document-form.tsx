@@ -1786,6 +1786,7 @@ function FieldView({
         }
       : {}),
     savedHolds: node.kind === 'image' ? fieldMap.savedHolds : undefined,
+    documentKey: fieldMap.documentKey,
     onGoToPage:
       typeof value === 'string' &&
       widget !== 'image' &&

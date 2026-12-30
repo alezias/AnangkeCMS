@@ -410,10 +410,13 @@ export const es: Strings = {
   noPublicImages: 'No hay imágenes en la carpeta pública.',
   howToAddImage:
     'Para añadir una imagen nueva, ponla en la carpeta pública del sitio.',
+  howToUploadImage: 'Para añadir una nueva, usa Subir imagen.',
+  noSiteImages: 'No hay imágenes para elegir.',
   noMatchingImages: (query) => `Ninguna imagen coincide con «${query}».`,
   listTruncated: (count) =>
     `La lista se detiene en ${count} imágenes, así que algunas no se muestran.`,
   imageListLabel: 'Imágenes de la carpeta pública',
+  siteImageListLabel: 'Imágenes del sitio',
   selectedImage: 'Seleccionada',
   showingRange: (from, to, total) => `Mostrando de ${from} a ${to} de ${total}`,
   previousPage: 'Página anterior',

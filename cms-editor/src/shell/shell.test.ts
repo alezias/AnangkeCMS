@@ -3897,6 +3897,49 @@ describe('the shell and the frame', () => {
     );
   });
 
+  it('sends the entry of a registered image of the site with the drafts', async () => {
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts: store,
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+    });
+    h.fireTimers();
+    const entry = {
+      url: 'http://cms.localhost:4400/media/source/abc',
+      width: 4,
+      height: 3,
+      format: 'svg',
+    };
+    h.shell.registerImage('src/assets/mark.svg', entry);
+    store.set('authors/ana', ['avatar'], '../../assets/mark.svg');
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        media: { 'src/assets/mark.svg': entry },
+      }),
+      ORIGIN,
+    );
+  });
+
   it('registers no image whose upload failed', async () => {
     const store = createDraftStore();
     store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });

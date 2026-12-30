@@ -282,6 +282,8 @@ export interface Shell {
   noteOpened(key: string): void;
   /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft. */
   uploadImage(file: Blob): Promise<ApiResult<MediaBody>>;
+  /** Registers an image of the site that the bundle does not hold, before the caller writes its path into a draft. */
+  registerImage(ref: string, info: OverlayBody['media'][string]): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
   /** The frame's `load` event. */
@@ -545,7 +547,8 @@ export function createShell(deps: ShellDeps): Shell {
   let overlaySeq = 0;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
   let overlayBody: OverlayBody | undefined;
-  /** The images uploaded in this session, by their staging URL: the overlay's media map, which the preview reads. */
+  /** The images uploaded in this session, by their staging URL, and the chosen ones the bundle does not hold, by their
+   *  path from the site folder: the overlay's media map, which the preview reads. */
   const stagedMedia = new Map<string, OverlayBody['media'][string]>();
 
   const watch = createAnswerWatch({
@@ -1489,6 +1492,9 @@ export function createShell(deps: ShellDeps): Shell {
     },
     refreshOverlay,
     uploadImage,
+    registerImage(ref, info) {
+      stagedMedia.set(ref, info);
+    },
     reload() {
       if (!nodeReady || view.value.originOnly) return;
       goingBack = undefined;
