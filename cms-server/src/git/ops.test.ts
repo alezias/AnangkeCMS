@@ -1823,47 +1823,6 @@ describe('openRepo: reapply', () => {
     expect(await repo.askedSince()).toEqual(new Map());
   });
 
-  it('drops an uploaded image whose field takes upstream’s value, unless another file names it', async () => {
-    const root = await newRoot();
-    const { fixture, bundles } = await reapplySite(root);
-    const repo = repoOf(fixture);
-    const home = 'site/src/content/pages/home.json';
-    const page = (title: string, ...images: string[]) =>
-      `${JSON.stringify({ title, images: images.map((name) => `../../assets/uploads/${name}`) })}\n`;
-    // The page names two images that the repo lacks. The CMS uploads both.
-    await pushAsDeveloper(
-      root,
-      { [home]: page('Home', 'aa.png', 'bb.png') },
-      'dev: images',
-    );
-    await syncAndReapply(fixture, bundles);
-    const uploads = ['aa.png', 'bb.png'].map(
-      (name) => `src/assets/uploads/${name}`,
-    );
-    for (const path of uploads)
-      await writeFile(join(fixture.state.siteFolder, path), PNG_HERO);
-    await writeFile(
-      join(fixture.state.siteFolder, HOME),
-      page('Home CMS', 'aa.png', 'bb.png'),
-    );
-    await save(repo, [HOME, ...uploads], 'save home');
-    await pushAsDeveloper(
-      root,
-      {
-        [home]: page('Home', 'old.png', 'old.png'),
-        'site/src/content/authors/ana.json':
-          '{"name":"Ana","city":"../../assets/uploads/bb.png"}\n',
-      },
-      'dev: other images',
-    );
-    await syncAndReapply(fixture, bundles);
-    expect(await workText(fixture, HOME)).toBe(
-      page('Home CMS', 'old.png', 'old.png'),
-    );
-    expect(await workHas(fixture, 'src/assets/uploads/aa.png')).toBe(false);
-    expect(await workHas(fixture, 'src/assets/uploads/bb.png')).toBe(true);
-  });
-
   it('keeps a developer edit to another entry of the same file() file, and the saved entry', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);

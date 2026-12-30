@@ -365,6 +365,23 @@ describe('keptItems', () => {
     expect(keptItems([], [], same)).toBe(true);
   });
 
+  it('is true for a list with equal items, one of them edited', () => {
+    expect(keptItems(['a', 'a', 'b'], ['a', 'a', 'c'], same)).toBe(true);
+  });
+
+  it('does not compare an unchanged item with the others', () => {
+    const compared: unknown[][] = [];
+    const recording = (one: unknown, other: unknown): boolean => {
+      compared.push([one, other]);
+      return one === other;
+    };
+    expect(keptItems(['a', 'b'], ['a', 'b'], recording)).toBe(true);
+    expect(compared).toStrictEqual([
+      ['a', 'a'],
+      ['b', 'b'],
+    ]);
+  });
+
   it.each([
     ['a list with an item more', ['a', 'b'], ['a', 'b', 'c']],
     ['a list with an item less', ['a', 'b'], ['a']],

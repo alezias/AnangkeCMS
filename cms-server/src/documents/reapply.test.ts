@@ -8,7 +8,6 @@ import type { ChangedDocument, Changeset } from './changeset.ts';
 import { planWrite } from './plan-write.ts';
 import {
   commitParagraphs,
-  droppedImages,
   planReapply,
   type ReapplyReads,
   renamedDocuments,
@@ -838,22 +837,6 @@ describe('planReapply: a document both sides changed', () => {
       readsOf(new Map([[ANA_PATH, bytesOf('{"name":"Other"}')]])),
     );
     expect([...plan.asked]).toEqual([['authors/ana', [[]]]]);
-  });
-});
-
-describe('droppedImages', () => {
-  it('gives the added images that a saved value named and its join does not', () => {
-    const image = (name: string) => `src/assets/uploads/${name}`;
-    expect(
-      droppedImages(
-        [
-          { saved: { a: '../lost.png' }, value: { a: '../other.png' } },
-          { saved: { a: '../kept.png' }, value: { a: '../kept.png' } },
-          { saved: undefined, value: undefined },
-        ],
-        [image('lost.png'), image('kept.png'), image('unnamed.png')],
-      ),
-    ).toEqual([image('lost.png')]);
   });
 });
 

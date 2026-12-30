@@ -72,12 +72,14 @@ export function keptItems(
   if (!Array.isArray(base) || !Array.isArray(side)) return false;
   return (
     side.length === base.length &&
-    side.every((item, at) =>
-      base.every(
-        (other) =>
-          likeness(item, base[at], same) >= likeness(item, other, same),
-      ),
-    )
+    side.every((item, at) => {
+      const atPlace = likeness(item, base[at], same);
+      // An item that did not change is not compared with every other one: a long list would take seconds.
+      return (
+        atPlace === Number.POSITIVE_INFINITY ||
+        base.every((other) => atPlace >= likeness(item, other, same))
+      );
+    })
   );
 }
 

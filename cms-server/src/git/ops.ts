@@ -24,8 +24,6 @@ import {
 import { type FileOp, planWrite } from '../documents/plan-write.ts';
 import {
   commitParagraphs,
-  droppedImages,
-  type JoinedDocument,
   planReapply,
   type RenamedDocument,
   renamedDocuments,
@@ -279,7 +277,6 @@ interface Saves {
   readonly ops: readonly FileOp[];
   readonly trailers: ReadonlyMap<string, string>;
   readonly asked: OpenFields;
-  readonly joined: readonly JoinedDocument[];
   readonly renamed: readonly RenamedDocument[];
 }
 
@@ -476,7 +473,6 @@ export function openRepo({
         ops: [],
         trailers: new Map(),
         asked: new Map(),
-        joined: [],
         renamed: [],
       };
     const bundle = await bundles.current();
@@ -537,7 +533,6 @@ export function openRepo({
       ops,
       trailers: trailersOf(changeset, plan.overwritten, upstream, older),
       asked: plan.asked,
-      joined: plan.joined,
       renamed: renamedDocuments(changeset.documents, records, renames),
     };
   }
@@ -579,30 +574,9 @@ export function openRepo({
         const sha = await blobOf(op.text, join(dir, `blob-${blobs}`));
         sets.push('--cacheinfo', `100644,${sha},${full}`);
       }
-      if (removals.length > 0)
-        await git(['update-index', '--force-remove', '--', ...removals], env);
-      if (sets.length > 0) await git(['update-index', '--add', ...sets], env);
-      removals.length = 0;
-      sets.length = 0;
-      // A saved image is restored from the old tip, and an image the save deleted is removed. An image that was added for
-      // a value the join left out is not restored, unless a file of the new tree names it.
-      const images = changed.filter(({ path }) =>
-        path.startsWith(`${media.folder}/`),
-      );
-      const dropped = new Set(
-        droppedImages(
-          saves.joined,
-          images
-            .filter(({ status }) => status === 'created')
-            .map(({ path }) => path),
-        ),
-      );
-      for (const { path } of images) {
-        if (
-          dropped.has(path) &&
-          !(await namedIn(['--cached'], posix.basename(path), env))
-        )
-          continue;
+      // A saved image is restored from the old tip, and an image the save deleted is removed.
+      for (const { path } of changed) {
+        if (!path.startsWith(`${media.folder}/`)) continue;
         const full = repoPath(scope, path);
         const blob = await blobAt(oldTip, full);
         if (blob === null) removals.push(full);
@@ -631,22 +605,6 @@ export function openRepo({
       return { tip: next, renamed: saves.renamed };
     } finally {
       await rm(dir, { recursive: true, force: true });
-    }
-  }
-
-  // Whether a file that git tracks in the site folder holds `text`: in the working copy, or in the index with `--cached`.
-  // `git grep` exits 1 when no file holds it.
-  async function namedIn(
-    where: readonly string[],
-    text: string,
-    env?: NodeJS.ProcessEnv,
-  ): Promise<boolean> {
-    try {
-      await git(['grep', ...where, '-q', '-F', '-e', text, '--', scope], env);
-      return true;
-    } catch (error: unknown) {
-      if (error instanceof GitError && error.exitCode === 1) return false;
-      throw error;
     }
   }
 
@@ -776,7 +734,16 @@ export function openRepo({
     async assertIndexWritable() {
       await git(['update-index', '--force-write-index']);
     },
-    mentions: (text) => namedIn([], text),
+    // `git grep` exits 1 when no file holds the text.
+    async mentions(text) {
+      try {
+        await git(['grep', '-q', '-F', '-e', text, '--', scope]);
+        return true;
+      } catch (error: unknown) {
+        if (error instanceof GitError && error.exitCode === 1) return false;
+        throw error;
+      }
+    },
     // Refuses a save off `cms/work`: committing there would put the save on another branch.
     async commitSave(paths, message, author) {
       if (paths.length === 0)

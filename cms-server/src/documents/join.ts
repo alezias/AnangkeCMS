@@ -110,6 +110,9 @@ function inFormOf(value: unknown, upstream: unknown): unknown {
   if (Array.isArray(value) && Array.isArray(upstream)) {
     const theirs: readonly unknown[] = upstream;
     return value.map((item: unknown, at) => {
+      // Its own place first: most items are there, and a search for each would be slow on a long list.
+      if (at < theirs.length && sameContent(item, theirs[at]))
+        return theirs[at];
       const equal = theirs.findIndex((other) => sameContent(item, other));
       return equal === -1 ? inFormOf(item, theirs[at]) : theirs[equal];
     });

@@ -197,7 +197,6 @@ The sync compares three values: the one at the merge base, the saved one and ups
 - An entry of a `file()` file is joined by itself, and a JSON data file as one value.
 - A join with no field both changed leaves no mark. Else the commit gets two trailers: `CMS-Overwrote: <key> <sha>`, and `CMS-Asked: {"key":…,"fields":[…]}` with the path of each such field. The next syncs keep a field while its value still differs from upstream's, and both lines go once none is left. A position in a list becomes the whole list once either side added, removed or moved an item in it. A `CMS-Asked` line that cannot be read is ignored: the document then counts as overwritten whole.
 - A document that one side deleted is not joined: the CMS side wins whole. So it does when the base cannot be read. An upstream file that cannot be read fails the sync, and the saves stay.
-- An image that was uploaded for a value the join left out is not kept, unless another file names it.
 - An editor that was open on the document gets `409 conflict` with the joined value on its next save, and joins its unsaved changes with it.
 
 ## Publish

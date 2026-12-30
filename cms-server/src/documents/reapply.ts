@@ -3,7 +3,6 @@
 // changes for `planWrite`: a document that upstream changed too is joined field by field, and the fields where the save
 // overwrote upstream are recorded. It reads the repo only through `ReapplyReads` and writes nothing: `git/ops.ts` builds
 // the commit from the plan.
-import { posix } from 'node:path';
 import type { FieldSegments } from 'cms-contract';
 import type { CollectionSchemaJson, DocumentRecord } from 'preview-contract';
 import { revisionOf } from 'preview-contract';
@@ -35,13 +34,6 @@ interface ReapplyPlan {
   readonly asked: OpenFields;
   /** The keys whose open fields all read as upstream has them now, so their older mark ends. */
   readonly settled: ReadonlySet<string>;
-  readonly joined: readonly JoinedDocument[];
-}
-
-/** A document that upstream changed too: the value that was saved, and the one the join gives. */
-export interface JoinedDocument {
-  readonly saved: unknown;
-  readonly value: unknown;
 }
 
 /** What the plan knows besides the saves and the files. */
@@ -59,7 +51,6 @@ interface Builder {
   readonly overwritten: Set<string>;
   readonly asked: Map<string, readonly FieldSegments[]>;
   readonly settled: Set<string>;
-  readonly joined: JoinedDocument[];
   readonly context: ReapplyContext;
 }
 
@@ -94,7 +85,6 @@ export async function planReapply(
     overwritten: new Set(),
     asked: new Map(),
     settled: new Set(),
-    joined: [],
     context,
   };
   for (const document of changeset.documents) {
@@ -128,7 +118,6 @@ export async function planReapply(
     overwritten: builder.overwritten,
     asked: builder.asked,
     settled: builder.settled,
-    joined: builder.joined,
   };
 }
 
@@ -170,9 +159,7 @@ async function joinedValue(
   if (joined.clashed) builder.overwritten.add(key);
   if (joined.open.length > 0) builder.asked.set(key, joined.open);
   else if (before !== undefined) builder.settled.add(key);
-  if (!moved) return saved;
-  builder.joined.push({ saved, value: joined.value });
-  return joined.value;
+  return moved ? joined.value : saved;
 }
 
 /** A file's value, as its format reads it. */
@@ -357,26 +344,6 @@ export function trailersOf(
     if (sha !== undefined) trailers.set(document.key, sha);
   }
   return trailers;
-}
-
-/**
- * The images among `added` (the ones the saves put in the repo) that a saved value named and the join left out. An image
- * is named by its file name, which the CMS makes from the image's bytes.
- */
-export function droppedImages(
-  joined: readonly JoinedDocument[],
-  added: readonly string[],
-): string[] {
-  const texts = joined.map(({ saved, value }) => ({
-    saved: JSON.stringify(saved) ?? '',
-    value: JSON.stringify(value) ?? '',
-  }));
-  return added.filter((path) => {
-    const name = posix.basename(path);
-    return texts.some(
-      ({ saved, value }) => saved.includes(name) && !value.includes(name),
-    );
-  });
 }
 
 /**
