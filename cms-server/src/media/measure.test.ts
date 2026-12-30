@@ -75,3 +75,50 @@ describe('measureImage', () => {
     expect(MAX_PIXELS).toBe(268402689);
   });
 });
+
+// The expected numbers are those Astro's `imageMetadata` gives for the same files.
+describe('measureImage of a turned image', () => {
+  const turned = (
+    format: 'jpeg' | 'png' | 'webp' | 'avif',
+    orientation: number,
+  ) =>
+    sharp({
+      create: { width: 40, height: 30, channels: 3, background: '#09f' },
+    })
+      .withMetadata({ orientation })
+      [format]()
+      .toBuffer();
+
+  it.each([
+    [1, 40, 30],
+    [4, 40, 30],
+    [5, 30, 40],
+    [6, 30, 40],
+    [7, 30, 40],
+    [8, 30, 40],
+  ])(
+    'gives a JPEG of orientation %i as %i by %i',
+    async (orientation, width, height) => {
+      expect(await measureImage(await turned('jpeg', orientation))).toEqual({
+        width,
+        height,
+        format: 'jpg',
+      });
+    },
+  );
+
+  it.each([
+    ['png', 'png'],
+    ['webp', 'webp'],
+    ['avif', 'avif'],
+  ] as const)(
+    'gives a %s of orientation 6 its stored size',
+    async (encoder, format) => {
+      expect(await measureImage(await turned(encoder, 6))).toEqual({
+        width: 40,
+        height: 30,
+        format,
+      });
+    },
+  );
+});
