@@ -164,7 +164,13 @@ export function createBackup({
     if (error instanceof GitError && LEASE_REFUSED.test(error.stderr)) {
       const held = await remoteTip();
       if (held !== undefined && held !== backed) {
-        if (held !== null && sent.has(held)) {
+        // A ref that is gone holds nothing to overwrite. The next lease is empty, so a writer in between still wins.
+        if (held === null)
+          log.warn(
+            'The backup of the saved work was gone from the remote, so it is made again',
+            { ref },
+          );
+        if (held === null || sent.has(held)) {
           backed = held;
           again = true;
           return;

@@ -276,6 +276,31 @@ describe('a start and the backup on the remote', () => {
     expect(await backupRefs(site)).toEqual([`${REF} ${newer}`]);
   });
 
+  it('takes the backup when saves the older folder never pushed are in it', async () => {
+    const site = await newSite();
+    const first = await install(site);
+    await backedUp(first, site, await save(first, 'first'));
+    await stopped(first);
+    const old = await saveUnbacked(site, 'second');
+    const restore = await snapshot(site);
+    const later = await install(site);
+    const newer = await save(later, 'third');
+    await backedUp(later, site, newer);
+    await stopped(later);
+    await restore();
+
+    const second = await install(site);
+
+    expect(await tipOf(second.state.repoDir, 'cms/work')).toBe(newer);
+    expect(await savedText(second)).toBe('third\n');
+    expect(second.log.warn).toHaveBeenCalledWith(
+      'The data folder is older than the backup on the remote, so the saved work was taken from the backup',
+      { commit: newer, replaced: old },
+    );
+    await backedUp(second, site, newer);
+    expect(await backupRefs(site)).toEqual([`${REF} ${newer}`]);
+  });
+
   it('drops nobody: an older folder with saves never backed up keeps the backup under its own ref, then backs up its own', async () => {
     const site = await newSite();
     const first = await install(site);
@@ -468,6 +493,23 @@ describe('the pushes of a running server', () => {
     expect(hand.delays).toEqual([]);
     expect(one.log.error).toHaveBeenCalledWith(
       expect.stringContaining('Another writer moved the backup'),
+      { ref: REF },
+    );
+  });
+
+  it('makes the backup again when its ref is gone from the remote', async () => {
+    const site = await newSite();
+    const hand = handClock();
+    const one = await install(site, { clock: hand.clock });
+    await backedUp(one, site, await save(one, 'first'));
+    await git(site.config.remote, ['update-ref', '-d', REF]);
+
+    await backedUp(one, site, await save(one, 'second'));
+
+    expect(hand.delays).toEqual([]);
+    expect(one.log.error).not.toHaveBeenCalled();
+    expect(one.log.warn).toHaveBeenCalledWith(
+      'The backup of the saved work was gone from the remote, so it is made again',
       { ref: REF },
     );
   });

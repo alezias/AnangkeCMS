@@ -79,8 +79,8 @@ interface RestoreOptions {
 /**
  * Settles `cms/work` against the fetched backup, by moving refs only:
  * a clone with no `cms/work` takes the backup; a clone that already had the backup's commit keeps its own; an older
- * clone, all of whose saves were pushed, takes the backup; and a clone with saves never pushed keeps its own, with
- * the backup's commit to be kept under its own ref.
+ * clone, all of whose saves were pushed or are in the backup, takes the backup; and a clone with other saves keeps
+ * its own, with the backup's commit to be kept under its own ref.
  */
 export async function restoreWork(
   git: Git,
@@ -108,8 +108,10 @@ export async function restoreWork(
     (await git(['rev-list', '--max-count=1', tip, '--not', ...others])) !== '';
   if (backup === work || !(await hasMore(backup, known))) return held();
   const pushed = await tipOf(git, PUSHED_REF);
+  // Also the backup's own commits: saves that reached it from this folder after the copy now restored are not lost.
   const unpushed = await hasMore(work, [
     upstream,
+    backup,
     ...(pushed === null ? [] : [pushed]),
   ]);
   if (!unpushed) {

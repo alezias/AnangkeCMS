@@ -192,7 +192,7 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
 In hosted mode the server copies `cms/work` to `refs/cms/<site>/work` on the remote, so the saved, unpublished work does not depend on the data folder. It is not a branch. `<site>` keeps two sites, or two installs with different site names, in one repository apart. **Anyone who can read the repository can read that ref**, so it can hold content that is not published yet. Outside hosted mode nothing of this runs.
 
 - **When:** after each call that held the repo lock (a save, an undo, a sync, a publish), if the tip of `cms/work` is not the one backed up. The push runs behind the call with no repo lock, so it neither delays nor fails it. One push runs at a time; a change during it gives one more push after it. A failed push is tried again after 30 s, doubling to 5 min, and at once after the next save. A stop waits up to 5 s for a running push.
-- **Never over someone else's work:** the push names the commit the remote is expected to hold (`--force-with-lease`). When the remote holds another one that this server did not send, another writer uses the same site name: the server logs an error and backs up no more until it starts again.
+- **Never over someone else's work:** the push names the commit the remote is expected to hold (`--force-with-lease`). When the remote holds another one that this server did not send, another writer uses the same site name: the server logs an error and backs up no more until it starts again. A ref that is gone from the remote holds nothing to overwrite, so the server logs a warning and makes it again.
 - **Status:** `GET /api/status` carries `backup: { state, since }`: `ok`, `pending` (a push is owed or running) or `failed`, and when that state began. Outside hosted mode there is no field.
 - **At start,** the fetch brings the backup too:
 
@@ -201,8 +201,8 @@ In hosted mode the server copies `cms/work` to `refs/cms/<site>/work` on the rem
 | no `cms/work` | exists | `cms/work` starts from it, and the log says so |
 | no `cms/work` | none | `cms/work` starts from the site's branch |
 | `cms/work` | none, or a commit the clone already had | keeps the clone's, and backs it up |
-| `cms/work`, all of it backed up or published | a commit the clone did not have | takes the backup: the data folder is older, for example restored from a snapshot |
-| `cms/work` with saves never backed up | a commit the clone did not have | keeps both: the backup first under `refs/cms/<site>/kept-<short id>`, then the clone's as the backup; logged as an error |
+| `cms/work`, all of it backed up, published, or in the backup | a commit the clone did not have | takes the backup: the data folder is older, for example restored from a snapshot |
+| `cms/work` with saves that are in none of those | a commit the clone did not have | keeps both: the backup first under `refs/cms/<site>/kept-<short id>`, then the clone's as the backup; logged as an error |
 
 Nothing reads or deletes a `kept-` ref: a developer looks at it and deletes it by hand. If a publish reaches the branch but the backup after it does not, and the data folder is lost before a retry, the restored work holds changes that are already published; the sync re-applies them, so they show as saved changes or as nothing.
 
