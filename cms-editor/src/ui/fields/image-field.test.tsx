@@ -609,7 +609,7 @@ describe('ImageField: a choice among the images of the site', () => {
     const dialog = root.querySelector('dialog') as HTMLDialogElement;
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('p#picker-help')?.textContent).toBe(
-      'To add a new picture, use Upload image.',
+      'To add a new one, use Upload image.',
     );
     expect(
       dialog.querySelector('[role="radiogroup"]')?.getAttribute('aria-label'),

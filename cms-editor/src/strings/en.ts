@@ -397,7 +397,7 @@ export const en: Strings = {
   tryAgain: 'Try again',
   noPublicImages: 'There are no images in the public folder.',
   howToAddImage: "To add a new picture, put it in the site's public folder.",
-  howToUploadImage: 'To add a new picture, use Upload image.',
+  howToUploadImage: 'To add a new one, use Upload image.',
   noSiteImages: 'There are no images to choose.',
   noMatchingImages: (query) => `No images match "${query}".`,
   listTruncated: (count) =>
