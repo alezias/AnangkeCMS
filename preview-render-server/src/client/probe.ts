@@ -1234,7 +1234,8 @@ export function startProbe(deps: {
         wait?: 'render' | 'positions' | undefined;
       }
     | undefined;
-  /** The answered click that was made last, until the highlight that follows it takes it or another highlight comes. */
+  /** The answered click that was made last, until the highlight that follows it takes it or a highlight other than a clear
+   *  comes. */
   let pendingClick: ClickedAt | undefined;
   /** The element of the last click on the marked field: the field's box goes round it while the field stays marked. */
   let clickedPlace: ClickedAt | undefined;
@@ -1564,14 +1565,17 @@ export function startProbe(deps: {
           data.kind === 'editing' &&
           marked?.document === data.document &&
           samePath(marked.path, data.path);
-        // The click that this highlight answers gives the box its element. Another field, a cleared mark or a field opened
-        // from the form gives the box back the page map's place; the same field again keeps the element it has.
+        // The click that this highlight answers gives the box its element. Another field or a field opened from the form gives
+        // the box back the page map's place; the same field again keeps the element it has. The editor clears the mark on a
+        // click and then marks the field that was clicked, so a clear while a click waits keeps the wait for that mark.
         const answered = pendingClick;
-        pendingClick = undefined;
-        clickedPlace =
-          data.kind === 'editing' &&
-          answered?.document === data.document &&
-          samePath(answered.path, data.path)
+        const waiting = data.kind === 'none' && answered !== undefined;
+        if (!waiting) pendingClick = undefined;
+        clickedPlace = waiting
+          ? clickedPlace
+          : data.kind === 'editing' &&
+              answered?.document === data.document &&
+              samePath(answered.path, data.path)
             ? answered
             : data.kind === 'editing' && again
               ? clickedPlace

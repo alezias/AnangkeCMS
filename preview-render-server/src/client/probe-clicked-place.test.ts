@@ -3,7 +3,12 @@
 // Which place of a field the box goes round when the field was marked by a click on one of its places. The place that was
 // clicked is the one, while the field stays marked; another field, a cleared mark, a field opened from the form, a removed
 // element and a reset give the page map's place back.
-import type { FieldPath, PageMessage, ProbeToken } from 'preview-protocol';
+import type {
+  FieldPath,
+  PageMessage,
+  ProbePictures,
+  ProbeToken,
+} from 'preview-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ProbeBridge, startProbe } from './probe.ts';
 
@@ -41,6 +46,8 @@ interface Spec {
   /** The page as the visitor sees it. */
   shown: string;
   documents: Record<string, unknown>;
+  /** The pictures the probe finds by their address, when the page has any. */
+  pictures?: ProbePictures;
 }
 
 // A notice whose heading and picture the page shows twice: in the header and again in the footer.
@@ -108,7 +115,11 @@ async function open(spec: Spec = NOTICE_SPEC): Promise<ProbeBridge> {
     fetch: async () =>
       Response.json({
         html: `<html><head></head><body>${answer.probed}</body></html>`,
-        probe: { tokens: answer.tokens, capped: false },
+        probe: {
+          tokens: answer.tokens,
+          capped: false,
+          pictures: answer.pictures,
+        },
       }),
   });
   const bridge = startProbe({
@@ -224,6 +235,22 @@ describe.each([
     expect(outlined.boxes.at(-1)).toBe(select(second));
   });
 
+  it('keeps the place that was clicked when the editor clears the mark and marks the field again', async () => {
+    const bridge = await open();
+    await mark(bridge, editing(path));
+    click(select(second));
+    bridge.handle({ type: 'preview:highlight', kind: 'none' });
+    expect(await mark(bridge, editing(path))).toBe(select(second));
+  });
+
+  it('keeps the place that was clicked when the editor marks the field after a clear that came first', async () => {
+    const bridge = await open();
+    await mark(bridge, editing(path));
+    bridge.handle({ type: 'preview:highlight', kind: 'none' });
+    click(select(second));
+    expect(await mark(bridge, editing(path))).toBe(select(second));
+  });
+
   it('goes back to the first place once the field is opened from the form', async () => {
     const bridge = await open();
     click(select(second));
@@ -285,6 +312,35 @@ describe('a heading shown twice', () => {
     expect(await mark(bridge, chosen)).toBe(select('header h2'));
     click(select('footer h2'));
     expect(await mark(bridge, chosen)).toBe(select('header h2'));
+  });
+});
+
+// A site's logo, as the sample site shows it: the header and the footer both show the picture of its config field, and the
+// header also shows the site's name in the picture's words.
+const CONFIG = 'data:src/config/config.json';
+const LOGO: FieldPath = ['site', 'logo'];
+const LOGO_TEXT: FieldPath = ['site', 'logo_text'];
+const LOGO_SPEC: Spec = {
+  tokens: { xcmsfx: { document: CONFIG, path: LOGO_TEXT, kind: 'string' } },
+  probed:
+    '<header><a href="/" class="navbar-brand"><img src="/logo.png" alt="xcmsfx"></a></header><main><p>Tide times</p></main><footer><a href="/" aria-label="Sample Studio"><img src="/logo.png" alt=""></a></footer>',
+  shown:
+    '<header><a href="/" class="navbar-brand"><img src="/logo.png" alt="Sample Studio"></a></header><main><p>Tide times</p></main><footer><a href="/" aria-label="Sample Studio"><img src="/logo.png" alt=""></a></footer>',
+  documents: {
+    [CONFIG]: { site: { logo: '/logo.png', logo_text: 'Sample Studio' } },
+  },
+  pictures: { fields: [{ document: CONFIG, path: LOGO, value: '/logo.png' }] },
+};
+
+describe('a logo shown in the header and in the footer', () => {
+  it('goes round the footer when the footer is clicked, also when the editor clears the mark first', async () => {
+    const bridge = await open(LOGO_SPEC);
+    await mark(bridge, editing(LOGO, CONFIG));
+    click(select('footer img'));
+    bridge.handle({ type: 'preview:highlight', kind: 'none' });
+    expect(await mark(bridge, editing(LOGO, CONFIG))).toBe(
+      select('footer img'),
+    );
   });
 });
 
