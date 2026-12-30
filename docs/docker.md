@@ -60,6 +60,8 @@ The server runs as `node`. The site's code, which is each build and the preview,
 
 This is not a sandbox. The site's code can still read the clone, use the network, and use the memory and the processor of the container. It holds the two preview secrets, which the preview needs. A bundle stays writable for `site` as long as it is there, so one build can change the bundle of another.
 
+**The site's code can also call the CMS API**, on `127.0.0.1` inside the container. There is no sign-in yet, so a build or a page can save and publish, and the server then pushes with the git credential that `site` cannot read. Run only a site whose code you trust.
+
 **The rights it takes.** The container starts as root, as Docker does by default, and the start keeps three capabilities for the server: `SETUID`, `SETGID` and `KILL`. It takes all others away for good, which needs `SETPCAP`. Docker gives all of them by default; `--cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=KILL` works too, on a volume that `node` already owns. With `SETUID` the server's own process could still become root in the container; nothing it starts can.
 
 **With fewer rights** (`--user`, or `--cap-drop=KILL`) the server still starts, and the site's code runs as the server's user, as it does outside the image. The log says so once, and `npm run doctor` in the container says which of the two it is. With `--user`, a volume that was used with two users before keeps old bundles that the server cannot delete. A start without `--user` can.

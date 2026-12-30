@@ -602,6 +602,22 @@ describe('run with the deployment variables', () => {
     expectNothingTouched(h.deps);
   });
 
+  it('refuses a user name in the remote of the config file only without GIT_TOKEN', async () => {
+    const h = harness({
+      config: { ...configOf(), remote: 'https://hunter2@example.com/site.git' },
+    });
+    expect(await failureOf(HOSTED_ENV, h.deps)).toBe(
+      'remote must have no user name in its address when GIT_TOKEN is not set: a user name can be a token, so set GIT_TOKEN instead',
+    );
+    expectNothingTouched(h.deps);
+    const running = await run(
+      ['cms.config.ts'],
+      { ...HOSTED_ENV, GIT_TOKEN: 'a-token-1' },
+      h.deps,
+    );
+    await running.stop();
+  });
+
   it('has a failed build say which packages the image lacks', async () => {
     const h = harness();
     const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);

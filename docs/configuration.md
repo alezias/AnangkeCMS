@@ -94,7 +94,7 @@ Set one of `GIT_SSH_KEY` or `GIT_TOKEN`; both is an error. The clone, the fetch 
 
 Neither value is put on a command line, in the clone's config, in a log or in the problem report, and git and ssh do not inherit the variables.
 
-In hosted mode a remote with a password in its address is refused, in `SITE_REPO` and in the config file: the clone's config keeps the address, and the site's code can read the clone.
+In hosted mode a remote with a password in its address is refused, in `SITE_REPO` and in the config file: the clone's config keeps the address, and the site's code can read the clone. A user name in an `http(s)` address can be a token, so it is refused too when `GIT_TOKEN` is not set, and always when it starts like a GitHub or GitLab token (`ghp_`, `github_pat_`, `glpat-` and the like).
 
 **The site's code can read the credential when it runs as the server's user.** The key file and the server's environment are then open to it, and so are the preview secrets. In the [container image](docker.md#the-two-users) it runs as a user of its own and cannot. Everywhere else, and in a container without the rights for it, it runs as the server's user. In both cases, give the credential access to this one repository only, and run only a site whose code you trust.
 

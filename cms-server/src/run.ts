@@ -15,10 +15,9 @@ import {
   type CheckDataDir,
   type ConfigOverrides,
   type HostedDeployment,
-  hasPassword,
-  PASSWORD_RULE,
   PREVIEW_NODE_PORT,
   readDeployment,
+  signInProblem,
   unreportedError,
 } from './config/deployment.ts';
 import { describeError } from './config/describe-error.ts';
@@ -235,8 +234,11 @@ async function loadHosted(
   const refused = deployment.problems.some(
     ({ variable }) => variable === 'SITE_REPO',
   );
-  if (!refused && config !== undefined && hasPassword(config.remote))
-    lines.push(`remote ${PASSWORD_RULE}`);
+  const signIn =
+    refused || config === undefined
+      ? undefined
+      : signInProblem(config.remote, Boolean(env.GIT_TOKEN));
+  if (signIn !== undefined) lines.push(`remote ${signIn}`);
   const git = readGitCredential(env, refused ? undefined : config?.remote);
   lines.push(...git.problems.map((problem) => problem.message));
   const { port, dataDir } = deployment;

@@ -183,13 +183,49 @@ describe('SITE_REPO with a sign-in', () => {
 
   it.each([
     'https://example.com/o/r.git',
-    'https://u@example.com/o/r.git',
     'https://example.com:8443/o/r@v1.git',
     'ssh://git@example.com:22/o/r.git',
     'git@example.com:o/r.git',
-  ])('passes %s, which has no password', (remote) => {
+  ])('passes %s, which has no sign-in that can be a secret', (remote) => {
     expect(problemsOf(remote)).toEqual([]);
   });
+
+  const NO_NAME =
+    'SITE_REPO must have no user name in its address when GIT_TOKEN is not set: a user name can be a token, so set GIT_TOKEN instead';
+  const NO_TOKEN =
+    'SITE_REPO must have no token in its address: set GIT_TOKEN instead';
+
+  it.each([
+    'https://hunter2@example.com/o/r.git',
+    'http://hunter2@127.0.0.1/r',
+  ])(
+    'refuses the user name of %s without GIT_TOKEN, and passes it with one',
+    (SITE_REPO) => {
+      expect(problems({ SITE_REPO })).toEqual([NO_NAME]);
+      expect(problems({ SITE_REPO, GIT_TOKEN: '' })).toEqual([NO_NAME]);
+      expect(problems({ SITE_REPO, GIT_TOKEN: 'a-token-1' })).toEqual([]);
+    },
+  );
+
+  it.each([
+    'ghp_',
+    'gho_',
+    'ghu_',
+    'ghs_',
+    'ghr_',
+    'github_pat_',
+    'glpat-',
+    '%67hp_',
+  ])(
+    'refuses a user name that starts with %s, also with GIT_TOKEN set',
+    (start) => {
+      const SITE_REPO = `https://${start}hunter2@example.com/o/r.git`;
+      expect(problems({ SITE_REPO })).toEqual([NO_TOKEN]);
+      expect(problems({ SITE_REPO, GIT_TOKEN: 'a-token-1' })).toEqual([
+        NO_TOKEN,
+      ]);
+    },
+  );
 
   // Git may use these, so they pass. Nothing about them is printed.
   it.each([

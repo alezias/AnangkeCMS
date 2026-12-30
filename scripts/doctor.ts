@@ -31,10 +31,9 @@ import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
 import {
   type CheckDataDir,
   type Deployment,
-  hasPassword,
-  PASSWORD_RULE,
   PREVIEW_NODE_PORT,
   readDeployment,
+  signInProblem,
   unreportedError,
 } from '../cms-server/src/config/deployment.ts';
 import { describeError } from '../cms-server/src/config/describe-error.ts';
@@ -978,12 +977,13 @@ export async function main(
       ? readGitCredential(effects.env, config.remote)
       : undefined;
     // A refused SITE_REPO leaves the file's remote in the config, which the server would not use.
-    if (
+    const signIn =
       deployment.hosted &&
-      hasPassword(config.remote) &&
       !deployment.problems.some(({ variable }) => variable === 'SITE_REPO')
-    )
-      results.push(['deployment', fail(`remote ${PASSWORD_RULE}`)]);
+        ? signInProblem(config.remote, Boolean(effects.env.GIT_TOKEN))
+        : undefined;
+    if (signIn !== undefined)
+      results.push(['deployment', fail(`remote ${signIn}`)]);
     for (const problem of git?.problems ?? []) {
       results.push(['deployment', fail(problem.message)]);
     }

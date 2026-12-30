@@ -1382,6 +1382,19 @@ describe('main', () => {
     expect(refused.lines).not.toContain(line);
   });
 
+  it('fails on a user name in the remote of the config file without GIT_TOKEN, and does not print it', async () => {
+    const file = { ...FILE, remote: 'https://hunter2@example.com/site.git' };
+    const { lines } = await doctor(file, { env: HOSTED_URLS });
+    expect(lines).toContain(
+      'FAIL deployment: remote must have no user name in its address when GIT_TOKEN is not set: a user name can be a token, so set GIT_TOKEN instead',
+    );
+    expect(lines.join('\n')).not.toContain('hunter2');
+    const withToken = await doctor(file, {
+      env: { ...HOSTED_URLS, GIT_TOKEN: 'a-token-1' },
+    });
+    expect(withToken.lines.join('\n')).not.toContain('no user name');
+  });
+
   it('prints each problem, skips what needs a good DATA_DIR, and prints no credentials', async () => {
     const { lines, code } = await doctor(
       { ...FILE, media: { folder: '' } },
