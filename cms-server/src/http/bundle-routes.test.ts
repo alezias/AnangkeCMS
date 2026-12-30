@@ -1089,6 +1089,7 @@ describe('GET /api/documents?key=', () => {
       mergeBase: async () => 'base',
       revParse: () => Promise.reject(new Error('revParse is not used here')),
       showAtBytes: async () => null,
+      askedSince: async () => new Map(),
       overwrittenSince: async () => new Map(),
       fetchOrigin: () =>
         Promise.reject(new Error('fetchOrigin is not used here')),
@@ -1132,6 +1133,7 @@ describe('GET /api/documents?key=', () => {
       mergeBase: async () => 'base',
       revParse: () => Promise.reject(new Error('revParse is not used here')),
       showAtBytes: async () => null,
+      askedSince: async () => new Map(),
       overwrittenSince: async () => new Map(),
       fetchOrigin: () =>
         Promise.reject(new Error('fetchOrigin is not used here')),
@@ -1165,6 +1167,7 @@ describe('GET /api/documents?key=', () => {
         mergeBase: async () => 'base',
         revParse: () => Promise.reject(new Error('revParse is not used here')),
         showAtBytes: async () => null,
+        askedSince: async () => new Map(),
         overwrittenSince: async () => new Map(),
         fetchOrigin: () =>
           Promise.reject(new Error('fetchOrigin is not used here')),
@@ -1650,6 +1653,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
       const text = base[path];
       return text === undefined ? null : Buffer.from(text);
     },
+    askedSince: async () => new Map(),
     overwrittenSince: async () => new Map(),
     fetchOrigin: () =>
       Promise.reject(new Error('fetchOrigin is not used here')),
@@ -2179,6 +2183,7 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
     mergeBase: async () => 'base',
     revParse: () => Promise.reject(new Error('revParse is not used here')),
     showAtBytes: async () => null,
+    askedSince: async () => new Map(),
     overwrittenSince: async () => new Map(),
     fetchOrigin: () =>
       Promise.reject(new Error('fetchOrigin is not used here')),

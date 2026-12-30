@@ -49,6 +49,7 @@ function repoOf(changes: Changes, since: Changes = changes): Repo {
     mergeBase: async () => 'base',
     showAtBytes: async (_ref, path) =>
       path === BLOG_1 ? Buffer.from(POST) : null,
+    askedSince: async () => new Map(),
     overwrittenSince: async () => new Map(),
     revParse: unused,
     fetchOrigin: unused,

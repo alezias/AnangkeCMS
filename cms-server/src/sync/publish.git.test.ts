@@ -3,7 +3,7 @@
 // sync, the changeset, the squash and the push.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { PublishAnswer } from 'cms-contract';
+import { mergeValues, type PublishAnswer } from 'cms-contract';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
@@ -580,7 +580,7 @@ describe('publish after the developer changed a saved document', () => {
     });
     expect(nameOf(await rig.remoteText(ANA))).toBe('Ana by the CMS');
     expect(await rig.remoteLog()).toStrictEqual([
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
       'dev: rename Ana',
       'seed: site',
     ]);
@@ -609,7 +609,7 @@ describe('publish after the developer changed a saved document', () => {
       body: { overwritten: [{ key: 'authors/ana-torres', commit: devCommit }] },
     });
     expect((await rig.remoteLog())[0]).toBe(
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
     );
   });
 
@@ -640,6 +640,104 @@ describe('publish after the developer changed a saved document', () => {
     });
     // The status is cleared once the publish has gone out.
     expect((await rig.status.snapshot()).renamed).toStrictEqual([]);
+  });
+});
+
+describe('publish after both sides changed other fields of a document', () => {
+  // The developer's edit of Ana, over what their clone has.
+  async function devEdit(rig: Rig, fields: object): Promise<string> {
+    const text = await readFile(join(rig.devClone, 'site', ANA), 'utf8');
+    return rig.dev(
+      {
+        [ANA]: `${JSON.stringify({ ...JSON.parse(text), ...fields }, null, 2)}\n`,
+      },
+      'dev: edit Ana',
+    );
+  }
+
+  it('publishes both changes, and no trailer reaches the published commit', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Ana by the CMS');
+    await devEdit(rig, { role: 'Guide' });
+    expect(await rig.publish()).toMatchObject({
+      status: 200,
+      body: { overwritten: [] },
+    });
+    expect(JSON.parse(await rig.remoteText(ANA))).toMatchObject({
+      name: 'Ana by the CMS',
+      role: 'Guide',
+    });
+    await saveAna(rig, 'Ana again');
+    await devEdit(rig, { name: 'Ana by a developer' });
+    await rig.publish();
+    expect(await git(rig.remote, ['log', '--format=%B', 'main'])).not.toContain(
+      'CMS-',
+    );
+  });
+
+  it('does not publish a joined value that the schema refuses, though each side was valid, and says why', async () => {
+    const error = {
+      key: 'authors/ana-torres',
+      path: ['role'],
+      message: 'A guide has a short name',
+    };
+    const refuses = (value: unknown): boolean => {
+      const { name, role } = value as { name: string; role: string };
+      return name === 'Ana by the CMS' && role === 'Guide';
+    };
+    const rig = await rigOf({
+      validate: async (documents) =>
+        Object.values(documents).some(refuses) ? [error] : [],
+    });
+    await saveAna(rig, 'Ana by the CMS');
+    const devCommit = await devEdit(rig, { role: 'Guide' });
+    expect(await rig.publish()).toStrictEqual({
+      status: 422,
+      body: { error: 'invalid', errors: [error] },
+    });
+    expect(rig.pushes()).toBe(0);
+    expect(await rig.remoteHead()).toBe(devCommit);
+    // The save stays, so the person can correct it and publish again.
+    await saveAna(rig, 'Ana');
+    expect((await rig.publish()).status).toBe(200);
+  });
+
+  it('answers an editor that was open on the document 409 with the joined value, which its unsaved changes join', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Ana by the CMS');
+    const opened = await readFile(join(rig.siteFolder, ANA), 'utf8');
+    const started = JSON.parse(opened);
+    const draft = { ...started, bio: 'Unsaved' };
+    await devEdit(rig, { role: 'Guide' });
+    const sync = createSync({
+      repo: rig.repo,
+      bundles: createBundleStore(directoryBundleSource(await bundleFolder())),
+      guard: rig.guard,
+      status: rig.status,
+      trigger: () => {},
+      gate: createPublishGate({ status: rig.status }),
+    });
+    await expect(sync.syncNow()).resolves.toMatchObject({ kind: 'synced' });
+    const put = (baseRevision: string, data: unknown) =>
+      rig.put({
+        changes: [{ document: 'authors/ana-torres', baseRevision, data }],
+      });
+    const refused = await put(revisionOf(opened), draft);
+    expect(refused.status).toBe(409);
+    const revision = revisionOf(
+      await readFile(join(rig.siteFolder, ANA), 'utf8'),
+    );
+    const saved = { ...started, role: 'Guide' };
+    expect(await refused.json()).toStrictEqual({
+      error: 'conflict',
+      documents: [{ key: 'authors/ana-torres', revision, value: saved }],
+    });
+    const joined = mergeValues(started, draft, saved);
+    expect(joined.asked).toStrictEqual([]);
+    expect((await put(revision, joined.value)).status).toBe(200);
+    expect(
+      JSON.parse(await readFile(join(rig.siteFolder, ANA), 'utf8')),
+    ).toStrictEqual({ ...saved, bio: 'Unsaved' });
   });
 });
 
@@ -726,7 +824,7 @@ describe('publish when the remote moves during the push', () => {
     });
     expect(nameOf(await rig.remoteText(ANA))).toBe('Ana by the CMS');
     expect((await rig.remoteLog())[0]).toBe(
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
     );
   });
 
