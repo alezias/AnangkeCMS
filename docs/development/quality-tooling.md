@@ -458,6 +458,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     link or a button that no field holds: the page says the whole text of the
     control, the editor says Not editable for it, and the hover box is left out:
     108 B on top of the 144466 B of origin/main then.
+    It was set to 145190 B, the measured size plus 300 B, when the join of a
+    draft and a saved document moved to the shared contract: the join takes its
+    rule of equality from the caller and has one of its own, which compares
+    dates: 132 B on top of the 144758 B of origin/main then.
     It was set to 145781 B, the measured size plus 300 B, for Choose image on an
     `image()` field: the request for the list of images and its answer in the
     shared contract, the dialog it shares with the public image chooser, and its
