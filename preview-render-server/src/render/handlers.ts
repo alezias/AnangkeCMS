@@ -26,7 +26,7 @@ import { rejectUnlessContentType } from '../request-guard.ts';
 import { discoveredDocuments } from './discover.ts';
 import type { Envelope } from './envelope.ts';
 import { parseEnvelope } from './envelope.ts';
-import { extractHead, stripSourceScripts } from './head.ts';
+import { extractHead, stripNoscripts, stripSourceScripts } from './head.ts';
 import {
   fieldNamedBy,
   fieldsInAddresses,
@@ -309,7 +309,7 @@ export async function handleRender(
     }
   }
 
-  const html = stripSourceScripts(page.html);
+  const html = stripNoscripts(stripSourceScripts(page.html));
   const renderMs = Math.round((performance.now() - started) * 10) / 10;
   const builtDocuments = deps.builtDocuments();
   // The book's word is for one route: another one may answer the address of a route it could not list.
