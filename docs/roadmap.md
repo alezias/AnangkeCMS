@@ -15,7 +15,7 @@ Limits this will cover:
 | Today | What will change |
 | --- | --- |
 | The preview of unsaved changes does not run a site's middleware. | It will run it. |
-| When a developer pushes a change to a document you also changed, your version replaces theirs. | Both sets of changes will be kept, and the editor will ask only about a field that both changed. |
+| When a developer pushes a change to a document you saved but have not published, your version replaces theirs. | Both sets of changes will be kept, and the editor will ask only about a field that both changed. |
 | On some tag and category pages, a click does not find its field. | More of these pages will find it. |
 | Some reasons for a refused save are in English in the Spanish editor. | The ones the CMS writes will be in the editor's language. |
 
