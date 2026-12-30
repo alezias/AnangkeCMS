@@ -44,4 +44,14 @@ describe('svgSizeOf', () => {
     const late = `<!--${' '.repeat(SVG_HEAD_BYTES)}--><svg width="1" height="1">`;
     expect(size(late)).toBeUndefined();
   });
+
+  // A pattern that backtracks takes seconds on these; a linear one, milliseconds.
+  it.each([
+    ['digits', `${'1'.repeat(60_000)}!`],
+    ['spaces', `1${' '.repeat(60_000)}!`],
+  ])('reads a length of many %s in linear time', (_, width) => {
+    const started = performance.now();
+    expect(size(`<svg width="${width}" height="10">`)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

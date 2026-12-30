@@ -61,8 +61,10 @@ function rootAttributes(text: string): Map<string, string> | undefined {
 
 /** An absolute length in CSS pixels, or undefined. */
 function lengthOf(text: string | undefined): number | undefined {
-  const match = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*([a-z%]*)\s*$/i.exec(
-    text ?? '',
+  // The text comes from a file of the site: no part of the pattern may share characters with the next one, or a long
+  // attribute makes it backtrack for seconds.
+  const match = /^((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i.exec(
+    (text ?? '').trim(),
   );
   if (match === null) return undefined;
   const pixels = PIXELS.get((match[2] as string).toLowerCase());
