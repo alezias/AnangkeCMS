@@ -13,6 +13,11 @@ import {
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import {
+  ASKED_TRAILER,
+  type OpenFields,
+  parseAsked,
+} from '../documents/asked.ts';
+import {
   type ChangesetRepo,
   changesetWithTombstones,
 } from '../documents/changeset.ts';
@@ -59,7 +64,7 @@ import {
 // in parts of at most this many characters.
 const PATH_CHARACTERS_PER_CALL = 24_000;
 
-// Where a save or an undo writes its paths and its message for git, relative to the clone.
+// Where a save, an undo, a re-apply or a publish writes its paths and its message for git, relative to the clone.
 const PATHS_FILE = '.git/cms-paths';
 const MESSAGE_FILE = '.git/cms-message';
 
@@ -168,8 +173,8 @@ export interface RepoTx {
   ): Promise<FetchResult>;
   /**
    * Rebuilds `cms/work` as `upstream` plus the saved changeset: one commit on `upstream`, with the saved
-   * documents written into the upstream text. Returns the new tip of `cms/work` (`upstream` itself when nothing is
-   * saved) and the saved documents upstream renamed. Built with plumbing, so no worktree changes until the
+   * documents written into the upstream text, each joined with what upstream changed in it. Returns the new tip of
+   * `cms/work` (`upstream` itself when nothing is saved) and the saved documents upstream renamed. Built with plumbing, so no worktree changes until the
    * move. Throws when a saved document cannot be read or there is no bundle; the saves then stay on `cms/work`. Read
    * `bundles` once, for the documents of the save.
    */
@@ -247,6 +252,11 @@ export interface Repo {
    */
   overwrittenSince(): Promise<ReadonlyMap<string, string>>;
   /**
+   * The open fields of the documents that `overwrittenSince` marks, from the `CMS-Asked` trailers of the same saves. A
+   * document whose mark names no fields is left out. Read without the lock.
+   */
+  askedSince(): Promise<OpenFields>;
+  /**
    * A changeset reader whose reads all see the origin tip that is current when this is called. A locked save
    * takes it under the lock, so its changeset cannot mix two tips.
    */
@@ -266,6 +276,7 @@ export function cancelOverwroteTrailer(key: string): string {
 interface Saves {
   readonly ops: readonly FileOp[];
   readonly trailers: ReadonlyMap<string, string>;
+  readonly asked: OpenFields;
   readonly renamed: readonly RenamedDocument[];
 }
 
@@ -403,6 +414,41 @@ export function openRepo({
     return parseOverwrote(output);
   }
 
+  // The fields go with the overwrite mark of their document: an undo cancels the mark, and the fields with it.
+  async function askedSince(
+    upstream = `origin/${branch}`,
+  ): Promise<OpenFields> {
+    const marked = await overwrittenSince(upstream);
+    if (marked.size === 0) return new Map();
+    const output = await git([
+      'log',
+      '--reverse',
+      `--format=%(trailers:key=${ASKED_TRAILER},valueonly)`,
+      `${upstream}..${WORK}`,
+    ]);
+    return new Map([...parseAsked(output)].filter(([key]) => marked.has(key)));
+  }
+
+  // Makes a commit of `tree` on `parent`. The message goes through a file, since the fields it names can make it longer
+  // than a command line may be. The callers hold the repo lock, so one file serves them all.
+  async function commitTree(
+    tree: string,
+    parent: string,
+    message: string,
+    env?: NodeJS.ProcessEnv,
+  ): Promise<string> {
+    const file = join(state.repoDir, MESSAGE_FILE);
+    // Git keeps the file as it is, so the last line needs its end.
+    await writeFile(file, `${message}\n`);
+    try {
+      return (
+        await git(['commit-tree', tree, '-p', parent, '-F', file], env)
+      ).trim();
+    } finally {
+      await rm(file, { force: true });
+    }
+  }
+
   // A changeset reader that reads origin's tip once, now, so its reads cannot mix two tips. A locked save calls it under the lock.
   async function changesetReader(): Promise<ChangesetRepo> {
     const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
@@ -423,7 +469,12 @@ export function openRepo({
     configured: CmsConfig['collections'],
   ): Promise<Saves> {
     if (changed.length === 0)
-      return { ops: [], trailers: new Map(), renamed: [] };
+      return {
+        ops: [],
+        trailers: new Map(),
+        asked: new Map(),
+        renamed: [],
+      };
     const bundle = await bundles.current();
     if (bundle === null)
       throw new Error(
@@ -453,10 +504,19 @@ export function openRepo({
     for (const record of changeset.createdRecords)
       records.set(record.key, record);
     for (const record of tombstones) records.set(record.key, record);
-    const plan = await planReapply(changeset, records, {
-      upstream: (path) => showAtBytes(upstream, path),
-      base: (path) => showAtBytes(base, path),
-    });
+    const plan = await planReapply(
+      changeset,
+      records,
+      {
+        upstream: (path) => showAtBytes(upstream, path),
+        base: (path) => showAtBytes(base, path),
+      },
+      {
+        older: await askedSince(upstream),
+        collections: bundle.collections,
+      },
+    );
+    for (const key of plan.settled) older.delete(key);
     const ops = await planWrite(plan.changes, {
       // A file the save makes again starts from its blank text; any other file starts from upstream's text.
       readText: async (path) => {
@@ -472,6 +532,7 @@ export function openRepo({
     return {
       ops,
       trailers: trailersOf(changeset, plan.overwritten, upstream, older),
+      asked: plan.asked,
       renamed: renamedDocuments(changeset.documents, records, renames),
     };
   }
@@ -532,17 +593,13 @@ export function openRepo({
       const next =
         tree === upstreamTree
           ? upstream
-          : (
-              await git([
-                'commit-tree',
-                tree,
-                '-p',
-                upstream,
-                ...commitParagraphs(upstream, saves.trailers).flatMap(
-                  (paragraph) => ['-m', paragraph],
-                ),
-              ])
-            ).trim();
+          : await commitTree(
+              tree,
+              upstream,
+              commitParagraphs(upstream, saves.trailers, saves.asked).join(
+                '\n\n',
+              ),
+            );
       await git(['update-ref', WORK_NEXT, next]);
       await moveWork(git, oldTip, WORK_NEXT);
       return { tip: next, renamed: saves.renamed };
@@ -601,12 +658,7 @@ export function openRepo({
     async squash(message, author) {
       const { base, tree, baseTree } = await publishTrees();
       if (tree === baseTree) return null;
-      return (
-        await git(
-          ['commit-tree', tree, '-p', base, '-m', message],
-          authorEnv(author),
-        )
-      ).trim();
+      return commitTree(tree, base, message, authorEnv(author));
     },
     // `origin`, by name, so git updates `origin/<branch>` too. No `+` and no `--force`: a moved remote is refused.
     async push(commit) {
@@ -824,7 +876,8 @@ export function openRepo({
     showAtBytes,
     mergeBase,
     revParse,
-    overwrittenSince,
+    overwrittenSince: () => overwrittenSince(),
+    askedSince: () => askedSince(),
     changesetReader,
   };
 }

@@ -84,6 +84,7 @@ function repoOf(changedPaths: Repo['changedPaths']): Repo {
     changedPaths,
     mergeBase: async () => 'base',
     showAtBytes: async () => null,
+    askedSince: async () => new Map(),
     overwrittenSince: async () => new Map(),
     revParse: unused,
     fetchOrigin: unused,

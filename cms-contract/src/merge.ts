@@ -60,16 +60,26 @@ function likeness(one: unknown, other: unknown, same: Equality): number {
     .length;
 }
 
-/** Whether no item of `side` is more like another item of `base` than like the one at its own place: none moved. */
-function keptPlaces(
-  base: readonly unknown[],
-  side: readonly unknown[],
+/**
+ * Whether `side` is the list `base` with no item added, removed or moved: it is as long, and no item is more like another
+ * item of `base` than like the one at its own place. False when one of them is no list.
+ */
+export function keptItems(
+  base: unknown,
+  side: unknown,
   same: Equality,
-): boolean {
-  return side.every((item, at) =>
-    base.every(
-      (other) => likeness(item, base[at], same) >= likeness(item, other, same),
-    ),
+): side is readonly unknown[] {
+  if (!Array.isArray(base) || !Array.isArray(side)) return false;
+  return (
+    side.length === base.length &&
+    side.every((item, at) => {
+      const atPlace = likeness(item, base[at], same);
+      // An item that did not change is not compared with every other one: a long list would take seconds.
+      return (
+        atPlace === Number.POSITIVE_INFINITY ||
+        base.every((other) => atPlace >= likeness(item, other, same))
+      );
+    })
   );
 }
 
@@ -122,12 +132,8 @@ export function mergeValues(
       );
     if (
       Array.isArray(base) &&
-      Array.isArray(one) &&
-      Array.isArray(other) &&
-      one.length === base.length &&
-      other.length === base.length &&
-      keptPlaces(base, one, same) &&
-      keptPlaces(base, other, same)
+      keptItems(base, one, same) &&
+      keptItems(base, other, same)
     )
       return one.map((item, at) =>
         join(base[at], item, other[at], [...path, at], true),

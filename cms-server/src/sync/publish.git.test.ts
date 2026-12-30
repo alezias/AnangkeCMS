@@ -3,7 +3,7 @@
 // sync, the changeset, the squash and the push.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { PublishAnswer } from 'cms-contract';
+import { mergeValues, type PublishAnswer } from 'cms-contract';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
@@ -22,6 +22,7 @@ import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import { AUTHOR } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
+import { type Backup, createBackup } from '../git/backup.ts';
 import { type ExecFn, realExec } from '../git/exec.ts';
 import { openRepo, type Repo } from '../git/ops.ts';
 import type {
@@ -44,7 +45,9 @@ const KOFI = 'src/content/authors/kofi-mensah.json';
 const LEE = 'src/content/authors/lee.json';
 
 const roots: string[] = [];
+const backups: Backup[] = [];
 afterEach(async () => {
+  await Promise.all(backups.splice(0).map((backup) => backup.stop()));
   await removeBundleFolders();
   await Promise.all(roots.splice(0).map((root) => removeTestRoot(root)));
 });
@@ -61,6 +64,10 @@ interface Rig {
     readonly email: string;
   }) => Promise<PublishAnswer>;
   readonly put: (body: unknown) => Promise<Response>;
+  /** One tick of the poll loop's sync. */
+  readonly syncNow: () => Promise<unknown>;
+  /** Undoes the saved change of Ana. */
+  readonly undoAna: () => Promise<Response>;
   readonly pushes: () => number;
   readonly trigger: ReturnType<typeof vi.fn>;
   readonly status: ReturnType<typeof createStatus>;
@@ -97,6 +104,8 @@ interface RigOptions {
   readonly onWait?: (repo: Repo) => Promise<void>;
   /** The answer of the preview node to a save's validate (valid by default). */
   readonly validate?: PreviewClient['validate'];
+  /** Backs the saved work up to the remote, as a hosted install does. */
+  readonly backup?: boolean;
 }
 
 async function rigOf(options: RigOptions = {}): Promise<Rig> {
@@ -124,6 +133,16 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     state,
     exec,
   });
+  const backup = options.backup
+    ? createBackup({
+        repoDir: state.repoDir,
+        site: config.site,
+        remote,
+        found: { tip: null, keep: null },
+        log: silentLog(),
+      })
+    : undefined;
+  if (backup !== undefined) backups.push(backup);
   // The bundle was built on the seed commit, so a developer's push is classified against it: an edit of a document
   // file is content-only, anything else (a new file) is code.
   const seedTip = (await git(remote, ['rev-parse', 'main'])).trim();
@@ -154,7 +173,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   });
   // Every call of the repo goes through here, which counts the calls whose work is under way: that is the lock held.
   let underLock = 0;
-  const observed: Repo = {
+  const counted: Repo = {
     ...repo,
     locked: (holder, work) =>
       repo.locked(holder, async (tx) => {
@@ -166,6 +185,8 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
         }
       }),
   };
+  const observed = backup?.over(counted) ?? counted;
+  backup?.start();
   // A rebuild that a save asks for counts as under way for the publish, as the lifecycle's trigger does (it counts at once).
   const rebuilds: { insideLock: boolean }[] = [];
   const candidate: {
@@ -255,6 +276,22 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     repoDir: state.repoDir,
     seed,
     publish: (author = AUTHOR) => publish(author),
+    syncNow: () => sync.syncNow(),
+    undoAna: async () =>
+      app.request('/api/changes/undo', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          documents: [
+            {
+              document: 'authors/ana-torres',
+              revision: revisionOf(
+                await readFile(join(state.siteFolder, ANA), 'utf8'),
+              ),
+            },
+          ],
+        }),
+      }),
     put: async (body) =>
       app.request('/api/changes', {
         method: 'PUT',
@@ -543,7 +580,7 @@ describe('publish after the developer changed a saved document', () => {
     });
     expect(nameOf(await rig.remoteText(ANA))).toBe('Ana by the CMS');
     expect(await rig.remoteLog()).toStrictEqual([
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
       'dev: rename Ana',
       'seed: site',
     ]);
@@ -572,7 +609,7 @@ describe('publish after the developer changed a saved document', () => {
       body: { overwritten: [{ key: 'authors/ana-torres', commit: devCommit }] },
     });
     expect((await rig.remoteLog())[0]).toBe(
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
     );
   });
 
@@ -603,6 +640,104 @@ describe('publish after the developer changed a saved document', () => {
     });
     // The status is cleared once the publish has gone out.
     expect((await rig.status.snapshot()).renamed).toStrictEqual([]);
+  });
+});
+
+describe('publish after both sides changed other fields of a document', () => {
+  // The developer's edit of Ana, over what their clone has.
+  async function devEdit(rig: Rig, fields: object): Promise<string> {
+    const text = await readFile(join(rig.devClone, 'site', ANA), 'utf8');
+    return rig.dev(
+      {
+        [ANA]: `${JSON.stringify({ ...JSON.parse(text), ...fields }, null, 2)}\n`,
+      },
+      'dev: edit Ana',
+    );
+  }
+
+  it('publishes both changes, and no trailer reaches the published commit', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Ana by the CMS');
+    await devEdit(rig, { role: 'Guide' });
+    expect(await rig.publish()).toMatchObject({
+      status: 200,
+      body: { overwritten: [] },
+    });
+    expect(JSON.parse(await rig.remoteText(ANA))).toMatchObject({
+      name: 'Ana by the CMS',
+      role: 'Guide',
+    });
+    await saveAna(rig, 'Ana again');
+    await devEdit(rig, { name: 'Ana by a developer' });
+    await rig.publish();
+    expect(await git(rig.remote, ['log', '--format=%B', 'main'])).not.toContain(
+      'CMS-',
+    );
+  });
+
+  it('does not publish a joined value that the schema refuses, though each side was valid, and says why', async () => {
+    const error = {
+      key: 'authors/ana-torres',
+      path: ['role'],
+      message: 'A guide has a short name',
+    };
+    const refuses = (value: unknown): boolean => {
+      const { name, role } = value as { name: string; role: string };
+      return name === 'Ana by the CMS' && role === 'Guide';
+    };
+    const rig = await rigOf({
+      validate: async (documents) =>
+        Object.values(documents).some(refuses) ? [error] : [],
+    });
+    await saveAna(rig, 'Ana by the CMS');
+    const devCommit = await devEdit(rig, { role: 'Guide' });
+    expect(await rig.publish()).toStrictEqual({
+      status: 422,
+      body: { error: 'invalid', errors: [error] },
+    });
+    expect(rig.pushes()).toBe(0);
+    expect(await rig.remoteHead()).toBe(devCommit);
+    // The save stays, so the person can correct it and publish again.
+    await saveAna(rig, 'Ana');
+    expect((await rig.publish()).status).toBe(200);
+  });
+
+  it('answers an editor that was open on the document 409 with the joined value, which its unsaved changes join', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Ana by the CMS');
+    const opened = await readFile(join(rig.siteFolder, ANA), 'utf8');
+    const started = JSON.parse(opened);
+    const draft = { ...started, bio: 'Unsaved' };
+    await devEdit(rig, { role: 'Guide' });
+    const sync = createSync({
+      repo: rig.repo,
+      bundles: createBundleStore(directoryBundleSource(await bundleFolder())),
+      guard: rig.guard,
+      status: rig.status,
+      trigger: () => {},
+      gate: createPublishGate({ status: rig.status }),
+    });
+    await expect(sync.syncNow()).resolves.toMatchObject({ kind: 'synced' });
+    const put = (baseRevision: string, data: unknown) =>
+      rig.put({
+        changes: [{ document: 'authors/ana-torres', baseRevision, data }],
+      });
+    const refused = await put(revisionOf(opened), draft);
+    expect(refused.status).toBe(409);
+    const revision = revisionOf(
+      await readFile(join(rig.siteFolder, ANA), 'utf8'),
+    );
+    const saved = { ...started, role: 'Guide' };
+    expect(await refused.json()).toStrictEqual({
+      error: 'conflict',
+      documents: [{ key: 'authors/ana-torres', revision, value: saved }],
+    });
+    const joined = mergeValues(started, draft, saved);
+    expect(joined.asked).toStrictEqual([]);
+    expect((await put(revision, joined.value)).status).toBe(200);
+    expect(
+      JSON.parse(await readFile(join(rig.siteFolder, ANA), 'utf8')),
+    ).toStrictEqual({ ...saved, bio: 'Unsaved' });
   });
 });
 
@@ -689,7 +824,7 @@ describe('publish when the remote moves during the push', () => {
     });
     expect(nameOf(await rig.remoteText(ANA))).toBe('Ana by the CMS');
     expect((await rig.remoteLog())[0]).toBe(
-      `cms: publish 1 documents (overwrote authors/ana-torres from ${devCommit})`,
+      `cms: publish 1 documents (overwrote name of authors/ana-torres from ${devCommit})`,
     );
   });
 
@@ -927,5 +1062,47 @@ describe('publish with a candidate build against a bare remote', () => {
       state: 'idle',
       error: null,
     });
+  });
+});
+
+describe('the backup of the saved work', () => {
+  it('follows a save, an undo, a sync and a publish', async () => {
+    const rig = await rigOf({ backup: true });
+    // The remote's backup, once it is at the tip of cms/work.
+    const followed = async (): Promise<string> => {
+      const tip = (await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim();
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await git(rig.remote, ['rev-parse', 'refs/cms/demo/work'])).trim(),
+          ).toBe(tip),
+        { timeout: 30_000, interval: 50 },
+      );
+      return tip;
+    };
+    const tips = [await followed()];
+
+    await saveAna(rig, 'Saved');
+    tips.push(await followed());
+
+    expect((await rig.undoAna()).status).toBe(200);
+    tips.push(await followed());
+
+    await saveAna(rig, 'Saved again');
+    tips.push(await followed());
+
+    await rig.dev(
+      { [KOFI]: await anaWithName(rig, 'Developer', KOFI) },
+      'dev: edit',
+    );
+    await rig.syncNow();
+    tips.push(await followed());
+
+    expect((await rig.publish()).status).toBe(200);
+    tips.push(await followed());
+
+    // Each call moved cms/work, so the backup moved each time.
+    for (const [index, tip] of tips.slice(1).entries())
+      expect(tip).not.toBe(tips[index]);
   });
 });

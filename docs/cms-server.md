@@ -63,7 +63,7 @@ cms-server/src/
 ├─ references/           the reference index behind the delete guard
 ├─ save/                 the save pipeline (stages), validation, images, warnings, the write
 ├─ media/                upload measuring (sharp), removal of hidden data (strip/), staging, the metadata cache
-├─ git/                  the git CLI wrapper, the repo lock, the repo operations, sync, push
+├─ git/                  the git CLI wrapper, the repo lock, the repo operations, sync, push, the backup of the saves
 ├─ sync/                 publish, the publish gate, the build check, the poll loop
 ├─ preview/              supervisor (the node), bundle lifecycle (builds, swap), status, preview URLs, child environment
 └─ schema/, fs/          schema helpers and atomic file writes
@@ -76,7 +76,7 @@ Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` 
 
 1. Read and validate `cms.config.ts`. An unknown key is an error.
 2. In hosted mode only: lock the data folder (`.cms/<site>/lock.db`, an exclusive SQLite transaction held until the process ends), then remove the lock files git left in the clone ([configuration](configuration.md#deployment-variables-hosted-mode)).
-3. Clone the remote into `.cms/<site>/repo/` (or reuse it), check out `cms/work`, and check that `astro` resolves from the clone (`dependencies-missing` otherwise: the config must be inside the workspace, see "How a site gets its packages" in [configuration](configuration.md)).
+3. Clone the remote into `.cms/<site>/repo/` (or reuse it), in hosted mode settle `cms/work` against [its backup](#the-backup-of-the-saved-work-hosted-mode), check out `cms/work`, and check that `astro` resolves from the clone (`dependencies-missing` otherwise: the config must be inside the workspace, see "How a site gets its packages" in [configuration](configuration.md)).
 4. Read `state.json`. If it names a bundle, check that its files are valid; a missing or invalid bundle logs a warning and asks for a build with the reason `invalid-bundle`. With no bundle at all the reason is `first-start`. A bundle that other CMS code built is built again (the upgrade check below).
 5. Start the preview node on the served bundle and wait until `GET /__preview/config` answers. `--bundle <folder>` serves a built folder instead and turns the builder off.
 6. Listen. The log line `cms started` carries both ports.
@@ -145,7 +145,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
   - Under the repo lock, it is one new commit with the request's actor as author (`CMS undo: N document(s)` or `CMS undo: all saved changes`, with an `undone <key>` line per document); history is not rewritten. A failure restores every path and answers `500 save-failed`.
   - Refused, with nothing written: while a publish runs (`409 publish-in-progress`); when a revision is not current, a named document has no saved change, or `all` leaves a changed one out (`409 conflict`); when a document that stays points at one the undo removes, or a published value that comes back points at one that is removed or stays deleted (`409 referenced-by`, not checked with `all`); and when a shared file that must keep other saved changes cannot be read (`422 unreadable`).
   - `rebuild` follows the rule of a save, and is also `true` when a deleted document comes back that the bundle does not hold.
-  - The `CMS-Overwrote` mark of an undone document is cancelled by the commit, so it does not show again when the document is saved later.
+  - The `CMS-Overwrote` mark of an undone document is cancelled by the commit, and the fields its `CMS-Asked` line names with it, so neither shows again when the document is saved later.
 - **New documents** use the collection's `newEntryFormat`, else the first extension of the loader's pattern; the path comes from the loader's `base` and the id.
 
 ### Codecs (D13)
@@ -169,23 +169,54 @@ A save never converts a format. Read-only formats (`toml`, `other`) answer `422 
 
 ## The git model
 
-Remote is the truth; on a conflict in the same document, the CMS change wins and the developer fixes it (D18).
+Remote is the truth. When both sides changed one document, the two are joined field by field; on a field both changed, the CMS change wins and the developer fixes it (D18).
 
 ```text
  origin/main ──●────●────────●  (developer pushes)
                 \             \
- cms/work        ○ save ○ save  ○' re-applied saves      ○ = local commit, never pushed
+ cms/work        ○ save ○ save  ○' re-applied saves      ○ = local commit, on no branch of the remote
                                  \
  publish                          ◆ one commit on top of origin/main, pushed
 ```
 
 - **Working copy:** `.cms/<site>/repo/`, a clone of `remote`; the local branch is `cms/work`. Git runs as the CLI through `execFile` with fixed arguments and no shell, with prompts off, credentials from the machine (SSH agent or credential helper) or, in hosted mode, from `GIT_SSH_KEY` or `GIT_TOKEN`, and no hooks.
-- **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed by itself.
+- **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed to the branch by itself (hosted mode backs it up to a ref of its own, below).
 - **Undo:** one more local commit on `cms/work` that copies files back from the merge base (see above).
 - **The changeset** is the set of documents that differ between the merge base and `cms/work`: each with its saved value (or deleted) and the base revision it was saved over. `GET /api/changes` answers it, and gives each document its current `revision` too (`null` when it is deleted).
-- **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and where upstream changed a document since its base revision the CMS value still wins and the document is recorded as **overwritten**. The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
-- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents and the commit each replaced. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
-- **A schema change by the developer** that the saved content no longer fits stops the publish at validation, with ordinary field errors to fix.
+- **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and a document that upstream changed since its base revision is [joined](#a-document-both-sides-changed). The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
+- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents, their fields in words and the commit each replaced, such as `(overwrote title and body of pages/home from <sha>)`. No trailer of the local commit reaches it. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
+- **A schema change by the developer** that the saved content no longer fits stops the publish at validation, with ordinary field errors to fix. So does a joined value that the schema refuses although each side was valid: publish validates every document after its sync, answers `422 invalid` and pushes nothing.
+
+### A document both sides changed
+
+The sync compares three values: the one at the merge base, the saved one and upstream's (`documents/join.ts`, with the join of `cms-contract` that the [editor](cms-editor.md#a-document-changed-elsewhere) uses).
+
+- A field that only upstream changed takes upstream's value, a field that only the CMS changed takes the saved one, and a field both changed takes the saved one. A list both sides changed is joined item by item only while neither added, removed or moved an item; else it is one field, as a body is.
+- The joined value is written into upstream's text, so only the lines of the CMS change differ from it. The new upstream commit is the base of the next join.
+- Dates are compared by their time: a save writes a date as text, and an unquoted date of a YAML file that nobody changed stays as upstream has it.
+- An entry of a `file()` file is joined by itself, and a JSON data file as one value.
+- A join with no field both changed leaves no mark. Else the commit gets two trailers: `CMS-Overwrote: <key> <sha>`, and `CMS-Asked: {"key":…,"fields":[…]}` with the path of each such field. The next syncs keep a field while its value still differs from upstream's, and both lines go once none is left. A position in a list becomes the whole list once either side added, removed or moved an item in it. A `CMS-Asked` line that cannot be read is ignored: the document then counts as overwritten whole.
+- A document that one side deleted is not joined: the CMS side wins whole. So it does when the base cannot be read. An upstream file that cannot be read fails the sync, and the saves stay.
+- An editor that was open on the document gets `409 conflict` with the joined value on its next save, and joins its unsaved changes with it.
+
+### The backup of the saved work (hosted mode)
+
+In hosted mode the server copies `cms/work` to `refs/cms/<site>/work` on the remote, so the saved, unpublished work does not depend on the data folder. It is not a branch. `<site>` keeps two sites, or two installs with different site names, in one repository apart. **Anyone who can read the repository can read that ref**, so it can hold content that is not published yet. Outside hosted mode nothing of this runs.
+
+- **When:** after each call that held the repo lock (a save, an undo, a sync, a publish), if the tip of `cms/work` is not the one backed up. The push runs behind the call with no repo lock, so it neither delays nor fails it. One push runs at a time; a change during it gives one more push after it. A failed push is tried again after 30 s, doubling to 5 min, and at once after the next save. A stop waits up to 5 s for a running push.
+- **Never over someone else's work:** the push names the commit the remote is expected to hold (`--force-with-lease`). When the remote holds another one that this server did not send, another writer uses the same site name: the server logs an error and backs up no more until it starts again. A ref that is gone from the remote holds nothing to overwrite, so the server logs a warning and makes it again.
+- **Status:** `GET /api/status` carries `backup: { state, since }`: `ok`, `pending` (a push is owed or running) or `failed`, and when that state began. Outside hosted mode there is no field.
+- **At start,** the fetch brings the backup too:
+
+| The clone has | The backup on the remote | What the start does |
+| --- | --- | --- |
+| no `cms/work` | exists | `cms/work` starts from it, and the log says so |
+| no `cms/work` | none | `cms/work` starts from the site's branch |
+| `cms/work` | none, or a commit the clone already had | keeps the clone's, and backs it up |
+| `cms/work`, all of it backed up, published, or in the backup | a commit the clone did not have | takes the backup: the data folder is older, for example restored from a snapshot |
+| `cms/work` with saves that are in none of those | a commit the clone did not have | keeps both: the backup first under `refs/cms/<site>/kept-<short id>`, then the clone's as the backup; logged as an error |
+
+Nothing reads or deletes a `kept-` ref: a developer looks at it and deletes it by hand. If a publish reaches the branch but the backup after it does not, and the data folder is lost before a retry, the restored work holds changes that are already published; the sync re-applies them, so they show as saved changes or as nothing.
 
 ## Publish
 
@@ -304,7 +335,7 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `GET /api/media/usage` | Which documents name each image. No parameters. `{ images: [{ file, usedBy: [{ document, path }] }], unread: [{ document, reason }], complete }`; see [Image usage](#image-usage). With the bundle and the working copy | 200, 500, 503 |
 | `GET /media/staging/<file>` | A staged image, immutable and cacheable, readable cross-origin | 200, plain-text 404 |
 | `GET /api/preview-url?path=` | `{ url, origin }`: the iframe URL with a fresh token (60 s). The current build's `base` is put before a path that lacks it; the editor adds it itself to the site's own pages, so this serves a typed address. The first call of a session warms the node, and a call that comes again within the node's idle time less a minute (`renderIsolation.idleMinutes`) does not, unless the status has seen a change of the node (leaving ready, coming back, another bundle) since the last warm-up. Only for a page served on the host of `origins.cms` | 200, 400 `invalid-path`, 403 `cross-origin` (with `cmsOrigin`, the address to open) |
-| `GET /api/status` | `{ bundle, builder, build, node, lastSync, syncError, renamed, changesetSize, overwrittenSize, publish, renderMode, renderSpares, errors }`. `renderMode` is `fresh`, `shared` or `auto (checking)`: the mode the preview node last answered in (the `x-avc-render-mode` header of its warm and validate answers), or the configured one until it has answered (`auto (checking)` under `auto`). While the node has not decided under `auto`, the CMS warms the node every 2 s to read its mode, for at most 70 s; then it stops and logs a warning, and the status stays `auto (checking)`. Under `auto`, a node that is not ready, or runs another bundle than the one that gave the last answer, shows `auto (checking)` until it answers again. When the status sees the node leave ready, come back, or change bundle, the node is warmed again and the mode poll restarts, with no preview request needed: the status reads of an open editor drive it. Those reads only start the mode poll: an open editor's status reads warm the preview node every 2 s until it decides, for at most 70 s, after the node changes (a new bundle or a restart), which starts a render session. It happens only while the editor is open, and never under a configured `shared` or `fresh` mode. An answer of the node with no mode header (a save checked while the node was still deciding can come back that way) keeps a decided mode from the same node and bundle; from another bundle, or after the node left ready, it shows `auto (checking)`. A `fresh` from a failed check is for its node session: the status keeps it until the next preview request after that session's idle time, when the warm-up is due again and the status clears. After an idle session the status may therefore show the last session's mode until the next preview opens: that request makes the due warm, which clears it. Read every 5 s while idle and every second while a publish, build or node change runs | 200 |
+| `GET /api/status` | `{ bundle, builder, build, node, lastSync, syncError, renamed, changesetSize, overwrittenSize, publish, backup?, renderMode, renderSpares, errors }`. `backup` is only in hosted mode ([the backup](#the-backup-of-the-saved-work-hosted-mode)). `renderMode` is `fresh`, `shared` or `auto (checking)`: the mode the preview node last answered in (the `x-avc-render-mode` header of its warm and validate answers), or the configured one until it has answered (`auto (checking)` under `auto`). While the node has not decided under `auto`, the CMS warms the node every 2 s to read its mode, for at most 70 s; then it stops and logs a warning, and the status stays `auto (checking)`. Under `auto`, a node that is not ready, or runs another bundle than the one that gave the last answer, shows `auto (checking)` until it answers again. When the status sees the node leave ready, come back, or change bundle, the node is warmed again and the mode poll restarts, with no preview request needed: the status reads of an open editor drive it. Those reads only start the mode poll: an open editor's status reads warm the preview node every 2 s until it decides, for at most 70 s, after the node changes (a new bundle or a restart), which starts a render session. It happens only while the editor is open, and never under a configured `shared` or `fresh` mode. An answer of the node with no mode header (a save checked while the node was still deciding can come back that way) keeps a decided mode from the same node and bundle; from another bundle, or after the node left ready, it shows `auto (checking)`. A `fresh` from a failed check is for its node session: the status keeps it until the next preview request after that session's idle time, when the warm-up is due again and the status clears. After an idle session the status may therefore show the last session's mode until the next preview opens: that request makes the due warm, which clears it. Read every 5 s while idle and every second while a publish, build or node change runs | 200 |
 | `GET /api/site` | The site's name, the preview origin, `renderIsolation` (`{ mode, spares, idleMinutes }`, as the site config sets it, default `auto`, 2 spares, 15 idle minutes), the versions (`avc`, `protocol`, `astro`, `node`) and `reloadPaths` (the pages the site config marks to reload, read once at start, and those the current bundle's settings file adds). Needs no bundle; no `ui` hints | 200 |
 | `GET /api/diagnostics` | The problem report: the site, the versions, the OS, the remote without its user, password or query (a remote whose form does not make that certain is hidden, and so are the error lines that can quote git), the bundle's identity, the builder, build, sync and publish state, the render isolation (`renderIsolation`, the configured one, and `renderMode` and `renderSpares`, as the preview last answered), and the status errors (the build's error as its first line). No content, no secrets; every path is relative to the site | 200 |
 | `POST /api/publish` | A publish (see above); its squash commit's author is the request's actor | 200, 409, 422, 424, 500, 502, 503 |

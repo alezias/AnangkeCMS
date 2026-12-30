@@ -536,6 +536,25 @@ describe('answer schemas refuse what the routes never send', () => {
     ).toBe(false);
   });
 
+  it.each(['ok', 'pending', 'failed'])(
+    'takes the backup state %s, and drops none of it',
+    (state) => {
+      const backup = { state, since: '2030-01-01T00:00:00.000Z' };
+      expect(
+        statusAnswerSchema.parse({ ...statusBody(), backup }).backup,
+      ).toStrictEqual(backup);
+    },
+  );
+
+  it.each([
+    { state: 'lost', since: '2030-01-01T00:00:00.000Z' },
+    { state: 'ok' },
+  ])('refuses the backup %o', (backup) => {
+    expect(
+      statusAnswerSchema.safeParse({ ...statusBody(), backup }).success,
+    ).toBe(false);
+  });
+
   // The upstream build failure names the commit that does not build, and its first error.
   it('takes an upstream build failure with its sha and first error', () => {
     const failure = { sha: 'a1b2c3d', firstError: 'src/x.astro: boom' };

@@ -2,7 +2,8 @@
 // start, before the server listens. It clones the repo when it is missing, checks `origin` against the config,
 // sets the commit identity, fetches, and creates `cms/work` when it is missing. Then it discards whatever an
 // unfinished save left in the working copy. It never resets `cms/work` to the remote, because that branch
-// holds the saves. For a caller that alone uses the clone, it first removes the lock files a crash left.
+// holds the saves. For a caller that alone uses the clone, it first removes the lock files a crash left. For one
+// that backs the saves up, it first settles `cms/work` against the remote's backup (restore.ts).
 import { mkdir, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import type { CmsConfig } from '../config/schema.ts';
@@ -22,6 +23,12 @@ import {
   redact,
   runGit,
 } from './exec.ts';
+import {
+  backupFetchOptions,
+  ownTips,
+  type RemoteBackup,
+  restoreWork,
+} from './restore.ts';
 
 /** The branch that holds the saves. Only the CMS writes it. */
 export const WORK = 'cms/work';
@@ -76,6 +83,8 @@ export interface EnsureRepoOptions {
   signIn?: CredentialVariable;
   /** Removes git's lock files before the first git call. Only when no other process uses the clone. */
   removeLeftoverLocks?: boolean;
+  /** Fetches the backup of the saved work too, and settles `cms/work` against it. */
+  backup?: boolean;
 }
 
 /** Where the clone is, the site folder inside it, and whether this start discarded an unfinished save. */
@@ -83,6 +92,8 @@ export interface RepoState {
   repoDir: string;
   siteFolder: string;
   recovered: boolean;
+  /** What the start found of the backup. Only with `backup`. */
+  backup?: RemoteBackup;
 }
 
 /** A git identity: the name and the email of `git.author`. The actor of a request is one (the actor seam). */
@@ -116,11 +127,12 @@ export async function ensureRepo({
   log = logger,
   signIn,
   removeLeftoverLocks = false,
+  backup = false,
 }: EnsureRepoOptions): Promise<RepoState> {
   const repoDir = join(cmsDir, config.site, 'repo');
   try {
     if (removeLeftoverLocks) await removeLocks(repoDir, log);
-    return await syncRepo(config, cmsDir, exec, log);
+    return await syncRepo(config, cmsDir, exec, log, backup);
   } catch (error: unknown) {
     if (!(error instanceof GitError)) throw error;
     const failure = repoErrorOf(error, config.remote, signIn);
@@ -187,6 +199,7 @@ async function syncRepo(
   cmsDir: string,
   exec: ExecFn,
   log: Logger,
+  backup: boolean,
 ): Promise<RepoState> {
   const { site, remote, branch, siteDir } = config;
   const identity = identityOf(config.git.author);
@@ -221,7 +234,9 @@ async function syncRepo(
     );
   }
   await setConfig(git, identity, hooksDir, join(repoDir, '.git', 'config'));
-  await git(['fetch', 'origin']);
+  // Read before the fetch, which brings the backup's commits in.
+  const known = backup ? await ownTips(git, WORK_REF) : undefined;
+  await git([...(backup ? backupFetchOptions(site) : []), 'fetch', 'origin']);
   // Before the checkout, because `checkout --force` throws the changes away. Read before any ref moves below.
   const dirty = pathsOf(
     await git([
@@ -235,6 +250,14 @@ async function syncRepo(
   // An unfinished re-apply is finished before cms/work is looked at. It moves refs only; the checkout below
   // makes the working copy match.
   await finishReapply(git, log);
+  const found =
+    known &&
+    (await restoreWork(git, {
+      known,
+      workRef: WORK_REF,
+      upstream: `refs/remotes/origin/${branch}`,
+      log,
+    }));
   if (!(await refExists(git, WORK_REF)))
     await git(['branch', WORK, `origin/${branch}`]);
   await git(['checkout', '--force', WORK]);
@@ -249,6 +272,7 @@ async function syncRepo(
     repoDir,
     siteFolder: join(repoDir, siteDir),
     recovered: dirty.length > 0,
+    ...(found && { backup: found }),
   };
 }
 

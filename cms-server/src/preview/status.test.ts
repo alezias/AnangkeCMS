@@ -212,6 +212,43 @@ describe('the changeset size, counted once until an event', () => {
   });
 });
 
+describe('the backup field', () => {
+  const options = {
+    builder: 'on' as const,
+    renderMode: () => 'shared' as const,
+    renderSpares: () => null,
+    node: () => ({
+      state: 'ready' as const,
+      port: 4520,
+      bundleId: null,
+      launches: 1,
+      failures: 0,
+      error: null,
+    }),
+    changedPaths: async () => [],
+    overwrittenSince: async () => new Map<string, string>(),
+  };
+
+  it('is what the backup says at each read', async () => {
+    let state: 'ok' | 'failed' = 'ok';
+    const since = '2030-01-01T00:00:00.000Z';
+    const status = createStatus({
+      ...options,
+      backup: () => ({ state, since }),
+    });
+    expect((await status.snapshot()).backup).toEqual({ state: 'ok', since });
+    state = 'failed';
+    expect((await status.snapshot()).backup).toEqual({
+      state: 'failed',
+      since,
+    });
+  });
+
+  it('is left out where there is no backup', async () => {
+    expect(await createStatus(options).snapshot()).not.toHaveProperty('backup');
+  });
+});
+
 describe('the setters', () => {
   it('each setter shows in the next snapshot', async () => {
     const status = createStatus(optionsOf());
