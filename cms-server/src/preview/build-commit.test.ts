@@ -16,6 +16,7 @@ import {
   type WorktreeLock,
 } from './build-commit.ts';
 import type { BuildJob } from './build-runner.ts';
+import type { SiteUser } from './site-user.ts';
 
 const SITE = 'demo';
 const SITE_DIR = 'site';
@@ -93,7 +94,7 @@ afterEach(async () => {
 });
 
 // The worktree repo of the tests. Every lock and worktree call is recorded in `events`. `addError` makes the
-// worktree fail to be added, and `removeError` makes its removal fail.
+// worktree fail to be added, and `removeError` makes git fail to forget it.
 function fakeRepo(addError?: Error, removeError?: Error): WorktreeLock {
   return {
     async locked(holder, work) {
@@ -107,8 +108,8 @@ function fakeRepo(addError?: Error, removeError?: Error): WorktreeLock {
           await mkdir(path.join(worktree, SITE_DIR), { recursive: true });
           return worktree;
         },
-        async worktreeRemove(name) {
-          events.push(`remove ${name}`);
+        async worktreePrune() {
+          events.push('prune');
           if (removeError !== undefined) throw removeError;
         },
       });
@@ -237,7 +238,7 @@ describe('the stop of a builder', () => {
         gate.then(() =>
           work({
             worktreeAdd: async () => path.join(cmsDir, 'worktree'),
-            worktreeRemove: async () => undefined,
+            worktreePrune: async () => undefined,
           }),
         ),
     };
@@ -287,7 +288,7 @@ describe('createBuilder', () => {
       'lock build b1',
       'add c1 build-b1',
       'lock build b1',
-      'remove build-b1',
+      'prune',
     ]);
     expect(kills).toEqual([]);
   });
@@ -407,7 +408,7 @@ describe('createBuilder', () => {
     });
     expect(existsSync(bundleDir('b1'))).toBe(false);
     expect(existsSync(`${bundleDir('b1')}-regions`)).toBe(false);
-    expect(events).toContain('remove build-b1');
+    expect(events).toContain('prune');
   });
 
   it.each([
@@ -700,8 +701,8 @@ ${late}
     const asked: string[] = [];
     await builderWith({
       spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
-      missingPackages: async (siteFolder) => {
-        asked.push(siteFolder);
+      missingPackages: async (worktree, siteDir) => {
+        asked.push(path.join(worktree, siteDir));
         return ['escape-goat', '@types/x'];
       },
     })(JOB);
@@ -767,7 +768,7 @@ ${late}
       'lock build b1',
       'add c1 build-b1',
       'lock build b1',
-      'remove build-b1',
+      'prune',
     ]);
   });
 
@@ -788,7 +789,7 @@ ${late}
     );
   });
 
-  it('deletes a worktree that git cannot remove, logs why, and the build result stands', async () => {
+  it('deletes a worktree that git cannot forget, logs why, and the build result stands', async () => {
     const folder = worktreeSite();
     await mkdir(folder, { recursive: true });
     await writeFile(path.join(folder, 'index.html'), '<h1>built</h1>\n');
@@ -806,7 +807,6 @@ ${late}
       fields: {
         worktree: 'build-b1',
         error: 'locked by another process',
-        stderr: '',
       },
     });
   });
@@ -964,8 +964,8 @@ ${late}
     await writeFile(
       script,
       [
-        "import { writeFileSync } from 'node:fs';",
-        'writeFileSync(process.argv[2], process.cwd());',
+        "import { realpathSync, writeFileSync } from 'node:fs';",
+        'writeFileSync(process.argv[2], realpathSync(process.cwd()));',
         '',
       ].join('\n'),
     );
@@ -981,8 +981,8 @@ ${late}
       log: recordingLog(),
       timeoutMs: 20_000,
     })(JOB);
-    expect(realpathSync(await readFile(cwdFile, 'utf8'))).toBe(
-      realpathSync(worktreeSite()),
+    expect(await readFile(cwdFile, 'utf8')).toBe(
+      path.join(realpathSync(root), path.relative(root, worktreeSite())),
     );
   });
 
@@ -1126,34 +1126,21 @@ ${late}
     });
   });
 
-  it('does not log a second warning when git cannot remove a worktree whose folder is already gone', async () => {
-    await builderWith({
-      repo: fakeRepo(undefined, new Error('locked by another process')),
-    })(JOB);
-    expect(logged.map((call) => call.message)).toEqual([
-      'Could not remove the build worktree',
-      'Build finished',
-    ]);
-  });
-
-  it('logs when the folder of a worktree cannot be deleted either, and the build result stands', async () => {
+  it('logs when the folder of a worktree cannot be deleted, leaves its record to git, and the build result stands', async () => {
     // A path with a null byte makes fs.rm reject, on every platform.
+    const prune = vi.fn(async () => undefined);
     const repo: WorktreeLock = {
       locked: (_holder, work) =>
-        work({
-          worktreeAdd: async () => 'bad\0folder',
-          worktreeRemove: async () => {
-            throw new Error('locked by another process');
-          },
-        }),
+        work({ worktreeAdd: async () => 'bad\0folder', worktreePrune: prune }),
     };
     expect(await builderWith({ repo })(JOB)).toMatchObject({ ok: true });
-    expect(logged[1]).toMatchObject({
+    expect(logged[0]).toMatchObject({
       level: 'warn',
-      message: 'Could not delete the build worktree folder',
+      message: 'Could not remove the build worktree',
       fields: { worktree: 'build-b1' },
     });
-    expect(String(logged[1]?.fields?.error)).toContain('null bytes');
+    expect(String(logged[0]?.fields?.error)).toContain('null bytes');
+    expect(prune).not.toHaveBeenCalled();
   });
 
   it('logs when the old bundles cannot be collected, and the build result stands', async () => {
@@ -1289,4 +1276,97 @@ describe('signalProcessGroup', () => {
     },
     15_000,
   );
+});
+
+describe('a build with a user of its own', () => {
+  // Records every call in `events`, and deletes for real. `stopped` is what each look for leftovers answers.
+  function fakeSiteUser(stopped = true): SiteUser {
+    const nameOf = (folder: string) =>
+      path.relative(path.join(cmsDir, SITE), folder).replaceAll('\\', '/');
+    return {
+      command: (command, args) => ({
+        command: 'as-site',
+        args: [command, ...args],
+      }),
+      closeState: () => Promise.reject(new Error('a build closes nothing')),
+      makeFolder: async (folder) => {
+        events.push(`make ${nameOf(folder)}`);
+        await mkdir(folder);
+      },
+      lendFolder: async (folder) => {
+        events.push(`lend ${nameOf(folder)}`);
+      },
+      deleteFolder: async (folder) => {
+        events.push(`delete ${nameOf(folder)}`);
+        await rm(folder, { recursive: true, force: true });
+      },
+      stopLeftovers: async (nodePid) => {
+        events.push(`stop all but ${nodePid()}`);
+        return stopped;
+      },
+    };
+  }
+
+  it('gets only its own folders, and is stopped before the server deletes what it left', async () => {
+    const build = builderWith({ siteUser: fakeSiteUser(), nodePid: () => 77 });
+    expect(await build(JOB)).toMatchObject({ ok: true });
+    expect(spawned[0]?.command).toBe('as-site');
+    expect(spawned[0]?.args.slice(0, 2)).toStrictEqual([
+      process.execPath,
+      buildScript,
+    ]);
+    expect(events.slice(0, 9)).toStrictEqual([
+      'make bundles/b1',
+      'make bundles/b1-regions',
+      'lock build b1',
+      'add c1 build-b1',
+      'lend worktrees/build-b1',
+      'stop all but 77',
+      'delete worktrees/build-b1',
+      'lock build b1',
+      'prune',
+    ]);
+  });
+
+  it('looks for missing packages only when nothing of the build runs any more', async () => {
+    await builderWith({
+      siteUser: fakeSiteUser(),
+      spawn: fakeSpawn({ code: 1, signal: null, output: '' }),
+      missingPackages: async () => {
+        events.push('missing packages');
+        return [];
+      },
+    })(JOB);
+    expect(events.slice(5, 8)).toStrictEqual([
+      'stop all but undefined',
+      'missing packages',
+      'delete worktrees/build-b1',
+    ]);
+    expect(events.slice(-2)).toStrictEqual([
+      'delete bundles/b1',
+      'delete bundles/b1-regions',
+    ]);
+  });
+
+  it('is stopped with all it started at the timeout, when it left its process group', async () => {
+    await builderWith({
+      siteUser: fakeSiteUser(),
+      spawn: fakeSpawn('never'),
+      timeoutMs: 20,
+    })(JOB);
+    // Once with the kill, so that its output closes, and once after its end.
+    expect(
+      events.filter((event) => event === 'stop all but undefined'),
+    ).toHaveLength(2);
+  });
+
+  it('says when a process it left would not stop, and the build result stands', async () => {
+    const build = builderWith({ siteUser: fakeSiteUser(false) });
+    expect(await build(JOB)).toMatchObject({ ok: true });
+    expect(logged[0]).toStrictEqual({
+      level: 'warn',
+      message: 'Some processes that a build left could not be stopped',
+      fields: undefined,
+    });
+  });
 });

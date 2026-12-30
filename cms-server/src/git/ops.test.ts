@@ -931,8 +931,11 @@ describe('openRepo: worktrees', () => {
       'HEAD\n',
     );
     expect(await worktreeRecords(fixture)).toBe(2);
-    await repo.locked('sync', (tx) => tx.worktreeRemove('preview'));
-    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    await repo.locked('sync', (tx) => tx.worktreePrune());
+    // The folder is still there, so git keeps it.
+    expect(await worktreeRecords(fixture)).toBe(2);
+    await rm(path, { recursive: true });
+    await repo.locked('sync', (tx) => tx.worktreePrune());
     expect(await worktreeRecords(fixture)).toBe(1);
   });
 
@@ -993,17 +996,6 @@ describe('openRepo: worktrees', () => {
         tx.worktreeAdd('origin/main', dir),
       ),
     ).rejects.toMatchObject(expected);
-  });
-
-  it('refuses to remove a folder outside the worktrees folder', async () => {
-    const fixture = await fixtureIn(await newRoot(), 'site');
-    await expect(
-      repoOf(fixture).locked('sync', (tx) => tx.worktreeRemove('../repo')),
-    ).rejects.toMatchObject({
-      name: 'GitError',
-      kind: 'invalid-argument',
-      message: 'invalid path: "../repo"',
-    });
   });
 
   it('refuses a ref that starts with a dash, and makes no folder', async () => {
@@ -2489,7 +2481,7 @@ describe('openRepo: every git call runs in the clone', () => {
     await save(repo, ['notes/a.md'], 'save a');
     await repo.locked('worktree', async (tx) => {
       await tx.worktreeAdd(WORK, 'wt');
-      await tx.worktreeRemove('wt');
+      await tx.worktreePrune();
     });
     await repo.changedPaths();
     await repo.showAt(WORK, 'notes/a.md');

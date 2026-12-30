@@ -15,6 +15,8 @@ export interface AtomicWriteDeps {
   wait?: (ms: number) => Promise<void>;
   attempts?: number;
   delayMs?: number;
+  /** The rights of the file. Default: what the system gives a new file. */
+  mode?: number;
 }
 
 /** The `code` of a Node system error (`ENOENT`, `EPERM`, ...), or undefined for anything else. */
@@ -40,10 +42,11 @@ export async function writeFileAtomic(
     wait = sleep,
     attempts = RENAME_ATTEMPTS,
     delayMs = RENAME_DELAY_MS,
+    mode,
   } = deps;
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(temp, data);
+    await fs.writeFile(temp, data, mode === undefined ? {} : { mode });
     for (let attempt = 1; ; attempt += 1) {
       try {
         await rename(temp, file);

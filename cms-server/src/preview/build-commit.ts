@@ -4,9 +4,9 @@
 // are collected. The repo lock is held only while the worktree is added and removed, never during the build, so a
 // save or a sync does not wait for the minutes a build takes.
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { GitError, redact } from '../git/exec.ts';
+import { redact } from '../git/exec.ts';
 import type { RepoTx } from '../git/ops.ts';
 import { type Logger, logger } from '../log.ts';
 import type {
@@ -17,12 +17,13 @@ import type {
 } from './build-runner.ts';
 import { collectBundles, removeBundle } from './bundles.ts';
 import { childEnvironment } from './child-env.ts';
+import { deleteAsServer, type SiteUser } from './site-user.ts';
 
 /** The part of `Repo` that adds and removes worktrees. `Repo.locked` has this shape. */
 export interface WorktreeLock {
   locked<T>(
     holder: string,
-    work: (tx: Pick<RepoTx, 'worktreeAdd' | 'worktreeRemove'>) => Promise<T>,
+    work: (tx: Pick<RepoTx, 'worktreeAdd' | 'worktreePrune'>) => Promise<T>,
   ): Promise<T>;
 }
 
@@ -84,7 +85,14 @@ export interface BuildCommitOptions {
    * The packages the site folder's package.json names and no node_modules holds. Given where packages arrive with a
    * deploy (hosted mode): a failed build then names them. Default: the failed build says nothing about packages.
    */
-  readonly missingPackages?: (siteFolder: string) => Promise<readonly string[]>;
+  readonly missingPackages?: (
+    worktree: string,
+    siteDir: string,
+  ) => Promise<readonly string[]>;
+  /** The user a build runs as. Default: the server's. */
+  readonly siteUser?: SiteUser | undefined;
+  /** The process of the preview node, which runs as the same user and is left alone when a build ends. */
+  readonly nodePid?: () => number | undefined;
   readonly log?: Logger;
 }
 
@@ -124,6 +132,9 @@ export function createBuilder(options: BuildCommitOptions): Builder {
   const platform = options.platform ?? process.platform;
   const signalGroup = options.signalGroup ?? signalProcessGroup;
   const keptBundles = options.keptBundles ?? (() => new Set<string>());
+  const { siteUser } = options;
+  const nodePid = options.nodePid ?? (() => undefined);
+  const deleteFolder = siteUser?.deleteFolder ?? deleteAsServer;
   const log = options.log ?? logger;
 
   // The build child that is running now, or undefined. Set once it is spawned, cleared once it has exited.
@@ -146,6 +157,16 @@ export function createBuilder(options: BuildCommitOptions): Builder {
         }).exited;
     }
     child.kill('SIGKILL');
+    // One that left the group can hold the build's output open, and the build would never be seen to end.
+    await stopLeftovers();
+  }
+
+  // Stops what a build started and left behind, before the server reads or deletes what the build wrote. Only another
+  // user's processes can be told from the server's own.
+  async function stopLeftovers(): Promise<void> {
+    if (siteUser === undefined || (await siteUser.stopLeftovers(nodePid)))
+      return;
+    log.warn('Some processes that a build left could not be stopped');
   }
 
   // Kills the build in flight, if there is one, through killBuild, as a timeout does. Resolves once the kill is sent.
@@ -155,8 +176,8 @@ export function createBuilder(options: BuildCommitOptions): Builder {
   }
 
   // Says which of the site's packages are absent, while the worktree that names them is still there.
-  async function reportMissingPackages(siteFolder: string): Promise<void> {
-    const packages = (await options.missingPackages?.(siteFolder)) ?? [];
+  async function reportMissingPackages(worktree: string): Promise<void> {
+    const packages = (await options.missingPackages?.(worktree, siteDir)) ?? [];
     if (packages.length === 0) return;
     log.warn(
       "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
@@ -185,7 +206,11 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     ];
     // The build runs in the site's folder: a site's own config reads files by a relative path (AstroWind reads
     // `src/config.yaml` that way), as it does under `astro build` run from that folder.
-    const child = spawnBuild(process.execPath, args, {
+    const call = siteUser?.command(process.execPath, args) ?? {
+      command: process.execPath,
+      args,
+    };
+    const child = spawnBuild(call.command, call.args, {
       cwd: siteFolder,
       env: childEnvironment(parentEnv, 'build'),
     });
@@ -199,6 +224,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     if (first === 'timeout') await killBuild(child);
     const exit = await child.exited;
     running = undefined;
+    await stopLeftovers();
     if (first === 'timeout') {
       return failure(exit.output, {
         file: null,
@@ -208,7 +234,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     if (exit.code === 0)
       return { ok: true, output: exit.output, firstError: null };
     // A build that stop() killed failed for no fault of the site.
-    if (!stopping) await reportMissingPackages(siteFolder);
+    if (!stopping) await reportMissingPackages(worktree);
     return failure(
       exit.output,
       firstErrorOf(exit.output, siteFolder) ?? {
@@ -218,7 +244,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     );
   }
 
-  // Adds the worktree of `commit` under the lock, runs `work` in it, and removes it under the lock even when `work` throws.
+  // Adds the worktree of `commit` under the lock, runs `work` in it, and removes it even when `work` throws.
   async function inWorktree<T>(
     commit: string,
     bundleId: string,
@@ -230,55 +256,56 @@ export function createBuilder(options: BuildCommitOptions): Builder {
       tx.worktreeAdd(commit, name),
     );
     try {
+      await siteUser?.lendFolder(worktree);
       return await work(worktree);
     } finally {
       await removeWorktree(holder, name, worktree);
     }
   }
 
-  // Git removes the worktree under the lock. When it cannot, the folder is deleted here, because Node handles the long
-  // paths that Windows git refuses (astro's cache sits inside the worktree). Git's record of the folder is pruned at the
-  // next start, in ensureRepo.
+  // The folder is deleted without git: the site's code could write in it, and git would take its config, and a command
+  // with it, from where the `.git` file there points. Then git forgets the worktree, under the lock. A record that
+  // stays is pruned after the next build or at the next start.
   async function removeWorktree(
     holder: string,
     name: string,
     folder: string,
   ): Promise<void> {
-    await repo
-      .locked(holder, (tx) => tx.worktreeRemove(name))
-      .catch(async (error: unknown) => {
-        log.warn('Could not remove the build worktree', {
-          worktree: name,
-          error: messageOf(error),
-          stderr: error instanceof GitError ? error.stderr : '',
-        });
-        await rm(folder, { recursive: true, force: true }).catch(
-          (rmError: unknown) => {
-            log.warn('Could not delete the build worktree folder', {
-              worktree: name,
-              error: messageOf(rmError),
-            });
-          },
-        );
+    try {
+      await deleteFolder(folder);
+      await repo.locked(holder, (tx) => tx.worktreePrune());
+    } catch (error: unknown) {
+      log.warn('Could not remove the build worktree', {
+        worktree: name,
+        error: messageOf(error),
       });
+    }
+  }
+
+  // The site's user can make nothing beside the other bundles, so both folders of a build are there before it.
+  async function makeBundleFolders(dir: string): Promise<void> {
+    for (const folder of [dir, `${dir}-regions`])
+      await siteUser?.makeFolder(folder);
   }
 
   async function build(job: BuildJob): Promise<BuildResult> {
     const { commit, bundleId } = job;
     const dir = path.join(bundlesDir, bundleId);
-    await mkdir(bundlesDir, { recursive: true });
-    // A failure before or around the child (the worktree, the spawn) is a failed build with its message.
-    const outcome = await inWorktree(commit, bundleId, (worktree) =>
-      runChild(worktree, job),
-    ).catch(
-      (error: unknown): Outcome =>
-        failure(messageOf(error), { file: null, message: messageOf(error) }),
-    );
-    if (!outcome.ok) await removeBundle(bundlesDir, bundleId);
-    await mkdir(logsDir, { recursive: true });
+    await mkdir(bundlesDir, { recursive: true, mode: 0o755 });
+    // A failure before or around the child (the folders, the worktree, the spawn) is a failed build with its message.
+    const outcome = await makeBundleFolders(dir)
+      .then(() =>
+        inWorktree(commit, bundleId, (worktree) => runChild(worktree, job)),
+      )
+      .catch(
+        (error: unknown): Outcome =>
+          failure(messageOf(error), { file: null, message: messageOf(error) }),
+      );
+    if (!outcome.ok) await removeBundle(bundlesDir, bundleId, deleteFolder);
+    await mkdir(logsDir, { recursive: true, mode: 0o700 });
     await writeFile(path.join(logsDir, `${bundleId}.log`), logOf(job, outcome));
     try {
-      await collectBundles(bundlesDir, keptBundles(), { log });
+      await collectBundles(bundlesDir, keptBundles(), { log, deleteFolder });
     } catch (error: unknown) {
       log.warn('Could not collect the old bundles', {
         bundleId,

@@ -39,6 +39,7 @@ import {
   checkSiteFixedCollections,
   checkSitePackages,
   checkSiteSettings,
+  checkSiteUser,
   checkSiteVisibility,
   DEFAULT_PORTS,
   type DoctorEffects,
@@ -1169,6 +1170,37 @@ describe('the line of a failed remote', () => {
   });
 });
 
+describe('checkSiteUser', () => {
+  const NAME = "the site's code runs as its own user";
+  const NONE = 'CapAmb:\t0000000000000000\n';
+  const THREE = 'CapAmb:\t00000000000000e0\n';
+
+  it('says nothing where no second user is named, and reads no process', () => {
+    const statuses = vi.fn(() => [THREE]);
+    expect(checkSiteUser({}, statuses)).toEqual([]);
+    expect(checkSiteUser({ CMS_SITE_USER: '' }, statuses)).toEqual([]);
+    expect(statuses).not.toHaveBeenCalled();
+  });
+
+  it('passes when this process or a running server may switch to it', () => {
+    expect(
+      checkSiteUser({ CMS_SITE_USER: 'site' }, () => [NONE, THREE]),
+    ).toEqual([[NAME, { level: 'ok' }]]);
+  });
+
+  it('warns when none may', () => {
+    expect(checkSiteUser({ CMS_SITE_USER: 'site' }, () => [NONE, ''])).toEqual([
+      [
+        NAME,
+        {
+          level: 'warn',
+          fix: 'it runs as the user of the server, so it can read the git credential and the saved secrets. Start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
+        },
+      ],
+    ]);
+  });
+});
+
 describe('checkDeployment', () => {
   it('says nothing on a machine that sets no deployment variable', () => {
     expect(checkDeployment({ hosted: false, ignored: [] })).toEqual([]);
@@ -1247,6 +1279,7 @@ describe('main', () => {
       resolveHost: vi.fn(() => Promise.resolve(['127.0.0.1'])),
       isPortFree: vi.fn(() => Promise.resolve(true)),
       checkDataDir: vi.fn(() => 'ok' as const),
+      serverStatuses: vi.fn(() => []),
       ...given,
     };
     const printed: string[] = [];
@@ -1318,6 +1351,35 @@ describe('main', () => {
     expect(lines).toContain('ok   site name');
     expect(effects.resolveHost).not.toHaveBeenCalled();
     expect(isPortFree.mock.calls).toEqual([[8080], [4401]]);
+  });
+
+  it("says whether the site's code runs as its own user, only in hosted mode in the image", async () => {
+    const env = { ...HOSTED_URLS, CMS_SITE_USER: 'site' };
+    const inImage = await doctor(FILE, {
+      env,
+      serverStatuses: () => ['CapAmb:\t00000000000000e0\n'],
+    });
+    expect(inImage.lines).toContain(
+      "ok   the site's code runs as its own user",
+    );
+    const elsewhere = await doctor(FILE, { env: HOSTED_URLS });
+    const local = await doctor(FILE, { env: { CMS_SITE_USER: 'site' } });
+    for (const { lines } of [elsewhere, local])
+      expect(lines.join('\n')).not.toContain('its own user');
+  });
+
+  it('fails on a password in the remote of the config file in hosted mode only', async () => {
+    const line =
+      'FAIL deployment: remote must have no password in its address: set GIT_TOKEN instead';
+    expect((await doctor(FILE, { env: HOSTED_URLS })).lines).toContain(line);
+    expect((await doctor(FILE, {})).lines).not.toContain(line);
+    const refused = await doctor(FILE, {
+      env: { ...HOSTED_URLS, SITE_REPO: 'https://u:hunter3@example.com/r' },
+    });
+    expect(refused.lines).toContain(
+      'FAIL deployment: SITE_REPO must have no password in its address: set GIT_TOKEN instead',
+    );
+    expect(refused.lines).not.toContain(line);
   });
 
   it('prints each problem, skips what needs a good DATA_DIR, and prints no credentials', async () => {

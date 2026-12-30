@@ -41,9 +41,28 @@ docker run -d \
 
 - **The volume goes at `/app/data`** (`DATA_DIR`). It holds the clone, the unpublished work and the secrets. With no volume there, the start stops: the image does not make the folder, so that work is never kept in a container that the next deploy replaces.
 - One container per volume. A second one waits up to 10 s for the first to stop, then ends with exit code 1 ([one server per data folder](configuration.md#deployment-variables-hosted-mode)).
-- The volume may be owned by root. The start gives it to the `node` user and drops to that user.
+- The volume may be owned by root. The start gives it to the `node` user and drops to that user. Do not set `--user`: see [the two users](#the-two-users).
 - The [deployment variables](configuration.md#deployment-variables-hosted-mode) set the rest. The container gets no git credentials of its own: give it one with `GIT_SSH_KEY` or `GIT_TOKEN` ([Git access](configuration.md#2-git-access)).
 - The health check of the image asks `/healthz`. Do not restart on `/readyz`: it answers `503` while a build runs or when the site does not build, and the editor is what says why.
+
+## The two users
+
+The server runs as `node`. The site's code, which is each build and the preview, runs as `site`:
+
+| | `node` (the server) | `site` (the site's code) |
+| --- | --- | --- |
+| The server's environment, its key file, `secrets.json`, `state.json`, `media.json`, `lock.db`, `staging/`, `logs/` | reads and writes | no access |
+| The clone | reads and writes | reads |
+| `bundles/` and `worktrees/` | makes and removes the folders in them | writes only in the folders of a build, which the server made for it |
+| The other user's processes | can stop them | cannot send them a signal |
+
+`site` has no capabilities and cannot gain any. When a build ends, the server stops every process it left, then deletes the worktree as `site`, so a link in it never leads the server to files of its own.
+
+This is not a sandbox. The site's code can still read the clone, use the network, and use the memory and the processor of the container. It holds the two preview secrets, which the preview needs. A bundle stays writable for `site` as long as it is there, so one build can change the bundle of another.
+
+**The rights it takes.** The container starts as root, as Docker does by default, and the start keeps three capabilities for the server: `SETUID`, `SETGID` and `KILL`. It takes all others away for good, which needs `SETPCAP`. Docker gives all of them by default; `--cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=KILL` works too, on a volume that `node` already owns. With `SETUID` the server's own process could still become root in the container; nothing it starts can.
+
+**With fewer rights** (`--user`, or `--cap-drop=KILL`) the server still starts, and the site's code runs as the server's user, as it does outside the image. The log says so once, and `npm run doctor` in the container says which of the two it is. With `--user`, a volume that was used with two users before keeps old bundles that the server cannot delete. A start without `--user` can.
 
 ## Packages of a site
 
@@ -59,6 +78,8 @@ Known limits:
 
 ## The smoke test
 
-`npm run image:smoke` builds both images from a copy of the sample site with one package more, starts the server on a local bare repo with a volume, saves a document and checks the commit. It needs Docker and the npm registry, and removes what it made. CI runs it when what goes into the image changes, and every night.
+`npm run image:smoke` builds both images from a copy of the sample site with one package more, starts the server on a local bare repo with a volume, saves a document, checks the commit and publishes it. It needs Docker and the npm registry, and removes what it made. CI runs it when what goes into the image changes, and every night.
+
+The test site attacks the server ([the attacks](../scripts/image-smoke-attack.ts)). Its build and one of its pages try to read what is closed to them, to write in the clone and to signal the server. Its build also leaves a process and a link to the clone, and points the `.git` file of its worktree at a repository whose config runs a command. The test checks that every try is refused and that the server never runs the command. It also ends the server in the middle of a build and checks that the next start cleans up, and it starts the server with fewer rights.
 
 It also renders a page again and again while a new build replaces the served one, and prints the status codes. A few renders in that moment answer `503` ("The preview is not available yet"). The editor shows that in its status bar until a render passes again.

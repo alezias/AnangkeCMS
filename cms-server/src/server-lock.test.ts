@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -56,6 +56,22 @@ describe('lockServer', () => {
     expect(Date.parse(holder.startedAt)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(holder.startedAt)).toBeLessThanOrEqual(Date.now());
   });
+
+  // Whoever can read lock.db can hold up a start with a lock of its own.
+  it.skipIf(process.platform === 'win32')(
+    'keeps lock.db to its own user, also one from an earlier version',
+    async () => {
+      const folder = await newFolder();
+      const file = join(folder, 'lock.db');
+      const modeOf = async () => (await stat(file)).mode & 0o777;
+      const first = await take(folder);
+      expect(await modeOf()).toBe(0o600);
+      first.release();
+      await chmod(file, 0o644);
+      await take(folder);
+      expect(await modeOf()).toBe(0o600);
+    },
+  );
 
   it('gives the lock to the next one once it is released, and a second release does nothing', async () => {
     const folder = await newFolder();

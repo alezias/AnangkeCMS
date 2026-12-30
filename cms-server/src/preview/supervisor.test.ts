@@ -63,6 +63,8 @@ class FakeChild implements NodeChild {
   readonly command: string;
   readonly args: readonly string[];
   readonly cwd: string;
+  readonly detached: boolean;
+  readonly pid: number;
   readonly env: NodeJS.ProcessEnv;
   readonly signals: NodeJS.Signals[] = [];
   exitedNow = false;
@@ -84,6 +86,8 @@ class FakeChild implements NodeChild {
     this.command = command;
     this.args = args;
     this.cwd = options.cwd;
+    this.detached = options.detached;
+    this.pid = 900 + index;
     this.env = options.env;
     this.onStderr = options.onStderr;
     this.dir = args[3] ?? '';
@@ -778,6 +782,41 @@ describe('createSupervisor swap', () => {
   });
 });
 
+describe('the user of the node', () => {
+  it('is the server without a second user, in the session of the server', async () => {
+    const fake = rig();
+    const supervisor = make(fake);
+    expect(supervisor.pid()).toBeUndefined();
+    await supervisor.start(A);
+    const child = childAt(fake.world, 0);
+    expect(child.command).toBe(process.execPath);
+    expect(child.detached).toBe(false);
+    expect(supervisor.pid()).toBe(900);
+    await supervisor.stop();
+    expect(supervisor.pid()).toBeUndefined();
+  });
+
+  it('is the second user when there is one, in a session of its own', async () => {
+    const fake = rig();
+    const supervisor = make(fake, {
+      siteUser: {
+        // The same arguments, as the rig reads the bundle folder from its place in them.
+        command: (command, args) => ({ command: `as-site ${command}`, args }),
+        closeState: vi.fn(),
+        makeFolder: vi.fn(),
+        lendFolder: vi.fn(),
+        deleteFolder: vi.fn(),
+        stopLeftovers: vi.fn(),
+      },
+    });
+    await supervisor.start(A);
+    const child = childAt(fake.world, 0);
+    expect(child.command).toBe(`as-site ${process.execPath}`);
+    expect(child.detached).toBe(true);
+    await supervisor.stop();
+  });
+});
+
 // The real defaults (spawn, fetch, port probe, timers): each test runs a real node
 // on a free port, from a fake start.ts in its own temp folder.
 describe('createSupervisor with the real defaults', () => {
@@ -800,6 +839,7 @@ describe('createSupervisor with the real defaults', () => {
         failures: 0,
         error: null,
       });
+      expect(supervisor.pid()).toBeGreaterThan(0);
       await supervisor.stop();
       expect(supervisor.status()).toEqual({
         state: 'stopped',

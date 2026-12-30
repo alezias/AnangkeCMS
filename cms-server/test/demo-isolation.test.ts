@@ -123,6 +123,7 @@ function demoDepsOf(
             failures: 0,
             error: null,
           }),
+          pid: () => undefined,
         }),
         readReloadPages: async () => [],
         readRenderIsolation: async () => ({

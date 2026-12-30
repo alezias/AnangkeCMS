@@ -37,7 +37,7 @@ An install sets these in its environment. Setting either public URL turns on hos
 | --- | --- | --- | --- |
 | `CMS_PUBLIC_URL` | `origins.cms` | | An origin (no path, query or sign-in), such as `https://cms.example.com`. |
 | `PREVIEW_PUBLIC_URL` | `origins.preview` | | The same, such as `https://cms-preview.example.com`. |
-| `SITE_REPO` | `remote` | the file's | A remote URL git can use, with no quotes and no space around it (`docker --env-file` keeps quotes). |
+| `SITE_REPO` | `remote` | the file's | A remote URL git can use, with no quotes and no space around it (`docker --env-file` keeps quotes), and no password in it: set `GIT_TOKEN` instead. |
 | `SITE_BRANCH` | `branch` | the file's | A branch name. |
 | `SITE_ID` | `site` | the file's | The same rule as `site`. A changed `SITE_ID` leaves the old clone and the browser drafts behind. |
 | `DATA_DIR` | | `/data` | An absolute path to a folder that exists and that the server can write into. The server never creates it. The state goes to `<DATA_DIR>/.cms/<site>/`. Paths in the config file stay relative to the file. |
@@ -94,7 +94,9 @@ Set one of `GIT_SSH_KEY` or `GIT_TOKEN`; both is an error. The clone, the fetch 
 
 Neither value is put on a command line, in the clone's config, in a log or in the problem report, and git and ssh do not inherit the variables.
 
-**The site's build code can read the credential.** It runs as the server's user, so it can read the key file and the server's environment. Give the credential access to this one repository only, and run only a site whose code you trust.
+In hosted mode a remote with a password in its address is refused, in `SITE_REPO` and in the config file: the clone's config keeps the address, and the site's code can read the clone.
+
+**The site's code can read the credential when it runs as the server's user.** The key file and the server's environment are then open to it, and so are the preview secrets. In the [container image](docker.md#the-two-users) it runs as a user of its own and cannot. Everywhere else, and in a container without the rights for it, it runs as the server's user. In both cases, give the credential access to this one repository only, and run only a site whose code you trust.
 
 The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.` With `GIT_SSH_KEY` or `GIT_TOKEN` set, the message ends with `Check GIT_SSH_KEY.` or `Check GIT_TOKEN.`
 
@@ -121,6 +123,8 @@ Before a publish pushes, it may build the candidate commit.
   - `media.json`: the image metadata cache.
   - `secrets.json`: the preview secrets, when they are not in the environment.
   - `lock.db`, `lock.json` (hosted mode): the lock of the one server that uses the folder, and who holds it. SQLite may keep a `lock.db-journal` beside them.
+
+  On Linux and macOS only the server's user can read `state.json`, `media.json`, `lock.db`, and `staging/` and `logs/` when the server made them. The same holds for `secrets.json`.
 
 Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first. In hosted mode the next start gets back what was [backed up](cms-server.md#the-backup-of-the-saved-work-hosted-mode).
 

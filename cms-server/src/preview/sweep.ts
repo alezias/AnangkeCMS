@@ -2,24 +2,25 @@
 // leftovers: a build worktree `worktrees/build-<bundleId>`, a bundle folder with no bundle.json, and a temporary index
 // file in `tmp/`. Nothing else runs at start-up, so all of them are removed before the node starts. The sweep
 // never stops the start: what it cannot remove is logged and left out of the result.
-import { readdir, rm } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { type Logger, logger } from '../log.ts';
 import type { WorktreeLock } from './build-commit.ts';
 import { removeIncompleteBundles } from './bundles.ts';
+import { type DeleteFolder, deleteAsServer } from './site-user.ts';
 
 // build-commit.ts names each build worktree `build-<bundleId>`.
 const BUILD_WORKTREE_PREFIX = 'build-';
 
 export interface SweepOptions {
-  /** The repo lock. The worktrees are removed through git, under it. */
+  /** The repo lock. Git forgets the removed worktrees under it. */
   readonly repo: WorktreeLock;
   /** The `.cms` folder. */
   readonly cmsDir: string;
   readonly site: string;
   readonly log?: Logger;
-  /** Deletes a folder or file with Node, when git cannot. Default: `fs.rm`, recursive and forced. */
-  readonly deleteFolder?: (folder: string) => Promise<void>;
+  /** Deletes a folder or file. Default: as the server's user. */
+  readonly deleteFolder?: DeleteFolder;
 }
 
 /** What the sweep removed, by name. A leftover that could not be removed is not listed. */
@@ -33,8 +34,8 @@ export interface SweepResult {
 }
 
 /**
- * Removes the leftovers of an earlier run from `.cms/<site>/` and returns what it removed. A build worktree goes
- * through git first (`worktreeRemove`, under the lock); when git cannot remove it, its folder is deleted with Node.
+ * Removes the leftovers of an earlier run from `.cms/<site>/` and returns what it removed. The folder of a build
+ * worktree is deleted without git, which would read what the site's code left in it; then git forgets it.
  * A missing folder has nothing to remove.
  */
 export async function sweepLeftovers({
@@ -42,7 +43,7 @@ export async function sweepLeftovers({
   cmsDir,
   site,
   log = logger,
-  deleteFolder = defaultDelete,
+  deleteFolder = deleteAsServer,
 }: SweepOptions): Promise<SweepResult> {
   const siteRoot = path.join(cmsDir, site);
   const worktreesDir = path.join(siteRoot, 'worktrees');
@@ -50,49 +51,35 @@ export async function sweepLeftovers({
   for (const name of await namesIn(worktreesDir)) {
     if (!name.startsWith(BUILD_WORKTREE_PREFIX)) continue;
     if (
-      await removeWorktree(
-        repo,
-        name,
-        path.join(worktreesDir, name),
-        log,
-        deleteFolder,
-      )
+      await deleteEntry(path.join(worktreesDir, name), name, log, deleteFolder)
     )
       worktrees.push(name);
   }
+  if (worktrees.length > 0) await pruneWorktrees(repo, log);
   const bundles = await removeIncompleteBundles(
     path.join(siteRoot, 'bundles'),
-    { log },
+    { log, deleteFolder },
   );
   const temp = await clearFolder(path.join(siteRoot, 'tmp'), log, deleteFolder);
   return { worktrees, bundles, temp };
 }
 
-// Removes one build worktree: git first, under the lock; then the Node delete. True when the folder is gone.
-async function removeWorktree(
-  repo: WorktreeLock,
-  name: string,
-  folder: string,
-  log: Logger,
-  deleteFolder: (folder: string) => Promise<void>,
-): Promise<boolean> {
+// A record that stays is only a line in git's list: the next prune takes it.
+async function pruneWorktrees(repo: WorktreeLock, log: Logger): Promise<void> {
   try {
-    await repo.locked(`sweep ${name}`, (tx) => tx.worktreeRemove(name));
-    return true;
+    await repo.locked('sweep', (tx) => tx.worktreePrune());
   } catch (error: unknown) {
-    log.warn(
-      'Git could not remove a leftover build worktree; its folder is deleted',
-      { worktree: name, error: messageOf(error) },
-    );
+    log.warn('Git could not forget the removed build worktrees', {
+      error: messageOf(error),
+    });
   }
-  return deleteEntry(folder, name, log, deleteFolder);
 }
 
 // Removes every entry of `dir` and returns the names removed.
 async function clearFolder(
   dir: string,
   log: Logger,
-  deleteFolder: (folder: string) => Promise<void>,
+  deleteFolder: DeleteFolder,
 ): Promise<string[]> {
   const removed: string[] = [];
   for (const name of await namesIn(dir)) {
@@ -107,7 +94,7 @@ async function deleteEntry(
   file: string,
   name: string,
   log: Logger,
-  deleteFolder: (folder: string) => Promise<void>,
+  deleteFolder: DeleteFolder,
 ): Promise<boolean> {
   try {
     await deleteFolder(file);
@@ -131,10 +118,6 @@ async function namesIn(dir: string): Promise<string[]> {
 // True for the error of a path that does not exist.
 function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
-
-function defaultDelete(folder: string): Promise<void> {
-  return rm(folder, { recursive: true, force: true });
 }
 
 function messageOf(error: unknown): string {

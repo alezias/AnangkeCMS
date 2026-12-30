@@ -129,8 +129,10 @@ function overridesOf(value: Value, report: Report): ConfigOverrides {
     // `docker --env-file` keeps the quotes of a value, and git would take them as part of the address.
     if (remote !== remote.trim() || /["']/.test(remote))
       report('SITE_REPO', 'must have no quotes and no space around it');
-    else if (isRemote(remote)) overrides.remote = remote;
-    else report('SITE_REPO', 'is not a remote URL that git can use');
+    else if (!isRemote(remote))
+      report('SITE_REPO', 'is not a remote URL that git can use');
+    else if (hasPassword(remote)) report('SITE_REPO', PASSWORD_RULE);
+    else overrides.remote = remote;
   }
   const branch = value('SITE_BRANCH');
   if (branch !== undefined) {
@@ -216,6 +218,18 @@ function passes(assertion: () => void): boolean {
   } catch {
     return false;
   }
+}
+
+/** Why a remote with a password is refused. The clone's config keeps the address, and the site's code can read it. */
+export const PASSWORD_RULE =
+  'must have no password in its address: set GIT_TOKEN instead';
+
+/** Whether the address of a remote has a password in it. An empty one counts: the name before it can be a token. */
+export function hasPassword(remote: string): boolean {
+  return (
+    /^[^:/@]+:\/\/[^/@:]*:[^/]*@/.test(remote) ||
+    (URL.canParse(remote) && new URL(remote).password !== '')
+  );
 }
 
 function isRemote(remote: string): boolean {

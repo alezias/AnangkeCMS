@@ -29,7 +29,7 @@ function ask(
   options: {
     method?: string;
     headers?: Record<string, string>;
-    body?: string;
+    body?: string | Buffer;
   } = {},
 ): Promise<Answer> {
   return new Promise((resolve, reject) => {
@@ -102,6 +102,40 @@ async function page(path: string): Promise<Answer> {
   return ask(PREVIEW_HOST, path, { headers: { cookie } });
 }
 
+// Renders a page in the preview, as the editor does for a page with unsaved changes.
+function renderWith(cookie: string, path: string): Promise<Answer> {
+  return ask(
+    PREVIEW_HOST,
+    `/__preview/render?path=${encodeURIComponent(path)}`,
+    {
+      method: 'POST',
+      headers: {
+        cookie,
+        origin: `http://${PREVIEW_HOST}`,
+        'content-type': 'application/json',
+        'x-preview-frame': FRAME,
+      },
+      body: JSON.stringify({ documents: {}, media: {} }),
+    },
+  );
+}
+
+const postJson = (path: string) =>
+  ask(CMS_HOST, path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+
+// An image in the staging folder, with its line in media.json.
+function upload(file: string): Promise<Answer> {
+  return ask(CMS_HOST, '/api/media', {
+    method: 'POST',
+    headers: { 'content-type': 'image/png' },
+    body: readFileSync(file),
+  });
+}
+
 async function save(): Promise<Answer> {
   const body = JSON.stringify({
     changes: [
@@ -129,17 +163,7 @@ async function save(): Promise<Answer> {
 // reports what each render answered, so the answers around a bundle swap can be read.
 async function rendersAcrossSwap(path: string): Promise<unknown> {
   const cookie = await openPreview();
-  const render = () =>
-    ask(PREVIEW_HOST, `/__preview/render?path=${encodeURIComponent(path)}`, {
-      method: 'POST',
-      headers: {
-        cookie,
-        origin: `http://${PREVIEW_HOST}`,
-        'content-type': 'application/json',
-        'x-preview-frame': FRAME,
-      },
-      body: JSON.stringify({ documents: {}, media: {} }),
-    });
+  const render = () => renderWith(cookie, path);
   const before = (await status()).bundle?.bundleId;
   const counts: Record<string, number> = {};
   const failures: Record<string, string> = {};
@@ -179,22 +203,39 @@ async function rendersAcrossSwap(path: string): Promise<unknown> {
   };
 }
 
-// The user the server runs as, and the owner of its state.
-function users(): { server: number[]; dataOwner: number } {
-  const server: number[] = [];
+interface Running {
+  readonly command: string;
+  readonly uid: number;
+  /** The abilities it has, and the ones it could still get. */
+  readonly effective: string | undefined;
+  readonly bounding: string | undefined;
+  /** Whether it leads a session of its own. */
+  readonly ownSession: boolean;
+}
+
+// Every process of the container, and the owner of the server's state.
+function users(): { processes: Running[]; dataOwner: number } {
+  const processes: Running[] = [];
   for (const pid of readdirSync('/proc').filter((name) => /^\d+$/.test(name))) {
     try {
-      const command = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-      if (command[1] !== 'cms-server/src/main.ts') continue;
-      const uid = /^Uid:\s+(\d+)/m.exec(
-        readFileSync(`/proc/${pid}/status`, 'utf8'),
-      )?.[1];
-      server.push(Number(uid));
+      const status = readFileSync(`/proc/${pid}/status`, 'utf8');
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const of = (name: string) =>
+        new RegExp(`^${name}:\\s*(\\S+)`, 'm').exec(status)?.[1];
+      processes.push({
+        command: readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+          .replaceAll('\0', ' ')
+          .trim(),
+        uid: Number(of('Uid')),
+        effective: of('CapEff'),
+        bounding: of('CapBnd'),
+        ownSession: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[3] === pid,
+      });
     } catch {
       // The process ended while it was read.
     }
   }
-  return { server, dataOwner: statSync('/app/data').uid };
+  return { processes, dataOwner: statSync('/app/data').uid };
 }
 
 async function run(step: string, argument: string): Promise<unknown> {
@@ -211,6 +252,19 @@ async function run(step: string, argument: string): Promise<unknown> {
       return save();
     case 'page':
       return page(argument);
+    case 'render':
+      return renderWith(await openPreview(), argument);
+    case 'upload':
+      return upload(argument);
+    case 'publish':
+      return postJson('/api/publish');
+    case 'bundle':
+      return { bundleId: (await status()).bundle?.bundleId ?? '' };
+    case 'swapped':
+      return until('a new bundle', async () => {
+        const id = (await status()).bundle?.bundleId;
+        return id === undefined || id === argument ? undefined : id;
+      });
     case 'renders':
       return rendersAcrossSwap(argument);
     case 'build-failed':

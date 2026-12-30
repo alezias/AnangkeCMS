@@ -45,8 +45,8 @@ async function makeFile(
   await writeFile(file, content);
 }
 
-// The repo lock of the tests. Every lock and removal is recorded in `events`; `remove` does the removal.
-function fakeRepo(remove: (name: string) => Promise<void>): WorktreeLock {
+// The repo lock of the tests. Every lock and prune is recorded in `events`. `error` makes the prune fail.
+function fakeRepo(error?: Error): WorktreeLock {
   return {
     async locked(holder, work) {
       events.push(`lock ${holder}`);
@@ -54,18 +54,14 @@ function fakeRepo(remove: (name: string) => Promise<void>): WorktreeLock {
         async worktreeAdd() {
           throw new Error('the sweep adds no worktree');
         },
-        async worktreeRemove(name) {
-          events.push(`remove ${name}`);
-          await remove(name);
+        async worktreePrune() {
+          events.push('prune');
+          if (error !== undefined) throw error;
         },
       });
     },
   };
 }
-
-// What git does when it removes a worktree: the folder goes.
-const gitRemoves = (name: string) =>
-  rm(path.join(siteRoot, 'worktrees', name), { recursive: true, force: true });
 
 function recordingLog(): Logger {
   const record =
@@ -77,10 +73,10 @@ function recordingLog(): Logger {
 }
 
 describe('sweepLeftovers', () => {
-  it('removes a leftover build worktree through git, under the lock, when git can', async () => {
+  it('deletes a leftover build worktree, then makes git forget it under the lock', async () => {
     await makeFile(['worktrees', 'build-old', 'file.txt']);
     const result = await sweepLeftovers({
-      repo: fakeRepo(gitRemoves),
+      repo: fakeRepo(),
       cmsDir,
       site: SITE,
       log: recordingLog(),
@@ -89,30 +85,28 @@ describe('sweepLeftovers', () => {
     expect(existsSync(path.join(siteRoot, 'worktrees', 'build-old'))).toBe(
       false,
     );
-    expect(events).toEqual(['lock sweep build-old', 'remove build-old']);
+    expect(events).toEqual(['lock sweep', 'prune']);
   });
 
   it('removes a stale candidate worktree, named build-<bundleId>, at start-up', async () => {
     const name = 'build-6f1c2a9e-3b7d-4e8f-9a0b-1c2d3e4f5a6b';
     await makeFile(['worktrees', name, 'file.txt']);
     const result = await sweepLeftovers({
-      repo: fakeRepo(gitRemoves),
+      repo: fakeRepo(),
       cmsDir,
       site: SITE,
       log: recordingLog(),
     });
     expect(result).toEqual({ worktrees: [name], bundles: [], temp: [] });
     expect(existsSync(path.join(siteRoot, 'worktrees', name))).toBe(false);
-    expect(events).toEqual([`lock sweep ${name}`, `remove ${name}`]);
+    expect(events).toEqual(['lock sweep', 'prune']);
   });
 
-  it('deletes the folder of a leftover build worktree that git cannot remove, and logs why', async () => {
+  it('logs why git cannot forget a worktree, whose folder is gone', async () => {
     await makeFile(['worktrees', 'build-crashed', 'file.txt']);
     const log = recordingLog();
     const result = await sweepLeftovers({
-      repo: fakeRepo(async () => {
-        throw new Error('not a working tree');
-      }),
+      repo: fakeRepo(new Error('not a repository')),
       cmsDir,
       site: SITE,
       log,
@@ -128,9 +122,8 @@ describe('sweepLeftovers', () => {
     expect(logged).toEqual([
       {
         level: 'warn',
-        message:
-          'Git could not remove a leftover build worktree; its folder is deleted',
-        fields: { worktree: 'build-crashed', error: 'not a working tree' },
+        message: 'Git could not forget the removed build worktrees',
+        fields: { error: 'not a repository' },
       },
     ]);
   });
@@ -141,7 +134,7 @@ describe('sweepLeftovers', () => {
     await makeFile(['worktrees', 'build-x', 'file.txt']);
     await makeFile(['worktrees', 'build-a', 'file.txt']);
     const result = await sweepLeftovers({
-      repo: fakeRepo(gitRemoves),
+      repo: fakeRepo(),
       cmsDir,
       site: SITE,
       log: recordingLog(),
@@ -149,12 +142,7 @@ describe('sweepLeftovers', () => {
     expect(result.worktrees).toEqual(['build-a', 'build-x']);
     expect(existsSync(path.join(siteRoot, 'worktrees', 'keep-me'))).toBe(true);
     expect(existsSync(path.join(siteRoot, 'worktrees', 'buildx'))).toBe(true);
-    expect(events).toEqual([
-      'lock sweep build-a',
-      'remove build-a',
-      'lock sweep build-x',
-      'remove build-x',
-    ]);
+    expect(events).toEqual(['lock sweep', 'prune']);
   });
 
   it('uses the real folder delete and logger when none is given', async () => {
@@ -164,9 +152,7 @@ describe('sweepLeftovers', () => {
       .mockImplementation(() => true);
     try {
       const result = await sweepLeftovers({
-        repo: fakeRepo(async () => {
-          throw new Error('not a working tree');
-        }),
+        repo: fakeRepo(new Error('not a repository')),
         cmsDir,
         site: SITE,
       });
@@ -176,10 +162,8 @@ describe('sweepLeftovers', () => {
       );
       expect(JSON.parse(String(write.mock.calls[0]?.[0]))).toMatchObject({
         level: 'warn',
-        message:
-          'Git could not remove a leftover build worktree; its folder is deleted',
-        worktree: 'build-plain',
-        error: 'not a working tree',
+        message: 'Git could not forget the removed build worktrees',
+        error: 'not a repository',
       });
     } finally {
       write.mockRestore();
@@ -191,10 +175,7 @@ describe('sweepLeftovers', () => {
     await makeFile(['worktrees', 'build-stuck', 'file.txt']);
     const log = recordingLog();
     const result = await sweepLeftovers({
-      // Git refuses both; the Node delete then refuses build-stuck only.
-      repo: fakeRepo(async () => {
-        throw new Error('locked by another process');
-      }),
+      repo: fakeRepo(),
       cmsDir,
       site: SITE,
       log,
@@ -204,16 +185,14 @@ describe('sweepLeftovers', () => {
       },
     });
     expect(result.worktrees).toEqual(['build-a']);
-    expect(logged.map((call) => call.message)).toEqual([
-      'Git could not remove a leftover build worktree; its folder is deleted',
-      'Git could not remove a leftover build worktree; its folder is deleted',
-      'Could not delete a leftover entry',
+    expect(logged).toEqual([
+      {
+        level: 'warn',
+        message: 'Could not delete a leftover entry',
+        fields: { entry: 'build-stuck', error: 'access denied' },
+      },
     ]);
-    expect(logged[2]).toEqual({
-      level: 'warn',
-      message: 'Could not delete a leftover entry',
-      fields: { entry: 'build-stuck', error: 'access denied' },
-    });
+    expect(events).toEqual(['lock sweep', 'prune']);
   });
 
   it('removes the bundle folders with no bundle.json and the temporary index files, and keeps the complete bundles', async () => {
@@ -223,7 +202,7 @@ describe('sweepLeftovers', () => {
     await makeFile(['tmp', 'leftover-dir', 'index-2']);
     await makeFile(['tmp', 'zz-index']);
     const result = await sweepLeftovers({
-      repo: fakeRepo(gitRemoves),
+      repo: fakeRepo(),
       cmsDir,
       site: SITE,
       log: recordingLog(),
@@ -239,7 +218,7 @@ describe('sweepLeftovers', () => {
 
   it('does nothing on a first start, when the .cms folder does not exist yet', async () => {
     const result = await sweepLeftovers({
-      repo: fakeRepo(gitRemoves),
+      repo: fakeRepo(),
       cmsDir: path.join(root, 'not-yet'),
       site: SITE,
       log: recordingLog(),
@@ -254,7 +233,7 @@ describe('sweepLeftovers', () => {
     await writeFile(path.join(siteRoot, 'worktrees'), 'not a folder');
     await expect(
       sweepLeftovers({
-        repo: fakeRepo(gitRemoves),
+        repo: fakeRepo(),
         cmsDir,
         site: SITE,
         log: recordingLog(),

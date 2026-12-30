@@ -165,10 +165,35 @@ describe('SITE_REPO with a sign-in', () => {
     ]);
   });
 
+  // The clone keeps the address in its config, where the site's code can read it.
+  it.each([
+    'https://u:hunter2@example.com/o/r.git',
+    'https://:hunter2@example.com/o/r.git',
+    'https://hunter2:@example.com/o/r.git',
+    'https:/u:hunter2@example.com/o/r.git',
+    'ssh://git:hunter2@example.com/o/r.git',
+  ])(
+    'refuses the password of %s, without quoting it, and names GIT_TOKEN',
+    (remote) => {
+      expect(problemsOf(remote)).toEqual([
+        'SITE_REPO must have no password in its address: set GIT_TOKEN instead',
+      ]);
+    },
+  );
+
+  it.each([
+    'https://example.com/o/r.git',
+    'https://u@example.com/o/r.git',
+    'https://example.com:8443/o/r@v1.git',
+    'ssh://git@example.com:22/o/r.git',
+    'git@example.com:o/r.git',
+  ])('passes %s, which has no password', (remote) => {
+    expect(problemsOf(remote)).toEqual([]);
+  });
+
   // Git may use these, so they pass. Nothing about them is printed.
   it.each([
     'git::https://u:hunter2@example.com/o/r.git',
-    'https:/u:hunter2@example.com/o/r.git',
     'u:hunter2@github.com:o/r.git',
     'https://u:12/hunter2@example.com/o/r.git',
   ])('passes %s with no message', (remote) => {
