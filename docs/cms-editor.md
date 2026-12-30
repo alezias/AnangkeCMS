@@ -35,7 +35,7 @@ An address the site has no page for is answered by the preview node's 404 page, 
 
 ## New page
 
-**＋ New page** (**Nueva página**) is the first row of the page picker. It takes the picker's place with a small form: **Kind** (not asked when there is one), a **Type** for a kind that has types, **Title**, and the address the page will have, with **Change** to edit its last part. **Create** refuses an id that is taken, as **New document** does.
+**＋ New page** (**Nueva página**) is the first row of the page picker. It takes the picker's place with a small form: **Kind** (not asked when there is one), a **Type** for a kind that has types, **Title**, and the address the page will have, with **Change** to edit its last part. **Create** refuses an id that is taken, as **New document** does, and in the same words an address that is already a page's: one of the site's fixed pages, or a page the preview has shown since the editor was opened.
 
 The kinds offered are the collections **New document** offers that have a permalink. A collection whose pages the site declares no permalink for is not offered yet, and with none to offer the row is not shown.
 

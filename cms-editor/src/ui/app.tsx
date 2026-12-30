@@ -986,6 +986,11 @@ export function App({
     newPage.address === undefined
       ? sitePath
       : withoutBase(base?.value, newPage.address);
+  const knownPages = knownPagesOf(
+    fixedList ?? [],
+    view.history?.seen ?? [],
+    base?.value,
+  );
   const pageKinds = useMemo(
     () => pageKindsOf([...(schemaEntries?.values() ?? [])]),
     [schemaEntries],
@@ -1365,6 +1370,7 @@ export function App({
                               strings={strings}
                               kinds={pageKinds}
                               base={base?.value}
+                              knownPages={knownPages}
                               listCollection={contentTree.listCollection}
                               openCount={() => session.openCount()}
                               onCancel={close}
@@ -1671,15 +1677,7 @@ export function App({
             ? undefined
             : {
                 path: newPage.address,
-                parts: trailOf(
-                  shownPath,
-                  knownPagesOf(
-                    fixedList ?? [],
-                    view.history?.seen ?? [],
-                    base?.value,
-                  ),
-                  strings.homeName,
-                ),
+                parts: trailOf(shownPath, knownPages, strings.homeName),
                 // As a page chosen in the picker: the panel shows that page's list.
                 onPage: (page) => {
                   setTab('page');

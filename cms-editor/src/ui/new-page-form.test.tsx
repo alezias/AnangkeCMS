@@ -49,6 +49,7 @@ function mount(props: Partial<NewPageFormProps> = {}) {
         strings={en}
         kinds={[walk]}
         base="/club"
+        knownPages={new Map()}
         listCollection={listCollection}
         onCreate={onCreate}
         onCancel={onCancel}
@@ -161,6 +162,24 @@ describe('NewPageForm', () => {
     expect(form.onCreate).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'walks/longer-way', title: 'Longer way' }),
     );
+  });
+
+  it('refuses the address of a page the site already has', async () => {
+    const form = mount({
+      kinds: [{ ...walk, permalink: '/{id}/' }],
+      knownPages: new Map([['/about', '/about']]),
+    });
+    form.write(form.titleBox, 'About');
+    await form.submit();
+    // The refusal comes a turn after the list's answer.
+    await act(async () => {});
+    expect(form.find('[role="alert"]').textContent).toBe(
+      en.documentExists('/club/about/'),
+    );
+    expect(form.onCreate).not.toHaveBeenCalled();
+    form.write(form.titleBox, 'About us');
+    await form.submit();
+    expect(form.onCreate).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a taken id', async () => {

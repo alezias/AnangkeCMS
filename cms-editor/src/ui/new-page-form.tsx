@@ -1,6 +1,9 @@
 // The small form of New page: the kind (not asked when there is one), the title, and the address the page will have, with a
-// link that edits its last part. The id rules and the refusal of a taken id are the ones of New document.
+// link that edits its last part. The id rules and the refusal of a taken id are the ones of New document; an address that is
+// already a page's is refused in the same words.
+import { normalizePagePath } from 'cms-contract';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { existsText } from '../api/messages.ts';
 import { idOfTitle } from '../model/document-actions.ts';
 import { newPageAddress, type PageKind } from '../model/new-page.ts';
 import type { Strings } from '../strings/strings.ts';
@@ -20,6 +23,8 @@ export interface NewPageFormProps {
   /** At least one. */
   readonly kinds: readonly PageKind[];
   readonly base: string | undefined;
+  /** The pages the editor knows of, by normalized address without the base. */
+  readonly knownPages: ReadonlyMap<string, string>;
   readonly listCollection: CollectionList;
   readonly openCount?: (() => number) | undefined;
   readonly onCreate: (page: NewPage) => void;
@@ -30,6 +35,7 @@ export function NewPageForm({
   strings,
   kinds,
   base,
+  knownPages,
   listCollection,
   openCount,
   onCreate,
@@ -40,7 +46,7 @@ export function NewPageForm({
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   /** What the address box holds once Change opens it. */
   const [typed, setTyped] = useState<string | undefined>(undefined);
-  const { refusal, busy, freeKey, clearRefusal, drop } = useFreeKey(
+  const { refusal, busy, freeKey, refuse, clearRefusal, drop } = useFreeKey(
     strings,
     listCollection,
     openCount,
@@ -69,13 +75,15 @@ export function NewPageForm({
     event.preventDefault();
     if (kind === undefined) return;
     const key = await freeKey(kind.collection, id);
-    if (key !== undefined)
-      onCreate({
-        key,
-        title: title.trim(),
-        type,
-        path: newPageAddress(kind, id, base),
-      });
+    if (key === undefined) return;
+    const path = newPageAddress(kind, id, base);
+    // A fixed page at the same address would be shown in place of the new one.
+    const address = newPageAddress(kind, id, undefined);
+    if (knownPages.has(normalizePagePath(address))) {
+      refuse(existsText(path, strings));
+      return;
+    }
+    onCreate({ key, title: title.trim(), type, path });
   }
 
   return (

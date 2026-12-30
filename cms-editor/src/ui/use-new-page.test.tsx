@@ -67,6 +67,7 @@ const settle = () =>
 function mount({
   permalink = '/walks/{id}' as string | null,
   required = ['title', 'place'],
+  fixedPages = [] as string[],
 } = {}) {
   const entries = collections(permalink ?? undefined, required);
   const fetchImpl: FetchLike = async () =>
@@ -126,6 +127,7 @@ function mount({
       strings={en}
       siteName={signal('Acme')}
       base={signal('/club')}
+      fixedPages={signal(fixedPages)}
       permalinks={signal(
         new Map(permalink === null ? [] : [['walks', permalink]]),
       )}
@@ -181,6 +183,7 @@ function mount({
     navigate: () => {
       navigations += 1;
     },
+    text,
     cover: () => text('.preview-cover p'),
     hint: () => text('.new-page-hint'),
   };
@@ -200,6 +203,15 @@ describe('New page in the App', () => {
       expect(app.root.querySelector('.page-action')).toBeNull();
     },
   );
+
+  it('refuses the address of a fixed page', async () => {
+    const app = mount({ permalink: '/{id}', fixedPages: ['/long-way'] });
+    await app.create();
+    expect(app.text('.new-page [role="alert"]')).toBe(
+      en.documentExists('/club/long-way'),
+    );
+    expect(app.store.entry('walks/long-way')).toBeUndefined();
+  });
 
   it('opens the new page, and asks the preview for it once nothing is left to fill in', async () => {
     const app = mount();

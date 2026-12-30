@@ -67,6 +67,8 @@ export function useFreeKey(
     refusal,
     busy,
     freeKey,
+    /** Refuses a free id for a reason of the form's own. */
+    refuse: (text: string): void => setRefusal(text),
     clearRefusal: (): void => setRefusal(undefined),
     drop: (): void => {
       submission.current += 1;
