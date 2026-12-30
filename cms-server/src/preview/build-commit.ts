@@ -17,6 +17,7 @@ import type {
 } from './build-runner.ts';
 import { collectBundles, removeBundle } from './bundles.ts';
 import { childEnvironment } from './child-env.ts';
+import { asSiteUser } from './site-user.ts';
 
 /** The part of `Repo` that adds and removes worktrees. `Repo.locked` has this shape. */
 export interface WorktreeLock {
@@ -452,7 +453,8 @@ export function defaultSpawn(
   args: readonly string[],
   options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
 ): BuildChild {
-  const proc = spawn(command, args, {
+  const started = asSiteUser(command, args);
+  const proc = spawn(started.command, started.args, {
     cwd: options.cwd,
     env: options.env,
     stdio: ['ignore', 'pipe', 'pipe'],

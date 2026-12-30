@@ -27,6 +27,8 @@ FROM ${NODE_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git openssh-client tini \
     && rm -rf /var/lib/apt/lists/*
+# The user that the site's own code runs as.
+RUN useradd --create-home --shell /usr/sbin/nologin site
 # The workspace. A clone under DATA_DIR finds the packages in /app/node_modules, by the normal walk up.
 WORKDIR /app
 COPY package.json package-lock.json .npmrc LICENSE ./

@@ -1,0 +1,9 @@
+# A throwaway SSH remote that holds the bare repo.
+ARG BASE
+FROM ${BASE}
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd && usermod -p '*' node
+COPY site.git /remote/site.git
+COPY key.pub /home/node/.ssh/authorized_keys
+RUN chown -R node:node /remote /home/node/.ssh && chmod 700 /home/node/.ssh && chmod 600 /home/node/.ssh/authorized_keys
+ENTRYPOINT ["/usr/sbin/sshd", "-D", "-e"]
+CMD []

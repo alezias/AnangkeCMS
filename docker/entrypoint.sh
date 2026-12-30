@@ -29,4 +29,6 @@ case $data in
 esac
 
 export HOME=/home/node
-exec setpriv --reuid=node --regid=node --init-groups -- "$@"
+# The server keeps three abilities: to start the site's code as the user `site`, and to stop it.
+exec setpriv --reuid=node --regid=node --init-groups \
+  --inh-caps=+setuid,+setgid,+kill --ambient-caps=+setuid,+setgid,+kill -- "$@"

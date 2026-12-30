@@ -13,6 +13,7 @@ import type { Secrets } from '../config/secrets.ts';
 import { type Logger, logger } from '../log.ts';
 // The shared allowlist of child environments: the node's set is the one without the build's extras.
 import { childEnvironment as inheritedEnvironment } from './child-env.ts';
+import { asSiteUser } from './site-user.ts';
 
 /** A built bundle folder the node can serve: `.cms/<site>/bundles/<bundleId>/`. */
 export interface BundleRef {
@@ -575,7 +576,8 @@ function defaultSpawn(
   args: readonly string[],
   options: SpawnOptions,
 ): NodeChild {
-  const proc = spawn(command, args, {
+  const started = asSiteUser(command, args);
+  const proc = spawn(started.command, started.args, {
     cwd: options.cwd,
     env: options.env,
     stdio: ['pipe', 'pipe', 'pipe'],
