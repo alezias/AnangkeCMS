@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   afterAll,
@@ -517,6 +518,227 @@ describe('ensureRepo with a real remote', () => {
 });
 
 // A clone folder that git does not read as its own repo must not change the repo above it.
+describe('ensureRepo and the lock files a crash left', () => {
+  const REMOVED = 'Removed a git lock file that a stopped server left';
+  let seedRoot: string;
+  let remote: string;
+
+  beforeAll(async () => {
+    seedRoot = await makeTestRoot();
+    remote = await seedRemote(seedRoot, { source: 'git-site' });
+  }, 60_000);
+
+  afterAll(async () => {
+    await removeTestRoot(seedRoot);
+  });
+
+  function locked(repoDir: string, file: string): string {
+    return `Git cannot use the CMS clone ${repoDir}: its lock file ${file} is there. Another git may be running in that clone, or one was stopped before it finished. Remove the file only when no other git runs in that clone, then start the CMS again.`;
+  }
+
+  // A clone with one save, ready for a second start.
+  async function cloneWithSave() {
+    const root = await newRoot();
+    const options = { config: configFor(remote), cmsDir: cmsDirOf(root) };
+    await ensureRepo({ ...options, log: spyLog() });
+    await saveOn(repoDirOf(root), 'saved.txt');
+    const gitDir = join(repoDirOf(root), '.git');
+    return { root, options, gitDir };
+  }
+
+  it('removes them in .git and in refs, names each, and keeps every save', async () => {
+    const { root, options, gitDir } = await cloneWithSave();
+    const saved = await git(repoDirOf(root), ['rev-parse', 'cms/work']);
+    const left = [
+      'HEAD.lock',
+      'config.lock',
+      'index.lock',
+      'refs/heads/cms/work.lock',
+    ];
+    for (const name of left) await writeFile(join(gitDir, name), '');
+    const log = spyLog();
+
+    await ensureRepo({ ...options, log, removeLeftoverLocks: true });
+
+    // The order of a folder listing is the system's.
+    const { calls } = vi.mocked(log.warn).mock;
+    expect(calls).toHaveLength(left.length);
+    expect(calls).toEqual(
+      expect.arrayContaining(
+        left.map((name) => [REMOVED, { file: `.git/${name}` }]),
+      ),
+    );
+    expect(left.filter((name) => existsSync(join(gitDir, name)))).toEqual([]);
+    expect(await git(repoDirOf(root), ['rev-parse', 'cms/work'])).toBe(saved);
+    await saveOn(repoDirOf(root), 'next.txt');
+  });
+
+  it('leaves every other file and folder', async () => {
+    const { options, gitDir } = await cloneWithSave();
+    const kept = ['index.locked', 'lock', 'objects/other.lock'];
+    for (const name of kept) await writeFile(join(gitDir, name), '');
+    await mkdir(join(gitDir, 'folder.lock'));
+    const log = spyLog();
+
+    await ensureRepo({ ...options, log, removeLeftoverLocks: true });
+
+    expect(log.warn).not.toHaveBeenCalled();
+    for (const name of [...kept, 'folder.lock'])
+      expect(existsSync(join(gitDir, name))).toBe(true);
+  });
+
+  it('removes none unless it is asked to, and names the file', async () => {
+    const { root, options, gitDir } = await cloneWithSave();
+    await writeFile(join(gitDir, 'index.lock'), '');
+
+    await expect(
+      ensureRepo({ ...options, log: spyLog() }),
+    ).rejects.toMatchObject({
+      name: 'RepoError',
+      kind: 'failed',
+      message: locked(repoDirOf(root), '.git/index.lock'),
+    });
+    expect(existsSync(join(gitDir, 'index.lock'))).toBe(true);
+  });
+
+  it('names the lock of the config, which git names by the config', async () => {
+    const { root, options, gitDir } = await cloneWithSave();
+    await writeFile(join(gitDir, 'config.lock'), '');
+
+    await expect(
+      ensureRepo({ ...options, log: spyLog() }),
+    ).rejects.toMatchObject({
+      message: locked(repoDirOf(root), '.git/config.lock'),
+    });
+  });
+
+  // An `exec` whose checkout fails with `stderr`. With `origin`, git also answers that the clone has that remote.
+  function failingCheckout(stderr: string, origin?: string): ExecFn {
+    return (file, args, execOptions) => {
+      if (args.includes('checkout'))
+        return failingExec(stderr)(file, args, execOptions);
+      if (origin !== undefined && args.includes('get-url'))
+        return Promise.resolve({ stdout: `${origin}\n`, stderr: '' });
+      return realExec(file, args, execOptions);
+    };
+  }
+
+  it.each([
+    [
+      'the wording that says to remove the file',
+      (path: string) =>
+        `fatal: Unable to create '${path}': File exists.\n\nAnother git process seems to be running in this repository, e.g.\nan editor opened by 'git commit'. Please make sure all processes\nare terminated then try again. If it still fails, a git process\nmay have crashed in this repository earlier:\nremove the file manually to continue.\n`,
+    ],
+    [
+      'the wording that says the file may be stale',
+      (path: string) =>
+        `fatal: Unable to create '${path}': File exists.\n\nAnother git process seems to be running in this repository, or the lock file may be stale\n`,
+    ],
+    [
+      'a path with backslashes',
+      (path: string) =>
+        `fatal: Unable to create '${path.replaceAll('/', '\\')}': File exists.\n`,
+    ],
+  ])(
+    'says in its own words that a lock file is there, after %s',
+    async (_name, stderrOf) => {
+      const { root, options, gitDir } = await cloneWithSave();
+      await writeFile(join(gitDir, 'index.lock'), '');
+      const stderr = stderrOf(`${gitDir.replaceAll('\\', '/')}/index.lock`);
+
+      await expect(
+        ensureRepo({
+          ...options,
+          exec: failingCheckout(stderr),
+          log: spyLog(),
+        }),
+      ).rejects.toMatchObject({
+        kind: 'failed',
+        message: locked(repoDirOf(root), '.git/index.lock'),
+        stderr,
+      });
+    },
+  );
+
+  it('names the lock file when what git said is hidden', async () => {
+    const { root, options, gitDir } = await cloneWithSave();
+    await writeFile(join(gitDir, 'index.lock'), '');
+    const [unclear] = UNCLEAR_REMOTES;
+
+    await expect(
+      ensureRepo({
+        ...options,
+        config: configFor(String(unclear)),
+        exec: failingCheckout(
+          "fatal: Unable to create '.git/index.lock': File exists.\n",
+          String(unclear),
+        ),
+        log: spyLog(),
+      }),
+    ).rejects.toMatchObject({
+      message: locked(repoDirOf(root), '.git/index.lock'),
+      stderr: HIDDEN,
+    });
+  });
+
+  it.each([
+    ['names a lock file that is not there', [], '.git/index.lock'],
+    [
+      'names a lock file in another place',
+      ['worktrees/index.lock'],
+      '.git/worktrees/index.lock',
+    ],
+    ['is about something else', ['index.lock'], undefined],
+  ])('keeps the message of a failure that %s', async (_name, files, named) => {
+    const { options, gitDir } = await cloneWithSave();
+    await mkdir(join(gitDir, 'worktrees'), { recursive: true });
+    for (const file of files) await writeFile(join(gitDir, file), '');
+    const stderr =
+      named === undefined
+        ? 'fatal: index.lock is not what failed\n'
+        : `fatal: Unable to create '${named}': File exists.\n`;
+
+    await expect(
+      ensureRepo({
+        ...options,
+        exec: failingCheckout(stderr),
+        log: spyLog(),
+      }),
+    ).rejects.toMatchObject({
+      message: `git checkout --force cms/work failed (exit 128): ${stderr.trim()}`,
+    });
+  });
+
+  it('clones as usual when there is no clone yet', async () => {
+    const root = await newRoot();
+    await expect(
+      ensureRepo({
+        config: configFor(remote),
+        cmsDir: cmsDirOf(root),
+        log: spyLog(),
+        removeLeftoverLocks: true,
+      }),
+    ).resolves.toMatchObject({ repoDir: repoDirOf(root) });
+  });
+
+  it('fails on a .git folder that cannot be listed', async () => {
+    const root = await newRoot();
+    const gitDir = join(repoDirOf(root), '.git');
+    await mkdir(repoDirOf(root), { recursive: true });
+    // A link to itself: listing it fails, and not with "not there".
+    await symlink(gitDir, gitDir, 'junction');
+
+    await expect(
+      ensureRepo({
+        config: configFor(remote),
+        cmsDir: cmsDirOf(root),
+        log: spyLog(),
+        removeLeftoverLocks: true,
+      }),
+    ).rejects.toMatchObject({ code: 'ELOOP', syscall: 'scandir' });
+  });
+});
+
 describe('a clone folder that is not its own repo', () => {
   let seedRoot: string;
   let remote: string;
@@ -979,6 +1201,25 @@ describe('ensureRepo errors from git', () => {
         kind,
         message: message(repoDir),
         stderr,
+      });
+    },
+  );
+
+  it.each(['GIT_SSH_KEY', 'GIT_TOKEN'] as const)(
+    'names %s when the sign-in with it fails',
+    async (signIn) => {
+      const root = await newRoot();
+      await expect(
+        ensureRepo({
+          config: configFor(GITHUB),
+          cmsDir: cmsDirOf(root),
+          exec: failingExec(AUTH_HTTPS),
+          log: spyLog(),
+          signIn,
+        }),
+      ).rejects.toMatchObject({
+        kind: 'auth-failed',
+        message: `Git could not sign in to ${GITHUB}. Check ${signIn}.`,
       });
     },
   );

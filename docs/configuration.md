@@ -67,6 +67,10 @@ Health checks, in both modes, on the CMS host and on `localhost`, `127.0.0.1` or
 
 A start with a problem in the variables or in the config stops and lists every problem it found.
 
+**One server per data folder.** In hosted mode the server locks `<DATA_DIR>/.cms/<site>/lock.db` before it reads or writes the folder, and holds the lock until its process ends. A second start waits up to 10 s, for a server that is still stopping, then ends with exit code 1 and names the holder's start time and host (from `lock.json` beside the lock). The system frees the lock when the process dies, so a crash leaves nothing to remove: do not delete `lock.db`.
+
+**Git lock files.** A server that dies during a git write leaves a lock file such as `.git/index.lock` in the clone. A hosted start removes `.git/*.lock` and `.git/refs/**/*.lock` once it holds the lock of the data folder, and logs each name. Outside hosted mode it removes none: a start that git cannot finish because of a lock file, such as `.git/index.lock`, stops and names the file. Another git may be running in that clone, or one was stopped before it finished. Remove the file only when no other git runs in that clone.
+
 Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR`, `PORT`, `GIT_SSH_KEY`, `GIT_TOKEN` and `GIT_KNOWN_HOSTS` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
 A site can also keep some settings in its own repository, in [`anangke.json`](own-site.md#settings-the-site-keeps-itself-anangkejson). Where both set the same thing, this file and the preview site config win. The site's file cannot set any other field of this table than `collections`.
@@ -90,7 +94,7 @@ Neither value is put on a command line, in the clone's config, in a log or in th
 
 **The site's build code can read the credential.** It runs as the server's user, so it can read the key file and the server's environment. Give the credential access to this one repository only, and run only a site whose code you trust.
 
-The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.`
+The account must be able to push to the branch. For a GitHub remote, a failed sign-in is reported as: `Git could not sign in to <remote>. Check the machine's git credential helper or SSH key.` With `GIT_SSH_KEY` or `GIT_TOKEN` set, the message ends with `Check GIT_SSH_KEY.` or `Check GIT_TOKEN.`
 
 ## 3. `publish.buildCheck`
 
@@ -114,6 +118,7 @@ Before a publish pushes, it may build the candidate commit.
   - `staging/`: uploaded images, until a save moves them into the site.
   - `media.json`: the image metadata cache.
   - `secrets.json`: the preview secrets, when they are not in the environment.
+  - `lock.db`, `lock.json` (hosted mode): the lock of the one server that uses the folder, and who holds it. SQLite may keep a `lock.db-journal` beside them.
 
 Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first.
 

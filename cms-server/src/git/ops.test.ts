@@ -48,6 +48,7 @@ interface Fixture {
   config: CmsConfig;
   cmsDir: string;
   state: RepoState;
+  signIn?: 'GIT_TOKEN';
 }
 
 const roots: string[] = [];
@@ -1475,6 +1476,22 @@ describe('openRepo: fetch', () => {
         kind: 'auth-failed',
         message:
           "Git could not sign in to https://github.com/owner/repo.git. Check the machine's git credential helper or SSH key.",
+      },
+    });
+    await expect(
+      syncOf(
+        { ...github, signIn: 'GIT_TOKEN' },
+        bundles,
+        failing('fetch', {
+          code: 128,
+          stderr:
+            "fatal: Authentication failed for 'https://github.com/owner/repo.git/'\n",
+        }),
+      ),
+    ).resolves.toMatchObject({
+      syncError: {
+        message:
+          'Git could not sign in to https://github.com/owner/repo.git. Check GIT_TOKEN.',
       },
     });
   });

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -49,6 +50,7 @@ import {
 } from './run.ts';
 import type { DeleteGuard } from './save/context.ts';
 import { startServer as listen } from './server.ts';
+import { lockServer, type ServerLock } from './server-lock.ts';
 
 // The tests on a real clone run several git calls each, so one takes a few seconds under load.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -127,6 +129,7 @@ function harness(
   } = {},
 ) {
   const servers: Server[] = [];
+  const lock = { release: vi.fn() };
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() } satisfies Logger;
   const startResult = options.startResult ?? { ok: true as const };
   const supervisor: Supervisor = {
@@ -147,6 +150,8 @@ function harness(
       Promise.resolve(options.config ?? configOf()),
     ),
     checkDataDir: vi.fn((_path: string) => options.dataDirState ?? 'ok'),
+    // No file: the hosted tests name data folders that are not there. server-lock.test.ts takes real locks.
+    lockServer: vi.fn((_folder: string) => Promise.resolve(lock)),
     loadSecrets: vi.fn((_dir: string, _env: Env) => Promise.resolve(SECRETS)),
     ensureRepo: vi.fn((_options: EnsureRepoOptions) =>
       options.repoError === undefined
@@ -188,7 +193,7 @@ function harness(
     })),
     logger: log,
   };
-  return { deps, log, supervisor, servers };
+  return { deps, log, supervisor, servers, lock };
 }
 
 /** The port a listening test server answers on. */
@@ -339,6 +344,110 @@ describe('run with the deployment variables', () => {
       }),
     );
     expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+  });
+
+  describe('and the lock of the data folder', () => {
+    it('takes it before anything in the folder is read, and keeps it after the stop', async () => {
+      const h = harness();
+      const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+      expect(h.deps.lockServer).toHaveBeenCalledExactlyOnceWith(
+        join(resolve('/data'), '.cms', 'sample-site'),
+      );
+      expect(h.deps.lockServer).toHaveBeenCalledBefore(
+        vi.mocked(h.deps.loadSecrets),
+      );
+      expect(h.deps.lockServer).toHaveBeenCalledBefore(
+        vi.mocked(h.deps.ensureRepo),
+      );
+      expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ removeLeftoverLocks: true }),
+      );
+      await running.stop();
+      // A request handler can still write after the stop, so only the end of the process frees it.
+      expect(h.lock.release).not.toHaveBeenCalled();
+    });
+
+    it('reads and writes nothing when the lock is refused', async () => {
+      const h = harness();
+      vi.mocked(h.deps.lockServer).mockRejectedValue(new Error('taken'));
+      expect(await failureOf(HOSTED_ENV, h.deps)).toBe('taken');
+      expectNothingTouched(h.deps);
+    });
+
+    it('frees it when the start fails before the server listens', async () => {
+      const h = harness({ repoError: new Error('clone failed') });
+      expect(await failureOf(HOSTED_ENV, h.deps)).toBe('clone failed');
+      expect(h.lock.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes no lock outside hosted mode, and removes no lock file of git', async () => {
+      const h = harness();
+      const running = await run([], {}, h.deps);
+      await running.stop();
+      expect(h.deps.lockServer).not.toHaveBeenCalled();
+      expect(h.deps.ensureRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ removeLeftoverLocks: false }),
+      );
+    });
+
+    it('starts over the lock files of a crash in hosted mode, with every save, and not locally', async () => {
+      const root = await makeTestRoot();
+      // The start keeps its lock, so the test frees it before it removes the folder.
+      const locks: ServerLock[] = [];
+      try {
+        const { config, state } = await saveRepoIn(root);
+        await writeFile(join(state.siteFolder, 'saved.txt'), 'saved\n');
+        await git(state.repoDir, ['add', '--all']);
+        await git(state.repoDir, ['commit', '--message', 'cms: save']);
+        const saved = await git(state.repoDir, ['rev-parse', 'cms/work']);
+        const index = join(state.repoDir, '.git', 'index.lock');
+        const branch = join(state.repoDir, '.git/refs/heads/cms/work.lock');
+        await writeFile(index, '');
+        await writeFile(branch, '');
+        // Origins with ports, which the local start below needs.
+        const h = harness({
+          config: { ...config, origins: configOf().origins },
+        });
+        const deps: RunDeps = {
+          ...h.deps,
+          ensureRepo: realDeps.ensureRepo,
+          lockServer: async (folder) => {
+            const lock = await realDeps.lockServer(folder);
+            locks.push(lock);
+            return lock;
+          },
+        };
+        const configPath = join(root, 'cms.config.ts');
+
+        await expect(run([configPath], {}, deps)).rejects.toThrow(
+          /lock file \.git\/index\.lock is there[\s\S]*only when no other git runs/,
+        );
+        expect(existsSync(index)).toBe(true);
+        expect(existsSync(branch)).toBe(true);
+
+        const running = await run(
+          [configPath],
+          { ...HOSTED_ENV, DATA_DIR: root },
+          deps,
+        );
+        try {
+          expect(existsSync(index)).toBe(false);
+          expect(existsSync(branch)).toBe(false);
+          expect(await git(state.repoDir, ['rev-parse', 'cms/work'])).toBe(
+            saved,
+          );
+        } finally {
+          await running.stop();
+        }
+        // The process lives on, so another server is still refused.
+        await expect(
+          lockServer(join(root, '.cms', 'demo'), { waitMs: 0 }),
+        ).rejects.toThrow('Another CMS server uses');
+      } finally {
+        for (const lock of locks) lock.release();
+        await removeTestRoot(root);
+      }
+    });
   });
 
   it('has a failed build say which packages the image lacks', async () => {
@@ -497,7 +606,10 @@ describe('run with the deployment variables', () => {
       );
       await running.stop();
       expect(h.deps.ensureRepo).toHaveBeenCalledWith(
-        expect.objectContaining({ exec: expect.any(Function) }),
+        expect.objectContaining({
+          exec: expect.any(Function),
+          signIn: 'GIT_TOKEN',
+        }),
       );
       expect(h.deps.startServer).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -570,6 +682,7 @@ describe('run', () => {
         config: configOf(),
         cmsDir: join(configDir, '.cms'),
         log: h.log,
+        removeLeftoverLocks: false,
       });
       expect(h.deps.createSupervisor).toHaveBeenCalledWith({
         port: 4401,
@@ -1037,8 +1150,9 @@ describe('run', () => {
       },
     });
     await expect(
-      run(['--bundle', 'build', 'cms.config.ts'], {}, h.deps),
+      run(['--bundle', 'build', 'cms.config.ts'], HOSTED_ENV, h.deps),
     ).rejects.toThrow(new Error('bundle.json is not valid'));
+    expect(h.lock.release).toHaveBeenCalled();
     expect(h.servers[0]?.listening).toBe(false);
     expect(h.supervisor.start).not.toHaveBeenCalled();
   });

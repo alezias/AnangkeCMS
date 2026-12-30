@@ -24,6 +24,7 @@ import {
   renamedDocuments,
   trailersOf,
 } from '../documents/reapply.ts';
+import type { CredentialVariable } from './credential.ts';
 import {
   assertRef,
   assertRelativePath,
@@ -135,6 +136,8 @@ export interface OpenRepoOptions {
   state: RepoState;
   exec?: ExecFn;
   mutex?: Mutex;
+  /** The variable of the credential `exec` carries, which a failed sign-in names. */
+  signIn?: CredentialVariable;
 }
 
 /** The calls that change the clone. They exist only inside `Repo.locked`, so they cannot take the lock again. */
@@ -273,6 +276,7 @@ export function openRepo({
   state,
   exec = realExec,
   mutex = createMutex(),
+  signIn,
 }: OpenRepoOptions): Repo {
   const { site, remote, branch, siteDir } = config;
   // "." for the site at the repo root, and "site" for "./site/" (the trailing slash goes). See `siteScope`.
@@ -614,7 +618,7 @@ export function openRepo({
         return {
           ok: false,
           race: error instanceof GitError && isPushRace(error.stderr),
-          message: syncErrorOf(error, remote).message,
+          message: syncErrorOf(error, remote, signIn).message,
         };
       }
     },
@@ -646,7 +650,7 @@ export function openRepo({
         });
         return { ok: true, upstream, reapply, change, paths: changes ?? [] };
       } catch (error: unknown) {
-        return { ok: false, syncError: syncErrorOf(error, remote) };
+        return { ok: false, syncError: syncErrorOf(error, remote, signIn) };
       }
     },
     // Unstages first, so a file a failed save added is not kept by the index, then checks out what HEAD has.
@@ -808,7 +812,7 @@ export function openRepo({
         const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
         return { ok: true, upstream };
       } catch (error: unknown) {
-        return { ok: false, syncError: syncErrorOf(error, remote) };
+        return { ok: false, syncError: syncErrorOf(error, remote, signIn) };
       }
     },
     changedPaths: (from) =>
@@ -837,9 +841,13 @@ async function currentBundle(bundles: BundleStore): Promise<Bundle | null> {
 }
 
 // A failed fetch as a sync error. A git failure keeps the `RepoError` kind that `ensureRepo` gives the same failure.
-function syncErrorOf(error: unknown, remote: string): SyncError {
+function syncErrorOf(
+  error: unknown,
+  remote: string,
+  signIn: CredentialVariable | undefined,
+): SyncError {
   if (error instanceof GitError) {
-    const { kind, message } = repoErrorOf(error, remote);
+    const { kind, message } = repoErrorOf(error, remote, signIn);
     return { kind, message };
   }
   const message = error instanceof Error ? error.message : String(error);

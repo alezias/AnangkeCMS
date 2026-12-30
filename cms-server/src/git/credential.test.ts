@@ -625,6 +625,13 @@ describe('the secrets of a credential', () => {
     expect(credential.secrets).toContain(base64(`${name}:${TOKEN}`));
   });
 
+  it('come with the name of the variable they are from', () => {
+    expect(open({ GIT_TOKEN: TOKEN }, REMOTE).variable).toBe('GIT_TOKEN');
+    expect(open({ GIT_SSH_KEY: KEY }, 'git@github.com:a/b.git').variable).toBe(
+      'GIT_SSH_KEY',
+    );
+  });
+
   it('hold the token as a URL would write it', () => {
     const token = 'made+up/token=0123';
     const { secrets } = open({ GIT_TOKEN: token }, REMOTE);
