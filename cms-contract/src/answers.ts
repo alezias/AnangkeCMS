@@ -138,6 +138,14 @@ export const statusBodySchema = z.object({
     state: publishStateSchema,
     error: z.string().nullable(),
   }),
+  // The backup of the saved work on the remote, in hosted mode; absent otherwise. `pending` while a push is owed,
+  // `failed` after one did not land. `since` is when the state began. Additive.
+  backup: z
+    .object({
+      state: z.enum(['ok', 'pending', 'failed']),
+      since: z.string(),
+    })
+    .optional(),
   // The render isolation mode the preview runs in: the mode the node last rendered in (`fresh` or `shared`), or
   // `auto (checking)` while `auto` has not decided yet. Until the first answer of the node it is the configured mode.
   renderMode: z.enum(['fresh', 'shared', 'auto (checking)']),
