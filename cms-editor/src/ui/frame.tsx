@@ -66,9 +66,6 @@ export interface ClickPoint {
   readonly several?: boolean | undefined;
 }
 
-/** The width of the frame's border, which its page starts after. */
-const FRAME_BORDER = 1;
-
 /** The room the stage gives the Edit edge on each side (its padding in shell.css). clientWidth and clientHeight count it, the
  *  observer's size does not, so the first measure takes it out too. */
 const STAGE_ROOM = 5;
@@ -79,7 +76,7 @@ const PLACE_ROOM = 64;
 /** Scrolls the preview's pane sideways when a place of the page, in the frame's own pixels, is not shown well in it. A frame
  *  that is not fitted keeps its width in a narrower pane, as when the editing panel comes back. */
 export function keepPlaceShown(stage: Element, x: number): void {
-  const at = STAGE_ROOM + FRAME_BORDER + x;
+  const at = STAGE_ROOM + x;
   const shown = at - stage.scrollLeft;
   if (shown >= PLACE_ROOM && shown <= stage.clientWidth - PLACE_ROOM) return;
   stage.scrollLeft = at - stage.clientWidth / 2;
@@ -286,8 +283,8 @@ export function Frame({
   const box = previewBoxOf(PREVIEW_PIXELS[settings.size], settings.fit, pane);
   /** A place of the page, in the pixels of the frame's box. */
   const inBox = (point: { readonly x: number; readonly y: number }) => ({
-    x: (FRAME_BORDER + point.x) * box.scale,
-    y: (FRAME_BORDER + point.y) * box.scale,
+    x: point.x * box.scale,
+    y: point.y * box.scale,
   });
   const boxSize = { width: box.boxWidth, height: box.boxHeight };
   const nodeAway = view.frameText !== undefined;

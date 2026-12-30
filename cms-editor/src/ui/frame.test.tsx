@@ -208,16 +208,16 @@ describe('Frame', () => {
     expect(root.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('draws the note of a click over the frame, at the click past the frame border', () => {
+  it('draws the note of a click over the frame, at the place of the click in the box', () => {
     const { root } = mount(EMPTY, { note: { x: 40, y: 20, id: 1 } });
     const note = root.querySelector<HTMLElement>(
       '.preview-box > [aria-live="polite"] > .click-note',
     );
     expect(note?.textContent).toBe(en.nothingToEdit);
-    // The click is at (41, 21) past the border. With no measured pane the box has no height, so the note, which has no size
-    // here, goes over the click.
-    expect(note?.style.left).toBe('27px');
-    expect(note?.style.top).toBe('9px');
+    // The click is at (40, 20) of the page, and the box starts at the page's corner. With no measured pane the box has no height,
+    // so the note, which has no size here, goes over the click.
+    expect(note?.style.left).toBe('26px');
+    expect(note?.style.top).toBe('8px');
     expect(note?.dataset.side).toBe('above');
   });
 
@@ -1102,8 +1102,8 @@ describe('keepPlaceShown', () => {
     const stage = document.createElement('div');
     Object.defineProperty(stage, 'clientWidth', { value: 400 });
     stage.scrollLeft = 100;
-    // The place as the stage has it: 5 of its room and 1 of the frame's border come before the page.
-    keepPlaceShown(stage, x - 6);
+    // The place as the stage has it: its 5 px of room come before the page.
+    keepPlaceShown(stage, x - 5);
     return stage.scrollLeft;
   };
 

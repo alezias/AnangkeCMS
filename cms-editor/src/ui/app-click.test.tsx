@@ -1597,7 +1597,7 @@ describe('App: a click with the panel hidden', () => {
   );
 
   it.each([
-    ['without Fit, scrolls the preview to', false, 6 + 900 - 100],
+    ['without Fit, scrolls the preview to', false, 5 + 900 - 100],
     ['with Fit, does not scroll the preview to', true, 0],
   ])('%s the clicked place', async (_name, fit, scrolled) => {
     const { root, click, panel } = hiddenApp({
