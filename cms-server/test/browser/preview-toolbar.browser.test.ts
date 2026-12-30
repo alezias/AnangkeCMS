@@ -146,6 +146,27 @@ async function waitForScaleUnder(page: Page, limit: number): Promise<void> {
   }, limit);
 }
 
+interface SeenWidth {
+  /** The width of the page's viewport, as the page inside the frame reads it. */
+  readonly innerWidth: number;
+  /** A `min-width` query at that width holds. */
+  readonly atWidth: boolean;
+  /** The same query one pixel wider does not hold, so the width is exact. */
+  readonly pastWidth: boolean;
+}
+
+/** The viewport width of the page in the frame, and whether a `min-width` query at that width holds exactly there. */
+function widthSeenBy(frame: Frame, width: number): Promise<SeenWidth> {
+  return frame.evaluate(
+    (px: number): SeenWidth => ({
+      innerWidth: window.innerWidth,
+      atWidth: matchMedia(`(min-width: ${px}px)`).matches,
+      pastWidth: matchMedia(`(min-width: ${px + 1}px)`).matches,
+    }),
+    width,
+  );
+}
+
 /** Waits until the preview element is inside the frame's viewport. */
 async function waitInViewport(frame: Frame, selector: string): Promise<void> {
   await frame.waitForFunction(
@@ -366,6 +387,63 @@ describe('the preview toolbar', () => {
         await waitForScaleUnder(page, 1);
         const fitted = await geometryOf(page);
         expect(fitted.scrollWidth).toBeLessThanOrEqual(fitted.clientWidth);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
+
+  it('gives the page inside the frame the width of each size, scaled by Fit or not, so a breakpoint at that width holds', async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext({
+        viewport: { width: 1100, height: 800 },
+      });
+      try {
+        const page = await context.newPage();
+        const frame = await openPage(page, cmsOrigin, previewOrigin, '/');
+        await waitForScaleUnder(page, 1);
+        for (const [choice, width] of [
+          ['desktop', 1024],
+          ['tablet', 768],
+          ['mobile', 390],
+        ] as const) {
+          await page.getByLabel(/^Width/).selectOption(choice);
+          await page.waitForFunction(
+            (expected) =>
+              document.querySelector<HTMLIFrameElement>('#preview')
+                ?.offsetWidth === expected,
+            width,
+          );
+          // Fit is on by default: the frame is drawn scaled, and the page inside keeps the width of the size.
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .waitFor();
+          expect(await widthSeenBy(frame, width)).toStrictEqual({
+            innerWidth: width,
+            atWidth: true,
+            pastWidth: false,
+          });
+
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .click();
+          await page
+            .getByRole('button', { name: 'Fit', pressed: false })
+            .waitFor();
+          await waitForDrawnWidth(page, width);
+          expect(await widthSeenBy(frame, width)).toStrictEqual({
+            innerWidth: width,
+            atWidth: true,
+            pastWidth: false,
+          });
+
+          await page
+            .getByRole('button', { name: 'Fit', pressed: false })
+            .click();
+          await page
+            .getByRole('button', { name: 'Fit', pressed: true })
+            .waitFor();
+        }
       } finally {
         await context.close();
       }
