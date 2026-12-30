@@ -36,6 +36,7 @@
     "test/fixtures/shown-pages-site",
     "test/fixtures/trailing-slash-site",
     "test/fixtures/trailing-slash-base-site",
-    "test/fixtures/picture-site"
+    "test/fixtures/picture-site",
+    "test/fixtures/walks-site"
   ]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeReloadPage } from './compose.ts';
+import { composeReloadPage, startPage } from './compose.ts';
 
 const BUILT = [
   '<!DOCTYPE html><html lang="en"><head><title>Saved title</title>',
@@ -289,5 +289,47 @@ describe('composeReloadPage', () => {
     expect(
       composeReloadPage('<html><head></head><body></body></html>', rendered),
     ).toBe('<html><head></head><body>\uDC00\uDC00</body></html>');
+  });
+});
+
+describe('startPage', () => {
+  const HEAD =
+    '<html lang="en"><head><title>Coast</title><style>h1{}</style><script type="module" src="/docs/_astro/page.l3_pbdM-.js"></script></head>';
+
+  it('keeps the head of the built page, with a body that holds nothing', () => {
+    expect(
+      startPage(
+        `${HEAD}<body class="coast"><h1>Coast</h1><script src="/_astro/card.js"></script><script>run()</script></body></html>`,
+      ),
+    ).toBe(`${HEAD}<body></body></html>`);
+  });
+
+  it('keeps the page script of the body, and no other script of it', () => {
+    const script =
+      '<script type="module" src="/_astro/page.CWbMsIwu.js"></script>';
+    expect(
+      startPage(
+        `<html><head></head><body><script src="/a.js"></script><h1>Coast</h1><div>${script}</div></body></html>`,
+      ),
+    ).toBe(`<html><head></head><body>${script}</body></html>`);
+  });
+
+  it.each([
+    ['another file name', '<script src="/_astro/home-page.a1.js"></script>'],
+    ['a name that goes on', '<script src="/_astro/page.a1.js.map"></script>'],
+    ['no hash', '<script src="/_astro/page.js"></script>'],
+    ['an inline script', '<script>"/_astro/page.a1.js"</script>'],
+    ['a comment', '<!--<script src="/_astro/page.a1.js"></script>-->'],
+  ])('is undefined for a page without the page script: %s', (_case, script) => {
+    expect(
+      startPage(`<html><head>${script}</head><body>${script}</body></html>`),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['no body', HEAD],
+    ['a body that is not closed', `${HEAD}<body>`],
+  ])('is undefined for a page with %s', (_case, built) => {
+    expect(startPage(built)).toBeUndefined();
   });
 });

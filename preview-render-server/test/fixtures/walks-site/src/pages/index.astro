@@ -1,0 +1,16 @@
+---
+import { getCollection } from 'astro:content';
+
+const walks = await getCollection('walks', ({ data }) => !data.hidden);
+---
+<html lang="en">
+  <head><title>Walks</title></head>
+  <body>
+    <h1>Walks</h1>
+    <ul>
+      {walks.map((walk) => (
+        <li><a href={`/walks/${walk.id}`}>{walk.data.title}</a></li>
+      ))}
+    </ul>
+  </body>
+</html>
