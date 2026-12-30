@@ -643,3 +643,372 @@ describe('the pushes of a running server', () => {
     expect(JSON.stringify(one.log.warn.mock.calls)).not.toContain(token);
   });
 });
+
+// The tip and the lease as a test sets them, with no repository: every call of git answers at once, unless a test
+// holds the pushes, so what the backup does after a call is over once the microtasks are.
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const C = 'c'.repeat(40);
+const OTHER = 'd'.repeat(40);
+
+type Command = 'rev-parse' | 'push' | 'ls-remote' | 'update-ref';
+
+function scriptedGit() {
+  const refs = { tip: A, remote: null as string | null };
+  const calls: string[][] = [];
+  const failing = new Map<Command, string>();
+  const waiting: (() => void)[] = [];
+  let holding = false;
+  const exec: ExecFn = async (_file, given) => {
+    const args = given.slice(2);
+    const command = args[0] as Command;
+    calls.push(args);
+    if (command === 'push' && holding)
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    const stderr = failing.get(command);
+    const fail = (text: string) =>
+      Object.assign(new Error('git failed'), { code: 1, stderr: text });
+    if (stderr !== undefined) throw fail(stderr);
+    let stdout = '';
+    if (command === 'rev-parse') stdout = `${refs.tip}\n`;
+    if (command === 'ls-remote' && refs.remote !== null)
+      stdout = `${refs.remote}\t${REF}\n`;
+    const lease = args.find((arg) => arg.startsWith('--force-with-lease='));
+    if (lease !== undefined) {
+      const sha = (args.at(-1) as string).split(':')[0] as string;
+      const expected = lease.slice(lease.indexOf(':') + 1) || null;
+      if (refs.remote !== sha && refs.remote !== expected)
+        throw fail('! [rejected] (stale info)');
+      refs.remote = sha;
+    }
+    return { stdout, stderr: '' };
+  };
+  return {
+    refs,
+    calls,
+    failing,
+    exec,
+    pushes: () => calls.filter(([command]) => command === 'push'),
+    hold: () => {
+      holding = true;
+    },
+    /** Lets the oldest held push go on. The later ones stay held. */
+    release: () => waiting.shift()?.(),
+    free: () => {
+      holding = false;
+      for (const resolve of waiting.splice(0)) resolve();
+    },
+  };
+}
+
+/** The retry timers: which wait, and which were cancelled. */
+function countingClock() {
+  const waiting = new Map<number, () => void>();
+  const delays: number[] = [];
+  const cancelled: unknown[] = [];
+  const clock: Clock = {
+    setTimeout: (callback, ms) => {
+      delays.push(ms);
+      waiting.set(delays.length, callback);
+      return delays.length;
+    },
+    clearTimeout: (handle) => {
+      cancelled.push(handle);
+      waiting.delete(handle as number);
+    },
+  };
+  return { clock, delays, cancelled, waiting };
+}
+
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+const at = (second: number) => new Date(second * 1000).toISOString();
+
+function scripted(options: Partial<BackupOptions> = {}) {
+  const script = scriptedGit();
+  const timers = countingClock();
+  const log = recordingLog();
+  let second = 0;
+  const backup = createBackup({
+    repoDir: 'repo',
+    site: 'demo',
+    remote: 'https://github.com/example/site.git',
+    found: { tip: null, keep: null },
+    log,
+    exec: script.exec,
+    clock: timers.clock,
+    now: () => new Date(++second * 1000),
+    ...options,
+  });
+  const repo = backup.over({
+    locked: (_holder: string, work: (tx: never) => Promise<unknown>) =>
+      work(undefined as never),
+  } as unknown as Repo);
+  /** A call that held the repo lock, after which `cms/work` is at `tip`. */
+  const call = async (tip: string = script.refs.tip) => {
+    await repo.locked('save', async () => {
+      script.refs.tip = tip;
+    });
+    await settle();
+  };
+  const start = async () => {
+    backup.start();
+    await settle();
+  };
+  return { ...script, backup, repo, log, timers, call, start };
+}
+
+describe('the running backup', () => {
+  it('does nothing before it starts, and is pending from the beginning', async () => {
+    const one = scripted();
+
+    await one.call();
+
+    expect(one.calls).toEqual([]);
+    expect(one.backup.status()).toEqual({ state: 'pending', since: at(1) });
+  });
+
+  it('pushes the tip under the lease, notes it, and says since when it is ok', async () => {
+    const one = scripted();
+
+    await one.start();
+
+    expect(one.calls).toEqual([
+      ['rev-parse', '--verify', 'refs/heads/cms/work'],
+      ['push', `--force-with-lease=${REF}:`, 'origin', `${A}:${REF}`],
+      ['update-ref', 'refs/cms-pushed/work', A],
+    ]);
+    expect(one.backup.status()).toEqual({ state: 'ok', since: at(2) });
+    // Nothing moved, so a later call pushes nothing and the state keeps its time.
+    await one.call();
+    expect(one.pushes()).toHaveLength(1);
+    expect(one.backup.status()).toEqual({ state: 'ok', since: at(2) });
+  });
+
+  it('is pending while a new tip is pushed, and pushes once more for the changes made meanwhile', async () => {
+    const one = scripted();
+    await one.start();
+    one.hold();
+
+    await one.call(B);
+    expect(one.backup.status()).toEqual({ state: 'pending', since: at(3) });
+    await one.call(C);
+    await one.call(OTHER);
+    one.release();
+    await settle();
+
+    // The first push has landed and the next one runs: the backup is not up to date yet.
+    expect(one.backup.status()).toEqual({ state: 'pending', since: at(3) });
+    one.free();
+    await settle();
+    expect(one.refs.remote).toBe(OTHER);
+    expect(one.pushes()).toHaveLength(3);
+    expect(one.backup.status()).toEqual({ state: 'ok', since: at(4) });
+    // The run is over, so the next change is pushed at once.
+    await one.call(B);
+    expect(one.refs.remote).toBe(B);
+  });
+
+  it('cancels the waiting retry when a call brings a new attempt', async () => {
+    const one = scripted();
+    one.failing.set('push', 'fatal: no network');
+    await one.start();
+    expect([...one.timers.waiting.keys()]).toEqual([1]);
+    expect(one.timers.cancelled).toEqual([]);
+    one.failing.clear();
+
+    await one.call(B);
+
+    expect(one.timers.cancelled).toEqual([1]);
+    expect(one.timers.waiting.size).toBe(0);
+    expect(one.refs.remote).toBe(B);
+  });
+
+  it('waits 30 s again after a push that landed', async () => {
+    const one = scripted();
+    one.failing.set('push', 'fatal: no network');
+    await one.start();
+    await one.call();
+    one.failing.clear();
+    await one.call();
+    one.failing.set('push', 'fatal: no network');
+
+    await one.call(B);
+
+    expect(one.timers.delays).toEqual([30_000, 60_000, 30_000]);
+  });
+
+  it('logs why a push failed, with the variable of a refused sign-in', async () => {
+    const one = scripted({ signIn: 'GIT_TOKEN' });
+    one.failing.set('push', 'fatal: Authentication failed');
+
+    await one.start();
+
+    expect(one.log.warn.mock.calls).toEqual([
+      [
+        'The saved work could not be backed up to the remote',
+        {
+          ref: REF,
+          error:
+            'Git could not sign in to https://github.com/example/site.git. Check GIT_TOKEN.',
+        },
+      ],
+    ]);
+    expect(one.backup.status()).toEqual({ state: 'failed', since: at(2) });
+  });
+
+  it('is ok when only the note of the pushed commit fails, and logs that', async () => {
+    const one = scripted();
+    one.failing.set('update-ref', 'fatal: cannot lock ref');
+
+    await one.start();
+
+    expect(one.backup.status().state).toBe('ok');
+    expect(one.timers.delays).toEqual([]);
+    expect(one.log.warn.mock.calls).toEqual([
+      [
+        'The backed up commit could not be noted in the clone',
+        { error: expect.stringContaining('cannot lock ref') },
+      ],
+    ]);
+  });
+
+  it('keeps the other backup once, under a ref of its own, and says which', async () => {
+    const one = scripted({ found: { tip: OTHER, keep: OTHER } });
+    one.refs.remote = OTHER;
+    const kept = `refs/cms/demo/kept-${'d'.repeat(12)}`;
+
+    await one.start();
+    await one.call(B);
+
+    expect(one.pushes()).toEqual([
+      ['push', 'origin', `${OTHER}:${kept}`],
+      ['push', `--force-with-lease=${REF}:${OTHER}`, 'origin', `${A}:${REF}`],
+      ['push', `--force-with-lease=${REF}:${A}`, 'origin', `${B}:${REF}`],
+    ]);
+    expect(one.log.warn.mock.calls).toEqual([
+      [
+        'Kept the earlier backup of the saved work under its own ref',
+        { ref: kept },
+      ],
+    ]);
+  });
+
+  it.each([
+    {
+      remote: 'cannot be asked',
+      arrange: (one: ReturnType<typeof scripted>) => {
+        one.failing.set('push', '! [rejected] (stale info)');
+        one.failing.set('ls-remote', 'fatal: no network');
+      },
+    },
+    {
+      remote: 'still holds what was backed up',
+      arrange: (one: ReturnType<typeof scripted>) => {
+        one.failing.set('push', '! [rejected] (stale info)');
+      },
+    },
+  ])(
+    'tries a refused lease again when the remote $remote',
+    async ({ arrange }) => {
+      const one = scripted();
+      await one.start();
+      arrange(one);
+
+      await one.call(B);
+
+      expect(one.backup.status().state).toBe('failed');
+      expect(one.timers.delays).toEqual([30_000]);
+      expect(one.log.error).not.toHaveBeenCalled();
+      one.failing.clear();
+      await one.call();
+      expect(one.refs.remote).toBe(B);
+    },
+  );
+
+  it('pushes no more once another writer moved the backup, also not for a change made meanwhile', async () => {
+    const one = scripted();
+    await one.start();
+    one.refs.remote = OTHER;
+    one.hold();
+    await one.call(B);
+    await one.call(C);
+    one.free();
+    await settle();
+    const before = one.calls.length;
+
+    await one.call(C);
+
+    expect(one.calls).toHaveLength(before);
+    expect(one.pushes()).toHaveLength(2);
+    expect(one.refs.remote).toBe(OTHER);
+    expect(one.backup.status().state).toBe('failed');
+    expect(one.log.warn).not.toHaveBeenCalled();
+    expect(one.log.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the stop of the backup', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A stop that has been asked for, and whether it has ended. */
+  function stopping(backup: ReturnType<typeof createBackup>) {
+    const stop = { ended: false };
+    void backup.stop().then(() => {
+      stop.ended = true;
+    });
+    return stop;
+  }
+
+  it('cancels the waiting retry, and no later call pushes', async () => {
+    const one = scripted();
+    one.failing.set('push', 'fatal: no network');
+    await one.start();
+    one.failing.clear();
+
+    await one.backup.stop();
+    await one.call(B);
+
+    expect(one.timers.cancelled).toEqual([1]);
+    expect(one.timers.waiting.size).toBe(0);
+    expect(one.pushes()).toHaveLength(1);
+  });
+
+  it('waits for a running push, and leaves no timer of its own', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const one = scripted();
+    one.hold();
+    await one.start();
+
+    const stop = stopping(one.backup);
+    await settle();
+    expect(stop.ended).toBe(false);
+    one.free();
+    await settle();
+
+    expect(stop.ended).toBe(true);
+    expect(one.refs.remote).toBe(A);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives up on a running push after its limit, and sets no retry when that push then fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const one = scripted({ stopWaitMs: 1_000 });
+    one.hold();
+    await one.start();
+
+    const stop = stopping(one.backup);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(stop.ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stop.ended).toBe(true);
+
+    one.failing.set('push', 'fatal: no network');
+    one.free();
+    await settle();
+    expect(one.backup.status().state).toBe('failed');
+    expect(one.timers.delays).toEqual([]);
+  });
+});

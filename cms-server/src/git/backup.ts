@@ -100,11 +100,7 @@ export function createBackup({
       again = true;
       return;
     }
-    running = drain().finally(() => {
-      running = undefined;
-      // A change that came after the last look of `drain`.
-      if (again) changed();
-    });
+    running = drain();
   }
 
   async function drain(): Promise<void> {
@@ -112,6 +108,8 @@ export function createBackup({
       again = false;
       await attempt();
     } while (again && !refused);
+    // Cleared in the same turn as the last look at `again`, so no change falls between the two.
+    running = undefined;
   }
 
   async function attempt(): Promise<void> {
@@ -234,7 +232,6 @@ export function createBackup({
     async stop() {
       stopped = true;
       cancelRetry();
-      if (running === undefined) return;
       let limit: NodeJS.Timeout | undefined;
       await Promise.race([
         running,
