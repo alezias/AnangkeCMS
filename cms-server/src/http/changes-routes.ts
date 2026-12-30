@@ -3,18 +3,20 @@
 // broken file still answers 200. PUT saves a change list. No bundle answers 503 and a bundle file
 // that does not parse answers 500, as the other bundle routes do. A git failure answers 500 `changes-unavailable`. While
 // a publish runs, PUT answers 409 `publish-in-progress` and writes nothing. POST /api/changes/undo takes saved changes
-// back to the published version, with the checks and the answers of a write.
+// back to the published version, with the checks and the answers of a write. POST /api/changes/settle takes a person's
+// answer for the open fields of a document, the same way.
 import { apiError, type ChangesBody } from 'cms-contract';
 import type { Context, Hono } from 'hono';
 import type { Bundle } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import { changesetWithTombstones } from '../documents/changeset.ts';
+import { atOneBase, openFieldsOf } from '../documents/open.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import { type Logger, logger } from '../log.ts';
-import { parseSaveBody, parseUndoBody } from '../save/body.ts';
+import { parseSaveBody, parseSettleBody, parseUndoBody } from '../save/body.ts';
 import { busyStop } from '../save/busy.ts';
 import { visibleDocuments } from '../save/conflicts.ts';
 import type {
@@ -24,6 +26,7 @@ import type {
 } from '../save/context.ts';
 import { createDeleteGuard } from '../save/delete-guard.ts';
 import { saveChanges } from '../save/pipeline.ts';
+import { settleChanges } from '../save/settle.ts';
 import { undoChanges } from '../save/undo.ts';
 import type { PublishGate } from '../sync/publish-gate.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
@@ -74,10 +77,17 @@ async function changesBodyOf(
   siteFolder: string,
   repo: Repo,
 ): Promise<ChangesBody> {
+  const reader = await atOneBase(repo);
   const { changeset, reads } = await changesetWithTombstones({
     bundle,
-    repo,
+    repo: reader,
     siteFolder,
+  });
+  const open = await openFieldsOf({
+    bundle,
+    changeset,
+    repo: reader,
+    askedSince: () => repo.askedSince(),
   });
   const known = visibleDocuments(bundle, changeset.createdRecords);
   const documents: ChangesBody['documents'][number][] = [];
@@ -87,7 +97,12 @@ async function changesBodyOf(
       record === undefined
         ? null
         : await revisionOfDocument(siteFolder, record, reads, false);
-    documents.push({ ...document, revision: facts?.revision ?? null });
+    const fields = open.get(document.key);
+    documents.push({
+      ...document,
+      revision: facts?.revision ?? null,
+      ...(fields === undefined || fields.length === 0 ? {} : { open: fields }),
+    });
   }
   return {
     documents,
@@ -133,7 +148,7 @@ function writeFailed(c: Context, error: unknown): Response {
   return changesUnavailable(c, error);
 }
 
-/** Registers GET /api/changes on `app`, and PUT /api/changes and POST /api/changes/undo when `deps.save` is given. */
+/** Registers GET /api/changes on `app`, and the write routes of the changes when `deps.save` is given. */
 export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
   const store = deps.bundles;
   app.get('/api/changes', (c) =>
@@ -173,6 +188,37 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
           {
             changes: body.changes,
             // The commit's author is the request's actor (the actor seam, http/actor.ts).
+            author: c.get('actor'),
+            bundles: store,
+            siteFolder: deps.siteFolder,
+            config: save.config,
+            preview: save.preview,
+            media: deps.media,
+            log,
+            guard,
+            gate: save.gate,
+            afterCommit: [rebuildAfterCommit, commitAfterCommit],
+          },
+          deps.repo,
+        );
+        return c.json(answer.body, answer.status);
+      } catch (error: unknown) {
+        return writeFailed(c, error);
+      }
+    });
+    app.post('/api/changes/settle', async (c) => {
+      const text = await writeBody(c);
+      if (typeof text !== 'string') return text;
+      const body = parseSettleBody(text);
+      if (!body.ok)
+        return errorJson(
+          c,
+          apiError('invalid-body', { message: body.message }),
+        );
+      try {
+        const answer = await settleChanges(
+          {
+            request: body.request,
             author: c.get('actor'),
             bundles: store,
             siteFolder: deps.siteFolder,

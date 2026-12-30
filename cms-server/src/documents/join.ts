@@ -81,7 +81,7 @@ function widened(path: FieldSegments, sides: Sides): FieldSegments {
 }
 
 // The paths that lie in no other one, each once.
-function outermost(paths: readonly FieldSegments[]): FieldSegments[] {
+export function outermost(paths: readonly FieldSegments[]): FieldSegments[] {
   const holds = (outer: FieldSegments, inner: FieldSegments): boolean =>
     outer.length <= inner.length &&
     outer.every((segment, at) => segment === inner[at]);
@@ -96,7 +96,7 @@ function outermost(paths: readonly FieldSegments[]): FieldSegments[] {
   );
 }
 
-function valueAt(value: unknown, path: FieldSegments): unknown {
+export function valueAt(value: unknown, path: FieldSegments): unknown {
   return path.reduce<unknown>((inside, segment) => {
     if (Array.isArray(inside))
       return typeof segment === 'number' ? inside[segment] : undefined;

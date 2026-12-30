@@ -97,6 +97,7 @@ The unit of rendering is the **page**. The preview renders the whole page again 
 | `PUT /api/changes` | save a changeset: `200` new revisions, `409` conflicts, `422` validation errors |
 | `GET /api/changes` | saved but unpublished documents |
 | `POST /api/changes/undo` | take saved changes back to the published version |
+| `POST /api/changes/settle` | keep the saved value of a field both sides changed, or take the other one |
 | `POST /api/publish` | commit, re-apply on the remote, push |
 | `GET /api/overlay` | the documents that differ from the current preview bundle, sent with every render |
 
