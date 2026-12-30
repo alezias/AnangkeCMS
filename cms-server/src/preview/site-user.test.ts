@@ -5,6 +5,7 @@ import {
   chmod,
   mkdir,
   readdir,
+  readFile,
   rm,
   stat,
   symlink,
@@ -16,6 +17,8 @@ import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import type { Command } from '../abilities.ts';
 import {
   openSiteUser,
+  processesOf,
+  realSystem,
   type SiteUser,
   type SiteUserSystem,
   sessionOf,
@@ -61,6 +64,22 @@ function userOf(given: Partial<SiteUserSystem> = {}): SiteUser {
   return user;
 }
 
+// Runs `work` as if the server had the user id `uid`, or as on a system that has none.
+function withUid(uid: number | undefined, work: () => void): void {
+  const own = Object.getOwnPropertyDescriptor(process, 'getuid');
+  const getuid = uid === undefined ? undefined : () => uid;
+  Object.defineProperty(process, 'getuid', {
+    value: getuid,
+    configurable: true,
+  });
+  try {
+    work();
+  } finally {
+    if (own === undefined) Reflect.deleteProperty(process, 'getuid');
+    else Object.defineProperty(process, 'getuid', own);
+  }
+}
+
 const modeOf = async (file: string) => (await stat(file)).mode & 0o777;
 
 describe('openSiteUser', () => {
@@ -75,16 +94,33 @@ describe('openSiteUser', () => {
     });
   });
 
-  it.runIf(POSIX)("refuses root and the server's own user", () => {
-    const own = process.getuid?.();
-    const list = () => `root:x:0:0::/:/bin/sh\nme:x:${own}:${GID}::/:/bin/sh\n`;
-    for (const name of ['root', 'me'])
-      expect(() =>
-        openSiteUser({ CMS_SITE_USER: name }, fakeSystem({ passwd: list })),
-      ).toThrow(
-        new Error("CMS_SITE_USER must not name root or the server's own user"),
+  it.each(['root', 'me'])(
+    "refuses root and the server's own user: %s",
+    (name) => {
+      const list = () => 'root:x:0:0::/:/bin/sh\nme:x:500:500::/:/bin/sh\n';
+      withUid(500, () =>
+        expect(() =>
+          openSiteUser({ CMS_SITE_USER: name }, fakeSystem({ passwd: list })),
+        ).toThrow(
+          new Error(
+            "CMS_SITE_USER must not name root or the server's own user",
+          ),
+        ),
       );
-  });
+    },
+  );
+
+  it.each([UID + 1, undefined])(
+    'finds a user that is another one than the server, whose user id is %s',
+    (own) => {
+      withUid(own, () =>
+        expect(openSiteUser(ENV, fakeSystem())).toStrictEqual({
+          user: expect.any(Object),
+          refused: false,
+        }),
+      );
+    },
+  );
 
   it('says when the start left no abilities to switch to it', () => {
     const status = () => 'CapAmb:\t0000000000000000\n';
@@ -163,6 +199,15 @@ describe('closeState', () => {
     },
   );
 
+  // The start must stop then: it cannot tell that the files are closed.
+  it.runIf(POSIX)('rejects when a file cannot be closed', async () => {
+    const siteDir = path.join(root, 'demo');
+    await writeFile(siteDir, 'not a folder');
+    await expect(userOf().closeState(root, siteDir)).rejects.toMatchObject({
+      code: 'ENOTDIR',
+    });
+  });
+
   it('takes a data folder where none of the files is there yet', async () => {
     const siteDir = path.join(root, '.cms', 'demo');
     await mkdir(siteDir, { recursive: true });
@@ -181,6 +226,25 @@ describe('the folders of a build', () => {
       code: 'EEXIST',
     });
   });
+
+  // Root may give a file to any group.
+  it.runIf(POSIX && process.getuid?.() !== 0)(
+    'leaves a folder closed when it cannot be given to the user',
+    async () => {
+      const user = userOf({ passwd: () => passwd(54_321) });
+      const made = path.join(root, 'made');
+      await expect(user.makeFolder(made)).rejects.toMatchObject({
+        code: 'EPERM',
+      });
+      expect(await modeOf(made)).toBe(0o700);
+      const lent = path.join(root, 'lent');
+      await mkdir(lent, { mode: 0o755 });
+      await expect(user.lendFolder(lent)).rejects.toMatchObject({
+        code: 'EPERM',
+      });
+      expect(await modeOf(lent)).toBe(0o700);
+    },
+  );
 
   it.runIf(POSIX)(
     'lends a folder with all it holds, and nothing that a link in it points to',
@@ -262,6 +326,12 @@ describe('deleteFolder', () => {
     expect(existsSync(folder)).toBe(false);
   });
 
+  it('rejects for a folder that cannot be looked at', async () => {
+    await expect(
+      userOf().deleteFolder(path.join(root, 'bad\0folder')),
+    ).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' });
+  });
+
   it('takes a missing folder', async () => {
     await userOf().deleteFolder(path.join(root, 'gone'));
   });
@@ -335,8 +405,132 @@ describe('sessionOf', () => {
 
   it.each([
     ['has ended', '20 (node) Z 1 19 18 0'],
+    ['is being removed', '20 (node) X 1 19 18 0'],
     ['is gone', ''],
   ])('leaves out a process that %s', (_name, line) => {
     expect(sessionOf(line, 20)).toStrictEqual([]);
+  });
+});
+
+describe('processesOf', () => {
+  // One entry of a process list: the text of each of its files.
+  async function entry(name: string, files: Record<string, string>) {
+    await mkdir(path.join(root, name));
+    for (const [file, text] of Object.entries(files))
+      await writeFile(path.join(root, name, file), text);
+  }
+  const statusOf = (uids: string) => `Name:\tnode\nUid:\t${uids}\nGid:\t7\t7\n`;
+  const statOf = (pid: number, session: number) =>
+    `${pid} (node) S 1 ${session} ${session} 0`;
+
+  it('finds the processes of the user by their real user id', async () => {
+    const mine = statusOf('77\t77\t77\t77');
+    await entry('7', { status: mine, stat: statOf(7, 7) });
+    await entry('123', { status: mine, stat: statOf(123, 7) });
+    for (const [name, uids] of [
+      ['200', '770\t770\t770\t770'],
+      ['201', '177\t177\t177\t177'],
+      ['202', '5\t77\t77\t77'],
+    ] as const)
+      await entry(name, { status: statusOf(uids), stat: statOf(1, 1) });
+    expect(
+      processesOf(77, root).sort((one, other) => one.pid - other.pid),
+    ).toStrictEqual([
+      { pid: 7, session: 7 },
+      { pid: 123, session: 7 },
+    ]);
+  });
+
+  it('leaves out what is not a process', async () => {
+    const files = { status: statusOf('77\t77\t77\t77'), stat: statOf(1, 1) };
+    for (const name of ['self', '12a', 'a12']) await entry(name, files);
+    expect(processesOf(77, root)).toStrictEqual([]);
+  });
+
+  it('leaves out a process that ends while it is read', async () => {
+    await entry('10', {});
+    await entry('11', { status: statusOf('77\t77\t77\t77') });
+    expect(processesOf(77, root)).toStrictEqual([]);
+  });
+});
+
+describe('the real system', () => {
+  const node = (script: string, ...args: string[]): Command => ({
+    command: process.execPath,
+    args: ['-e', script, ...args],
+  });
+  // It ends by itself if a test does not end it.
+  const WAITS = 'setTimeout(() => {}, 20000)';
+
+  it('runs a command at the root, with nothing of the environment of the server, and waits for its end', async () => {
+    vi.stubEnv('SMOKE_SECRET', 'hunter2');
+    const file = path.join(root, 'said.json');
+    const { pid, ended } = realSystem.run(
+      node(
+        `require('node:fs').writeFileSync(process.argv[1], JSON.stringify({
+          pid: process.pid,
+          folder: process.cwd(),
+          secret: process.env.SMOKE_SECRET ?? null,
+        }));
+        process.exitCode = 3;`,
+        file,
+      ),
+    );
+    vi.unstubAllEnvs();
+    // A failure is no error here: what the command did is seen in the folder.
+    await expect(ended).resolves.toBeUndefined();
+    expect(JSON.parse(await readFile(file, 'utf8'))).toStrictEqual({
+      pid,
+      folder: path.parse(process.cwd()).root,
+      secret: null,
+    });
+  });
+
+  it('rejects for a command that cannot be started', async () => {
+    const { pid, ended } = realSystem.run({
+      command: path.join(root, 'no-such-program'),
+      args: [],
+    });
+    expect(pid).toBeUndefined();
+    await expect(ended).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('stops a process that ignores a request to end, and takes one that has ended', async () => {
+    const ready = path.join(root, 'ready');
+    const { pid, ended } = realSystem.run(
+      node(
+        `process.on('SIGTERM', () => {});
+        require('node:fs').writeFileSync(process.argv[1], '');
+        ${WAITS}`,
+        ready,
+      ),
+    );
+    if (pid === undefined) throw new Error('not started');
+    await vi.waitFor(() => readFile(ready), 4000);
+    realSystem.kill(pid);
+    await ended;
+    expect(() => process.kill(pid, 0)).toThrow(
+      expect.objectContaining({ code: 'ESRCH' }),
+    );
+    expect(() => realSystem.kill(pid)).not.toThrow();
+  });
+
+  it.runIf(process.platform === 'linux')(
+    'finds a command it runs, in a session of its own, until it has ended',
+    async () => {
+      const uid = process.getuid?.() ?? -1;
+      const { pid, ended } = realSystem.run(node(WAITS));
+      if (pid === undefined) throw new Error('not started');
+      const found = () =>
+        realSystem.processes(uid).filter((one) => one.pid === pid);
+      expect(found()).toStrictEqual([{ pid, session: pid }]);
+      realSystem.kill(pid);
+      await ended;
+      expect(found()).toStrictEqual([]);
+    },
+  );
+
+  it.runIf(POSIX)('reads the user list', () => {
+    expect(realSystem.passwd()).toMatch(/^root:[^:]*:0:0:/m);
   });
 });

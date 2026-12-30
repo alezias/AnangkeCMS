@@ -113,11 +113,12 @@ export interface SiteUserSystem {
   sleep(ms: number): Promise<unknown>;
 }
 
-const realSystem: SiteUserSystem = {
+/** The system the server runs on. */
+export const realSystem: SiteUserSystem = {
   status: () => readProcessStatus(),
   passwd: () => readFileSync('/etc/passwd', 'utf8'),
   run,
-  processes: processesOf,
+  processes: (uid) => processesOf(uid),
   kill,
   sleep: (ms) => sleep(ms),
 };
@@ -153,7 +154,7 @@ function createSiteUser(
   system: SiteUserSystem,
 ): SiteUser {
   // The sessions of the deletes that run now: they are this user's processes, but not the site's.
-  const deletes = new Set<number>();
+  const deletes = new Set<number | undefined>();
 
   // Runs a program as this user. What it did is seen in the folder.
   async function runAsSite(
@@ -161,11 +162,11 @@ function createSiteUser(
     args: readonly string[],
   ): Promise<void> {
     const { pid, ended } = system.run(asUser(name, { command, args }));
-    if (pid !== undefined) deletes.add(pid);
+    deletes.add(pid);
     try {
       await ended;
     } finally {
-      if (pid !== undefined) deletes.delete(pid);
+      deletes.delete(pid);
     }
   }
 
@@ -280,20 +281,19 @@ function kill(pid: number): void {
   }
 }
 
-// The processes of a user that still run. One that ends while it is read is left out.
-function processesOf(uid: number): FoundProcess[] {
-  return readdirSync('/proc').flatMap((name) => {
+/** The processes of a user that still run, by the files in `proc`. One that ends while it is read is left out. */
+export function processesOf(uid: number, proc = '/proc'): FoundProcess[] {
+  const ofUser = new RegExp(`^Uid:\\s+${uid}\\s`, 'm');
+  return readdirSync(proc).flatMap((name) => {
     if (!/^\d+$/.test(name)) return [];
-    const pid = Number(name);
-    const status = readProcessStatus(pid);
-    if (!new RegExp(`^Uid:\\s+${uid}\\s`, 'm').test(status)) return [];
-    let stat: string;
     try {
-      stat = readFileSync(`/proc/${name}/stat`, 'utf8');
+      const status = readFileSync(path.join(proc, name, 'status'), 'utf8');
+      if (!ofUser.test(status)) return [];
+      const stat = readFileSync(path.join(proc, name, 'stat'), 'utf8');
+      return sessionOf(stat, Number(name));
     } catch {
       return [];
     }
-    return sessionOf(stat, pid);
   });
 }
 
