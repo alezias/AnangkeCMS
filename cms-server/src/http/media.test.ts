@@ -222,9 +222,33 @@ describe('POST /api/media: hidden data', () => {
       orientation: 6,
     });
     expect(await readMedia(mediaFile)).toEqual(
-      new Map([[json.id, { width: 40, height: 30, format: 'jpg' }]]),
+      new Map([[json.id, { width: 30, height: 40, format: 'jpg' }]]),
     );
+    expect(json).toMatchObject({ width: 30, height: 40 });
   });
+
+  // The numbers the build gives: only a JPEG swaps its sides, and an AVIF keeps its coded size.
+  it.each([
+    ['jpg', 'jpeg', 30, 40],
+    ['png', 'png', 40, 30],
+    ['webp', 'webp', 40, 30],
+    ['avif', 'avif', 40, 30],
+  ] as const)(
+    'answers and records the size the build gives a turned %s',
+    async (format, encoder, width, height) => {
+      const source = await sharp({
+        create: { width: 40, height: 30, channels: 3, background: '#09f' },
+      })
+        .withMetadata({ orientation: 6 })
+        [encoder]()
+        .toBuffer();
+      const json = await uploadJson(source, `image/${encoder}`);
+      expect(json).toMatchObject({ width, height, format });
+      expect(await readMedia(mediaFile)).toEqual(
+        new Map([[json.id, { width, height, format }]]),
+      );
+    },
+  );
 
   it('refuses a file that can be measured but not cleaned, and stores nothing', async () => {
     // A PNG that stops inside its picture data: its header can be read, the rest cannot be followed.

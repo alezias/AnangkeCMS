@@ -74,12 +74,14 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       throw error;
     }
 
-    // Measured once, here: an empty body, an SVG, a TIFF or a bomb is refused with 415.
-    const measures = await measureImage(bytes);
+    // An empty body, an SVG, a TIFF or a bomb is refused with 415.
+    const source = await measureImage(bytes);
     // The hidden data goes before the hash, so the name, the copy check and the stored file are those of the clean
     // image. A file the cleaner cannot parse is refused: it must not be stored with that data in it.
-    const clean = measures && stripMetadata(bytes, measures.format);
-    if (measures === undefined || clean === undefined) {
+    const clean = source && stripMetadata(bytes, source.format);
+    // The numbers are read from the stored bytes: they depend on the orientation and the boxes that are kept.
+    const measures = clean && (await measureImage(clean));
+    if (clean === undefined || measures === undefined) {
       return errorResponse(
         apiError('media-unreadable', { message: 'Not a readable image' }),
       );

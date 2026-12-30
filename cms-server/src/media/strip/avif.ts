@@ -106,7 +106,12 @@ function boxAt(data: Buffer, at: number, end: number): Box | undefined {
  * The boxes from `start` to `end`. With `loose`, bytes after `meta` that are no box end the list, unless they are
  * a box of the picture that is cut short.
  */
-function boxesIn(file: File, start: number, end: number, loose = false): Box[] {
+function boxesIn(
+  file: Pick<File, 'input' | 'count'>,
+  start: number,
+  end: number,
+  loose = false,
+): Box[] {
   const boxes: Box[] = [];
   let at = start;
   while (at < end) {
@@ -316,4 +321,31 @@ export function cleanAvif(data: Buffer): Buffer {
   }
   zeroRemoved(file);
   return file.output.subarray(0, boxes.at(-1)?.end);
+}
+
+/**
+ * The size the first `ispe` property states: the picture as it is coded, before `irot` turns it. Undefined when there
+ * is none to read.
+ */
+export function avifCodedSize(
+  data: Buffer,
+): { width: number; height: number } | undefined {
+  const file = { input: data, count: counter() };
+  const find = (type: string, start: number, end: number) =>
+    boxesIn(file, start, end).find((box) => box.type === type);
+  try {
+    const meta = find('meta', 0, data.length);
+    const iprp = meta && find('iprp', meta.payload + 4, meta.end);
+    const ipco = iprp && find('ipco', iprp.payload, iprp.end);
+    const ispe = ipco && find('ispe', ipco.payload, ipco.end);
+    if (ispe === undefined) return undefined;
+    const size = take(data.subarray(0, ispe.end), ispe.payload + 4, 8);
+    const width = size.readUInt32BE(0);
+    const height = size.readUInt32BE(4);
+    return width > 0 && height > 0 ? { width, height } : undefined;
+  } catch (error) {
+    if (error instanceof Unparsable || error instanceof RangeError)
+      return undefined;
+    throw error;
+  }
 }

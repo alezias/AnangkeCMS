@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanAvif } from './avif.ts';
+import { avifCodedSize, cleanAvif } from './avif.ts';
 import { Unparsable } from './bytes.ts';
 
 const u8 = (value: number) => Buffer.from([value]);
@@ -321,5 +321,35 @@ describe('cleanAvif', () => {
     ],
   ])('refuses %s', (_name, file) => {
     expect(() => cleanAvif(file)).toThrow(Unparsable);
+  });
+});
+
+describe('avifCodedSize', () => {
+  const ispe = (width: number, height: number) =>
+    full('ispe', 0, u32(width), u32(height));
+  const withProperties = (...properties: Buffer[]) =>
+    avif([box('iprp', box('ipco', ...properties))]);
+
+  it('reads the first ispe property', () => {
+    const file = withProperties(
+      box('colr', text('profile')),
+      ispe(40, 30),
+      ispe(8, 9),
+    );
+    expect(avifCodedSize(file)).toEqual({ width: 40, height: 30 });
+  });
+
+  it.each([
+    ['no meta', ftyp()],
+    ['no iprp', avif([])],
+    ['no ipco', avif([box('iprp')])],
+    ['no ispe', withProperties()],
+    ['a short ispe', withProperties(box('ispe', u32(0), u32(40)))],
+    ['no width', withProperties(ispe(0, 30))],
+    ['no height', withProperties(ispe(40, 0))],
+    ['bytes that are no boxes', text('not an image')],
+    ['nothing', Buffer.alloc(0)],
+  ])('has no size for %s', (_name, file) => {
+    expect(avifCodedSize(file)).toBeUndefined();
   });
 });
