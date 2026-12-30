@@ -99,6 +99,9 @@ const PICKER_POINTER_RULE =
 
 type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
 
+/** The element of an answered click, with the field it is for. */
+type ClickedAt = Pick<Clicked, 'document' | 'path' | 'at'>;
+
 /** What one probe answered, read and located, ready to install. */
 interface ProbeAnswer {
   html: string;
@@ -868,6 +871,7 @@ export function startProbe(deps: {
       const aimed = aimAt(target as Element, x, y);
       const { element } = aimed;
       const reply = (found?: Clicked): void => {
+        noteClick(found);
         const said = withAnswer(aimed, found);
         // The editor reads the mark, and falls back on the rest when that names nothing real.
         const { document, path } =
@@ -1117,11 +1121,49 @@ export function startProbe(deps: {
   const isExact = ({ step }: Answer): boolean =>
     step === 'own' || step === 'later';
 
+  /** The place of the marked field that its last click landed on, while that element is seen, connected and still one of the
+   *  field's places on the page map. A Markdown body and a field that names another document keep the map's place. */
+  const clickedPlaceOf = (): Place | undefined => {
+    const at = clickedPlace;
+    const field = marked;
+    if (
+      !field ||
+      !at ||
+      at.document !== field.document ||
+      !samePath(at.path, field.path) ||
+      field.chosen !== undefined ||
+      !at.at.isConnected ||
+      isUnseen(at.at) ||
+      Object.values(tokens ?? {}).some(
+        (token) =>
+          token.kind === 'markdown' &&
+          token.document === field.document &&
+          samePath(token.path, field.path),
+      )
+    )
+      return undefined;
+    const current = pageMap();
+    const node = current.nearest(field);
+    if (
+      node?.path.length !== field.path.length ||
+      !current.placesOf(node).includes(at.at) ||
+      current.isUnsure(node, at.at)
+    )
+      return undefined;
+    return {
+      step: 'own',
+      element: at.at,
+      node,
+      hidden: false,
+      box: at.at === doc.body ? undefined : at.at,
+    };
+  };
+
   /** The place of the marked field. Between two probes a text that is typed can leave its position, and what stands beside
    *  it with it: the box then stays where it is, unless the field itself is found. */
   const placeOfMarked = (why?: 'field' | 'positions'): Place | undefined => {
     if (!marked || isLeftOut(marked.document, marked.path)) return undefined;
-    const next = placeOf(marked.document, marked.path);
+    const next = clickedPlaceOf() ?? placeOf(marked.document, marked.path);
     return !why &&
       drawn?.box?.isConnected &&
       !isExact(next) &&
@@ -1192,6 +1234,11 @@ export function startProbe(deps: {
         wait?: 'render' | 'positions' | undefined;
       }
     | undefined;
+  /** The answered click that was made last, until the highlight that follows it takes it or a highlight other than a clear
+   *  comes. */
+  let pendingClick: ClickedAt | undefined;
+  /** The element of the last click on the marked field: the field's box goes round it while the field stays marked. */
+  let clickedPlace: ClickedAt | undefined;
   let outline: Outline | undefined;
   let loading: Promise<void> | undefined;
 
@@ -1246,6 +1293,24 @@ export function startProbe(deps: {
       recheckTimer = undefined;
       recheck();
     }, RECHECK_MS);
+  };
+
+  /** Notes the element of an answered click. A click on the field that is marked already moves the box at once, since no
+   *  highlight may follow it. */
+  const noteClick = (found?: Clicked): void => {
+    pendingClick = found && {
+      document: found.document,
+      path: found.path,
+      at: found.at,
+    };
+    if (
+      pendingClick &&
+      marked?.document === pendingClick.document &&
+      samePath(marked.path, pendingClick.path)
+    ) {
+      clickedPlace = pendingClick;
+      recheck();
+    }
   };
 
   /** Puts the box right after new positions. After a change of the choice it goes to the new place now, and the page
@@ -1500,6 +1565,21 @@ export function startProbe(deps: {
           data.kind === 'editing' &&
           marked?.document === data.document &&
           samePath(marked.path, data.path);
+        // The click that this highlight answers gives the box its element. Another field or a field opened from the form gives
+        // the box back the page map's place; the same field again keeps the element it has. The editor clears the mark on a
+        // click and then marks the field that was clicked, so a clear while a click waits keeps the wait for that mark.
+        const answered = pendingClick;
+        const waiting = data.kind === 'none' && answered !== undefined;
+        if (!waiting) pendingClick = undefined;
+        clickedPlace = waiting
+          ? clickedPlace
+          : data.kind === 'editing' &&
+              answered?.document === data.document &&
+              samePath(answered.path, data.path)
+            ? answered
+            : data.kind === 'editing' && again
+              ? clickedPlace
+              : undefined;
         marked =
           data.kind === 'editing'
             ? {
@@ -1558,6 +1638,8 @@ export function startProbe(deps: {
       move = undefined;
       outline?.end();
       marked = undefined;
+      pendingClick = undefined;
+      clickedPlace = undefined;
       mark('field');
       setEditClicks(false);
       release('scroll', true);

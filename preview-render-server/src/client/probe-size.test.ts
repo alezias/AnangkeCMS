@@ -7,7 +7,9 @@ import { rolldown } from 'rolldown';
 import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
-const BUDGET_GZIP_BYTES = 16178;
+// Raised from 16178 to the measured 16216 plus 300, for the rule that the box goes round the place that was clicked when
+// a field has more than one place on the page.
+const BUDGET_GZIP_BYTES = 16516;
 
 async function bundledProbeChunk(): Promise<Buffer> {
   const bundle = await rolldown({
