@@ -1159,7 +1159,11 @@ button.see-page::after {
   box-sizing: border-box;
   transform-origin: 0 0;
   background: Canvas;
-  border: 1px solid var(--rule);
+  /* The line is a shadow outside the frame, not a border inside it: a border would take 1 px from the page, so the site would
+     be 1 px narrower on each side than the width chosen (1022 px at Desktop), and a layout that changes at 1024 px would show
+     the layout of the next size down. The browser's own iframe border is off too, which is 2 px on each side. */
+  border: 0;
+  box-shadow: 0 0 0 1px var(--rule);
   border-radius: 10px;
 }
 

@@ -6,13 +6,12 @@ import {
   type BrowserContext,
   chromium,
   type Frame,
-  type Locator,
   type Page,
 } from 'playwright';
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { waitForChoice } from './clicks-choice.ts';
-import { clickInFrame } from './frame-click.ts';
+import { clickInFrame, pointInFrame } from './frame-click.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -75,24 +74,6 @@ async function countWashes(page: Page): Promise<() => Promise<number>> {
     page.evaluate(() => (window as unknown as { washes: number }).washes);
 }
 
-/** Where the editor draws the middle of an element of the preview, whose frame may be scaled. */
-async function drawnMiddleOf(
-  page: Page,
-  target: Locator,
-): Promise<{ x: number; y: number }> {
-  const inside = await target.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-  });
-  return page.evaluate(({ x, y }) => {
-    const iframe = document.querySelector<HTMLIFrameElement>('#preview');
-    if (iframe === null) throw new Error('no preview');
-    const box = iframe.getBoundingClientRect();
-    const scale = box.width / iframe.offsetWidth;
-    return { x: box.left + (x + 1) * scale, y: box.top + (y + 1) * scale };
-  }, inside);
-}
-
 describe('what a click on the page leaves', () => {
   it('opens Pricing from the top menu, washes it once and offers its address; a click with no field gets a note there', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
@@ -142,11 +123,11 @@ describe('what a click on the page leaves', () => {
         await clickInFrame(page, picture);
         const note = page.locator('.click-note');
         await browserExpect(note).toHaveText('Not editable');
-        const noteBox = await note.boundingBox();
-        if (noteBox === null) throw new Error('no box');
         // The note's arrow is on the middle of the picture, where the click was: just under it, or just over it where the
         // frame has no room under it.
-        const clicked = await drawnMiddleOf(page, picture);
+        const clicked = await pointInFrame(page, picture);
+        const noteBox = await note.boundingBox();
+        if (noteBox === null) throw new Error('no box');
         const gap =
           (await note.getAttribute('data-side')) === 'below'
             ? noteBox.y - clicked.y
@@ -155,6 +136,17 @@ describe('what a click on the page leaves', () => {
         expect(gap).toBeLessThan(16);
         expect(noteBox.x).toBeLessThanOrEqual(clicked.x);
         expect(noteBox.x + noteBox.width).toBeGreaterThan(clicked.x);
+        // The arrow stands on the click itself: the note's left in the box, plus its arrow, is the click's place in the box.
+        const previewBox = await page.locator('.preview-box').boundingBox();
+        if (previewBox === null) throw new Error('no box');
+        const placed = await note.evaluate((element) => ({
+          left: Number.parseFloat(element.style.left),
+          arrow: Number.parseFloat(element.style.getPropertyValue('--arrow')),
+        }));
+        expect(placed.left + placed.arrow).toBeCloseTo(
+          clicked.x - previewBox.x,
+          1,
+        );
         await browserExpect(note).toHaveCount(0, { timeout: 10_000 });
 
         // A click that a script of the site makes reports the point 0,0: the note takes the corner of the frame.
