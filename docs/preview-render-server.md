@@ -1052,7 +1052,7 @@ The gates, thresholds and how to read them are in
 ## Known limits and next steps
 
 
-- **Unsaved changes aren't persisted.** They live only in the editor tab.
+- **Unsaved changes are not kept here.** The editor keeps them in the browser's `localStorage` and sends them with each render.
 - **Component scripts** don't run on swapped HTML (D6).
 - **A `noscript` inside a region** makes the region differ from every render, so
   it is morphed at each one, also when the edit is elsewhere: what a site's script
