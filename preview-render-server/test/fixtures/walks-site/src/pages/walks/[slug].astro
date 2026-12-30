@@ -17,6 +17,8 @@ const { Content } = await render(walk);
   <head>
     <title>{walk.data.title}</title>
     <meta name="description" content={walk.data.summary}>
+    <meta property="og:title" content={walk.data.title}>
+    <meta property="og:description" content={walk.data.summary}>
   </head>
   <body>
     <main>

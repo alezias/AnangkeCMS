@@ -103,7 +103,10 @@ function previewOf(page: Page, { previewOrigin }: Rig): Frame {
 }
 
 /** Makes the walk "Forest loop" in All site content and saves it. `hidden` turns its Hidden switch on first. */
-async function saveNewWalk(page: Page, hidden = false): Promise<void> {
+async function saveNewWalk(
+  page: Page,
+  { hidden = false, summary = '' } = {},
+): Promise<void> {
   await page.getByRole('tab', { name: 'All site content' }).click();
   await page.getByRole('button', { name: 'New document' }).click();
   const form = page.locator('form.content-create');
@@ -112,6 +115,7 @@ async function saveNewWalk(page: Page, hidden = false): Promise<void> {
   await form.getByRole('button', { name: 'Create' }).click();
   await page.locator(`section.form[data-document="${NEW_KEY}"]`).waitFor();
   if (hidden) await page.locator('#field-hidden').click();
+  if (summary !== '') await page.locator('#field-summary').fill(summary);
   const saved = page.waitForResponse(
     (response) =>
       response.request().method() === 'PUT' &&
@@ -193,6 +197,45 @@ describe('the page of a saved new document, before it is published', () => {
     });
   }, 180_000);
 
+  it('has its own description and Open Graph tags once it has settled, with no unsaved changes', async () => {
+    await onEditor(bundle, async (page, rig) => {
+      await saveNewWalk(page, { summary: 'Under the oaks.' });
+      await browserExpect(page.getByText('No unsaved changes')).toBeVisible();
+      // Each render that the page asked for, with the documents the editor sent for it. The probe's are left out.
+      const renders: { sent: string[]; mode: string | undefined }[] = [];
+      page.on('response', async (response) => {
+        if (!response.url().includes('/__preview/render')) return;
+        const asked = response.request().postDataJSON() as {
+          documents: object;
+          probe?: unknown;
+        };
+        if (asked.probe !== undefined) return;
+        const { mode } = (await response.json()) as { mode?: string };
+        renders.push({ sent: Object.keys(asked.documents), mode });
+      });
+      await page.getByRole('button', { name: 'See its page' }).click();
+      const frame = await newPageShown(page, rig);
+      // The render after the reload has no mode. With nothing unsaved, the editor still sends the saved document for it.
+      await browserExpect
+        .poll(() => renders.at(-1))
+        .toEqual({ sent: [NEW_KEY], mode: undefined });
+      await renderedAt(page, NEW_PATH).waitFor({ state: 'attached' });
+      const metadata = await frame.evaluate(() =>
+        Object.fromEntries(
+          [...document.head.querySelectorAll('meta')].map((meta) => [
+            meta.getAttribute('name') ?? meta.getAttribute('property'),
+            meta.getAttribute('content'),
+          ]),
+        ),
+      );
+      expect(metadata).toMatchObject({
+        description: 'Under the oaks.',
+        'og:title': 'Forest loop',
+        'og:description': 'Under the oaks.',
+      });
+    });
+  }, 180_000);
+
   it('shows from All site content', async () => {
     await onEditor(bundle, async (page, rig) => {
       await saveNewWalk(page);
@@ -210,7 +253,7 @@ describe('the page of a saved new document, before it is published', () => {
 
   it('shows a hidden entry that the site lists in a preview', async () => {
     await onEditor(bundle, async (page, rig) => {
-      await saveNewWalk(page, true);
+      await saveNewWalk(page, { hidden: true });
       await page.getByRole('button', { name: 'See its page' }).click();
       await newPageShown(page, rig);
     });
