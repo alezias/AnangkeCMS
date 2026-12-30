@@ -9,6 +9,7 @@ import {
   getDocumentPage,
   getPublicImages,
   getSchema,
+  getSourceImages,
 } from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDiscardUndo } from './model/discard-undo.ts';
@@ -212,6 +213,11 @@ if (root) {
   const services = {
     uploadImage: (file: Blob) => shell.uploadImage(file),
     listPublicImages: () => getPublicImages(window.fetch.bind(window)),
+    sourceImages: {
+      list: (key: string, current: string) =>
+        getSourceImages(window.fetch.bind(window), key, current),
+      use: shell.registerImage,
+    },
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };

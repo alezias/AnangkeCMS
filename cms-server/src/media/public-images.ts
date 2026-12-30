@@ -129,6 +129,32 @@ export async function listSiteImages(siteFolder: string): Promise<string[]> {
   return files.sort();
 }
 
+/** The extensions an `image()` field of Astro takes. */
+export const SCHEMA_IMAGE_EXTENSION =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|tiff)$/i;
+
+/** The files under `<siteFolder>/src/` that an `image()` field can name, as paths from the site folder, in path order,
+ *  at most `cap`. A `src/` that is a link gives nothing. */
+export async function listSourceImages(
+  siteFolder: string,
+  cap = PUBLIC_IMAGE_CAP,
+): Promise<{ files: string[]; truncated: boolean }> {
+  const found = await walkImages(
+    siteFolder,
+    'src',
+    '',
+    cap,
+    SCHEMA_IMAGE_EXTENSION,
+  );
+  return {
+    // A `?` or `#` starts a query in an import, so no field can name such a file.
+    files: (found?.files ?? [])
+      .map(({ segments }) => ['src', ...segments].join('/'))
+      .filter((file) => !/[?#]/.test(file)),
+    truncated: found?.truncated ?? false,
+  };
+}
+
 /** One image file: its path below the walked top folder, and its size in bytes. */
 interface FoundImage {
   readonly segments: readonly string[];

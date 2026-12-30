@@ -158,7 +158,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 144890 B, budget 145190 B), because the browser downloads the
+    budget (measured 145615 B, budget 145915 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -462,6 +462,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     draft and a saved document moved to the shared contract: the join takes its
     rule of equality from the caller and has one of its own, which compares
     dates: 132 B on top of the 144758 B of origin/main then.
+    It was set to 145915 B, the measured size plus 300 B, for Choose image on an
+    `image()` field: the request for the list of images and its answer in the
+    shared contract, the dialog it shares with the public image chooser, and its
+    words in two languages: 725 B on top of the 144890 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

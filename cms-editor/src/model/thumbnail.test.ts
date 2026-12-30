@@ -81,6 +81,16 @@ describe('thumbnailAddressOf: the address of a thumbnail', () => {
     },
   );
 
+  it('reads a `/src/` path of an image() field from the working copy', () => {
+    const address = thumbnailAddressOf(
+      { kind: 'image' } as Parameters<typeof thumbnailAddressOf>[0],
+      '/src/assets/a.png',
+      'http://preview.localhost:4401',
+      'src/content/blog/a.md',
+    );
+    expect(address).toBe('/api/media/file?from=.&path=src%2Fassets%2Fa.png');
+  });
+
   it('gives a relative path no thumbnail while no file holds the document', () => {
     const node: FieldNode = { ...base, kind: 'image' };
     expect(thumbnailAddressOf(node, './a.png', PREVIEW)).toBeUndefined();

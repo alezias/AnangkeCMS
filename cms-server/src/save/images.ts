@@ -9,6 +9,7 @@ import { apiError } from 'cms-contract';
 import { collectionOf } from '../documents/paths.ts';
 import { holdingFileOfCreate } from '../documents/plan-write.ts';
 import { errorCode } from '../fs/atomic.ts';
+import { imageRefOf } from '../media/image-ref.ts';
 import type { Measures } from '../media/measure.ts';
 import { readMedia } from '../media/metadata.ts';
 import { readStaged, stagedFormat } from '../media/staging.ts';
@@ -147,7 +148,7 @@ function stagedHitsOf(change: SaveChange, state: State): StagedHit[] {
  * The file that holds the document, relative to the site: the document's own file for an update, and the file that
  * planWrite would pick for a create. Undefined when the planner will refuse the change.
  */
-function holdingFileOf(
+export function holdingFileOf(
   change: SaveChange,
   ctx: SaveContext,
 ): string | undefined {
@@ -204,7 +205,18 @@ async function refOf(
     });
     return undefined;
   }
-  return relativeRef(holding, to);
+  return imageRefOf(holding, to, valueAt(ctx.stored.get(key), hit.path));
+}
+
+/** The value at `path` in `root`, by own keys only; undefined when there is none. */
+function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
+  let value = root;
+  for (const key of path) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    if (!Object.hasOwn(value, key)) return undefined;
+    value = (value as Record<PathSegment, unknown>)[key];
+  }
+  return value;
 }
 
 /**
@@ -226,12 +238,6 @@ async function isUsable(
   // for it (the bytes are the same).
   state.copies.set(to, from);
   return true;
-}
-
-/** The path from the folder of `holding` to `to`, both relative to the site: `../../assets/x.png` or `./x.png`. */
-function relativeRef(holding: string, to: string): string {
-  const ref = posix.relative(posix.dirname(holding), to);
-  return ref.startsWith('../') ? ref : `./${ref}`;
 }
 
 function entriesOf(state: State): Promise<Map<string, Measures>> {

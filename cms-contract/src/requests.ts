@@ -89,5 +89,12 @@ export const mediaFileQuerySchema = z.object({
   path: z.string(),
 });
 
+/** The query of GET /api/media/source: `document` is the key of the document that will name the image, `current` the value
+ *  its field holds now, whose form the listed paths keep. */
+export const sourceMediaQuerySchema = z.object({
+  document: z.string().min(1),
+  current: z.string().optional(),
+});
+
 /** The query of GET /api/preview-url. `path` must be a site path; the route checks that. */
 export const previewUrlQuerySchema = z.object({ path: z.string() });
