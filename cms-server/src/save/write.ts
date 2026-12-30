@@ -11,6 +11,7 @@ import type { FileOp } from '../documents/plan-write.ts';
 import type { FileReads } from '../documents/read.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
 import { errorCode, writeFileAtomic } from '../fs/atomic.ts';
+import { linkedPartOf } from '../media/linked.ts';
 import type { SaveChange } from './body.ts';
 import type { SaveContext, SaveStop } from './context.ts';
 import { needsRebuild } from './rebuild.ts';
@@ -27,6 +28,14 @@ export async function writeChanges(
       ...ctx.plan.map((op) => op.path),
     ]),
   ];
+  // Looked at before any write: a copy through a link would land outside its folder, where no restore reaches.
+  for (const { to } of ctx.copies) {
+    const link = await linkedPartOf(ctx.siteFolder, to);
+    if (link !== undefined)
+      return apiError('save-failed', {
+        message: `Nothing was saved: "${link}" is a link, and no image is written through a link`,
+      });
+  }
   try {
     // The files are written without git, so git must be able to write the index before any of that.
     await ctx.tx.assertIndexWritable();

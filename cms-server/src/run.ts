@@ -567,6 +567,7 @@ async function start(
       previewOrigin: config.origins.preview,
     },
     media,
+    publicFolder: config.media.publicFolder,
     cmsOrigin: config.origins.cms,
     actor,
     // GET /healthz and /readyz. The server listens only after the clone is made ready, so the node is what is left.

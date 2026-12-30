@@ -86,7 +86,7 @@ describe('isMarkdownDocument: a create gets the format of its new file', () => {
       bundle: bundleOf([], blogCollection('**/*.json')),
       config: {
         collections: { blog: { newEntryFormat: 'mdx' } },
-        media: { folder: 'src/assets/uploads' },
+        media: { folder: 'src/assets/uploads', publicFolder: 'images' },
       },
     });
     expect(isMarkdownDocument('blog/new', asMdx)).toBe(true);
@@ -94,7 +94,7 @@ describe('isMarkdownDocument: a create gets the format of its new file', () => {
       bundle: bundleOf([], blogCollection('**/*.md')),
       config: {
         collections: { blog: { newEntryFormat: 'json' } },
-        media: { folder: 'src/assets/uploads' },
+        media: { folder: 'src/assets/uploads', publicFolder: 'images' },
       },
     });
     expect(isMarkdownDocument('blog/new', asJson)).toBe(false);

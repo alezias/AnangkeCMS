@@ -441,7 +441,10 @@ describe('publish against a bare remote', () => {
         author: AUTHOR,
         bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
         siteFolder: rig.siteFolder,
-        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        config: {
+          collections: {},
+          media: { folder: 'src/assets/uploads', publicFolder: 'images' },
+        },
         log: silentLog(),
         guard: rig.guard,
         gate: { saveStop: () => undefined, clearFailed: () => undefined },

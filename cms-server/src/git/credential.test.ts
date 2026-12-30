@@ -85,7 +85,7 @@ async function cloneAndPush(remote: string, exec: ExecFn) {
     siteDir: '.',
     git: { author: 'CMS <cms@localhost>' },
     collections: {},
-    media: { folder: 'src/assets/uploads' },
+    media: { folder: 'src/assets/uploads', publicFolder: 'images' },
   };
   const cmsDir = join(root, '.cms');
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };

@@ -2,6 +2,7 @@
 // key is an error, so a typo such as `brnach` fails at start instead of being ignored.
 import { labelProblem, permalinkProblem } from 'preview-contract';
 import { z } from 'zod';
+import { folderSegmentsOf } from '../media/public-images.ts';
 
 // A site name is a folder name under `.cms/`, so it must be a single safe segment.
 export const SITE_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -141,6 +142,13 @@ const CmsConfigSchema = z
         folder: insideFolder(
           'media.folder must be a relative path inside the site',
         ).default('src/assets/uploads'),
+        publicFolder: z
+          .string()
+          .refine((value) => folderSegmentsOf(value) !== undefined, {
+            error: 'media.publicFolder must be a relative path inside public/',
+          })
+          .transform((value) => (folderSegmentsOf(value) ?? []).join('/'))
+          .default('images'),
       })
       .prefault({}),
     // At most 299: the poll loop (sync/poll.ts) syncs only while a session, five minutes long, is open.

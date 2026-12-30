@@ -16,7 +16,12 @@ export const PUBLIC_IMAGE_CAP = 5000;
 const STAT_CONCURRENCY = 16;
 
 /** An image extension at the end of a name, in any case. The same list as the missing-image warning (save/warnings.ts). */
-const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i;
+export const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i;
+
+/** Whether a path from the site folder names an image file of `public/`. */
+export function isPublicImage(path: string): boolean {
+  return path.startsWith('public/') && IMAGE_EXTENSION.test(path);
+}
 
 /** The same list, and TIFF, which an `image()` field of Astro also takes. */
 export const SOURCE_IMAGE_EXTENSION =
@@ -100,12 +105,13 @@ export async function listPublicImages(
   siteFolder: string,
   folder = '',
   cap = PUBLIC_IMAGE_CAP,
+  pathOf: (segments: readonly string[]) => string = urlPathOf,
 ): Promise<PublicMediaBody | undefined> {
   const found = await walkImages(siteFolder, 'public', folder, cap);
   if (found === undefined) return undefined;
   return {
     files: found.files.map(({ segments, size }) => ({
-      path: urlPathOf(segments),
+      path: pathOf(segments),
       size,
     })),
     truncated: found.truncated,

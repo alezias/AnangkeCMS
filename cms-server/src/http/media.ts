@@ -4,6 +4,7 @@ import { apiError, type MediaBody } from 'cms-contract';
 import { Hono } from 'hono';
 import { type MediaFormat, measureImage } from '../media/measure.ts';
 import { recordMedia } from '../media/metadata.ts';
+import { publicUploadPath } from '../media/public-uploads.ts';
 import { readStaged, stagedFormat, stageImage } from '../media/staging.ts';
 import { stripMetadata } from '../media/strip/strip.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
@@ -20,6 +21,17 @@ export interface MediaRouteDeps {
   mediaFile: string;
   /** The CMS origin without a trailing slash. The upload's URL is built on it, because the preview iframe is another origin. */
   cmsOrigin: string;
+  /** Where an upload for a public image field goes. Without it `?for=public` is not served. */
+  publicUploads?: PublicUploadTarget | undefined;
+}
+
+interface PublicUploadTarget {
+  /** The site folder of the working copy. */
+  readonly siteFolder: string;
+  /** `media.publicFolder`, from `public/`. */
+  readonly publicFolder: string;
+  /** The site's `base` in the current build. */
+  readonly base: () => Promise<string | undefined>;
 }
 
 // The types an upload may declare. Only the bytes decide the file's extension.
@@ -66,6 +78,10 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       );
     }
 
+    const forPublic = c.req.query('for') === 'public';
+    if (forPublic && deps.publicUploads === undefined)
+      return errorResponse(apiError('not_found', {}));
+
     let bytes: Uint8Array;
     try {
       bytes = await readBody(request, MAX_BYTES);
@@ -97,7 +113,19 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       url: `${deps.cmsOrigin}/media/staging/${name}`,
       ...measures,
     };
-    return c.json(body, 201);
+    if (!forPublic || deps.publicUploads === undefined)
+      return c.json(body, 201);
+    const { siteFolder, publicFolder, base } = deps.publicUploads;
+    const path = await publicUploadPath({
+      siteFolder,
+      publicFolder,
+      base: await base(),
+      name: c.req.query('name') ?? '',
+      current: c.req.query('current'),
+      id,
+      format: measures.format,
+    });
+    return c.json({ ...body, path }, 201);
   });
 
   // Not guarded against cross-site requests: the preview iframe is cross-site by design.

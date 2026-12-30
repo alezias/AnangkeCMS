@@ -117,7 +117,10 @@ export const MEDIA: MediaFiles = {
 };
 
 /** The `media` part of the config that a save reads: the default upload folder. */
-export const MEDIA_CONFIG = { folder: 'src/assets/uploads' } as const;
+export const MEDIA_CONFIG = {
+  folder: 'src/assets/uploads',
+  publicFolder: 'images',
+} as const;
 
 /** The author of the test saves and publishes: the identity a test expects in a commit. */
 export const AUTHOR = { name: 'AnangkeCMS', email: 'cms@localhost' } as const;

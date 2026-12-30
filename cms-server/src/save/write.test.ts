@@ -1,4 +1,4 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -590,5 +590,42 @@ describe('commitMessageOf', () => {
     expect(commitMessageOf(changes)).toBe(
       'CMS save: 3 document(s)\n\ncreated authors/lee\nmodified authors/ana\ndeleted authors/old',
     );
+  });
+});
+
+describe('writeChanges with a copy through a link', () => {
+  it('writes nothing, and says which part is a link', async () => {
+    const siteFolder = await tempWorkingCopy({
+      'public/a.png': 'a',
+      'outside/b.png': 'b',
+    });
+    await symlink(
+      join(siteFolder, 'outside'),
+      join(siteFolder, 'public/images'),
+      'junction',
+    );
+    const tx = fakeTx();
+    const copyFile = vi.fn(async () => {});
+    const ctx = saveContext({
+      siteFolder,
+      tx,
+      copyFile,
+      copies: [
+        { from: 'staged', to: 'public/new.png' },
+        { from: 'staged', to: 'public/images/new.png' },
+      ],
+    });
+
+    expect(await writeChanges(ctx)).toStrictEqual({
+      status: 500,
+      body: {
+        error: 'save-failed',
+        message:
+          'Nothing was saved: "public/images" is a link, and no image is written through a link',
+      },
+    });
+    expect(copyFile).not.toHaveBeenCalled();
+    expect(tx.commitSave).not.toHaveBeenCalled();
+    expect(await readdir(join(siteFolder, 'outside'))).toEqual(['b.png']);
   });
 });

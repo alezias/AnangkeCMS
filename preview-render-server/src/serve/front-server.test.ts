@@ -53,6 +53,8 @@ async function start(
     pool?: RenderPool;
     reload?: ReloadMarks;
     base?: string;
+    editorOrigins?: readonly string[];
+    routes?: Parameters<typeof createFrontServer>[0]['routes'];
   } = {},
 ): Promise<string> {
   const started = createFrontServer({
@@ -63,6 +65,10 @@ async function start(
     ...(overrides.pool ? { pool: overrides.pool } : {}),
     ...(overrides.reload ? { reload: overrides.reload } : {}),
     base: overrides.base,
+    ...(overrides.editorOrigins
+      ? { editorOrigins: overrides.editorOrigins }
+      : {}),
+    ...(overrides.routes ? { routes: overrides.routes } : {}),
   });
   server = started;
   await new Promise<void>((resolve) => started.listen(0, '127.0.0.1', resolve));
@@ -670,5 +676,105 @@ describe('createFrontServer with a render pool', () => {
     const response = await fetch(`${base}/index.html`);
     expect(await response.text()).toBe('<h1>home</h1>');
     expect(pool.render).not.toHaveBeenCalled();
+  });
+});
+
+describe('createFrontServer with an image the build lacks', () => {
+  const CMS = 'http://cms.localhost:4400';
+  const origins = { editorOrigins: [CMS, 'http://other.localhost'] };
+  const ask = (url: string, headers: Record<string, string> = {}) =>
+    fetch(url, { redirect: 'manual', headers });
+  // A catch-all page: it answers every path it is given.
+  const catchAll: AdapterHandler = (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('a page');
+  };
+
+  it('redirects to the first editor origin before the pages are asked', async () => {
+    const origin = await start({ ...origins, handler: catchAll });
+
+    const response = await ask(`${origin}/images/new.png`, {
+      accept: 'image/*',
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(
+      `${CMS}/media/public/images/new.png`,
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-security-policy')).toBe(CSP);
+  });
+
+  it('serves a file the build holds', async () => {
+    writeFileSync(path.join(clientDir, 'logo.png'), 'built');
+    const origin = await start(origins);
+
+    const response = await ask(`${origin}/logo.png`);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('built');
+  });
+
+  it('leaves a navigation and an endpoint of the site to the handler', async () => {
+    const origin = await start({
+      ...origins,
+      handler: catchAll,
+      routes: [
+        {
+          pattern: '/og/[slug].png',
+          component: 'src/pages/og/[slug].png.ts',
+          type: 'endpoint',
+          dynamic: true,
+          params: ['slug'],
+          restParams: [],
+          hasStaticPaths: false,
+        },
+      ],
+    });
+
+    const tab = await ask(`${origin}/photos/a.png`, { accept: 'text/html' });
+    const made = await ask(`${origin}/og/hello.png`);
+
+    expect(await tab.text()).toBe('a page');
+    expect(await made.text()).toBe('a page');
+  });
+
+  it('redirects a navigation that no route takes, in place of the 404', async () => {
+    const origin = await start(origins);
+
+    const response = await ask(`${origin}/images/new.png`, {
+      accept: 'text/html',
+    });
+
+    expect(response.status).toBe(302);
+  });
+
+  it('ends an answer the handler began before it called next', async () => {
+    const origin = await start({
+      ...origins,
+      handler: (_req, res, next) => {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        next();
+      },
+    });
+
+    const response = await ask(`${origin}/images/new.png`, {
+      accept: 'text/html',
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('Not Found');
+  });
+
+  it('answers 404 without an editor origin', async () => {
+    const origin = await start();
+
+    expect((await ask(`${origin}/images/new.png`)).status).toBe(404);
+  });
+
+  it('asks no redirect for a request the gate refuses', async () => {
+    const origin = await start({ ...origins, gate: DENY });
+
+    expect((await ask(`${origin}/images/new.png`)).status).toBe(401);
   });
 });
