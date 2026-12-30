@@ -39,7 +39,7 @@ function declarationEnd(text: string, from: number): number {
 /** The attributes of the root `<svg>` tag, or undefined when the text does not start with one. */
 function rootAttributes(text: string): Map<string, string> | undefined {
   let at = 0;
-  while (at >= 0 && at < text.length) {
+  while (at >= 0) {
     at = text.indexOf('<', at);
     if (at === -1) return undefined;
     if (text.startsWith('<!--', at)) at = after(text, at + 4, '-->');
@@ -47,7 +47,10 @@ function rootAttributes(text: string): Map<string, string> | undefined {
     else if (text.startsWith('<!', at)) at = declarationEnd(text, at + 2);
     else break;
   }
-  if (at < 0 || !/^<svg[\s/>]/.test(text.slice(at, at + 5))) return undefined;
+  const root = /<svg[\s/>]/y;
+  // A skip that never ended leaves -1, which reads as 0, where no root tag stands or the loop would have stopped.
+  root.lastIndex = at;
+  if (!root.test(text)) return undefined;
   const attributes = new Map<string, string>();
   const attribute = /\s*([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')|\s*(\/?>)/y;
   attribute.lastIndex = at + 4;

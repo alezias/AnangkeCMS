@@ -40,6 +40,64 @@ describe('svgSizeOf', () => {
     expect(size(text)).toBeUndefined();
   });
 
+  it.each([
+    [
+      'a quoted > and < in a declaration',
+      '<!DOCTYPE svg SYSTEM "a><x>"><svg width="8" height="9">',
+    ],
+    [
+      'a single-quoted > and < in a declaration',
+      '<!DOCTYPE svg SYSTEM \'a><x>\'><svg width="8" height="9">',
+    ],
+    [
+      'the subset of a declaration',
+      '<!DOCTYPE svg [<!ELEMENT x ANY> <y> ]><svg width="8" height="9">',
+    ],
+    ['an empty subset mark', '<!DOCTYPE svg <><svg width="8" height="9">'],
+    ['a < at the end of a comment', '<!-- a <--><svg width="8" height="9">'],
+    ['a tag inside a comment', '<!-- a > <x> --><svg width="8" height="9">'],
+    [
+      'an empty comment before another',
+      '<!----><!-- a --><svg width="8" height="9">',
+    ],
+    ['one instruction after another', '<?a?><?b?><svg width="8" height="9">'],
+    ['a tag inside an instruction', '<?a <x> ?><svg width="8" height="9">'],
+    ['a < at the end of an instruction', '<?a <?><svg width="8" height="9">'],
+    ['spaces around the =', '<svg width = "8" height\n=\n\'9\'>'],
+    ['a space before the >', '<svg width="8" height="9" >'],
+    ['a space before the />', '<svg width="8" height="9" />'],
+    ['spaces around a length', '<svg width=" 8 " height="\n9\t">'],
+    ['spaces and commas in a viewBox', '<svg viewBox=" 0, 0,  8 9 ">'],
+  ])('reads past %s', (_, text) => {
+    expect(size(text)).toStrictEqual({ width: 8, height: 9 });
+  });
+
+  it.each([
+    ['.5in', 48],
+    ['.25in', 24],
+    ['10.75', 11],
+    ['2e1', 20],
+    ['200e-1', 20],
+    ['1e+01', 10],
+  ])('reads the length %j as %i pixels', (length, pixels) => {
+    expect(size(`<svg width="${length}" height="5">`)).toStrictEqual({
+      width: pixels,
+      height: 5,
+    });
+  });
+
+  it.each([
+    ['only a comment', '<!-- a -->'],
+    ['only an instruction', '<?a?>'],
+    ['a declaration that never ends', '<!DOCTYPE [<svg width="1" height="1">'],
+    ['a viewBox of five numbers', '<svg viewBox="0 0 30 15 7">'],
+    ['a viewBox with no height', '<svg viewBox="0 0 30 0">'],
+    ['a viewBox with a negative height', '<svg viewBox="0 0 30 -15">'],
+    ['a viewBox negative both ways', '<svg width="60" viewBox="0 0 -30 -15">'],
+  ])('gives no size for %s', (_, text) => {
+    expect(size(text)).toBeUndefined();
+  });
+
   it('looks no further than the start of the file', () => {
     const late = `<!--${' '.repeat(SVG_HEAD_BYTES)}--><svg width="1" height="1">`;
     expect(size(late)).toBeUndefined();

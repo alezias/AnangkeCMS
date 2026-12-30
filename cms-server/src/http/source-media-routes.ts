@@ -81,7 +81,7 @@ export function registerSourceMediaRoutes(
             config: { collections: deps.collections ?? {} },
           },
         );
-      if (holding === undefined || /^(?:\.\.(?:\/|$)|\/)/.test(holding))
+      if (holding === undefined || /^(?:\.\.\/|\/)/.test(holding))
         return errorJson(c, apiError('not_found', {}));
       const document = holding;
       const bundled = new Set(bundle.images.map((image) => image.path));
@@ -113,12 +113,11 @@ export function registerSourceMediaRoutes(
     const image = await readSourceImage(siteFolder, file);
     if (image === undefined || image.hash !== c.req.param('hash'))
       return new Response('Not Found', { status: 404 });
-    const type = SOURCE_CONTENT_TYPE.get(
-      image.extension === 'jpeg' ? 'jpg' : image.extension,
-    );
+    // Every extension a source image can have is in the map.
+    const type = SOURCE_CONTENT_TYPE.get(image.extension) as string;
     return new Response(image.bytes, {
       headers: {
-        'Content-Type': type ?? 'application/octet-stream',
+        'Content-Type': type,
         'Cache-Control': 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',
         // An SVG can carry scripts: opened by itself, the policy runs none of them.

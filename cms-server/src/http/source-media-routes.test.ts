@@ -17,6 +17,8 @@ import {
 } from '../../test/helpers/working-copy.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
+import type { ChangesetRepo } from '../documents/changeset.ts';
+import { GitError } from '../git/exec.ts';
 import { registerSourceMediaRoutes } from './source-media-routes.ts';
 
 const ORIGIN = 'http://cms.localhost:4400';
@@ -51,13 +53,14 @@ afterEach(async () => {
   await removeBundleFolders();
 });
 
-function appWith(cap?: number): Hono {
+function appWith(cap?: number, repo?: ChangesetRepo): Hono {
   const app = new Hono();
   registerSourceMediaRoutes(app, {
     bundles: createBundleStore(directoryBundleSource(FIXTURE_BUNDLE)),
     siteFolder: site,
     cmsOrigin: ORIGIN,
     ...(cap === undefined ? {} : { cap }),
+    ...(repo === undefined ? {} : { repo }),
   });
   return app;
 }
@@ -68,6 +71,19 @@ async function listed(query: Record<string, string>, app = appWith()) {
   );
   expect(response.status).toBe(200);
   return sourceMediaAnswerSchema.parse(await response.json());
+}
+
+/** A repo whose saves added the files given, or that fails as given. */
+function repoWith(added: string[], failure?: Error): ChangesetRepo {
+  return {
+    changedPaths: async () => {
+      if (failure !== undefined) throw failure;
+      return added.map((path) => ({ path, status: 'created' as const }));
+    },
+    mergeBase: async () => 'base',
+    showAtBytes: async () => null,
+    overwrittenSince: async () => new Map(),
+  };
 }
 
 const entryOf = async (file: string) =>
@@ -178,6 +194,55 @@ describe('GET /api/media/source', () => {
     ).toBe('../../assets/blog/cover-1.jpg');
   });
 
+  it('names the file a saved document has, not the one its id would give', async () => {
+    await put('src/content/blog/deep/draft.md', '---\nslug: renamed\n---\n');
+    const repo = repoWith([
+      'src/content/blog/blog-1.md',
+      'src/content/blog/deep/draft.md',
+    ]);
+    const body = await listed(
+      { document: 'blog/renamed' },
+      appWith(undefined, repo),
+    );
+    expect(
+      body.files.find((item) => item.file === 'src/assets/blog/cover-1.jpg')
+        ?.path,
+    ).toBe('../../../assets/blog/cover-1.jpg');
+  });
+
+  it('does not ask for the changes when the build holds the document', async () => {
+    const repo = repoWith([], new GitError('failed', 'no repo'));
+    await listed({ document: 'authors/ana-torres' }, appWith(undefined, repo));
+  });
+
+  it('says the changes could not be read, for a document the build lacks', async () => {
+    const failure = new GitError('failed', 'no repo');
+    const response = await appWith(undefined, repoWith([], failure)).request(
+      '/api/media/source?document=authors/new-person',
+    );
+    expect(await response.json()).toEqual({
+      error: 'changes-unavailable',
+      message: failure.message,
+    });
+  });
+
+  it('does not report another failure as unreadable changes', async () => {
+    const repo = repoWith([], new Error('boom'));
+    const response = await appWith(undefined, repo).request(
+      '/api/media/source?document=authors/new-person',
+    );
+    expect(response.status).toBe(500);
+  });
+
+  it('lists each file once when there are more than it measures at a time', async () => {
+    for (let at = 0; at < 20; at += 1)
+      await put(`src/assets/many/${at}.svg`, SVG);
+    const body = await listed({ document: 'authors/ana-torres' });
+    const files = body.files.map((item) => item.file);
+    expect(new Set(files).size).toBe(files.length);
+    expect(files.filter((file) => file.includes('/many/'))).toHaveLength(20);
+  });
+
   it('cuts the list at the cap and says so', async () => {
     const body = await listed({ document: 'authors/ana-torres' }, appWith(2));
     expect(body.files).toHaveLength(2);
@@ -264,6 +329,21 @@ describe('GET /media/source/:hash', () => {
     await put('public/mark.svg', SVG);
     await put('src/assets/mark.txt', SVG);
     expect((await get(hash, file)).status).toBe(404);
+  });
+
+  it('serves a .jpeg file as a JPEG', async () => {
+    await put('src/assets/photo.jpeg', 'bytes');
+    const response = await get(hashOf('bytes'), 'src/assets/photo.jpeg');
+    expect(response.headers.get('content-type')).toBe('image/jpeg');
+  });
+
+  it('says Not Found for a hash of other bytes', async () => {
+    await put(FILE, SVG);
+    const response = await get(hashOf('other'), FILE);
+    expect([response.status, await response.text()]).toStrictEqual([
+      404,
+      'Not Found',
+    ]);
   });
 
   it('answers 404 through a link out of src/', async () => {

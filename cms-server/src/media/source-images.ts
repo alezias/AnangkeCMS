@@ -17,10 +17,11 @@ import { measureSourceImage } from './measure.ts';
 import { SCHEMA_IMAGE_EXTENSION } from './public-images.ts';
 import { svgSizeOf } from './svg-size.ts';
 
-/** The content type of each format a source image is measured as. */
+/** The content type of each extension a source image can have. */
 export const SOURCE_CONTENT_TYPE = new Map([
   ['png', 'image/png'],
   ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
   ['webp', 'image/webp'],
   ['avif', 'image/avif'],
   ['gif', 'image/gif'],
