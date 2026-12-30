@@ -9,8 +9,9 @@ import { Idiomorph } from 'idiomorph';
 const REGION_ATTR = 'data-preview-region';
 const ISLAND = 'ASTRO-ISLAND';
 // Elements the render does not contain but the live page needs: the build's
-// bundled scripts, styles and stylesheets.
-const KEEP = new Set(['SCRIPT', 'STYLE', 'LINK']);
+// bundled scripts, styles and stylesheets, and its `noscript`s, which stay as
+// the page loaded them.
+const KEEP = new Set(['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT']);
 // Astro's island removes `ssr` after hydrating. Island attributes are synced
 // except these two, which syncIslandAttributes handles itself.
 const ISLAND_SPECIAL_ATTRIBUTES = new Set(['ssr', 'props']);
@@ -121,7 +122,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       const known = new Set([...liveScripts(), ...ran]);
       const fresh: HTMLScriptElement[] = [];
       const dynamic = new Map<string, HTMLScriptElement[]>();
-      for (const script of Array.from(doc.querySelectorAll('script'))) {
+      for (const script of doc.querySelectorAll('script')) {
         const key = dynamicKey(script);
         if (key === undefined) continue;
         const scopedKey = `${doc.head.contains(script) ? 'head' : 'body'}:${key}`;
@@ -132,7 +133,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       const replacements: Array<
         [HTMLScriptElement | undefined, HTMLScriptElement, boolean]
       > = [];
-      for (const script of Array.from(next.querySelectorAll('script'))) {
+      for (const script of next.querySelectorAll('script')) {
         const text = script.textContent ?? '';
         const key = dynamicKey(script);
         if (key !== undefined) {
@@ -151,16 +152,12 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
 
       // Regions that changed.
       const live = new Map<string, Element>();
-      for (const element of Array.from(
-        doc.querySelectorAll(`[${REGION_ATTR}]`),
-      )) {
+      for (const element of doc.querySelectorAll(`[${REGION_ATTR}]`)) {
         // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
         const name = element.getAttribute(REGION_ATTR)!;
         if (!live.has(name)) live.set(name, element);
       }
-      for (const region of Array.from(
-        next.querySelectorAll(`[${REGION_ATTR}]`),
-      )) {
+      for (const region of next.querySelectorAll(`[${REGION_ATTR}]`)) {
         // biome-ignore lint/style/noNonNullAssertion: the selector matched on this attribute
         const name = region.getAttribute(REGION_ATTR)!;
         const target = live.get(name);
@@ -196,7 +193,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
 
       for (const [target, script, inHead] of replacements) {
         const copy = doc.createElement('script');
-        for (const { name, value } of Array.from(script.attributes))
+        for (const { name, value } of script.attributes)
           copy.setAttribute(name, value);
         copy.textContent = script.textContent;
         if (target?.isConnected) target.replaceWith(copy);
@@ -206,7 +203,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
 
       for (const script of fresh) {
         const copy = doc.createElement('script');
-        for (const { name, value } of Array.from(script.attributes))
+        for (const { name, value } of script.attributes)
           copy.setAttribute(name, value);
         copy.textContent = script.textContent;
         doc.body.append(copy);
@@ -228,7 +225,7 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
  *  hydrating), so `ssr` goes back first and `props` second. React then
  *  renders the new props into its existing root, keeping the component's state. */
 function syncIslandAttributes(live: Element, next: Element): void {
-  for (const { name, value } of Array.from(next.attributes)) {
+  for (const { name, value } of next.attributes) {
     if (
       !ISLAND_SPECIAL_ATTRIBUTES.has(name) &&
       live.getAttribute(name) !== value
@@ -268,14 +265,13 @@ function cutGeneratedClass(element: Element): void {
 }
 
 /** The body's markup with regions emptied and the build's scripts, styles and
- *  links left out, to tell whether anything outside the regions changed. */
+ *  links, and the `noscript`s, left out, to tell whether anything outside the
+ *  regions changed. */
 function bodyOutsideRegions(body: HTMLElement): string {
   const copy = body.cloneNode(true) as HTMLElement;
-  for (const region of Array.from(copy.querySelectorAll(`[${REGION_ATTR}]`)))
+  for (const region of copy.querySelectorAll(`[${REGION_ATTR}]`))
     region.innerHTML = '';
-  for (const element of Array.from(
-    copy.querySelectorAll('script, style, link'),
-  ))
+  for (const element of copy.querySelectorAll('script, style, link, noscript'))
     element.remove();
   for (const element of copy.querySelectorAll('[class],[data-uniqueclass]'))
     cutGeneratedClass(element);
@@ -300,11 +296,11 @@ function patchHead(doc: Document, next: Document): boolean {
     changed = true;
   }
   const live = new Map<string, Element>();
-  for (const meta of Array.from(doc.head.querySelectorAll('meta'))) {
+  for (const meta of doc.head.querySelectorAll('meta')) {
     const key = metaKey(meta);
     if (key && !live.has(key)) live.set(key, meta);
   }
-  for (const meta of Array.from(next.head.querySelectorAll('meta'))) {
+  for (const meta of next.head.querySelectorAll('meta')) {
     const key = metaKey(meta);
     if (!key) continue;
     const target = live.get(key);
@@ -312,7 +308,7 @@ function patchHead(doc: Document, next: Document): boolean {
       doc.head.append(doc.importNode(meta, true));
       changed = true;
     } else if (target.outerHTML !== meta.outerHTML) {
-      for (const { name, value } of Array.from(meta.attributes))
+      for (const { name, value } of meta.attributes)
         target.setAttribute(name, value);
       changed = true;
     }

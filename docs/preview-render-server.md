@@ -202,6 +202,11 @@ stages media.
 - **Morph, not `innerHTML`.** idiomorph keeps unchanged nodes, which gives
   block-level stability without block regions: focus, scroll and hydrated
   widgets survive where the markup is unchanged.
+- **`noscript`.** The render route cuts each one from the HTML it answers
+  (`stripNoscripts`), since `DOMParser` has scripting off and would make
+  elements of what it holds: styles that apply, images and frames that load, a
+  refresh that leaves the page. A morph leaves the live page's own where they
+  are, as loaded.
 - **Hydrated components and inline scripts** follow the rules in D6. Component
   scripts do not run again on swapped HTML (see "Known limits").
 
@@ -277,7 +282,7 @@ A probe starts when the browser is idle, or 100 ms after the render. The limit i
 
 A `preview:scroll-to` is held in the same way when its answer would be `no`, or when the paths of the document may name other items now. For the same reason, while a probe is due, the field of such a document is not looked for by the text it had: that text can be at another item by now. One click and one scroll are held at most, each for at most the probe's time limit (5 s). Every scroll request gets exactly one answer: one that a newer request replaces, that a click in the page overtakes, or that belongs to a page that is gone is answered `no`. A held click that is replaced, or whose page is gone, is dropped, and so is one held while edit-clicks is turned off.
 
-A position is a chain of child indexes from `body`. At each level the scripts, styles and links are counted after all the other elements: a patch leaves them where they are on the live page, while a render has them where the site writes them, such as right after the element of the component with the script.
+A position is a chain of child indexes from `body`. At each level the scripts, styles, links and `noscript`s are counted after all the other elements: a patch leaves them where they are on the live page, while a render has them where the site writes them, such as right after the element of the component with the script.
 
 A position is used only when the probe's page and the last render have the same elements on the way to it; otherwise the click is answered by its text. A string or a link also needs its element to show the field's value: the one in the unsaved changes, or, when that value is the same as when the probe ran, what the probe's page had there (so a value the site formats keeps its position until it is edited). A string value is a link only when all of it is a URL, a path or one Markdown link.
 
@@ -1020,6 +1025,9 @@ The gates, thresholds and how to read them are in
 
 - **Unsaved changes aren't persisted.** They live only in the editor tab.
 - **Component scripts** don't run on swapped HTML (D6).
+- **A `noscript` inside a region** makes the region differ from every render, so
+  it is morphed at each one, also when the edit is elsewhere: what a site's script
+  added to that region is undone each time.
 - **MDX bodies** show the saved body in unsaved changes; the `mdx-body` limit says so
   (D11). A restricted renderer is not planned.
 - **Code fences in other languages** render as plain text until publish

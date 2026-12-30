@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractHead, stripSourceScripts } from './head.ts';
+import { extractHead, stripNoscripts, stripSourceScripts } from './head.ts';
 
 describe('extractHead', () => {
   it('reads the title and the attributes of each meta tag', () => {
@@ -168,5 +168,60 @@ describe('stripSourceScripts: details', () => {
   it('works on text without such tags', () => {
     expect(stripSourceScripts('')).toBe('');
     expect(stripSourceScripts('<p>hi</p>')).toBe('<p>hi</p>');
+  });
+});
+
+describe('stripNoscripts', () => {
+  it.each([
+    ['in the head', '<head><noscript><img src="/a.png"></noscript></head>'],
+    ['in the body', '<body><noscript><style>p{}</style></noscript></body>'],
+    [
+      'with attributes',
+      '<body><noscript data-a="1"><p>x</p></noscript></body>',
+    ],
+    ['in capitals', '<body><NOSCRIPT><iframe></iframe></NOSCRIPT></body>'],
+    ['with a space in the end tag', '<body><noscript>x</noscript ></body>'],
+    [
+      'in a template',
+      '<body><template><noscript>x</noscript></template></body>',
+    ],
+  ])('cuts a noscript %s', (_, html) => {
+    expect(stripNoscripts(html)).toBe(
+      html.replace(/<noscript[\s\S]*<\/noscript\s*>/i, ''),
+    );
+  });
+
+  it('cuts each one and nothing else, byte for byte', () => {
+    expect(
+      stripNoscripts(
+        "<!DOCTYPE html><p a='1'>A<noscript>1</noscript>\n B<br/><noscript>2</noscript>C</p>",
+      ),
+    ).toBe("<!DOCTYPE html><p a='1'>A\n B<br/>C</p>");
+  });
+
+  it('cuts where the source has each one, when the parser moves one before its table', () => {
+    expect(
+      stripNoscripts(
+        '<table><tr><td><noscript>1</noscript>a</td></tr><noscript>22</noscript></table><p>b</p>',
+      ),
+    ).toBe('<table><tr><td>a</td></tr></table><p>b</p>');
+  });
+
+  it('cuts one that is never closed to the end, as a page reads it', () => {
+    expect(stripNoscripts('<body><p>a</p><noscript><p>b</p>')).toBe(
+      '<body><p>a</p>',
+    );
+  });
+
+  it.each([
+    '<script>const a = "<noscript>x</noscript>";</script>',
+    '<style>/* <noscript>x</noscript> */</style>',
+    '<!-- <noscript>x</noscript> -->',
+    '<p data-a="<noscript>x</noscript>">y</p>',
+    '<noscript-note>y</noscript-note>',
+    '<p>no script here</p>',
+    '',
+  ])('keeps %s', (html) => {
+    expect(stripNoscripts(html)).toBe(html);
   });
 });

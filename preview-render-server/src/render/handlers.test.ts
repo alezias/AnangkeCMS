@@ -165,6 +165,23 @@ describe('handleRender', () => {
     );
   });
 
+  it('leaves every noscript out of the html and the head', async () => {
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => ({
+        ...page,
+        html: '<html><head><title>T</title><noscript><meta http-equiv="refresh" content="0"></noscript></head><body><noscript><img src="/a.png"></noscript>hi</body></html>',
+      })),
+    });
+    const response = await handleRender(
+      post({ documents: {} }, { path: '/blog' }),
+      deps,
+    );
+    expect(await response.json()).toMatchObject({
+      html: '<html><head><title>T</title></head><body>hi</body></html>',
+      head: { title: 'T', meta: [] },
+    });
+  });
+
   it('the page sees the overlay of its own request', async () => {
     const seen: unknown[] = [];
     const deps = makeDeps({
