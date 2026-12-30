@@ -469,7 +469,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     It was set to 148216 B, the measured size plus 300 B, when the page menu
     gained New page: its row and form, the checks that the id and the address
     are free, the wait for the new page in the preview and the two lines shown in
-    its place: 2301 B on top of the 145615 B of origin/main then.
+    its place: 2272 B on top of the 145644 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
