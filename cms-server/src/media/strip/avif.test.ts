@@ -165,7 +165,7 @@ describe('cleanAvif', () => {
     }
   });
 
-  it.each(['uuid', 'udes', 'free', 'skip'])(
+  it.each(['uuid', 'udes', 'altt', 'free', 'skip'])(
     'blanks a %s property and keeps its place',
     (type) => {
       const properties = (second: Buffer) =>
@@ -181,11 +181,46 @@ describe('cleanAvif', () => {
   );
 
   it('keeps the known boxes of meta and blanks the others', () => {
-    const known = ['hdlr', 'pitm', 'iref', 'dinf', 'grpl', 'ipro'].map((type) =>
-      box(type, text('data')),
-    );
+    const known = [
+      ...['hdlr', 'pitm', 'iref', 'grpl', 'ipro'].map((type) =>
+        box(type, text('data')),
+      ),
+      box('dinf', full('dref', 0, u32(0))),
+    ];
     const file = avif([...known, box('xml ', text('<gps/>'))]);
     expect(cleanAvif(file)).toEqual(avif([...known, zeros('free', 6)]));
+  });
+
+  const handler = (name: string) =>
+    full('hdlr', 0, u32(0), text('pict'), Buffer.alloc(12), text(name));
+  const data = (location: string) =>
+    box(
+      'dinf',
+      box('free', text('kept')),
+      full('dref', 0, u32(1), full('url ', 0, text(location))),
+    );
+
+  it('clears the name of a handler and the address of a data reference', () => {
+    const meta = (name: string, location: string) =>
+      avif([handler(name), data(location)]);
+    expect(cleanAvif(meta('at home\0', 'file:///me/a\0'))).toEqual(
+      meta('\0'.repeat(8), '\0'.repeat(13)),
+    );
+  });
+
+  it('clears them in the track of a sequence too', () => {
+    const track = (name: string, location: string) =>
+      avif(
+        [],
+        DATA,
+        box(
+          'moov',
+          box('trak', box('mdia', handler(name), box('minf', data(location)))),
+        ),
+      );
+    expect(cleanAvif(track('at home\0', 'file:///me/a\0'))).toEqual(
+      track('\0'.repeat(8), '\0'.repeat(13)),
+    );
   });
 
   it('blanks top-level boxes that are not part of the picture, a 64-bit and an open size too', () => {

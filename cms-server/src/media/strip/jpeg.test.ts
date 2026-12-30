@@ -105,6 +105,14 @@ describe('cleanJpeg', () => {
     expect(cleanJpeg(file)).toEqual(jpeg(table(), scan()));
   });
 
+  it('keeps fill bytes before a restart marker inside compressed data', () => {
+    const file = jpeg(
+      segment(0xda, 'scan'),
+      Buffer.from([0x11, 0xff, 0xff, 0xd0, 0x22, 0xff, 0xff, 0x00, 0x33]),
+    );
+    expect(cleanJpeg(file)).toEqual(file);
+  });
+
   it('accepts fill bytes after compressed data', () => {
     const file = jpeg(scan(), Buffer.from([0xff]));
     expect(cleanJpeg(file)).toEqual(jpeg(scan()));

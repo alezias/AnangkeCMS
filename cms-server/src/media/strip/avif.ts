@@ -23,7 +23,7 @@ const META_BOXES = new Set([
   'ipro',
 ]);
 /** The properties that hold free text or private data. The others stay, since `ipma` names them by position. */
-const TEXT_PROPERTIES = new Set(['uuid', 'udes', 'free', 'skip']);
+const TEXT_PROPERTIES = new Set(['uuid', 'udes', 'altt', 'free', 'skip']);
 /** The boxes of an image sequence that are kept, at any depth of `moov`. */
 const MOVIE_BOXES = new Set([
   'mvhd',
@@ -238,6 +238,8 @@ function cleanMeta(file: File, meta: Box): void {
     else if (box.type === 'iloc') iloc = box;
     else if (box.type === 'idat') idat = { start: box.payload, end: box.end };
     else if (box.type === 'iprp') cleanProperties(file, box);
+    else if (box.type === 'hdlr') clearHandlerName(file, box);
+    else if (box.type === 'dinf') clearLocations(file, box);
   }
   const types =
     iinf === undefined ? new Map<number, string>() : itemTypes(file, iinf);
@@ -249,6 +251,20 @@ function cleanProperties(file: File, iprp: Box): void {
     if (ipco.type !== 'ipco') continue;
     for (const property of boxesIn(file, ipco.payload, ipco.end))
       if (TEXT_PROPERTIES.has(property.type)) blank(file, property);
+  }
+}
+
+/** Zeroes the free-text name of a handler box, which follows its type and three reserved words. */
+function clearHandlerName(file: File, hdlr: Box): void {
+  file.output.fill(0, Math.min(hdlr.payload + 24, hdlr.end), hdlr.end);
+}
+
+/** Zeroes the addresses a data reference box states. No kept item or track reads data from another file. */
+function clearLocations(file: File, dinf: Box): void {
+  for (const dref of boxesIn(file, dinf.payload, dinf.end)) {
+    if (dref.type !== 'dref') continue;
+    for (const entry of boxesIn(file, dref.payload + 8, dref.end))
+      file.output.fill(0, Math.min(entry.payload + 4, entry.end), entry.end);
   }
 }
 
@@ -269,10 +285,12 @@ function cleanMovie(file: File, parent: Box): void {
     } else if (!MOVIE_BOXES.has(box.type)) blank(file, box);
     else if (CONTAINERS.get(parent.type)?.has(box.type)) cleanMovie(file, box);
     else if (['mvhd', 'tkhd', 'mdhd'].includes(box.type)) clearTimes(file, box);
+    else if (box.type === 'dinf') clearLocations(file, box);
     else if (box.type === 'hdlr') {
       const handler = take(file.input, box.payload + 8, 4).toString('latin1');
       // A track of timed data can hold the place of each frame.
       if (!PICTURE_TRACKS.has(handler)) throw new Unparsable();
+      clearHandlerName(file, box);
     }
   }
 }

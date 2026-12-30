@@ -30,9 +30,13 @@ function segmentOf(marker: number, payload: Buffer): Buffer {
 function scanEnd(data: Buffer, start: number): number {
   let at = data.indexOf(0xff, start);
   while (at >= 0 && at + 1 < data.length) {
-    const next = data.readUInt8(at + 1);
+    // Fill bytes may stand before a marker: what follows the last of them says which it is.
+    let code = at + 1;
+    while (data[code] === 0xff) code += 1;
+    const next = data[code];
+    if (next === undefined) break;
     if (next !== 0 && !isRestart(next)) return at;
-    at = data.indexOf(0xff, at + 2);
+    at = data.indexOf(0xff, code + 1);
   }
   // A file that stops inside its data: all that is left is data, but for a last 0xFF.
   return at < 0 ? data.length : at;
