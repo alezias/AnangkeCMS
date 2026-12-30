@@ -1,6 +1,5 @@
 // The model of the public image chooser: what kind of value a public-image field holds, the web address a
 // user may type, and the search and the pages of the picker's grid. No DOM type: the widget and its tests call these.
-import type { PublicMediaFile } from 'cms-contract';
 
 /** How many images one page of the picker shows. */
 export const PAGE_SIZE = 24;
@@ -80,10 +79,10 @@ export function fileNameOf(path: string): string {
 }
 
 /** The files whose decoded path holds every word of the query, in any case. An empty query keeps them all. */
-export function matchingFiles(
-  files: readonly PublicMediaFile[],
+export function matchingFiles<File extends { readonly path: string }>(
+  files: readonly File[],
   query: string,
-): readonly PublicMediaFile[] {
+): readonly File[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return files;
   return files.filter((file) => {

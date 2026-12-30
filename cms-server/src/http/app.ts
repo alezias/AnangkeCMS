@@ -34,6 +34,7 @@ import {
 } from './publish-routes.ts';
 import { registerSiteImageRoutes } from './site-image-routes.ts';
 import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
+import { registerSourceMediaRoutes } from './source-media-routes.ts';
 
 // What the routes need from the outside. Each route group adds its own field.
 export interface AppDeps {
@@ -113,6 +114,15 @@ export function createApp(deps: AppDeps): Hono {
       deps.status,
       deps.collections,
     );
+  // GET /api/media/source: the images under src/ for an image() field, and GET /media/source/<hash> for the preview.
+  if (deps.bundle !== undefined && deps.workingCopy !== undefined)
+    registerSourceMediaRoutes(app, {
+      bundles: deps.bundle,
+      siteFolder: deps.workingCopy,
+      cmsOrigin: deps.media.cmsOrigin,
+      repo: deps.repo,
+      collections: deps.collections,
+    });
   // GET /api/media/usage: which documents name each image. Without a repo it reads the bundle's documents alone.
   if (deps.bundle !== undefined && deps.workingCopy !== undefined)
     registerMediaUsageRoutes(app, deps.bundle, deps.workingCopy, deps.repo);

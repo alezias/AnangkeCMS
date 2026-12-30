@@ -105,6 +105,7 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
+    registerImage: vi.fn(),
     uploadImage: vi.fn(),
   };
   return { shell, state };

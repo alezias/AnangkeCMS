@@ -11,6 +11,7 @@ import {
   getPublicImages,
   getSchema,
   getSite,
+  getSourceImages,
   getStatus,
   publishChanges,
   saveChanges,
@@ -849,6 +850,21 @@ describe('getCollection', () => {
       expect(answer.failure.code).toBe('unknown-collection');
       expect(answer.failure.text).toBe('The bundle has no collection "x".');
     }
+  });
+});
+
+describe('getSourceImages', () => {
+  it('asks for the images of a document, with the value its field holds', async () => {
+    const body = {
+      files: [{ file: 'src/a b.png', path: '../a b.png' }],
+      truncated: false,
+    };
+    const fetchImpl = fetchAnswering(Response.json(body));
+    const answer = await getSourceImages(fetchImpl, 'blog/a&b', './x y.png');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/media/source?document=blog%2Fa%26b&current=.%2Fx+y.png',
+    );
+    expect(answer).toEqual({ ok: true, body });
   });
 });
 

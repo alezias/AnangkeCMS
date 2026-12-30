@@ -6,11 +6,14 @@ import { apiError } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
 import type { Logger } from '../log.ts';
 import { readMedia } from '../media/metadata.ts';
+import { sourceMediaOf } from '../media/source-images.ts';
 import {
   PREVIEW_UNAVAILABLE_TEXT,
   PreviewUnavailableError,
 } from '../preview/client.ts';
 import type { MediaFiles, SaveContext, SaveStop } from './context.ts';
+import { holdingFileOf } from './images.ts';
+import { isMarkdownDocument } from './markdown.ts';
 
 /** Checks the new values of the created and updated documents. Deletes are not checked. */
 export async function validateChanges(
@@ -21,7 +24,23 @@ export async function validateChanges(
       .filter((change) => !change.deleted)
       .map((change) => [change.document, change.data]),
   );
-  const media = await mediaMapOf(ctx.media, ctx.config.media.folder, ctx.log);
+  // A staged upload's entry wins over the entry of the file it was saved as.
+  const media = {
+    ...(await sourceMediaOf({
+      siteFolder: ctx.siteFolder,
+      cmsOrigin: ctx.media.cmsOrigin,
+      bundle: ctx.bundle,
+      documents: ctx.changes
+        .filter((change) => !change.deleted)
+        .map((change) => ({
+          key: change.document,
+          value: change.data,
+          file: holdingFileOf(change, ctx),
+          markdown: isMarkdownDocument(change.document, ctx),
+        })),
+    })),
+    ...(await mediaMapOf(ctx.media, ctx.config.media.folder, ctx.log)),
+  };
   let errors: readonly FieldError[];
   try {
     errors = await ctx.preview.validate(documents, media);

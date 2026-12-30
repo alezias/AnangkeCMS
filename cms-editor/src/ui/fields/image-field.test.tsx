@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { MediaBody } from 'cms-contract';
+import type { MediaBody, SourceMediaBody } from 'cms-contract';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../api/api.ts';
@@ -527,5 +527,237 @@ describe('ImageField: the image widget', () => {
     expect(
       [...root.querySelectorAll('p.value')].map((item) => item.textContent),
     ).toStrictEqual(['a.png']);
+  });
+});
+
+const SOURCE: SourceMediaBody = {
+  files: [
+    { file: 'src/assets/first.png', path: '../assets/first.png' },
+    {
+      file: 'src/assets/mark.svg',
+      path: '../assets/mark.svg',
+      media: { url: 'u', width: 4, height: 3, format: 'svg' },
+    },
+  ],
+  truncated: false,
+};
+
+/** Services with a list of the images of the site, and what was registered with the preview. */
+function sourceServices(body: SourceMediaBody = SOURCE) {
+  const list = vi.fn(() => Promise.resolve({ ok: true as const, body }));
+  const use = vi.fn();
+  const services: FieldServices = {
+    ...servicesWith(() => Promise.resolve({ ok: true, body: MEDIA })),
+    sourceImages: { list, use },
+  };
+  return { services, list, use };
+}
+
+/** Lets the dialog open and its listing arrive. */
+const opened = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+/** Renders the field on the page, so that focus and the dialog work. */
+function mounted(props: FieldProps): HTMLElement {
+  const root = document.createElement('div');
+  document.body.append(root);
+  render(<ImageField {...props} />, root);
+  return root;
+}
+
+function pick(root: HTMLElement, value: string): void {
+  const radio = root.querySelector<HTMLInputElement>(
+    `input[type="radio"][value="${value}"]`,
+  );
+  if (radio === null) throw new Error(`no image ${value}`);
+  radio.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('ImageField: a choice among the images of the site', () => {
+  it('has Choose image, then Upload image, and Choose image is the control of the field', () => {
+    const { services } = sourceServices();
+    const root = mount(propsOf({ services, description: 'Help' }));
+    expect(
+      [...root.querySelectorAll('button')].map((item) => [
+        nameOf(item),
+        item.type,
+        item.id,
+        item.getAttribute('aria-describedby'),
+      ]),
+    ).toStrictEqual([
+      ['Choose image', 'button', 'field-avatar', 'field-avatar%help'],
+      ['Upload image', 'button', '', null],
+    ]);
+    expect(button(root, 'Choose image').getAttribute('aria-haspopup')).toBe(
+      'dialog',
+    );
+  });
+
+  it('offers the images, writes the path of the chosen one and registers the file the bundle lacks', async () => {
+    const { services, list, use } = sourceServices();
+    const onChange = vi.fn();
+    const root = mounted(
+      propsOf({
+        services,
+        onChange,
+        documentKey: 'blog/a',
+        value: '../assets/first.png',
+      }),
+    );
+    button(root, 'Choose image').click();
+    await opened();
+    expect(list).toHaveBeenCalledWith('blog/a', '../assets/first.png');
+    const dialog = root.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('p#picker-help')?.textContent).toBe(
+      'To add a new one, use Upload image.',
+    );
+    expect(
+      dialog.querySelector('[role="radiogroup"]')?.getAttribute('aria-label'),
+    ).toBe('Images of the site');
+    expect(
+      [...dialog.querySelectorAll('.picker-name')].map(
+        (item) => item.textContent,
+      ),
+    ).toStrictEqual(['first.png', 'mark.svg']);
+    // The image the field holds starts selected, and its thumbnail is read from the working copy.
+    expect(dialog.querySelector<HTMLInputElement>('input:checked')?.value).toBe(
+      '../assets/first.png',
+    );
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/media/file?from=.&path=src%2Fassets%2Ffirst.png',
+    );
+    pick(dialog, '../assets/mark.svg');
+    await opened();
+    button(dialog as unknown as HTMLElement, 'Use this image').click();
+    await opened();
+    expect(use).toHaveBeenCalledExactlyOnceWith('src/assets/mark.svg', {
+      url: 'u',
+      width: 4,
+      height: 3,
+      format: 'svg',
+    });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('../assets/mark.svg');
+    expect(root.querySelector('dialog')).toBeNull();
+    root.remove();
+  });
+
+  it('registers nothing for an image the bundle holds, and finds one by the folder', async () => {
+    const { services, use } = sourceServices();
+    const onChange = vi.fn();
+    const root = mounted(propsOf({ services, onChange }));
+    button(root, 'Choose image').click();
+    await opened();
+    const search = root.querySelector(
+      'input[type="search"]',
+    ) as HTMLInputElement;
+    search.value = 'assets first';
+    search.dispatchEvent(new Event('input'));
+    await opened();
+    expect(root.querySelectorAll('input[type="radio"]')).toHaveLength(1);
+    pick(root, '../assets/first.png');
+    await opened();
+    button(root, 'Use this image').click();
+    expect(onChange).toHaveBeenCalledWith('../assets/first.png');
+    expect(use).not.toHaveBeenCalled();
+    root.remove();
+  });
+
+  it('shows the thumbnail of the choice in a document that has no file yet', async () => {
+    const { services } = sourceServices();
+    let value = '';
+    const root = document.createElement('div');
+    document.body.append(root);
+    const draw = () =>
+      render(
+        <ImageField
+          {...propsOf({
+            services,
+            value,
+            onChange: (next) => {
+              value = next as string;
+              draw();
+            },
+          })}
+        />,
+        root,
+      );
+    draw();
+    button(root, 'Choose image').click();
+    await opened();
+    pick(root, '../assets/first.png');
+    await opened();
+    button(root, 'Use this image').click();
+    await opened();
+    expect(root.querySelector('img.thumbnail')?.getAttribute('src')).toBe(
+      '/api/media/file?from=.&path=src%2Fassets%2Ffirst.png',
+    );
+    // Another value has no use for it.
+    value = '../assets/other.png';
+    draw();
+    await opened();
+    expect(root.querySelector('img.thumbnail')).toBeNull();
+    root.remove();
+  });
+
+  it('keeps the choice when the form draws the field again while the dialog is open', async () => {
+    const { services } = sourceServices();
+    const onChange = vi.fn();
+    const root = mounted(propsOf({ services, onChange }));
+    button(root, 'Choose image').click();
+    await opened();
+    render(
+      <ImageField {...propsOf({ services, onChange, note: 'A note' })} />,
+      root,
+    );
+    await opened();
+    pick(root, '../assets/first.png');
+    await opened();
+    button(root, 'Use this image').click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('../assets/first.png');
+    root.remove();
+  });
+
+  it('says that there is nothing to choose', async () => {
+    const { services } = sourceServices({ ...SOURCE, files: [] });
+    const root = mounted(propsOf({ services }));
+    button(root, 'Choose image').click();
+    await opened();
+    expect(root.querySelector('dialog')?.textContent).toContain(
+      'There are no images to choose.',
+    );
+    root.remove();
+  });
+
+  it('writes nothing when the dialog is cancelled', async () => {
+    const { services } = sourceServices();
+    const onChange = vi.fn();
+    const root = mounted(propsOf({ services, onChange }));
+    button(root, 'Choose image').click();
+    await opened();
+    button(root, 'Cancel').click();
+    await opened();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(root.querySelector('dialog')).toBeNull();
+    root.remove();
+  });
+
+  it('puts the focus on Choose image after Clear, and turns both off in a disabled field', () => {
+    const { services } = sourceServices();
+    const root = mounted(propsOf({ services, value: '../assets/first.png' }));
+    button(root, 'Clear').click();
+    expect(document.activeElement).toBe(button(root, 'Choose image'));
+    root.remove();
+    const disabled = mount(propsOf({ services, disabled: true }));
+    expect(button(disabled, 'Choose image').disabled).toBe(true);
+    expect(button(disabled, 'Upload image').disabled).toBe(true);
+  });
+
+  it('keeps the upload beside the choice', async () => {
+    const { services } = sourceServices();
+    const onChange = vi.fn();
+    const root = mount(propsOf({ services, onChange }));
+    choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
+    await settled();
+    expect(onChange).toHaveBeenCalledWith(MEDIA.url);
   });
 });

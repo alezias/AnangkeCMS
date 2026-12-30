@@ -152,7 +152,7 @@ describe('The two rows of an image field, at /editor/ on the CMS origin', () => 
     });
   }, 180_000);
 
-  it('puts the focus on Upload image after Clear on the cover of a post, which has the file name and the Clear icon in one row', async () => {
+  it('puts the focus on Choose image after Clear on the cover of a post, which has the file name and the Clear icon in one row', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
@@ -164,7 +164,7 @@ describe('The two rows of an image field, at /editor/ on the CMS origin', () => 
         );
         await cover.getByRole('button', { name: 'Clear', exact: true }).click();
         await browserExpect(
-          cover.getByRole('button', { name: 'Upload image' }),
+          cover.getByRole('button', { name: 'Choose image' }),
         ).toBeFocused();
         await browserExpect(cover.locator('.image-line')).toHaveCount(0);
       } finally {

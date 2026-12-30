@@ -29,10 +29,12 @@ import {
   type SaveRequest,
   type SchemaBody,
   type SiteBody,
+  type SourceMediaBody,
   type StatusAnswerBody,
   saveAnswerSchema,
   schemaAnswerSchema,
   siteAnswerSchema,
+  sourceMediaAnswerSchema,
   statusAnswerSchema,
   type UndoBody,
   type UndoRequest,
@@ -330,6 +332,21 @@ export function getPublicImages(
   fetchImpl: FetchLike,
 ): Promise<ApiResult<PublicMediaBody>> {
   return request(fetchImpl, '/api/media/public', publicMediaAnswerSchema);
+}
+
+/** `GET /api/media/source`: the images of the site's `src/` folder, with the path a field of `document` writes for each.
+ *  `current` is the value the field holds, whose form those paths keep. */
+export function getSourceImages(
+  fetchImpl: FetchLike,
+  document: string,
+  current: string,
+): Promise<ApiResult<SourceMediaBody>> {
+  const query = new URLSearchParams({ document, current });
+  return request(
+    fetchImpl,
+    `/api/media/source?${query}`,
+    sourceMediaAnswerSchema,
+  );
 }
 
 /** Polls `GET /api/status` until the bundle id differs from `from`. Resolves true when it did, and false after `attempts` polls. */

@@ -738,3 +738,23 @@ describe('rewriteStagedImages', () => {
     });
   });
 });
+
+describe('rewriteStagedImages: the form of the value the file holds', () => {
+  it.each([
+    ['a path from the root', '/src/assets/old.png', '/src/assets/uploads/'],
+    ['a bare name above the file', 'old.png', '../../assets/uploads/'],
+    ['a relative path', './old.png', '../../assets/uploads/'],
+    ['no value', undefined, '../../assets/uploads/'],
+  ])('writes an upload over %s', async (_, current, folder) => {
+    const site = await siteWith({ a: 'bytes a' });
+    const ctx = ctxOf(
+      site.folder,
+      [update('authors/ana', { gallery: [site.url('a')] })],
+      { stored: new Map([['authors/ana', { gallery: [current] }]]) },
+    );
+    expect(await rewriteStagedImages(ctx)).toBeUndefined();
+    expect(ctx.changes[0]?.data).toStrictEqual({
+      gallery: [`${folder}${site.id('a').slice(0, 16)}.png`],
+    });
+  });
+});

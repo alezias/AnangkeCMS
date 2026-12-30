@@ -369,6 +369,32 @@ export const publicMediaAnswerSchema = z.object({
 export type PublicMediaBody = z.infer<typeof publicMediaAnswerSchema>;
 export type PublicMediaFile = z.infer<typeof publicMediaFileSchema>;
 
+// GET /api/media/source?document=: the image files under the site's `src/` folder that an `image()` field can name, a
+// live listing and not a bundle field. `file` is the path from the site folder. `path` is what a field of the document
+// writes to name it. `media` is given for a
+// file the bundle does not hold: the preview needs it to show a draft that names the file. `truncated` is set when the
+// cap cut the list.
+export const sourceMediaFileSchema = z.object({
+  file: z.string(),
+  path: z.string(),
+  media: z
+    .object({
+      url: z.string(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      format: z.string(),
+    })
+    .optional(),
+});
+
+export const sourceMediaAnswerSchema = z.object({
+  files: z.array(sourceMediaFileSchema).readonly(),
+  truncated: z.boolean(),
+});
+
+export type SourceMediaBody = z.infer<typeof sourceMediaAnswerSchema>;
+export type SourceMediaFile = z.infer<typeof sourceMediaFileSchema>;
+
 // GET /api/media/usage: each image file under the site's `src/` and `public/` folders, with the fields that name it, and
 // the documents that could not be read in full. `file` is the path from the site folder. `path` is the field's path in the
 // document's data (the frontmatter of a Markdown or MDX document). An image with no `usedBy` entry is named by no field
