@@ -24,7 +24,8 @@ import {
 
 const POSIX = process.platform !== 'win32';
 const THREE = 'CapAmb:\t00000000000000e0\n';
-const UID = 1001;
+// Never the user the tests run as, which is refused as a second user.
+const UID = (process.getuid?.() ?? 0) + 1;
 const GID = process.getgid?.() ?? 0;
 const ENV = { CMS_SITE_USER: 'site' };
 const passwd = (gid = GID) =>
