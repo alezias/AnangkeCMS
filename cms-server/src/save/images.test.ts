@@ -243,7 +243,10 @@ describe('rewriteStagedImages', () => {
     Object.assign(ctx, {
       config: {
         collections: {},
-        media: { folder: 'src/content/authors/.assets' },
+        media: {
+          folder: 'src/content/authors/.assets',
+          publicFolder: 'images',
+        },
       },
     });
     expect(await rewriteStagedImages(ctx)).toBeUndefined();
@@ -261,7 +264,7 @@ describe('rewriteStagedImages', () => {
     Object.assign(ctx, {
       config: {
         collections: {},
-        media: { folder: 'src/content/authors' },
+        media: { folder: 'src/content/authors', publicFolder: 'images' },
       },
     });
     expect(await rewriteStagedImages(ctx)).toBeUndefined();

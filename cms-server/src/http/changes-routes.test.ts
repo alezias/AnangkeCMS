@@ -12,6 +12,7 @@ import {
   removeBundleFolders,
 } from '../../test/helpers/bundle.ts';
 import { git, makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
+import { pngWithHeader } from '../../test/helpers/png.ts';
 import { saveRepoIn } from '../../test/helpers/repo.ts';
 import { fakeTx, previewSays } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
@@ -469,6 +470,53 @@ describe('PUT /api/changes', () => {
     ).toContain(`${id.slice(0, 16)}.png`);
   });
 
+  it('takes an upload for a public image from its address to the commit', async () => {
+    const { app, siteFolder, repoDir } = await saveApp(previewSays());
+    const uploaded = await app.request(
+      '/api/media?for=public&name=Portrait.png',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'image/png' },
+        body: new Uint8Array(pngWithHeader(2, 3)),
+      },
+    );
+    const { id, path } = (await uploaded.json()) as {
+      id: string;
+      path: string;
+    };
+    expect(path).toBe(`/images/portrait-${id.slice(0, 8)}.png`);
+    const address = () => app.request(`/media/public${path}`);
+    const staged = Buffer.from(await (await address()).arrayBuffer());
+
+    const before = await readFile(join(siteFolder, ANA), 'utf8');
+    const res = await put(
+      app,
+      JSON.stringify({
+        changes: [
+          {
+            document: 'authors/ana-torres',
+            baseRevision: revisionOf(before),
+            data: { ...JSON.parse(before), portrait: path },
+          },
+        ],
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { warnings: unknown[] }).warnings).toEqual(
+      [],
+    );
+    expect(JSON.parse(await readFile(join(siteFolder, ANA), 'utf8'))).toEqual({
+      ...JSON.parse(before),
+      portrait: path,
+    });
+    expect(await readFile(join(siteFolder, 'public', path))).toEqual(staged);
+    expect(
+      await git(repoDir, ['show', '--name-only', '--format=', 'HEAD']),
+    ).toContain(`site/public${path}`);
+    expect(Buffer.from(await (await address()).arrayBuffer())).toEqual(staged);
+  });
+
   it('saves two documents in one commit', async () => {
     const { app, siteFolder, repoDir } = await saveApp(previewSays());
     const before = await readFile(join(siteFolder, ANA), 'utf8');
@@ -805,7 +853,10 @@ describe('PUT /api/changes', () => {
       siteFolder,
       media: fakeAppDeps().media,
       save: {
-        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        config: {
+          collections: {},
+          media: { folder: 'src/assets/uploads', publicFolder: 'images' },
+        },
         preview: previewSays(),
         gate: { saveStop: () => undefined, clearFailed: () => undefined },
       },
@@ -852,7 +903,10 @@ describe('PUT /api/changes', () => {
       siteFolder,
       media: fakeAppDeps().media,
       save: {
-        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        config: {
+          collections: {},
+          media: { folder: 'src/assets/uploads', publicFolder: 'images' },
+        },
         preview: previewSays(),
         gate: { saveStop: () => undefined, clearFailed: () => undefined },
       },
@@ -1007,7 +1061,10 @@ describe('POST /api/changes/undo', () => {
       siteFolder: await workingCopy(),
       media: fakeAppDeps().media,
       save: {
-        config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+        config: {
+          collections: {},
+          media: { folder: 'src/assets/uploads', publicFolder: 'images' },
+        },
         preview: previewSays(),
         gate: { saveStop: () => undefined, clearFailed: () => undefined },
       },

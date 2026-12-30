@@ -479,3 +479,110 @@ describe('GET /media/staging/<name>', () => {
     expect((await get('..\\outside.png')).status).toBe(404);
   });
 });
+
+describe('POST /api/media?for=public', () => {
+  const site = () => path.join(root, 'site');
+  const publicApp = (base?: string) =>
+    mediaRoutes({
+      stagingDir,
+      mediaFile,
+      cmsOrigin: ORIGIN,
+      publicUploads: {
+        siteFolder: site(),
+        publicFolder: 'images',
+        base: async () => base,
+      },
+    });
+  const post = (on: Hono, query: string, bytes: Buffer = PNG) =>
+    on.request(`/api/media${query}`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/png' },
+      body: new Uint8Array(bytes),
+    });
+  const pathOf = async (response: Response) =>
+    ((await response.json()) as { path?: string }).path;
+  const HASH = PNG_HASH.slice(0, 8);
+
+  it('answers the public path beside the staged image, the same for the same upload', async () => {
+    const on = publicApp();
+
+    const response = await post(on, '?for=public&name=Team%20Photo.png');
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({
+      id: PNG_HASH,
+      url: `${ORIGIN}/media/staging/${PNG_HASH}.png`,
+      width: 1,
+      height: 1,
+      format: 'png',
+      path: `/images/team-photo-${HASH}.png`,
+    });
+    expect(
+      await pathOf(await post(on, '?for=public&name=Team%20Photo.png')),
+    ).toBe(`/images/team-photo-${HASH}.png`);
+    expect(await pathOf(await post(on, '?for=public'))).toBe(
+      `/images/image-${HASH}.png`,
+    );
+  });
+
+  it('gives two pictures of one name two paths', async () => {
+    const on = publicApp();
+    const green = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: '#0f0' },
+    })
+      .png()
+      .toBuffer();
+
+    const first = await pathOf(await post(on, '?for=public&name=a.png'));
+    const second = await pathOf(
+      await post(on, '?for=public&name=a.png', green),
+    );
+
+    expect(first).toBe(`/images/a-${HASH}.png`);
+    expect(second).toMatch(/^\/images\/a-[0-9a-f]{8}\.png$/);
+    expect(second).not.toBe(first);
+  });
+
+  it('writes the form of the current value, in its folder', async () => {
+    fs.mkdirSync(path.join(site(), 'public/brand'), { recursive: true });
+
+    const response = await post(
+      publicApp('/docs'),
+      '?for=public&name=a.png&current=%2Fdocs%2Fbrand%2Fold.png',
+    );
+
+    expect(await pathOf(response)).toBe(`/docs/brand/a-${HASH}.png`);
+  });
+
+  it('names the file from the stored bytes, without the hidden data', async () => {
+    const tagged = await sharp(await solid('jpeg'))
+      .withExif({ IFD0: { Artist: 'somebody' } })
+      .jpeg()
+      .toBuffer();
+    const response = await publicApp().request(
+      '/api/media?for=public&name=a.jpg',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'image/jpeg' },
+        body: new Uint8Array(tagged),
+      },
+    );
+    const body = (await response.json()) as { id: string; path: string };
+
+    expect(body.id).not.toBe(sha256(tagged));
+    expect(body.path).toBe(`/images/a-${body.id.slice(0, 8)}.jpg`);
+  });
+
+  it('answers no path without for=public', async () => {
+    const response = await post(publicApp(), '?for=source&name=a.png');
+
+    expect(await pathOf(response)).toBeUndefined();
+  });
+
+  it('refuses for=public without a public folder to write to, and stages nothing', async () => {
+    const response = await post(app, '?for=public&name=a.png');
+
+    expect(response.status).toBe(404);
+    expect(fs.existsSync(stagingDir)).toBe(false);
+  });
+});

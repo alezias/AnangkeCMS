@@ -788,3 +788,42 @@ describe('collectWarnings', () => {
     ]);
   });
 });
+
+describe('collectWarnings for an upload and a base', () => {
+  const based = (ctx: SaveContext): SaveContext => ({
+    ...ctx,
+    bundle: {
+      ...ctx.bundle,
+      identity: { ...ctx.bundle.identity, base: '/docs' },
+    },
+  });
+  const change = (hero: string) => updateOf('posts/first', markdown({ hero }));
+
+  it('does not warn for a file that the save copies in', async () => {
+    const folder = await siteWith({});
+    const ctx = ctxOf(folder, [change('/images/new.png')]);
+    ctx.copies = [{ from: 'staged', to: 'public/images/new.png' }];
+
+    await collectWarnings(ctx);
+
+    expect(ctx.warnings).toEqual([]);
+  });
+
+  it('finds a file, or a copy, named with the base of the site', async () => {
+    const folder = await siteWith({ 'public/images/hero.png': 'png' });
+    const there = based(ctxOf(folder, [change('/docs/images/hero.png')]));
+    const copied = based(ctxOf(folder, [change('/docs/images/new.png')]));
+    copied.copies = [{ from: 'staged', to: 'public/images/new.png' }];
+    const gone = based(ctxOf(folder, [change('/docs/images/gone.png')]));
+
+    await collectWarnings(there);
+    await collectWarnings(copied);
+    await collectWarnings(gone);
+
+    expect(there.warnings).toEqual([]);
+    expect(copied.warnings).toEqual([]);
+    expect(gone.warnings).toEqual([
+      { key: 'posts/first', path: ['hero'], code: WARNING },
+    ]);
+  });
+});

@@ -37,6 +37,7 @@ import {
   saveChanges as saveAs,
 } from './pipeline.ts';
 import { planChanges } from './plan.ts';
+import { copyPublicUploads } from './public-uploads.ts';
 import { validateChanges } from './validate.ts';
 import { writeChanges } from './write.ts';
 
@@ -105,7 +106,10 @@ function inputOf(
     changes,
     bundles: { current },
     siteFolder: 'unused-site',
-    config: { collections: {}, media: { folder: 'src/assets/uploads' } },
+    config: {
+      collections: {},
+      media: { folder: 'src/assets/uploads', publicFolder: 'images' },
+    },
     preview: previewSays(),
     media: {
       stagingDir: 'unused-staging',
@@ -119,21 +123,23 @@ function inputOf(
 }
 
 describe('SAVE_STAGES', () => {
-  it('runs the revision check, the delete guard, the image rewrite, the planning, the validation, the warning slot and the write, in that order', () => {
-    expect(SAVE_STAGES).toHaveLength(7);
+  it('runs the revision check, the delete guard, the image rewrite, the public uploads, the planning, the validation, the warning slot and the write, in that order', () => {
+    expect(SAVE_STAGES).toHaveLength(8);
     expect(SAVE_STAGES[0]).toBe(checkRevisions);
     expect(SAVE_STAGES[1]).toBe(checkDeleteGuard);
     expect(SAVE_STAGES[2]).toBe(rewriteStagedImages);
-    expect(SAVE_STAGES[3]).toBe(planChanges);
-    expect(SAVE_STAGES[4]).toBe(validateChanges);
-    expect(SAVE_STAGES[5]?.name).toBe('collectWarnings');
-    expect(SAVE_STAGES[6]).toBe(writeChanges);
+    expect(SAVE_STAGES[3]).toBe(copyPublicUploads);
+    expect(SAVE_STAGES[4]).toBe(planChanges);
+    expect(SAVE_STAGES[5]).toBe(validateChanges);
+    expect(SAVE_STAGES[6]?.name).toBe('collectWarnings');
+    expect(SAVE_STAGES[7]).toBe(writeChanges);
   });
 
   it('passes the image rewrite and the warning slot on a context with no changes, and changes nothing', async () => {
     const ctx = saveContext();
-    const [, , rewrite, , , collect] = SAVE_STAGES;
+    const [, , rewrite, publicUploads, , , collect] = SAVE_STAGES;
     expect(await rewrite?.(ctx)).toBeUndefined();
+    expect(await publicUploads?.(ctx)).toBeUndefined();
     expect(await collect?.(ctx)).toBeUndefined();
     expect(ctx.warnings).toStrictEqual([]);
     expect(ctx.copies).toStrictEqual([]);
@@ -359,7 +365,7 @@ describe('saveChanges', () => {
         blog: { newEntryFormat: 'mdx' },
         notes: { newEntryFormat: 'md' },
       },
-      media: { folder: 'src/assets/uploads' },
+      media: { folder: 'src/assets/uploads', publicFolder: 'images' },
     });
   });
 

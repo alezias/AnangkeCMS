@@ -342,19 +342,22 @@ export type PublishAnswer =
   | { readonly status: 200; readonly body: PublishBody }
   | ApiError;
 
-// POST /api/media, 201: the staged image, its id, its URL on the CMS origin and its measures.
+// POST /api/media, 201: the staged image, its id, its URL on the CMS origin and its measures. With
+// `?for=public&name=<file name>&current=<the field's value>`, also `path`: the public path a public image field takes.
 export const mediaAnswerSchema = z.object({
   id: z.string(),
   url: z.string(),
   width: z.number(),
   height: z.number(),
   format: mediaFormatSchema,
+  path: z.string().optional(),
 });
 
 export type MediaBody = z.infer<typeof mediaAnswerSchema>;
 
 // GET /api/media/public: the image files under the site's `public/` folder, a live listing and not a bundle field.
-// `path` is the URL the site serves the file at, percent-encoded; `size` is in bytes. `truncated` is set when the cap
+// `path` is the URL the site serves the file at, percent-encoded, in the form of the `current` query (with the site's
+// base when that value has it), so a choice writes it as it is; `size` is in bytes. `truncated` is set when the cap
 // cut the list.
 export const publicMediaFileSchema = z.object({
   path: z.string(),

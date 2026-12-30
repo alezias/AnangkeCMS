@@ -42,7 +42,7 @@ describe('loadConfig', () => {
           preview: 'http://preview.localhost:4401',
         },
         publish: { buildCheck: 'auto' },
-        media: { folder: 'src/assets/uploads' },
+        media: { folder: 'src/assets/uploads', publicFolder: 'images' },
         syncIntervalSeconds: 60,
         collections: {},
         git: { author: 'AnangkeCMS <cms@localhost>' },

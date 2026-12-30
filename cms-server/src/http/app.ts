@@ -27,6 +27,7 @@ import {
   type PreviewUrlRouteDeps,
   registerPreviewUrlRoutes,
 } from './preview-url-routes.ts';
+import { baseOf, registerPublicFileRoutes } from './public-file-routes.ts';
 import { registerPublicMediaRoutes } from './public-media-routes.ts';
 import {
   type PublishRouteDeps,
@@ -40,6 +41,8 @@ import { registerSourceMediaRoutes } from './source-media-routes.ts';
 export interface AppDeps {
   readonly editor: EditorRouteDeps;
   readonly media: MediaRouteDeps;
+  // `media.publicFolder` of the config: where an upload for a public image field goes by default.
+  readonly publicFolder?: string | undefined;
   // The CMS's own origin (origins.cms). The Host check allows its host; run.ts sets it.
   readonly cmsOrigin: string;
   // The actor of every request (the actor seam): save and publish take the commit author from it. run.ts sets it from git.author.
@@ -98,11 +101,30 @@ export function createApp(deps: AppDeps): Hono {
   });
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
   app.route('/', editorRoutes(deps.editor));
-  app.route('/', mediaRoutes(deps.media));
-  // GET /api/media/public (the images of the site's public folder) and GET /api/media/file (the picture an image()
-  // field names). Both read only the working copy.
+  const base = baseOf(deps.bundle);
+  app.route(
+    '/',
+    mediaRoutes({
+      ...deps.media,
+      publicUploads:
+        deps.workingCopy === undefined
+          ? undefined
+          : {
+              siteFolder: deps.workingCopy,
+              publicFolder: deps.publicFolder ?? 'images',
+              base,
+            },
+    }),
+  );
+  // GET /api/media/public (the images of the site's public folder), GET /media/public/* (one of them by its path, also
+  // before it is saved) and GET /api/media/file (the picture an image() field names).
   if (deps.workingCopy !== undefined) {
-    registerPublicMediaRoutes(app, deps.workingCopy);
+    registerPublicMediaRoutes(app, deps.workingCopy, base);
+    registerPublicFileRoutes(app, {
+      siteFolder: deps.workingCopy,
+      stagingDir: deps.media.stagingDir,
+      base,
+    });
     registerSiteImageRoutes(app, deps.workingCopy);
   }
   if (deps.bundle !== undefined && deps.workingCopy !== undefined)

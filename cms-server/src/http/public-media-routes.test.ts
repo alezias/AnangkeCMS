@@ -11,7 +11,7 @@ let app: Hono;
 beforeEach(async () => {
   site = await makeTestRoot();
   app = new Hono();
-  registerPublicMediaRoutes(app, site);
+  registerPublicMediaRoutes(app, site, async () => undefined);
 });
 afterEach(async () => {
   await removeTestRoot(site);
@@ -62,6 +62,28 @@ describe('GET /api/media/public', () => {
       expect(await response.json()).toStrictEqual({
         error: 'invalid-path',
         message: 'The folder is not inside the public folder',
+      });
+    },
+  );
+});
+
+describe('GET /api/media/public under a base', () => {
+  it.each([
+    ['', '/a.png'],
+    ['?current=%2Fimages%2Fx.png', '/a.png'],
+    ['?current=%2Fdocs%2Fimages%2Fx.png', '/docs/a.png'],
+  ])(
+    'answers the paths in the form of the current value (%j)',
+    async (query, expected) => {
+      await put('public/a.png');
+      const based = new Hono();
+      registerPublicMediaRoutes(based, site, async () => '/docs');
+
+      const response = await based.request(`/api/media/public${query}`);
+
+      expect(await response.json()).toStrictEqual({
+        files: [{ path: expected, size: 3 }],
+        truncated: false,
       });
     },
   );

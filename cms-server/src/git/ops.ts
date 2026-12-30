@@ -29,6 +29,7 @@ import {
   renamedDocuments,
   trailersOf,
 } from '../documents/reapply.ts';
+import { isPublicImage } from '../media/public-images.ts';
 import type { CredentialVariable } from './credential.ts';
 import {
   assertRef,
@@ -576,7 +577,8 @@ export function openRepo({
       }
       // A saved image is restored from the old tip, and an image the save deleted is removed.
       for (const { path } of changed) {
-        if (!path.startsWith(`${media.folder}/`)) continue;
+        if (!path.startsWith(`${media.folder}/`) && !isPublicImage(path))
+          continue;
         const full = repoPath(scope, path);
         const blob = await blobAt(oldTip, full);
         if (blob === null) removals.push(full);
