@@ -7,6 +7,7 @@ import {
 import type { AddressBook } from '../book/types.ts';
 import { safeErrorLine } from '../error-line.ts';
 import { errorMessage } from '../error-message.ts';
+import type { RouteRecord } from '../manifest/types.ts';
 import type { AdapterHandler } from '../own-routes.ts';
 import { handlePoolRoute } from '../pool/front.ts';
 import type { RenderPool } from '../pool/pool.ts';
@@ -14,6 +15,7 @@ import type { ReloadMarks } from '../reload/marks.ts';
 import { RENDER_ERROR } from '../render-error.ts';
 import { answerEmptyFailure, failedPageHtml } from './failed-page.ts';
 import type { Gate } from './gate.ts';
+import { createMissingImageRedirect } from './missing-image.ts';
 import { missingPageHtml } from './missing-page.ts';
 import { serveStatic } from './static.ts';
 
@@ -26,6 +28,9 @@ interface FrontServerOptions {
   readonly editorOrigins?: readonly string[];
   /** The site's `base`, when it is not at the root. */
   readonly base?: string | undefined;
+  /** The routes of the build. An image path the build has no file for goes to the CMS, the first editor origin, unless
+   *  one of the site's endpoints or redirects takes it. */
+  readonly routes?: readonly RouteRecord[];
   /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
   readonly pool?: RenderPool;
   /** The pages that reload instead of patch, and those with no built file: their renders are marked, and their GETs
@@ -38,13 +43,19 @@ interface FrontServerOptions {
 // Order per: the CSP header on every response, the gate, static
 // files, the render pool's routes, then the adapter's routes.
 export function createFrontServer(options: FrontServerOptions): Server {
+  const images = createMissingImageRedirect({
+    cmsOrigin: options.editorOrigins?.[0],
+    routes: options.routes ?? [],
+    base: options.base,
+  });
   return createServer((req, res) => {
-    void respond(options, req, res);
+    void respond(options, images, req, res);
   });
 }
 
 async function respond(
   options: FrontServerOptions,
+  images: ReturnType<typeof createMissingImageRedirect>,
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
@@ -83,6 +94,13 @@ async function respond(
     ) {
       return;
     }
+    // Asked before the site's pages: a catch-all page would answer the path of a picture with a page of its own.
+    if (
+      !isNavigation(req) &&
+      !images.ownRoute(req) &&
+      images.redirect(req, res)
+    )
+      return;
     const editorOrigins = options.editorOrigins ?? [];
     const locals: { [RENDER_ERROR]?: unknown } = {};
     if (isNavigation(req)) {
@@ -93,7 +111,10 @@ async function respond(
     await options.handler(
       req,
       res,
-      () => notFound(req, res, editorOrigins, options.reload),
+      () => {
+        if (!images.redirect(req, res))
+          notFound(req, res, editorOrigins, options.reload);
+      },
       locals,
     );
   } catch (error) {
