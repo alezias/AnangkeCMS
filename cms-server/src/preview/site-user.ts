@@ -20,6 +20,7 @@ import {
   type Command,
   canSwitchUser,
   readProcessStatus,
+  withoutAbilities,
 } from '../abilities.ts';
 import type { Env } from '../config/secrets.ts';
 import { errorCode } from '../fs/atomic.ts';
@@ -74,8 +75,23 @@ interface Ids {
 export interface SiteUserFound {
   /** Undefined when the site's code runs as the server's user. */
   readonly user: SiteUser | undefined;
-  /** True when the image has the user, but this process may not switch to it. */
+  /** True when the system names a second user, also an empty name, but the server cannot use it. */
   readonly refused: boolean;
+}
+
+/**
+ * The command that starts the site's code: as `user`, or as the server's own user when there is none. It never has the
+ * abilities of the server, with which it could become root. `status` is the `/proc` status of the server.
+ */
+export function siteCommand(
+  user: SiteUser | undefined,
+  command: string,
+  args: readonly string[],
+  status: string = readProcessStatus(),
+): Command {
+  return (
+    user?.command(command, args) ?? withoutAbilities({ command, args }, status)
+  );
 }
 
 interface FoundProcess {
@@ -112,11 +128,14 @@ export function openSiteUser(
   system: SiteUserSystem = realSystem,
 ): SiteUserFound {
   const name = env[VARIABLE];
-  if (name === undefined || name === '')
-    return { user: undefined, refused: false };
-  if (!canSwitchUser(system.status()))
+  if (name === undefined) return { user: undefined, refused: false };
+  // An empty name turns the second user of the image off.
+  if (name === '' || !canSwitchUser(system.status()))
     return { user: undefined, refused: true };
   const ids = idsOf(name, system.passwd());
+  // As root the site's code would get the server's abilities back, and as the server's user it is no second user.
+  if (ids.uid === 0 || ids.uid === process.getuid?.())
+    throw new Error(`${VARIABLE} must not name root or the server's own user`);
   return { user: createSiteUser(name, ids, system), refused: false };
 }
 

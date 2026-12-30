@@ -823,14 +823,14 @@ export function checkSiteUser(
   env: Env,
   statuses: () => readonly string[],
 ): Array<[string, CheckResult]> {
-  if (!env.CMS_SITE_USER) return [];
+  if (env.CMS_SITE_USER === undefined) return [];
   return [
     [
       "the site's code runs as its own user",
-      statuses().some(canSwitchUser)
+      env.CMS_SITE_USER !== '' && statuses().some(canSwitchUser)
         ? OK
         : warn(
-            'it runs as the user of the server, so it can read the git credential and the saved secrets. Start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
+            'it runs as the user of the server, so it can read the git credential and the saved secrets. Leave CMS_SITE_USER as the image sets it, start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
           ),
     ],
   ];

@@ -160,7 +160,7 @@ export const realDeps: RunDeps = {
 };
 
 const ONE_USER =
-  "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container was not given the rights to run it as another user";
+  "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container has no usable second user, or not the rights to switch to it";
 const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const DEFAULT_CONFIG = 'cms.config.ts';
 const NO_SIGN_IN =

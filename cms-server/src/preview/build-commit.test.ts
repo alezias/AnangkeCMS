@@ -18,6 +18,13 @@ import {
 import type { BuildJob } from './build-runner.ts';
 import type { SiteUser } from './site-user.ts';
 
+// The abilities of the server, which only the container image has.
+const server = vi.hoisted(() => ({ status: '' }));
+vi.mock('../abilities.ts', async (original) => ({
+  ...(await original<typeof import('../abilities.ts')>()),
+  readProcessStatus: () => server.status,
+}));
+
 const SITE = 'demo';
 const SITE_DIR = 'site';
 const SITE_CONFIG = '/configs/sample-site.config.ts';
@@ -1276,6 +1283,25 @@ describe('signalProcessGroup', () => {
     },
     15_000,
   );
+});
+
+describe('a build with no user of its own', () => {
+  it('gets none of the abilities of the server', async () => {
+    server.status = 'CapAmb:\t00000000000000e0\n';
+    try {
+      await builderWith()(JOB);
+    } finally {
+      server.status = '';
+    }
+    expect(spawned[0]?.command).toBe('/usr/bin/setpriv');
+    expect(spawned[0]?.args.slice(0, 5)).toStrictEqual([
+      '--inh-caps=-all',
+      '--ambient-caps=-all',
+      '--',
+      process.execPath,
+      buildScript,
+    ]);
+  });
 });
 
 describe('a build with a user of its own', () => {

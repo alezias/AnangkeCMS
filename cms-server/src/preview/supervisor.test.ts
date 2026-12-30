@@ -16,6 +16,13 @@ import {
   type SupervisorOptions,
 } from './supervisor.ts';
 
+// The abilities of the server, which only the container image has.
+const server = vi.hoisted(() => ({ status: '' }));
+vi.mock('../abilities.ts', async (original) => ({
+  ...(await original<typeof import('../abilities.ts')>()),
+  readProcessStatus: () => server.status,
+}));
+
 const PORT = 4400;
 const ORIGIN = 'https://cms.example';
 const SITE = 'sample-site';
@@ -794,6 +801,33 @@ describe('the user of the node', () => {
     expect(supervisor.pid()).toBe(900);
     await supervisor.stop();
     expect(supervisor.pid()).toBeUndefined();
+  });
+
+  it('gets none of the abilities of the server without a second user', async () => {
+    const spawned: { command: string; args: readonly string[] }[] = [];
+    const fake = rig();
+    const supervisor = make(fake, {
+      spawn: (command, args, options) => {
+        spawned.push({ command, args });
+        // The rig reads the bundle folder from its place in the node's own arguments.
+        return fake.pieces.spawn(command, args.slice(4), options);
+      },
+    });
+    server.status = 'CapAmb:\t00000000000000e0\n';
+    try {
+      expect(await supervisor.start(A)).toEqual({ ok: true });
+    } finally {
+      server.status = '';
+      await supervisor.stop();
+    }
+    expect(spawned[0]?.command).toBe('/usr/bin/setpriv');
+    expect(spawned[0]?.args.slice(0, 5)).toStrictEqual([
+      '--inh-caps=-all',
+      '--ambient-caps=-all',
+      '--',
+      process.execPath,
+      START,
+    ]);
   });
 
   it('is the second user when there is one, in a session of its own', async () => {

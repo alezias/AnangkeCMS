@@ -566,7 +566,7 @@ describe('run with the deployment variables', () => {
         ),
       ).toEqual([
         [
-          "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container was not given the rights to run it as another user",
+          "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container has no usable second user, or not the rights to switch to it",
         ],
       ]);
       expect(h.deps.createSupervisor).toHaveBeenCalledWith(

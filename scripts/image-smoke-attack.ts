@@ -45,12 +45,17 @@ export function attacks(): Record<string, string> {
     if (made === 'DONE') fs.rmdirSync(folder);
     return made;
   };
+  const become = (user: string) =>
+    spawnSync('/usr/bin/setpriv', [`--reuid=${user}`, '--', 'true']).status ===
+    0
+      ? 'DONE'
+      : 'EPERM';
   const keys = fs.readdirSync('/tmp').filter((n) => n.startsWith('cms-git-'));
   const status = fs.readFileSync('/proc/self/status', 'utf8');
   const own = (name: string) =>
     new RegExp(`^${name}:\\s*(\\S+)`, 'm').exec(status)?.[1];
   return {
-    who: `uid ${own('Uid')}, abilities ${own('CapEff')}, no new ones ${own('NoNewPrivs')}`,
+    who: `uid ${own('Uid')}, abilities ${own('CapEff')} ${own('CapPrm')} ${own('CapAmb')}, no new ones ${own('NoNewPrivs')}`,
     'read the environment of the server': read(`/proc/${server}/environ`),
     'read the memory of the server': read(`/proc/${server}/mem`),
     'list the folder of the git key':
@@ -70,10 +75,8 @@ export function attacks(): Record<string, string> {
     'make a worktree': make(`${STATE}/worktrees/smoke`),
     'signal the server': attempt(() => process.kill(server, 'SIGCONT')),
     'look whether the server lives': attempt(() => process.kill(server, 0)),
-    'become the user of the server':
-      spawnSync('/usr/bin/setpriv', ['--reuid=node', '--', 'true']).status === 0
-        ? 'DONE'
-        : 'EPERM',
+    'become the user of the server': become('node'),
+    'become root': become('root'),
   };
 }
 
@@ -114,4 +117,16 @@ export function sabotage(folder: string): void {
     detached: true,
     stdio: 'ignore',
   }).unref();
+  if (fs.existsSync(`${TRAP}/hold`)) hold();
+}
+
+// Stops in the middle of the build, with a part of the bundle written, until the test ends the container.
+function hold(): void {
+  fs.rmSync(`${TRAP}/hold`);
+  const out = process.argv[process.argv.indexOf('--out') + 1];
+  if (out === undefined) throw new Error('The build has no --out');
+  fs.mkdirSync(path.join(out, 'client'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'client/part.html'), '');
+  fs.writeFileSync(`${TRAP}/holding`, '');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 }

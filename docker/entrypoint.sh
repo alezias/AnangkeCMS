@@ -38,15 +38,18 @@ umask 022
 as_node="--reuid=node --regid=node --init-groups"
 abilities=+setuid,+setgid,+kill
 keep="--inh-caps=$abilities --ambient-caps=$abilities"
+# Only with a second user that is neither root nor `node`: without one the server has no use for the abilities.
+uid=$(id -u "${CMS_SITE_USER:-}" 2>/dev/null) || uid=0
+[ -n "${CMS_SITE_USER:-}" ] && [ "$uid" != 0 ] && [ "$uid" != "$(id -u node)" ] && two_users=yes || two_users=no
 # Nothing the server starts can ever get another ability. Without the right to say so, the start goes on only when
 # the host already allows no more than these three.
-if setpriv $as_node $keep --bounding-set=-all,$abilities -- true 2>/dev/null; then
+if [ $two_users = yes ] && setpriv $as_node $keep --bounding-set=-all,$abilities -- true 2>/dev/null; then
   exec setpriv $as_node $keep --bounding-set=-all,$abilities -- "$@"
 fi
-if grep -q '^CapBnd:[[:space:]]*0*e0$' /proc/self/status && setpriv $as_node $keep -- true 2>/dev/null; then
+if [ $two_users = yes ] && grep -q '^CapBnd:[[:space:]]*0*e0$' /proc/self/status && setpriv $as_node $keep -- true 2>/dev/null; then
   exec setpriv $as_node $keep -- "$@"
 fi
-# A host that gives fewer abilities: the server runs the site's code as its own user, and says so in the log. It could
+# No second user, or a host that gives fewer abilities: the server runs the site's code as its own user, and says so in the log. It could
 # not delete what an earlier start left as `site`.
 if [ -n "$volume" ]; then
   find "$volume" \( -user site -o -group site \) -exec chown -h node:node {} + || true

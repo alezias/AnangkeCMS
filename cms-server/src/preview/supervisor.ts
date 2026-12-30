@@ -13,7 +13,7 @@ import type { Secrets } from '../config/secrets.ts';
 import { type Logger, logger } from '../log.ts';
 // The shared allowlist of child environments: the node's set is the one without the build's extras.
 import { childEnvironment as inheritedEnvironment } from './child-env.ts';
-import type { SiteUser } from './site-user.ts';
+import { type SiteUser, siteCommand } from './site-user.ts';
 
 /** A built bundle folder the node can serve: `.cms/<site>/bundles/<bundleId>/`. */
 export interface BundleRef {
@@ -254,10 +254,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     const started = timed ? { since: now(), free: os.freemem() } : undefined;
     launches += 1;
     const args = [startScript, siteConfig, '--out', bundle.dir];
-    const node = options.siteUser?.command(process.execPath, args) ?? {
-      command: process.execPath,
-      args,
-    };
+    const node = siteCommand(options.siteUser, process.execPath, args);
     const spawned = spawnNode(node.command, node.args, {
       cwd: siteFolder,
       // Another user in the server's session may still send it one signal, SIGCONT. In its own session it may send none.

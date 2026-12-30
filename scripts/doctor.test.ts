@@ -1178,7 +1178,6 @@ describe('checkSiteUser', () => {
   it('says nothing where no second user is named, and reads no process', () => {
     const statuses = vi.fn(() => [THREE]);
     expect(checkSiteUser({}, statuses)).toEqual([]);
-    expect(checkSiteUser({ CMS_SITE_USER: '' }, statuses)).toEqual([]);
     expect(statuses).not.toHaveBeenCalled();
   });
 
@@ -1188,13 +1187,19 @@ describe('checkSiteUser', () => {
     ).toEqual([[NAME, { level: 'ok' }]]);
   });
 
+  it('warns when the name is empty, whatever the server may do', () => {
+    expect(checkSiteUser({ CMS_SITE_USER: '' }, () => [THREE])).toMatchObject([
+      [NAME, { level: 'warn' }],
+    ]);
+  });
+
   it('warns when none may', () => {
     expect(checkSiteUser({ CMS_SITE_USER: 'site' }, () => [NONE, ''])).toEqual([
       [
         NAME,
         {
           level: 'warn',
-          fix: 'it runs as the user of the server, so it can read the git credential and the saved secrets. Start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
+          fix: 'it runs as the user of the server, so it can read the git credential and the saved secrets. Leave CMS_SITE_USER as the image sets it, start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
         },
       ],
     ]);

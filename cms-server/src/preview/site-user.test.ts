@@ -19,6 +19,7 @@ import {
   type SiteUser,
   type SiteUserSystem,
   sessionOf,
+  siteCommand,
 } from './site-user.ts';
 
 const POSIX = process.platform !== 'win32';
@@ -62,15 +63,27 @@ function userOf(given: Partial<SiteUserSystem> = {}): SiteUser {
 const modeOf = async (file: string) => (await stat(file)).mode & 0o777;
 
 describe('openSiteUser', () => {
-  it.each([{}, { CMS_SITE_USER: '' }])(
-    'finds none where the system names none: %j',
-    (env) => {
-      expect(openSiteUser(env)).toStrictEqual({
-        user: undefined,
-        refused: false,
-      });
-    },
-  );
+  it('finds none where the system names none', () => {
+    expect(openSiteUser({})).toStrictEqual({ user: undefined, refused: false });
+  });
+
+  it('takes an empty name for a second user that is turned off', () => {
+    expect(openSiteUser({ CMS_SITE_USER: '' }, fakeSystem())).toStrictEqual({
+      user: undefined,
+      refused: true,
+    });
+  });
+
+  it.runIf(POSIX)("refuses root and the server's own user", () => {
+    const own = process.getuid?.();
+    const list = () => `root:x:0:0::/:/bin/sh\nme:x:${own}:${GID}::/:/bin/sh\n`;
+    for (const name of ['root', 'me'])
+      expect(() =>
+        openSiteUser({ CMS_SITE_USER: name }, fakeSystem({ passwd: list })),
+      ).toThrow(
+        new Error("CMS_SITE_USER must not name root or the server's own user"),
+      );
+  });
 
   it('says when the start left no abilities to switch to it', () => {
     const status = () => 'CapAmb:\t0000000000000000\n';
@@ -95,6 +108,25 @@ describe('openSiteUser', () => {
     expect(command).toBe('/usr/bin/setpriv');
     expect(args[0]).toBe('--reuid=site');
     expect(args.slice(-3)).toStrictEqual(['--', 'node', 'build.ts']);
+  });
+});
+
+describe('siteCommand', () => {
+  it('starts as the second user when there is one', () => {
+    expect(siteCommand(userOf(), 'node', ['a.ts'], THREE).args[0]).toBe(
+      '--reuid=site',
+    );
+  });
+
+  it('takes the abilities of the server away when there is none', () => {
+    expect(siteCommand(undefined, 'node', ['a.ts'], THREE)).toStrictEqual({
+      command: '/usr/bin/setpriv',
+      args: ['--inh-caps=-all', '--ambient-caps=-all', '--', 'node', 'a.ts'],
+    });
+    expect(siteCommand(undefined, 'node', ['a.ts'])).toStrictEqual({
+      command: 'node',
+      args: ['a.ts'],
+    });
   });
 });
 

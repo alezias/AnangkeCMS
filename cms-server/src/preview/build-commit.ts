@@ -17,7 +17,7 @@ import type {
 } from './build-runner.ts';
 import { collectBundles, removeBundle } from './bundles.ts';
 import { childEnvironment } from './child-env.ts';
-import { deleteAsServer, type SiteUser } from './site-user.ts';
+import { deleteAsServer, type SiteUser, siteCommand } from './site-user.ts';
 
 /** The part of `Repo` that adds and removes worktrees. `Repo.locked` has this shape. */
 export interface WorktreeLock {
@@ -206,10 +206,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     ];
     // The build runs in the site's folder: a site's own config reads files by a relative path (AstroWind reads
     // `src/config.yaml` that way), as it does under `astro build` run from that folder.
-    const call = siteUser?.command(process.execPath, args) ?? {
-      command: process.execPath,
-      args,
-    };
+    const call = siteCommand(siteUser, process.execPath, args);
     const child = spawnBuild(call.command, call.args, {
       cwd: siteFolder,
       env: childEnvironment(parentEnv, 'build'),
