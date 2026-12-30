@@ -219,7 +219,7 @@ editor and the render route's answers all use it.
 | Direction | Message |
 |---|---|
 | page → editor | `{ type: 'preview:ready', path, protocol }` |
-| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page, which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
+| page → editor | `{ type: 'preview:missing', path }` sent by the node's own 404 page: the address has no page, so no bridge announces itself. A browser's `GET` that no file and no route answers gets this page (in the editor's frame, only when [its render finds no page either](#pages-the-build-has-not-seen)), which is empty inside a frame and shows `Not Found` outside one; any other request gets the text `Not Found` |
 | page → editor | `{ type: 'preview:failed', path, message? }` sent by the node's own 500 page: the page threw while it was loaded, so no bridge announces itself. A browser's `GET` whose answer is a 500 with no body (what Astro answers when a page rendered on demand throws and the site has no 500 page) gets this page, which is empty inside a frame and shows `Internal Server Error` outside one. A streamed answer that breaks off with an error (a component of such a page that throws while the page streams) is ended with this page while its socket is open and it sets no Content-Length or Content-Encoding, after the text it had already written, which stays in front of it. Any other error, or one that is not an Error, is passed on to the socket as it is. A 500 with a body, such as the site's own error page, and any other request go out as they are. `message` is the first line of the error, passed through `safeErrorLine`; a middleware that the integration adds to the preview build (`render-error-middleware.ts`) notes the error for the front server, and there is no `message` when the error did not pass through it. Added within protocol 4: an editor that does not know it ignores it |
 | editor → page | `{ type: 'preview:draft', protocol, documents, media, draftId?, added? }`. `added` lists the items added since the last save |
 | page → editor | `{ type: 'preview:rendered', path, documents, limits, renderMs, placeholders?, collections?, draftId?, own?, named? }`. `own` is the page's own document, `{ document, rule }`, when a rule finds exactly one; `named` lists the entries read by name during the render (what `getStaticPaths` read is not in it). `own` and `named` are absent from a bundle built before them |
@@ -830,7 +830,7 @@ The build reads the site's [`anangke.json`](own-site.md#settings-the-site-keeps-
 Astro runs. A problem that stops the build prints `SettingsError: anangke.json: <key> <reason>`. Its settings are merged
 under the preview site config's (`src/site-settings.ts`).
 
-A marked page that has no built page to compose (no built page of its route, or a render with no body) is not reloaded:
+A marked page that has nothing to compose with (no built page of its route, or a render with no body) is not reloaded:
 its render goes to the frame without a `mode`, and the frame patches it, as for an unmarked page. The reload guarantee
 is lost there, so a widget may not start until the next build.
 
@@ -838,7 +838,8 @@ For a marked page the render route answers with `mode`: `reload` when the frame 
 when it already shows this overlay. The node keeps the newest render per preview session, frame and path for 30 seconds
 (`src/reload/marks.ts`). The frame's GET of the page gets that render composed with the built page: the built
 `<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
-`Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`).
+`Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`);
+the same serves [pages the build has not seen](#pages-the-build-has-not-seen).
 
 The bridge does not patch a marked page. On `reload` it waits 600 ms, so a run of edits ends in one reload, then
 calls `location.reload()`. The browser keeps the scroll position on a reload. The frame's URL stays the page's URL.
@@ -847,6 +848,34 @@ The editor reads the same list from `GET /api/site` (as `reloadPaths`) and, on a
 last change before it sends unsaved changes: 1000 ms, against the usual 120 ms. A run of typing then ends in one reload
 instead of one per short pause, and the typing-latency measurement (which excludes reload pages) keeps the 120 ms
 pause in its 250 ms budget.
+
+## Pages the build has not seen
+
+The page of an entry created since the build has no file, though a render makes it. The front server fills it in, in the
+editor's frame only (a navigation with `Sec-Fetch-Dest: iframe` that no file and no route on demand answers):
+
+1. The frame gets an empty start: the `<head>` of a built page of the same route and a body with nothing but the bridge
+   (`startPage` in `src/reload/compose.ts`). The bridge announces itself, and the editor answers with its unsaved changes,
+   an empty set too.
+2. The frame's first render is answered with `mode: 'reload'`, as for a marked page, and the reload gets that render
+   composed with the built page. The page's scripts run once, with its own content. After that the page is patched like
+   any other, unless the site marks it. Each new load of the address starts again at 1.
+3. A render that finds no page (404) is answered with an empty page and `mode: 'reload'`. That load gets the 404 page, so
+   the editor says that there is no page at the address. Once the page has been shown, a 404 goes to the editor as it is.
+
+A browser tab gets the 404 page as before. Once the site is built again, the built file answers.
+
+Limits:
+
+- A route with no built page at all, such as that of a collection whose first entry is new, has no page to start from. Its
+  pages stay missing until the next build.
+- The `<head>`, the attributes of `<html>` and `<body>`, and the built scripts are those of the other page of the route. The
+  title and the meta tags that the new page writes replace its own; a tag that the new page leaves empty or does not write,
+  such as a canonical link, stays. A component that only the new page uses has no script or style there.
+- The other page is the first built one whose address the same route pattern matches first. Where two patterns match an
+  address, it may be of another route than the one that renders the page.
+- A second frame of the same session that opens the address makes the first one load the page once more on its next edit.
+- A browser that does not send `Sec-Fetch-Dest` gets the 404 page.
 
 ## What needs a rebuild
 

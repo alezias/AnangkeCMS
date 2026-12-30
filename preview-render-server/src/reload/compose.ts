@@ -84,6 +84,25 @@ function codeOf({ kind, body }: Script): string {
   return `${kind}\n${code}`;
 }
 
+/** The page script of a build, by the name Astro gives its file. It carries the bridge. */
+const PAGE_SCRIPT = /\/page\.[\w-]+\.js$/;
+
+/** The page that a page with no built file starts from: the head of a built page of its route, and a body that holds the
+ *  bridge alone, or nothing when the head has it. Undefined when the built page has no bridge to find or no body. */
+export function startPage(built: string): string | undefined {
+  const open = BODY_OPEN.exec(built);
+  const body = BODY.exec(built);
+  if (open === null || body === null) return undefined;
+  const head = built.slice(0, open.index);
+  const bridgesIn = (markup: string) =>
+    scriptsIn(markup).filter(
+      ({ src }) => src !== undefined && PAGE_SCRIPT.test(src),
+    );
+  const inBody = bridgesIn(body[1] ?? '');
+  if (inBody.length === 0 && bridgesIn(head).length === 0) return undefined;
+  return `${head}<body>${inBody.map(({ text }) => text).join('')}</body></html>`;
+}
+
 /** The document a reload serves, or undefined when either document has no body (so there is nothing to compose). A built
  *  script is left out when the render has it: the same source, or an inline script with the same kind and code. A built
  *  inline script the render does not write stays, since only the built page runs it (a processed component script). A

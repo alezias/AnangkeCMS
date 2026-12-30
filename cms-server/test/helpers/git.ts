@@ -11,13 +11,20 @@ const TEMP_ROOT = fileURLToPath(new URL('../../.test-tmp/', import.meta.url));
 // Git must not look for a repo above the test folders. A test folder without its own .git would otherwise
 // use the main checkout, and a test could switch its branch or change its config. Set before any git call.
 process.env.GIT_CEILING_DIRECTORIES = TEMP_ROOT;
-// The folders seedRemote can commit: sample-site (the default), and the git-site fixture for the git tests.
-export type SeedSource = 'sample-site' | 'git-site';
+// The folders seedRemote can commit: sample-site (the default), the git-site fixture for the git tests, and the walks-site
+// fixture of the preview node.
+export type SeedSource = 'sample-site' | 'git-site' | 'walks-site';
 const SITES: Record<SeedSource, string> = {
   'sample-site': fileURLToPath(
     new URL('../../../sample-site/', import.meta.url),
   ),
   'git-site': fileURLToPath(new URL('../fixtures/git-site/', import.meta.url)),
+  'walks-site': fileURLToPath(
+    new URL(
+      '../../../preview-render-server/test/fixtures/walks-site/',
+      import.meta.url,
+    ),
+  ),
 };
 // Build output and installed packages are not part of a site's source.
 const NOT_COPIED = new Set(['node_modules', 'dist', '.astro']);
