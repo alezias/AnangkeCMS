@@ -10,6 +10,7 @@ import {
 } from '../../test/helpers/save-context.ts';
 import { BundleError, type DocumentEntry } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
+import type { OpenFields } from '../documents/asked.ts';
 import type { ChangedDocument, Changeset } from '../documents/changeset.ts';
 import { LockTimeoutError } from '../git/mutex.ts';
 import type { RepoTx } from '../git/ops.ts';
@@ -106,6 +107,8 @@ interface RigOptions {
   readonly records?: readonly DocumentEntry[];
   /** The text of each file at the merge base, by path: what the build check reads there (`beforeOf`). The default is none. */
   readonly baseFiles?: ReadonlyMap<string, string>;
+  /** The open fields of the marked documents. The default is none. */
+  readonly asked?: OpenFields;
   /** The answer of a candidate build, by commit. The default builds it into a bundle named after the commit. */
   readonly build?: (commit: string) => CandidateOutcome;
   /** Whether the node takes the candidate (`adopt`). The default is yes. */
@@ -207,6 +210,7 @@ function rig(options: RigOptions = {}) {
       };
     }),
     mergeBase: vi.fn(async () => BASE),
+    askedSince: vi.fn(async () => options.asked ?? new Map()),
   };
   const bundle = bundleOf(options.records ?? []);
   const bundles: BundleStore = {
@@ -481,6 +485,57 @@ describe('createPublish: what it answers', () => {
     );
     expect(preview.validate).toHaveBeenCalledTimes(1);
     expect((await status.snapshot()).renamed).toStrictEqual([]);
+  });
+
+  it('names the overwritten fields in words, as the saves have them now, and leaves out a document that overwrites nothing any more', async () => {
+    const record = (name: string, format: 'md' | 'json'): DocumentEntry => ({
+      key: `notes/${name}`,
+      file: `${name}.${format}`,
+      format,
+      buildTime: false,
+      revision: 'x',
+    });
+    const mark = { overwritten: 'sha' };
+    const { publish, events } = rig({
+      changesets: [
+        changesetOf(
+          changed('notes/a', { data: { title: 'A' }, body: 'mine' }, mark),
+          changed('notes/b', { stops: ['z', 'x', 'mine'] }, mark),
+          changed('notes/c', { title: 'back', other: 1 }, mark),
+          changed('notes/d', { title: 'whole' }, mark),
+          changed('notes/e', { title: 'no fields' }, mark),
+        ),
+      ],
+      records: [
+        record('a', 'md'),
+        ...['b', 'c', 'd', 'e'].map((name) => record(name, 'json')),
+      ],
+      baseFiles: new Map([
+        ['a.md', '---\ntitle: B\n---\ntheirs'],
+        ['b.json', '{"stops":["x","theirs"]}'],
+        ['c.json', '{"title":"back"}'],
+        ['d.json', '{"title":"other"}'],
+        ['e.json', '{"title":"other"}'],
+      ]),
+      asked: new Map([
+        ['notes/a', [['data', 'title'], ['body']]],
+        ['notes/b', [['stops', 1]]],
+        ['notes/c', [['title']]],
+        ['notes/d', [[]]],
+      ]),
+    });
+    const answer = await publish();
+    expect(events).toContain(
+      'squash:cms: publish 5 documents (overwrote title and body of notes/a from sha, stops of notes/b from sha, notes/d from sha, notes/e from sha)',
+    );
+    expect(answer).toMatchObject({
+      body: {
+        overwritten: ['a', 'b', 'd', 'e'].map((name) => ({
+          key: `notes/${name}`,
+          commit: 'sha',
+        })),
+      },
+    });
   });
 
   it('names no overwrite in the message when none happened, and counts one document as documents', async () => {

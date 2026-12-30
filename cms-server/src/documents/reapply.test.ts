@@ -1,11 +1,14 @@
 // Unit tests of the re-apply plan. The repo is faked: the plan reads files through `reads` only, and the
 // changeset is built by hand, so each branch of the plan has one test that fails when the branch changes.
-import { revisionOf } from 'preview-contract';
+import { type CollectionSchemaJson, revisionOf } from 'preview-contract';
 import { describe, expect, it } from 'vitest';
 import type { DocumentEntry } from '../bundle/read.ts';
+import type { OpenFields } from './asked.ts';
 import type { ChangedDocument, Changeset } from './changeset.ts';
+import { planWrite } from './plan-write.ts';
 import {
   commitParagraphs,
+  droppedImages,
   planReapply,
   type ReapplyReads,
   renamedDocuments,
@@ -580,6 +583,280 @@ describe('planReapply: documents the plan cannot place', () => {
   });
 });
 
+// One saved document that upstream changed too, planned and written: the plan, and the text it gives the file.
+async function joinedText({
+  file,
+  format,
+  base,
+  saved,
+  upstream,
+  older,
+  schema,
+}: {
+  file: string;
+  format: DocumentEntry['format'];
+  base: string;
+  saved: unknown;
+  upstream: string;
+  older?: OpenFields;
+  schema?: Record<string, unknown>;
+}) {
+  const record: DocumentEntry = {
+    key: 'trails/north',
+    file,
+    format,
+    buildTime: false,
+    revision: 'x',
+  };
+  const collections = new Map([
+    ['trails', { schema }],
+  ]) as unknown as ReadonlyMap<string, CollectionSchemaJson>;
+  const plan = await planReapply(
+    changesetOf([
+      {
+        key: record.key,
+        status: 'modified',
+        baseRevision: revisionOf(bytesOf(base)),
+        value: saved,
+      },
+    ]),
+    recordsOf(record),
+    readsOf(
+      new Map([[file, bytesOf(upstream)]]),
+      new Map([[file, bytesOf(base)]]),
+    ),
+    { collections, ...(older === undefined ? {} : { older }) },
+  );
+  const [op] = await planWrite(plan.changes, {
+    readText: async () => upstream,
+    documents: recordsOf(record),
+    collections: new Map(),
+    config: { collections: {} },
+  });
+  return { plan, text: op?.op === 'write' ? op.text : undefined };
+}
+
+describe('planReapply: a document both sides changed', () => {
+  it('changes only the saved lines of a JSON file, in upstream’s layout', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.json',
+      format: 'json',
+      base: '{"name":"North","km":4,"tags":["wood","lake"]}',
+      saved: { name: 'North walk', km: 4, tags: ['wood', 'lake'] },
+      upstream:
+        '{\n    "level": "easy",\n    "name": "North",\n    "km": 5,\n    "tags": ["wood", "lake"]\n}\n',
+    });
+    expect(text).toBe(
+      '{\n    "level": "easy",\n    "name": "North walk",\n    "km": 5,\n    "tags": ["wood", "lake"]\n}\n',
+    );
+    expect([...plan.overwritten]).toEqual([]);
+    expect([...plan.asked]).toEqual([]);
+  });
+
+  it('changes only the saved lines of a YAML file, and keeps comments and dates as upstream has them', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.yaml',
+      format: 'yaml',
+      base: 'name: North\nopened: 2024-05-01\nkm: 4\n',
+      // As a save writes it: the date it did not change is text.
+      saved: { name: 'North walk', opened: '2024-05-01T00:00:00.000Z', km: 4 },
+      upstream:
+        "# Walks\nname: North # shown on the map\nopened: 2024-05-01\nkm: 5\nlevel: 'easy'\n",
+    });
+    expect(text).toBe(
+      "# Walks\nname: North walk # shown on the map\nopened: 2024-05-01\nkm: 5\nlevel: 'easy'\n",
+    );
+    expect([...plan.overwritten]).toEqual([]);
+  });
+
+  it('changes only the saved lines of a Markdown file: the save’s title, upstream’s body', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.md',
+      format: 'md',
+      base: '---\ntitle: North\nopened: 2024-05-01\n---\n\nOld text.\n',
+      saved: {
+        data: { title: 'North walk', opened: '2024-05-01T00:00:00.000Z' },
+        body: '\nOld text.\n',
+      },
+      upstream:
+        '---\n# the card\ntitle: North\nopened: 2024-06-01\n---\n\nNew text.\n\n- one\n',
+    });
+    expect(text).toBe(
+      '---\n# the card\ntitle: North walk\nopened: 2024-06-01\n---\n\nNew text.\n\n- one\n',
+    );
+    expect([...plan.overwritten]).toEqual([]);
+  });
+
+  it('keeps the saved body whole when both sides changed it, and names it', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.md',
+      format: 'md',
+      base: '---\ntitle: North\n---\none\ntwo\n',
+      saved: { data: { title: 'North' }, body: 'ONE\ntwo\n' },
+      upstream: '---\ntitle: South\n---\none\nTWO\n',
+    });
+    expect(text).toBe('---\ntitle: South\n---\nONE\ntwo\n');
+    expect([...plan.overwritten]).toEqual(['trails/north']);
+    expect([...plan.asked]).toEqual([['trails/north', [['body']]]]);
+  });
+
+  it('keeps the saved list whole when both sides added an item, and names the list', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.json',
+      format: 'json',
+      base: '{"stops":["Gate","Lake"],"km":4}\n',
+      saved: { stops: ['Gate', 'Lake', 'Tower'], km: 4 },
+      upstream: '{"stops":["Gate","Lake","Mill"],"km":5}\n',
+    });
+    expect(text).toBe('{"stops":["Gate","Lake","Tower"],"km":5}\n');
+    expect([...plan.asked]).toEqual([['trails/north', [['stops']]]]);
+  });
+
+  it('joins the root list of a data file item by item', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/all.json',
+      format: 'json',
+      base: '["Gate","Lake"]\n',
+      saved: ['Old gate', 'Lake'],
+      upstream: '["Gate","Long lake"]\n',
+    });
+    expect(text).toBe('["Old gate","Long lake"]\n');
+    expect([...plan.asked]).toEqual([]);
+  });
+
+  it('does not mix two types of a block, which the schema of the collection tells apart', async () => {
+    const lead = (type: string, alt: string) => ({ lead: { type, alt } });
+    const { plan } = await joinedText({
+      file: 'src/trails/north.json',
+      format: 'json',
+      base: JSON.stringify(lead('photo', 'x')),
+      saved: lead('quote', 'x'),
+      upstream: JSON.stringify(lead('photo', 'y')),
+      schema: { properties: { lead: { cmsDiscriminator: 'type' } } },
+    });
+    expect([...plan.asked]).toEqual([['trails/north', [['lead']]]]);
+  });
+
+  it('keeps an open field, and settles the document once upstream has the saved value', async () => {
+    const sides = {
+      file: 'src/trails/north.json',
+      format: 'json',
+      base: '{"name":"dev","km":4}',
+      saved: { name: 'mine', km: 4 },
+      older: new Map([['trails/north', [['name']]]]),
+    } as const;
+    const { plan: open } = await joinedText({
+      ...sides,
+      upstream: '{"name":"dev","km":5}',
+    });
+    expect([...open.asked]).toEqual([['trails/north', [['name']]]]);
+    expect([...open.overwritten]).toEqual([]);
+    expect([...open.settled]).toEqual([]);
+    const { plan: untouched } = await joinedText({
+      ...sides,
+      upstream: sides.base,
+    });
+    expect([...untouched.asked]).toEqual([['trails/north', [['name']]]]);
+    const { plan: closed } = await joinedText({
+      ...sides,
+      upstream: '{"name":"mine","km":4}',
+    });
+    expect([...closed.asked]).toEqual([]);
+    expect([...closed.settled]).toEqual(['trails/north']);
+  });
+
+  it('lets the saved value win whole when the base cannot be read, with a mark that names no field', async () => {
+    const { plan, text } = await joinedText({
+      file: 'src/trails/north.json',
+      format: 'json',
+      base: '{"name":',
+      saved: { name: 'North walk', km: 4 },
+      upstream: '{"name":"North","km":5}',
+    });
+    expect(text).toBe('{"name":"North walk","km":4}');
+    expect([...plan.overwritten]).toEqual(['trails/north']);
+    expect([...plan.asked]).toEqual([]);
+  });
+
+  it('refuses an upstream file that cannot be read, and names it', async () => {
+    await expect(
+      joinedText({
+        file: 'src/trails/north.json',
+        format: 'json',
+        base: '{"name":"North"}',
+        saved: { name: 'North walk' },
+        upstream: '{"name":',
+      }),
+    ).rejects.toMatchObject({
+      code: 'unwritable',
+      key: 'trails/north',
+      file: 'src/trails/north.json',
+    });
+  });
+
+  it('joins an entry of a shared file with the entry upstream has', async () => {
+    const entry = (text: string, by: string) => ({ id: 'a', text, by });
+    const was = [entry('Alpha', 'Ana')];
+    const plan = await planReapply(
+      changesetOf([
+        {
+          key: 'testimonials/a',
+          status: 'modified',
+          baseRevision: entryRevision(was, was[0]),
+          value: entry('Alpha CMS', 'Ana'),
+        },
+      ]),
+      recordsOf(ENTRY_A),
+      readsOf(
+        new Map([
+          [SHARED_PATH, bytesOf(JSON.stringify([entry('Alpha', 'Ana T.')]))],
+        ]),
+        new Map([[SHARED_PATH, bytesOf(JSON.stringify(was))]]),
+      ),
+    );
+    expect(plan.changes).toEqual([
+      {
+        op: 'update',
+        key: 'testimonials/a',
+        value: entry('Alpha CMS', 'Ana T.'),
+      },
+    ]);
+    expect([...plan.overwritten]).toEqual([]);
+  });
+
+  it('names the whole document when both sides created it', async () => {
+    const plan = await planReapply(
+      changesetOf([
+        {
+          key: 'authors/ana',
+          status: 'created',
+          baseRevision: null,
+          value: { name: 'Ana' },
+        },
+      ]),
+      recordsOf(ANA),
+      readsOf(new Map([[ANA_PATH, bytesOf('{"name":"Other"}')]])),
+    );
+    expect([...plan.asked]).toEqual([['authors/ana', [[]]]]);
+  });
+});
+
+describe('droppedImages', () => {
+  it('gives the added images that a saved value named and its join does not', () => {
+    const image = (name: string) => `src/assets/uploads/${name}`;
+    expect(
+      droppedImages(
+        [
+          { saved: { a: '../lost.png' }, value: { a: '../other.png' } },
+          { saved: { a: '../kept.png' }, value: { a: '../kept.png' } },
+          { saved: undefined, value: undefined },
+        ],
+        [image('lost.png'), image('kept.png'), image('unnamed.png')],
+      ),
+    ).toEqual([image('lost.png')]);
+  });
+});
+
 describe('trailersOf', () => {
   it('gives the upstream sha to an overwritten document and keeps an older sha for a document still saved', () => {
     const changeset = changesetOf([
@@ -689,5 +966,17 @@ describe('commitParagraphs', () => {
       `cms: saved changes (re-applied on ${UPSTREAM})`,
       `CMS-Overwrote: authors/ana ${OLD}\nCMS-Overwrote: testimonials/a ${UPSTREAM}`,
     ]);
+  });
+
+  it('puts the open fields after the overwrites, in the same paragraph', () => {
+    expect(
+      commitParagraphs(
+        UPSTREAM,
+        new Map([['authors/ana', OLD]]),
+        new Map([['authors/ana', [['name']]]]),
+      )[1],
+    ).toBe(
+      `CMS-Overwrote: authors/ana ${OLD}\nCMS-Asked: {"key":"authors/ana","fields":[["name"]]}`,
+    );
   });
 });

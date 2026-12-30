@@ -145,7 +145,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
   - Under the repo lock, it is one new commit with the request's actor as author (`CMS undo: N document(s)` or `CMS undo: all saved changes`, with an `undone <key>` line per document); history is not rewritten. A failure restores every path and answers `500 save-failed`.
   - Refused, with nothing written: while a publish runs (`409 publish-in-progress`); when a revision is not current, a named document has no saved change, or `all` leaves a changed one out (`409 conflict`); when a document that stays points at one the undo removes, or a published value that comes back points at one that is removed or stays deleted (`409 referenced-by`, not checked with `all`); and when a shared file that must keep other saved changes cannot be read (`422 unreadable`).
   - `rebuild` follows the rule of a save, and is also `true` when a deleted document comes back that the bundle does not hold.
-  - The `CMS-Overwrote` mark of an undone document is cancelled by the commit, so it does not show again when the document is saved later.
+  - The `CMS-Overwrote` mark of an undone document is cancelled by the commit, and the fields its `CMS-Asked` line names with it, so neither shows again when the document is saved later.
 - **New documents** use the collection's `newEntryFormat`, else the first extension of the loader's pattern; the path comes from the loader's `base` and the id.
 
 ### Codecs (D13)
@@ -169,7 +169,7 @@ A save never converts a format. Read-only formats (`toml`, `other`) answer `422 
 
 ## The git model
 
-Remote is the truth; on a conflict in the same document, the CMS change wins and the developer fixes it (D18).
+Remote is the truth. When both sides changed one document, the two are joined field by field; on a field both changed, the CMS change wins and the developer fixes it (D18).
 
 ```text
  origin/main ──●────●────────●  (developer pushes)
@@ -183,9 +183,22 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
 - **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed by itself.
 - **Undo:** one more local commit on `cms/work` that copies files back from the merge base (see above).
 - **The changeset** is the set of documents that differ between the merge base and `cms/work`: each with its saved value (or deleted) and the base revision it was saved over. `GET /api/changes` answers it, and gives each document its current `revision` too (`null` when it is deleted).
-- **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and where upstream changed a document since its base revision the CMS value still wins and the document is recorded as **overwritten**. The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
-- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents and the commit each replaced. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
-- **A schema change by the developer** that the saved content no longer fits stops the publish at validation, with ordinary field errors to fix.
+- **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and a document that upstream changed since its base revision is [joined](#a-document-both-sides-changed). The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
+- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents, their fields in words and the commit each replaced, such as `(overwrote title and body of pages/home from <sha>)`. No trailer of the local commit reaches it. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
+- **A schema change by the developer** that the saved content no longer fits stops the publish at validation, with ordinary field errors to fix. So does a joined value that the schema refuses although each side was valid: publish validates every document after its sync, answers `422 invalid` and pushes nothing.
+
+### A document both sides changed
+
+The sync compares three values: the one at the merge base, the saved one and upstream's (`documents/join.ts`, with the join of `cms-contract` that the [editor](cms-editor.md#a-document-changed-elsewhere) uses).
+
+- A field that only upstream changed takes upstream's value, a field that only the CMS changed takes the saved one, and a field both changed takes the saved one. A list both sides changed is joined item by item only while neither added, removed or moved an item; else it is one field, as a body is.
+- The joined value is written into upstream's text, so only the lines of the CMS change differ from it. The new upstream commit is the base of the next join.
+- Dates are compared by their time: a save writes a date as text, and an unquoted date of a YAML file that nobody changed stays as upstream has it.
+- An entry of a `file()` file is joined by itself, and a JSON data file as one value.
+- A join with no field both changed leaves no mark. Else the commit gets two trailers: `CMS-Overwrote: <key> <sha>`, and `CMS-Asked: {"key":…,"fields":[…]}` with the path of each such field. The next syncs keep a field while its value still differs from upstream's, and both lines go once none is left. A position in a list becomes the whole list once either side added, removed or moved an item in it. A `CMS-Asked` line that cannot be read is ignored: the document then counts as overwritten whole.
+- A document that one side deleted is not joined: the CMS side wins whole. So it does when the base cannot be read. An upstream file that cannot be read fails the sync, and the saves stay.
+- An image that was uploaded for a value the join left out is not kept, unless another file names it.
+- An editor that was open on the document gets `409 conflict` with the joined value on its next save, and joins its unsaved changes with it.
 
 ## Publish
 

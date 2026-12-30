@@ -49,6 +49,7 @@ const repo: Repo = {
   revParse: () => Promise.reject(new Error('revParse is not used here')),
   showAtBytes: async (_ref, path) =>
     path === BLOG_1 ? Buffer.from(OLD) : null,
+  askedSince: async () => new Map(),
   overwrittenSince: async () => new Map(),
   fetchOrigin: () => Promise.reject(new Error('fetchOrigin is not used here')),
   changesetReader: () =>

@@ -251,6 +251,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
     mergeBase: async () => m.workBase,
     revParse: async () => m.workHead,
     overwrittenSince: async () => new Map<string, string>(),
+    askedSince: async () => new Map(),
     changesetReader: async () => emptyChangeset(),
   };
   const builds: Builds = {

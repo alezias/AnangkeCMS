@@ -1716,7 +1716,7 @@ describe('openRepo: reapply', () => {
     expect(await cmsRefs(fixture)).toEqual(['refs/heads/cms/work']);
   });
 
-  it('lets the saved document win whole over a developer edit to another field of it, and records the overwrite', async () => {
+  it('joins a saved document with a developer edit to another field of it, and records nothing', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);
     const repo = repoOf(fixture);
@@ -1735,13 +1735,133 @@ describe('openRepo: reapply', () => {
       'dev: city',
     );
     await syncAndReapply(fixture, bundles);
-    expect(JSON.parse(await workText(fixture, ANA))).toEqual({
-      name: 'Ana M.',
-      city: 'Lisbon',
-    });
-    expect(await repo.overwrittenSince()).toEqual(
-      new Map([['authors/ana', pushed]]),
+    expect(await parentOf(fixture)).toBe(pushed);
+    expect(await workText(fixture, ANA)).toBe(
+      '{"name":"Ana M.","city":"Porto"}\n',
     );
+    expect(await repo.overwrittenSince()).toEqual(new Map());
+    expect(await repo.askedSince()).toEqual(new Map());
+    // The commit the join sits on is the base of the next one, so a later edit of the city is upstream's change again.
+    await pushAsDeveloper(
+      root,
+      {
+        'site/src/content/authors/ana.json': '{"name":"Ana","city":"Faro"}\n',
+      },
+      'dev: city again',
+    );
+    await syncAndReapply(fixture, bundles);
+    expect(await workText(fixture, ANA)).toBe(
+      '{"name":"Ana M.","city":"Faro"}\n',
+    );
+    expect(await repo.overwrittenSince()).toEqual(new Map());
+  });
+
+  it('keeps the saved value of a field both changed, and carries the field until upstream has that value', async () => {
+    const root = await newRoot();
+    const { fixture, bundles } = await reapplySite(root);
+    const repo = repoOf(fixture);
+    const ana = (name: string, city: string) =>
+      `${JSON.stringify({ name, city })}\n`;
+    const push = (text: string) =>
+      pushAsDeveloper(
+        root,
+        { 'site/src/content/authors/ana.json': text },
+        'dev: ana',
+      );
+    await cmsWrite(fixture, repo, ANA, ana('Mine', 'Lisbon'), 'save ana');
+    const first = await push(ana('Theirs', 'Porto'));
+    await syncAndReapply(fixture, bundles);
+    expect(await workText(fixture, ANA)).toBe(ana('Mine', 'Porto'));
+    const marks = new Map([['authors/ana', first]]);
+    const fields = new Map([['authors/ana', [['name']]]]);
+    expect(await repo.overwrittenSince()).toEqual(marks);
+    expect(await repo.askedSince()).toEqual(fields);
+
+    await push(ana('Theirs', 'Faro'));
+    await syncAndReapply(fixture, bundles);
+    expect(await workText(fixture, ANA)).toBe(ana('Mine', 'Faro'));
+    expect(await repo.overwrittenSince()).toEqual(marks);
+    expect(await repo.askedSince()).toEqual(fields);
+
+    await cmsWrite(fixture, repo, ANA, ana('Mine', 'Braga'), 'save city');
+    await push(ana('Mine', 'Faro'));
+    await syncAndReapply(fixture, bundles);
+    expect(await workText(fixture, ANA)).toBe(ana('Mine', 'Braga'));
+    expect(await repo.overwrittenSince()).toEqual(new Map());
+    expect(await repo.askedSince()).toEqual(new Map());
+  });
+
+  it('reads the open fields of marked documents only, and ignores a line it cannot read', async () => {
+    const root = await newRoot();
+    const { fixture } = await reapplySite(root);
+    const repo = repoOf(fixture);
+    await cmsWrite(
+      fixture,
+      repo,
+      ANA,
+      '{"name":"Ana M.","city":"Lisbon"}\n',
+      [
+        'saved',
+        '',
+        'CMS-Overwrote: quotes/a: b 1111111',
+        'CMS-Overwrote: authors/ana 1111111',
+        'CMS-Asked: {"key":"quotes/a: b","fields":[["text"]]}',
+        'CMS-Asked: {"key":"authors/ana","fields":',
+        'CMS-Asked: {"key":"pages/home","fields":[["title"]]}',
+      ].join('\n'),
+    );
+    expect(await repo.askedSince()).toEqual(
+      new Map([['quotes/a: b', [['text']]]]),
+    );
+    await cmsWrite(
+      fixture,
+      repo,
+      ANA,
+      '{"name":"Ana","city":"Faro"}\n',
+      `undo\n\n${cancelOverwroteTrailer('quotes/a: b')}`,
+    );
+    expect(await repo.askedSince()).toEqual(new Map());
+  });
+
+  it('drops an uploaded image whose field takes upstream’s value, unless another file names it', async () => {
+    const root = await newRoot();
+    const { fixture, bundles } = await reapplySite(root);
+    const repo = repoOf(fixture);
+    const home = 'site/src/content/pages/home.json';
+    const page = (title: string, ...images: string[]) =>
+      `${JSON.stringify({ title, images: images.map((name) => `../../assets/uploads/${name}`) })}\n`;
+    // The page names two images that the repo lacks. The CMS uploads both.
+    await pushAsDeveloper(
+      root,
+      { [home]: page('Home', 'aa.png', 'bb.png') },
+      'dev: images',
+    );
+    await syncAndReapply(fixture, bundles);
+    const uploads = ['aa.png', 'bb.png'].map(
+      (name) => `src/assets/uploads/${name}`,
+    );
+    for (const path of uploads)
+      await writeFile(join(fixture.state.siteFolder, path), PNG_HERO);
+    await writeFile(
+      join(fixture.state.siteFolder, HOME),
+      page('Home CMS', 'aa.png', 'bb.png'),
+    );
+    await save(repo, [HOME, ...uploads], 'save home');
+    await pushAsDeveloper(
+      root,
+      {
+        [home]: page('Home', 'old.png', 'old.png'),
+        'site/src/content/authors/ana.json':
+          '{"name":"Ana","city":"../../assets/uploads/bb.png"}\n',
+      },
+      'dev: other images',
+    );
+    await syncAndReapply(fixture, bundles);
+    expect(await workText(fixture, HOME)).toBe(
+      page('Home CMS', 'old.png', 'old.png'),
+    );
+    expect(await workHas(fixture, 'src/assets/uploads/aa.png')).toBe(false);
+    expect(await workHas(fixture, 'src/assets/uploads/bb.png')).toBe(true);
   });
 
   it('keeps a developer edit to another entry of the same file() file, and the saved entry', async () => {
@@ -1940,7 +2060,7 @@ describe('openRepo: reapply', () => {
     const first = await pushAsDeveloper(
       root,
       {
-        'site/src/content/authors/ana.json': '{"name":"Ana","city":"Porto"}\n',
+        'site/src/content/authors/ana.json': '{"name":"A.","city":"Porto"}\n',
       },
       'dev: city',
     );
