@@ -1,13 +1,15 @@
 // Reload mode. A page the site marks to reload is never patched: its render is kept for a short time, per preview
 // session and path, newest wins. The render answer says whether the frame must load the page again (`reload`) or
 // already shows this render (`same`). The frame's GET of the page then gets the kept render, composed with the built
-// page (compose.ts), with no-store. The session is the preview cookie's value, hashed, so no token is kept in clear.
+// page (compose.ts), with no-store. A page that the build has no file for, such as the page of an entry saved since,
+// starts empty in the frame: its first render asks for one reload in the same way, and after it the page is patched like
+// any other, unless the site marks it. The session is the preview cookie's value, hashed, so no token is kept in clear.
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { withoutBase, withoutTrailingSlash } from 'cms-contract';
 import type { RenderResponse } from 'preview-protocol';
 import { COOKIE_NAME } from '../serve/gate.ts';
-import { composeReloadPage } from './compose.ts';
+import { composeReloadPage, startPage } from './compose.ts';
 
 /** How long a kept render waits for the frame to load it. A reload follows a draft within about a second. */
 export const KEPT_MS = 30_000;
@@ -43,6 +45,11 @@ interface RenderMarkInput {
   readonly body: Uint8Array;
 }
 
+type MissingInput = Pick<
+  RenderMarkInput,
+  'ticket' | 'cookie' | 'frame' | 'path'
+>;
+
 interface BeginInput {
   readonly cookie: string | undefined;
   readonly frame: string;
@@ -51,12 +58,22 @@ interface BeginInput {
 
 export interface ReloadMarks {
   /** Takes a ticket for a render request as it is accepted, so that a later completion can tell whether it is the newest of
-   *  its frame and page. Undefined for a page that is not marked. */
+   *  its frame and page. Undefined for a page that is neither marked nor started empty. */
   begin(input: BeginInput): number | undefined;
-  /** The render answer with its `mode` when the page is marked; any other answer as it is. A completion that is not the
-   *  newest accepted request of its frame and page is answered `same` and keeps nothing. */
+  /** The render answer with its `mode` when the page is marked, or when the frame shows an empty start; any other answer
+   *  as it is. A completion that is not the newest accepted request of its frame and page is answered `same` and keeps
+   *  nothing. */
   mark(input: RenderMarkInput): Uint8Array;
-  /** Answers a GET of a marked page that has a kept render, and returns true. Otherwise writes nothing and returns false. */
+  /** The render answer, instead of a 404, of a frame that shows an empty start: it loads the page again, and `start` then
+   *  leaves that load to the missing page. Undefined for any other frame, and for a request that is not the newest. */
+  missing(input: MissingInput): Uint8Array | undefined;
+  /** Answers a frame's GET of a page that has no file and that no route answers, with an empty start (startPage), and
+   *  returns true. Writes nothing and returns false when its route has no built page, or when its render found no page. */
+  start(
+    req: Pick<IncomingMessage, 'url' | 'headers'>,
+    res: ServerResponse,
+  ): boolean;
+  /** Answers a GET of a page that has a kept render, and returns true. Otherwise writes nothing and returns false. */
   serve(
     req: Pick<IncomingMessage, 'method' | 'url' | 'headers'>,
     res: ServerResponse,
@@ -65,15 +82,22 @@ export interface ReloadMarks {
 
 interface Entry {
   /** The newest render of the page for this session and frame: its HTML, its overlay (as overlayOf keys it) and when it was kept. */
-  kept?: {
-    readonly html: string;
-    readonly overlay: string;
-    readonly at: number;
-  };
-  /** The overlay of the render the frame loaded last, or undefined while the frame shows the built page. */
+  kept?:
+    | {
+        readonly html: string;
+        readonly overlay: string;
+        readonly at: number;
+      }
+    | undefined;
+  /** The overlay of the render the frame loaded last, or undefined while the frame shows the built page or an empty
+   *  start. */
   served?: string | undefined;
   /** The ticket of the newest accepted render request for this session, frame and page. */
   latest?: number;
+  /** On the entry of no frame: the session was given an empty start of the page. */
+  started?: boolean;
+  /** The newest render found no page, and the frame's next load shows that. */
+  missing?: boolean;
 }
 
 export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
@@ -106,10 +130,26 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
     }
   };
 
+  /** Whether this frame of the session may show an empty start of the page at this location, or may have shown one. */
+  const wasStarted = (
+    cookie: string | undefined,
+    frame: string,
+    location: string,
+  ): boolean =>
+    frame !== '' && entries.get(keyOf(cookie, '', location))?.started === true;
+
+  /** Whether the renders and the loads of this page are followed for this frame: the page is marked, or started empty. */
+  const isFollowed = (
+    cookie: string | undefined,
+    frame: string,
+    { pathname, location }: { pathname: string; location: string },
+  ): boolean => isMarked(pathname) || wasStarted(cookie, frame, location);
+
   return {
     begin({ cookie, frame, path }) {
       const target = locate(path);
-      if (target === undefined || !isMarked(target.pathname)) return undefined;
+      if (target === undefined || !isFollowed(cookie, frameOf(frame), target))
+        return undefined;
       const key = keyOf(cookie, frameOf(frame), target.location);
       const entry = entries.get(key) ?? {};
       sequence += 1;
@@ -125,6 +165,13 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
       }
       const rendered = parseRender(body);
       if (rendered === undefined) return body;
+      const key = keyOf(cookie, frameOf(frame), target.location);
+      const entry = entries.get(key);
+      const empty =
+        entry?.served === undefined &&
+        wasStarted(cookie, frameOf(frame), target.location);
+      // The frame has loaded the page with its scripts since: from here on it is patched.
+      if (!empty && !isMarked(target.pathname)) return body;
       // A page with no built page to compose cannot be reloaded: the frame would show the saved page again. Such a
       // render is answered without a mode, so the frame patches it, as it does for a page that is not marked.
       const built = options.builtPage(target.pathname);
@@ -134,28 +181,69 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
       ) {
         return body;
       }
-      const key = keyOf(cookie, frameOf(frame), target.location);
-      const entry = entries.get(key);
       // A render that is not the newest accepted request of its frame and page keeps nothing: the frame shows what it has.
       if (entry === undefined || entry.latest !== ticket) {
         return answerOf(rendered, 'same');
       }
       const overlay = overlayOf(request);
       // The overlay decides, not the HTML: a render is not the same text twice (a carousel names itself with a random
-      // class). Before any reload, an empty overlay means the built page, which is the saved content.
+      // class). Before any reload, an empty overlay means the built page, which is the saved content; an empty start
+      // shows no content at all.
       const same =
-        entry.served === undefined
+        !empty &&
+        (entry.served === undefined
           ? overlay.empty
-          : overlay.key === entry.served;
+          : overlay.key === entry.served);
       entry.kept = { html: rendered.html, overlay: overlay.key, at: now() };
+      entry.missing = false;
       remember(key, entry);
       return answerOf(rendered, same ? 'same' : 'reload');
+    },
+
+    missing({ ticket, cookie, frame, path }) {
+      const target = locate(path);
+      if (ticket === undefined || target === undefined) return undefined;
+      const entry = entries.get(keyOf(cookie, frameOf(frame), target.location));
+      if (
+        entry?.latest !== ticket ||
+        entry.served !== undefined ||
+        !wasStarted(cookie, frameOf(frame), target.location)
+      ) {
+        return undefined;
+      }
+      entry.missing = true;
+      entry.kept = undefined;
+      return answerOf(NO_PAGE, 'reload');
+    },
+
+    start(req, res) {
+      const target = locate(req.url ?? '/');
+      if (target === undefined) return false;
+      const { cookie } = req.headers;
+      const own = entries.get(keyOf(cookie, target.frame, target.location));
+      if (own?.missing === true) {
+        own.missing = false;
+        return false;
+      }
+      const built = options.builtPage(target.pathname);
+      const page = built === undefined ? undefined : startPage(built);
+      if (page === undefined) return false;
+      // The load does not say which frame of the session it is for, so each of them is taken to show the empty start.
+      if (target.frame === '') forgetServed(cookie, target.location);
+      const key = keyOf(cookie, '', target.location);
+      remember(key, { ...entries.get(key), started: true });
+      writePage(res, page);
+      return true;
     },
 
     serve(req, res) {
       if (req.method !== 'GET') return false;
       const target = locate(req.url ?? '/');
-      if (target === undefined || !isMarked(target.pathname)) return false;
+      if (
+        target === undefined ||
+        !isFollowed(req.headers.cookie, target.frame, target)
+      )
+        return false;
       // A GET without a frame id is a page load, not a reload: the page it loads is the built one, so what the
       // session's frames show of it is forgotten, and the next render of the same draft asks for a reload.
       if (target.frame === '') {
@@ -171,12 +259,7 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
             : composeReloadPage(built, entry.kept.html);
         if (page !== undefined) {
           entry.served = entry.kept.overlay;
-          res.writeHead(200, {
-            'content-type': 'text/html; charset=utf-8',
-            'cache-control': 'no-store',
-            'content-length': Buffer.byteLength(page),
-          });
-          res.end(page);
+          writePage(res, page);
           return true;
         }
       }
@@ -185,6 +268,26 @@ export function createReloadMarks(options: ReloadMarksOptions): ReloadMarks {
       return false;
     },
   };
+}
+
+/** What a frame with an empty start is answered when its render finds no page: nothing to show before the reload. */
+const NO_PAGE: RenderResponse = {
+  html: '',
+  head: { meta: [] },
+  documents: [],
+  collections: [],
+  limits: [],
+  placeholders: [],
+  renderMs: 0,
+};
+
+function writePage(res: ServerResponse, page: string): void {
+  res.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(page),
+  });
+  res.end(page);
 }
 
 /** The query parameter a reloading frame carries on its page's URL: its own id (see client/bridge.ts). */

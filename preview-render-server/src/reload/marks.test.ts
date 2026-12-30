@@ -875,3 +875,212 @@ describe('createReloadMarks: one trailing slash', () => {
     ).toBe('reload');
   });
 });
+
+describe('createReloadMarks: a page with no built file', () => {
+  const PAGE = '/walks/forest';
+  const HEAD =
+    '<html><head><title>Coast</title><script type="module" src="/_astro/page.a1.js"></script></head>';
+  const SIBLING = `${HEAD}<body><h1>Coast</h1></body></html>`;
+  const EMPTY = `${HEAD}<body></body></html>`;
+  const RENDERED = '<title>Forest</title><body><h1>Forest</h1></body>';
+  const COMPOSED = SIBLING.replaceAll('Coast', 'Forest');
+
+  const marksOf = (paths: string[] = []) =>
+    createReloadMarks({
+      paths,
+      builtPage: (pathname) =>
+        pathname.startsWith('/walks/') ? SIBLING : undefined,
+    });
+
+  /** A frame's load of `url`, by the front server's order: the kept render, then the empty start. */
+  function load(
+    marks: ReloadMarks,
+    url: string,
+    cookie = COOKIE_A,
+  ): string | undefined {
+    const { res, captured } = fakeResponse();
+    const answered =
+      marks.serve(getRequest(url, cookie), res) ||
+      marks.start(getRequest(url, cookie), res);
+    if (!answered) {
+      expect(captured).toEqual({});
+      return undefined;
+    }
+    expect(captured.status).toBe(200);
+    expect(captured.headers).toEqual({
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-length': Buffer.byteLength(captured.body ?? ''),
+    });
+    return captured.body;
+  }
+
+  /** The mode of a frame's render of `path`. */
+  const modeOf = (
+    marks: ReloadMarks,
+    frame = 'f1',
+    { path = PAGE, request = OVERLAY_DRAFT, cookie = COOKIE_A } = {},
+  ) =>
+    renderOf(
+      markAs(marks, {
+        cookie,
+        frame,
+        path,
+        request,
+        status: 200,
+        body: answerBody(RENDERED),
+      }),
+    ).mode;
+
+  /** The answer of a frame's render that found no page. */
+  function notFound(marks: ReloadMarks, frame = 'f1', path = PAGE) {
+    const asked = { cookie: COOKIE_A, frame, path };
+    return marks.missing({ ...asked, ticket: marks.begin(asked) });
+  }
+
+  it.each([
+    ['a draft', OVERLAY_DRAFT],
+    ['no draft', OVERLAY_EMPTY],
+  ])(
+    'starts empty, is loaded once with its render, and is patched after it: %s',
+    (_case, request) => {
+      const marks = marksOf();
+      expect(load(marks, PAGE)).toBe(EMPTY);
+      expect(modeOf(marks, 'f1', { request })).toBe('reload');
+      expect(load(marks, `${PAGE}?__frame=f1`)).toBe(COMPOSED);
+      expect(modeOf(marks, 'f1', { request })).toBeUndefined();
+      expect(modeOf(marks, 'f1', { request: OVERLAY_OTHER })).toBeUndefined();
+    },
+  );
+
+  it('asks for the load again while the frame has not loaded the render', () => {
+    const marks = marksOf();
+    load(marks, PAGE);
+    expect(modeOf(marks)).toBe('reload');
+    expect(modeOf(marks)).toBe('reload');
+  });
+
+  it('starts empty again when the frame loads the page anew', () => {
+    const marks = marksOf();
+    load(marks, PAGE);
+    modeOf(marks);
+    load(marks, `${PAGE}?__frame=f1`);
+    expect(load(marks, PAGE)).toBe(EMPTY);
+    expect(modeOf(marks)).toBe('reload');
+  });
+
+  it('starts empty again when the kept render is too old, and leaves the other frames as they are', () => {
+    let now = 0;
+    const marks = createReloadMarks({
+      paths: [],
+      builtPage: () => SIBLING,
+      now: () => now,
+    });
+    load(marks, PAGE);
+    for (const frame of ['f1', 'f2']) modeOf(marks, frame);
+    load(marks, `${PAGE}?__frame=f2`);
+    now = KEPT_MS;
+    expect(load(marks, `${PAGE}?__frame=f1`)).toBe(EMPTY);
+    expect(modeOf(marks, 'f1')).toBe('reload');
+    expect(modeOf(marks, 'f2')).toBeUndefined();
+  });
+
+  it('follows no render of a page that was not started for the session at that address, or that names no frame', () => {
+    const marks = marksOf();
+    expect(modeOf(marks)).toBeUndefined();
+    load(marks, PAGE);
+    expect(modeOf(marks, 'f1', { path: `${PAGE}?a=1` })).toBeUndefined();
+    expect(modeOf(marks, 'f1', { cookie: COOKIE_B })).toBeUndefined();
+    expect(modeOf(marks, '')).toBeUndefined();
+    expect(modeOf(marks)).toBe('reload');
+  });
+
+  it('follows a page that the site marks as marked once it is loaded', () => {
+    const marks = marksOf([PAGE]);
+    expect(load(marks, PAGE)).toBe(EMPTY);
+    expect(modeOf(marks, 'f1', { request: OVERLAY_EMPTY })).toBe('reload');
+    load(marks, `${PAGE}?__frame=f1`);
+    expect(modeOf(marks, 'f1', { request: OVERLAY_EMPTY })).toBe('same');
+    expect(modeOf(marks)).toBe('reload');
+  });
+
+  it('leaves the load after a render that found no page to the missing page, once', () => {
+    const marks = marksOf();
+    load(marks, PAGE);
+    modeOf(marks);
+    const answer = notFound(marks);
+    expect(answer && renderOf(answer)).toEqual({
+      html: '',
+      head: { meta: [] },
+      documents: [],
+      collections: [],
+      limits: [],
+      placeholders: [],
+      renderMs: 0,
+      mode: 'reload',
+    });
+    expect(load(marks, `${PAGE}?__frame=f1`)).toBeUndefined();
+    expect(load(marks, `${PAGE}?__frame=f1`)).toBe(EMPTY);
+  });
+
+  it('loads the render that came after one that found no page', () => {
+    const marks = marksOf();
+    load(marks, PAGE);
+    notFound(marks);
+    modeOf(marks);
+    expect(load(marks, `${PAGE}?__frame=f1`)).toBe(COMPOSED);
+    // Nothing is left of the first answer.
+    expect(load(marks, PAGE)).toBe(EMPTY);
+    expect(modeOf(marks)).toBe('reload');
+  });
+
+  it('keeps the 404 of a render for a frame that shows the page, or that was given no empty start', () => {
+    const marks = marksOf([PAGE]);
+    expect(notFound(marks)).toBeUndefined();
+    load(marks, PAGE);
+    expect(notFound(marks, '')).toBeUndefined();
+    modeOf(marks);
+    load(marks, `${PAGE}?__frame=f1`);
+    expect(notFound(marks)).toBeUndefined();
+  });
+
+  it('keeps the 404 of a render that is not the newest, that took no ticket, or whose path is no URL', () => {
+    const marks = marksOf();
+    load(marks, PAGE);
+    const asked = { cookie: COOKIE_A, frame: 'f1', path: PAGE };
+    const ticket = marks.begin(asked);
+    marks.begin(asked);
+    expect(marks.missing({ ...asked, ticket })).toBeUndefined();
+    expect(marks.missing({ ...asked, ticket: undefined })).toBeUndefined();
+    expect(
+      marks.missing({ ...asked, path: 'http://', ticket: 1 }),
+    ).toBeUndefined();
+    expect(
+      marks.missing({ ...asked, frame: 'f2', ticket: undefined }),
+    ).toBeUndefined();
+  });
+
+  it('starts nothing for a page whose route has no built page, whose built page has no bridge, or for no URL', () => {
+    expect(load(marksOf(), '/notices/spring')).toBeUndefined();
+    expect(load(marksOf(), 'http://')).toBeUndefined();
+    expect(
+      load(
+        createReloadMarks({
+          paths: [],
+          builtPage: () => '<head></head><body></body>',
+        }),
+        PAGE,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('takes a request with no URL as the root', () => {
+    const marks = createReloadMarks({
+      paths: [],
+      builtPage: (pathname) => (pathname === '/' ? SIBLING : undefined),
+    });
+    const { res, captured } = fakeResponse();
+    expect(marks.start({ headers: {} }, res)).toBe(true);
+    expect(captured.body).toBe(EMPTY);
+  });
+});

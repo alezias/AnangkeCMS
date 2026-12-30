@@ -28,7 +28,8 @@ interface FrontServerOptions {
   readonly base?: string | undefined;
   /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
   readonly pool?: RenderPool;
-  /** The pages that reload instead of patch: their renders are marked, and their GETs answered (reload/marks.ts). */
+  /** The pages that reload instead of patch, and those with no built file: their renders are marked, and their GETs
+   *  answered (reload/marks.ts). */
   readonly reload?: ReloadMarks;
   /** The answer of GET /__preview/addresses (book/address-book.ts). Served with the pool only. */
   readonly addressBook?: () => AddressBook;
@@ -92,7 +93,7 @@ async function respond(
     await options.handler(
       req,
       res,
-      () => notFound(req, res, editorOrigins),
+      () => notFound(req, res, editorOrigins, options.reload),
       locals,
     );
   } catch (error) {
@@ -122,10 +123,15 @@ function notFound(
   req: IncomingMessage,
   res: ServerResponse,
   editorOrigins: readonly string[],
+  reload: ReloadMarks | undefined,
 ): void {
   // A navigation gets a page that reports itself to the editor; any other request gets the plain text.
   const page = !res.headersSent && isNavigation(req);
   if (page) {
+    // In the editor's frame, the page of an entry that is not built yet starts empty, and its render fills it.
+    if (req.headers['sec-fetch-dest'] === 'iframe' && reload?.start(req, res)) {
+      return;
+    }
     res.writeHead(404, {
       'content-type': 'text/html; charset=utf-8',
       // The next build may have a page at this address.

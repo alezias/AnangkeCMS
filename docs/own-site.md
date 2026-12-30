@@ -236,6 +236,8 @@ visibility: {
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 
+To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document.
+
 ## Settings the site keeps itself: `anangke.json`
 
 A site can carry some of its settings in its own repository, in `anangke.json` beside its `package.json` (the folder `siteDir` names). The file is optional. It is JSON data: the CMS parses it and never runs it, never writes it, and does not list it with the content. The preview build reads it, so its settings belong to the built commit: a change takes effect with the next build, which a change from the remote starts by itself.

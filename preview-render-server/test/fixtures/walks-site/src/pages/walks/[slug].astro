@@ -1,0 +1,27 @@
+---
+import { getCollection, render } from 'astro:content';
+import WalkCard from '../../components/WalkCard.astro';
+
+// A preview has the page of a hidden walk too; the live site has not.
+export async function getStaticPaths() {
+  const walks = await getCollection(
+    'walks',
+    ({ data }) => import.meta.env.CMS_PREVIEW || !data.hidden,
+  );
+  return walks.map((walk) => ({ params: { slug: walk.id }, props: { walk } }));
+}
+const { walk } = Astro.props;
+const { Content } = await render(walk);
+---
+<html lang="en">
+  <head>
+    <title>{walk.data.title}</title>
+    <meta name="description" content={walk.data.summary}>
+  </head>
+  <body>
+    <main>
+      <WalkCard title={walk.data.title} summary={walk.data.summary} />
+      <Content />
+    </main>
+  </body>
+</html>

@@ -161,6 +161,57 @@ describe('POST /__preview/render of a page that reloads', () => {
     expect(await response.text()).toBe(JSON.stringify(RENDER));
   });
 
+  it('answers a 404 with what the reload marks say in its place, and as it is when they say nothing', async () => {
+    const marks = reload();
+    const missing = vi
+      .spyOn(marks, 'missing')
+      .mockReturnValueOnce(new TextEncoder().encode('{"mode":"reload"}'));
+    vi.spyOn(marks, 'begin').mockReturnValue(7);
+    let status = 404;
+    const pool = fakePool({
+      render: () =>
+        Promise.resolve({
+          status,
+          headers: { 'content-type': 'text/plain' },
+          body: new TextEncoder().encode('No page'),
+          mode: 'fresh' as const,
+        }),
+    });
+    const base = await start(pool, undefined, marks);
+    const post = () =>
+      fetch(`${base}/__preview/render?path=%2Fwalks%2Fforest`, {
+        method: 'POST',
+        headers: {
+          ...JSON_HEADERS,
+          cookie: '__Host-preview=token-a',
+          'x-preview-frame': 'f1',
+        },
+        body: '{"documents":{},"media":{}}',
+      });
+
+    const replaced = await post();
+    expect(replaced.status).toBe(200);
+    expect(replaced.headers.get('content-type')).toBe('application/json');
+    expect(replaced.headers.get('cache-control')).toBe('no-store');
+    expect(replaced.headers.get('content-length')).toBe('17');
+    expect(replaced.headers.get('x-avc-render-mode')).toBe('fresh');
+    expect(await replaced.text()).toBe('{"mode":"reload"}');
+    expect(missing).toHaveBeenCalledWith({
+      ticket: 7,
+      cookie: '__Host-preview=token-a',
+      frame: 'f1',
+      path: '/walks/forest',
+    });
+
+    const kept = await post();
+    expect(kept.status).toBe(404);
+    expect(await kept.text()).toBe('No page');
+
+    status = 500;
+    expect((await post()).status).toBe(500);
+    expect(missing).toHaveBeenCalledTimes(2);
+  });
+
   it('does not mark an answer that is not a success', async () => {
     const pool = fakePool({
       render: () =>
