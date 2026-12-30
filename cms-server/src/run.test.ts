@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -324,7 +324,7 @@ describe('run with the deployment variables', () => {
       expect.anything(),
     );
     expect(h.deps.ensureRepo).toHaveBeenCalledWith(
-      expect.objectContaining({ cmsDir }),
+      expect.objectContaining({ cmsDir, backup: true }),
     );
     expect(h.deps.startServer).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -386,8 +386,66 @@ describe('run with the deployment variables', () => {
       await running.stop();
       expect(h.deps.lockServer).not.toHaveBeenCalled();
       expect(h.deps.ensureRepo).toHaveBeenCalledWith(
-        expect.objectContaining({ removeLeftoverLocks: false }),
+        expect.objectContaining({ removeLeftoverLocks: false, backup: false }),
       );
+    });
+
+    it('backs the saved work up, gets it back on an empty data folder, and reports it', async () => {
+      const root = await makeTestRoot();
+      try {
+        const { config, state } = await saveRepoIn(root);
+        await writeFile(join(state.siteFolder, 'saved.txt'), 'saved\n');
+        await git(state.repoDir, ['add', '--all']);
+        await git(state.repoDir, ['commit', '--message', 'cms: save']);
+        const saved = await git(state.repoDir, ['rev-parse', 'cms/work']);
+        const configPath = join(root, 'cms.config.ts');
+        const cloneDir = join(root, '.cms', 'demo', 'repo');
+        const start = async () => {
+          const h = harness({
+            config: { ...config, origins: configOf().origins },
+          });
+          const running = await run([configPath], HOSTED_ENV, {
+            ...h.deps,
+            ensureRepo: (options) =>
+              realDeps.ensureRepo({
+                ...options,
+                cmsDir: join(root, '.cms'),
+              }),
+          });
+          return { h, running };
+        };
+        const statusOfBackup = async (running: Running) => {
+          const res = await fetchLocal(
+            `http://127.0.0.1:${portOfServer(running.server)}/api/status`,
+          );
+          return ((await res.json()) as { backup?: unknown }).backup;
+        };
+        const backedUp = (running: Running) =>
+          vi.waitFor(
+            async () => {
+              expect(await statusOfBackup(running)).toEqual({
+                state: 'ok',
+                since: expect.any(String),
+              });
+              expect(
+                await git(config.remote, ['rev-parse', 'refs/cms/demo/work']),
+              ).toBe(saved);
+            },
+            { timeout: 30_000, interval: 50 },
+          );
+
+        const first = await start();
+        await backedUp(first.running);
+        await first.running.stop();
+        await rm(cloneDir, { recursive: true, force: true, maxRetries: 10 });
+
+        const second = await start();
+        expect(await git(cloneDir, ['rev-parse', 'cms/work'])).toBe(saved);
+        await backedUp(second.running);
+        await second.running.stop();
+      } finally {
+        await removeTestRoot(root);
+      }
     });
 
     it('starts over the lock files of a crash in hosted mode, with every save, and not locally', async () => {
@@ -683,6 +741,7 @@ describe('run', () => {
         cmsDir: join(configDir, '.cms'),
         log: h.log,
         removeLeftoverLocks: false,
+        backup: false,
       });
       expect(h.deps.createSupervisor).toHaveBeenCalledWith({
         port: 4401,

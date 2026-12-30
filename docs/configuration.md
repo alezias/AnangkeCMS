@@ -71,6 +71,8 @@ A start with a problem in the variables or in the config stops and lists every p
 
 **Git lock files.** A server that dies during a git write leaves a lock file such as `.git/index.lock` in the clone. A hosted start removes `.git/*.lock` and `.git/refs/**/*.lock` once it holds the lock of the data folder, and logs each name. Outside hosted mode it removes none: a start that git cannot finish because of a lock file, such as `.git/index.lock`, stops and names the file. Another git may be running in that clone, or one was stopped before it finished. Remove the file only when no other git runs in that clone.
 
+**The saved work is backed up to the repository.** In hosted mode the server pushes `cms/work` to `refs/cms/<SITE_ID>/work` on the remote after each change, and a start with an empty data folder gets the unpublished saves back from it ([how it works](cms-server.md#the-backup-of-the-saved-work-hosted-mode)). The credential must be able to push that ref, and anyone who can read the repository can read the unpublished saves. Give each install that writes to one repository its own `SITE_ID`.
+
 Outside hosted mode, `SITE_REPO`, `SITE_BRANCH`, `SITE_ID`, `DATA_DIR`, `PORT`, `GIT_SSH_KEY`, `GIT_TOKEN` and `GIT_KNOWN_HOSTS` are ignored, and one start line names the ones that are set. `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` work the same in both modes (section 4). No start message and no doctor line prints a secret or the value of `SITE_REPO`.
 
 A site can also keep some settings in its own repository, in [`anangke.json`](own-site.md#settings-the-site-keeps-itself-anangkejson). Where both set the same thing, this file and the preview site config win. The site's file cannot set any other field of this table than `collections`.
@@ -120,7 +122,7 @@ Before a publish pushes, it may build the candidate commit.
   - `secrets.json`: the preview secrets, when they are not in the environment.
   - `lock.db`, `lock.json` (hosted mode): the lock of the one server that uses the folder, and who holds it. SQLite may keep a `lock.db-journal` beside them.
 
-Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first.
+Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first. In hosted mode the next start gets back what was [backed up](cms-server.md#the-backup-of-the-saved-work-hosted-mode).
 
 ## 5. What a site must satisfy today
 

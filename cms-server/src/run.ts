@@ -24,6 +24,7 @@ import { loadConfig } from './config/load.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
 import { type EditorDist, openEditorDist } from './editor/dist.ts';
+import { type Backup, createBackup } from './git/backup.ts';
 import {
   type GitCredential,
   openGitCredential,
@@ -315,10 +316,24 @@ async function start(
     log: deps.logger,
     // With the lock held no other server uses the clone, so a lock file of git is from one that died.
     removeLeftoverLocks: lock !== undefined,
+    // A hosted data folder can be lost, so the saved work is backed up to the remote.
+    backup: hosted !== undefined,
     ...git,
   });
   // One set of repo operations per start, so the lock covers every save of this start.
-  const openedRepo = openRepo({ config, cmsDir, state: repo, ...git });
+  const clone = openRepo({ config, cmsDir, state: repo, ...git });
+  const backup =
+    repo.backup &&
+    createBackup({
+      repoDir: repo.repoDir,
+      site: config.site,
+      remote: config.remote,
+      found: repo.backup,
+      log: deps.logger,
+      ...git,
+    });
+  // Every writer takes the lock through this one, so each change of cms/work is backed up.
+  const openedRepo = backup?.over(clone) ?? clone;
   const reloadPaths = await deps.readReloadPages(
     resolve(configDir, config.previewSiteConfig),
   );
@@ -378,6 +393,7 @@ async function start(
     renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
     overwrittenSince: () => openedRepo.overwrittenSince(),
+    ...(backup && { backup: backup.status }),
   });
   // The publish gate: one per app, shared by the saves, the poll loop and the publish.
   const gate = createPublishGate({ status });
@@ -624,7 +640,16 @@ async function start(
     cmsPort,
     hosted && { origin: config.origins.preview, nodePort: previewPort },
   );
-  const stop = stopOnce(server, poll, supervisor, lifecycle, credential);
+  const stop = stopOnce(
+    server,
+    poll,
+    supervisor,
+    lifecycle,
+    backup,
+    credential,
+  );
+  // Only once the server listens, so a failed start leaves no push running.
+  backup?.start();
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {
     void stop();
@@ -740,12 +765,13 @@ async function prepareBuilder(
   return createStateStore(start.stateFile, initial, deps.logger);
 }
 
-/** The stop of a running CMS: the server first, then the poll loop, the builds and the node. The first call does the work; later calls return the same promise. */
+/** The stop of a running CMS: the server first, then the poll loop, the builds, the node and the backup. The first call does the work; later calls return the same promise. */
 function stopOnce(
   server: Server,
   poll: PollLoop,
   supervisor: Supervisor,
   lifecycle: BundleLifecycle | undefined,
+  backup: Backup | undefined,
   credential: GitCredential | undefined,
 ): () => Promise<void> {
   let stopping: Promise<void> | undefined;
@@ -754,6 +780,7 @@ function stopOnce(
       .then(() => poll.stop())
       .then(() => lifecycle?.stop())
       .then(() => supervisor.stop())
+      .then(() => backup?.stop())
       .then(() => credential?.close());
     return stopping;
   };

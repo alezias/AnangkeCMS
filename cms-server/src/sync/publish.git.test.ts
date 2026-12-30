@@ -22,6 +22,7 @@ import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import { AUTHOR } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
+import { type Backup, createBackup } from '../git/backup.ts';
 import { type ExecFn, realExec } from '../git/exec.ts';
 import { openRepo, type Repo } from '../git/ops.ts';
 import type {
@@ -44,7 +45,9 @@ const KOFI = 'src/content/authors/kofi-mensah.json';
 const LEE = 'src/content/authors/lee.json';
 
 const roots: string[] = [];
+const backups: Backup[] = [];
 afterEach(async () => {
+  await Promise.all(backups.splice(0).map((backup) => backup.stop()));
   await removeBundleFolders();
   await Promise.all(roots.splice(0).map((root) => removeTestRoot(root)));
 });
@@ -61,6 +64,10 @@ interface Rig {
     readonly email: string;
   }) => Promise<PublishAnswer>;
   readonly put: (body: unknown) => Promise<Response>;
+  /** One tick of the poll loop's sync. */
+  readonly syncNow: () => Promise<unknown>;
+  /** Undoes the saved change of Ana. */
+  readonly undoAna: () => Promise<Response>;
   readonly pushes: () => number;
   readonly trigger: ReturnType<typeof vi.fn>;
   readonly status: ReturnType<typeof createStatus>;
@@ -97,6 +104,8 @@ interface RigOptions {
   readonly onWait?: (repo: Repo) => Promise<void>;
   /** The answer of the preview node to a save's validate (valid by default). */
   readonly validate?: PreviewClient['validate'];
+  /** Backs the saved work up to the remote, as a hosted install does. */
+  readonly backup?: boolean;
 }
 
 async function rigOf(options: RigOptions = {}): Promise<Rig> {
@@ -124,6 +133,16 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     state,
     exec,
   });
+  const backup = options.backup
+    ? createBackup({
+        repoDir: state.repoDir,
+        site: config.site,
+        remote,
+        found: { tip: null, keep: null },
+        log: silentLog(),
+      })
+    : undefined;
+  if (backup !== undefined) backups.push(backup);
   // The bundle was built on the seed commit, so a developer's push is classified against it: an edit of a document
   // file is content-only, anything else (a new file) is code.
   const seedTip = (await git(remote, ['rev-parse', 'main'])).trim();
@@ -154,7 +173,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   });
   // Every call of the repo goes through here, which counts the calls whose work is under way: that is the lock held.
   let underLock = 0;
-  const observed: Repo = {
+  const counted: Repo = {
     ...repo,
     locked: (holder, work) =>
       repo.locked(holder, async (tx) => {
@@ -166,6 +185,8 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
         }
       }),
   };
+  const observed = backup?.over(counted) ?? counted;
+  backup?.start();
   // A rebuild that a save asks for counts as under way for the publish, as the lifecycle's trigger does (it counts at once).
   const rebuilds: { insideLock: boolean }[] = [];
   const candidate: {
@@ -255,6 +276,22 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     repoDir: state.repoDir,
     seed,
     publish: (author = AUTHOR) => publish(author),
+    syncNow: () => sync.syncNow(),
+    undoAna: async () =>
+      app.request('/api/changes/undo', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          documents: [
+            {
+              document: 'authors/ana-torres',
+              revision: revisionOf(
+                await readFile(join(state.siteFolder, ANA), 'utf8'),
+              ),
+            },
+          ],
+        }),
+      }),
     put: async (body) =>
       app.request('/api/changes', {
         method: 'PUT',
@@ -927,5 +964,47 @@ describe('publish with a candidate build against a bare remote', () => {
       state: 'idle',
       error: null,
     });
+  });
+});
+
+describe('the backup of the saved work', () => {
+  it('follows a save, an undo, a sync and a publish', async () => {
+    const rig = await rigOf({ backup: true });
+    // The remote's backup, once it is at the tip of cms/work.
+    const followed = async (): Promise<string> => {
+      const tip = (await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim();
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await git(rig.remote, ['rev-parse', 'refs/cms/demo/work'])).trim(),
+          ).toBe(tip),
+        { timeout: 30_000, interval: 50 },
+      );
+      return tip;
+    };
+    const tips = [await followed()];
+
+    await saveAna(rig, 'Saved');
+    tips.push(await followed());
+
+    expect((await rig.undoAna()).status).toBe(200);
+    tips.push(await followed());
+
+    await saveAna(rig, 'Saved again');
+    tips.push(await followed());
+
+    await rig.dev(
+      { [KOFI]: await anaWithName(rig, 'Developer', KOFI) },
+      'dev: edit',
+    );
+    await rig.syncNow();
+    tips.push(await followed());
+
+    expect((await rig.publish()).status).toBe(200);
+    tips.push(await followed());
+
+    // Each call moved cms/work, so the backup moved each time.
+    for (const [index, tip] of tips.slice(1).entries())
+      expect(tip).not.toBe(tips[index]);
   });
 });

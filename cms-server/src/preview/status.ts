@@ -79,6 +79,8 @@ export interface StatusOptions {
   readonly changedPaths: () => Promise<readonly unknown[]>;
   /** The `CMS-Overwrote` trailers of the saves on `cms/work`, by document key: its size is the overwritten count. */
   readonly overwrittenSince: () => Promise<ReadonlyMap<string, string>>;
+  /** The state of the backup of the saved work. Left out where there is no backup: the status then has no field. */
+  readonly backup?: () => NonNullable<StatusBody['backup']>;
 }
 
 /** A count read from the repo once and kept, as its promise, until `forget`. A failed count is not kept, and it answers null. */
@@ -132,6 +134,7 @@ export function createStatus(options: StatusOptions): Status {
     renderSpares,
     changedPaths,
     overwrittenSince,
+    backup,
   } = options;
   const values: Values = {
     buildState: builder === 'off' ? 'off' : 'idle',
@@ -213,6 +216,7 @@ export function createStatus(options: StatusOptions): Status {
         changesetSize: await changeset.read(),
         overwrittenSize: await overwritten.read(),
         publish: values.publish,
+        ...(backup && { backup: backup() }),
         errors: {
           protocolMismatch: values.protocolMismatch,
           upstreamBuildFailed: values.upstreamBuildFailed,
