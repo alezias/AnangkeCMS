@@ -495,6 +495,23 @@ describe('images in drafts', () => {
     });
   });
 
+  it('finds a media entry by the project path of a `/src/` value', async () => {
+    const media = {
+      'src/assets/authors/root.png': {
+        url: '/staging/root.png',
+        width: 1,
+        height: 1,
+        format: 'png',
+      },
+    };
+    const { value } = await run(
+      { 'authors/ana': { name: 'A', avatar: '/src/assets/authors/root.png' } },
+      () => api.getEntry('authors', 'ana'),
+      media,
+    );
+    expect(value.data.avatar.src).toBe('/staging/root.png');
+  });
+
   it('an image in neither fails the field with "image not found"', async () => {
     const error = await run(
       { 'authors/ana': { name: 'A', avatar: '../../assets/missing.png' } },

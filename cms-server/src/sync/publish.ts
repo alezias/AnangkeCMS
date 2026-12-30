@@ -24,6 +24,7 @@ import type { Repo, RepoTx } from '../git/ops.ts';
 import { type Identity, WORK_REF } from '../git/repo.ts';
 import { MAX_BODY_BYTES } from '../http/changes-routes.ts';
 import type { Logger } from '../log.ts';
+import { type NamingDocument, sourceMediaOf } from '../media/source-images.ts';
 import type {
   BundleLifecycle,
   Candidate,
@@ -278,7 +279,7 @@ export function createPublish({
     const first = await prepare();
     if ('status' in first) return { kind: 'answer', answer: first };
     // Validation runs in every case, also while the upstream code does not build: the node serves the last good bundle.
-    const checked = await validate(first.changeset);
+    const checked = await validate(first.bundle, first.changeset);
     if (checked.stop !== undefined)
       return { kind: 'answer', answer: checked.stop };
     const decision = await buildDecided(
@@ -383,7 +384,7 @@ export function createPublish({
           };
         const again = await prepare();
         if ('status' in again) return { kind: 'answer', answer: again };
-        const checked = await validate(again.changeset);
+        const checked = await validate(again.bundle, again.changeset);
         if (checked.stop !== undefined)
           return { kind: 'answer', answer: checked.stop };
         const decision = await buildDecided(
@@ -464,12 +465,23 @@ export function createPublish({
 
   // The values of the changeset go to the node in batches under the body cap; the errors of all batches are merged.
   // The stop answers the publish (503 when the node cannot check, 422 for a blocking error); the errors go to the build check.
-  async function validate(changeset: Changeset): Promise<Checked> {
+  async function validate(
+    bundle: Bundle,
+    changeset: Changeset,
+  ): Promise<Checked> {
     const documents = changeset.documents.flatMap(
       (document): [string, unknown][] =>
         document.value === undefined ? [] : [[document.key, document.value]],
     );
-    const mediaMap = await mediaMapOf(media, config.media.folder, log);
+    const mediaMap = {
+      ...(await sourceMediaOf({
+        siteFolder,
+        cmsOrigin: media.cmsOrigin,
+        bundle,
+        documents: namingDocumentsOf(bundle, changeset),
+      })),
+      ...(await mediaMapOf(media, config.media.folder, log)),
+    };
     let errors: readonly FieldError[];
     try {
       errors = await validateInBatches(
@@ -699,6 +711,27 @@ function publishMessage(changeset: Changeset): {
     message: `cms: publish ${changeset.documents.length} documents${tail}`,
     overwritten,
   };
+}
+
+/** The changed documents as the media entries of `src/` images read them: each with its value and its file. */
+function namingDocumentsOf(
+  bundle: Bundle,
+  changeset: Changeset,
+): NamingDocument[] {
+  const created = new Map(
+    changeset.createdRecords.map((record) => [record.key, record]),
+  );
+  return changeset.documents.map(({ key, value }) => {
+    const record = bundle.documents.get(key) ?? created.get(key);
+    return {
+      key,
+      value,
+      file: record?.file,
+      markdown:
+        (record?.format === 'md' || record?.format === 'mdx') &&
+        record.entryKey === undefined,
+    };
+  });
 }
 
 /**

@@ -16,6 +16,11 @@ export function isStagedUpload(value: string): boolean {
 /** The start of the address of a picture read from the working copy. */
 export const SITE_IMAGE = '/api/media/file?';
 
+/** The address of the picture of a file of the working copy, a path from the site folder. */
+export function siteImageOf(file: string): string {
+  return SITE_IMAGE + new URLSearchParams({ from: '.', path: file });
+}
+
 /** The address of the thumbnail of a field whose value is `value`, or undefined for none. `previewOrigin` is the preview's
  *  origin, `file` the file of the document, which a relative path starts from. */
 export function thumbnailAddressOf(
@@ -31,6 +36,9 @@ export function thumbnailAddressOf(
   if (!isImage) return undefined;
   // Only an image() field holds a staged upload; a public image never shows one, and never an address of another site.
   if (node.kind === 'image' && isStagedUpload(value)) return value;
+  // A `/src/` path starts at the site folder, so it needs no file of a document.
+  if (node.kind === 'image' && value.startsWith('/src/'))
+    return siteImageOf(value.slice(1));
   if (node.kind === 'image' && value !== '' && !value.startsWith('/'))
     return (
       file && SITE_IMAGE + new URLSearchParams({ from: file, path: value })

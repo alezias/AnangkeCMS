@@ -136,6 +136,7 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
     previewStatus: () => undefined,
+    registerImage: vi.fn(),
     uploadImage: vi.fn(),
   };
   const store = createDraftStore();

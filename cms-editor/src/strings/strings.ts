@@ -474,9 +474,12 @@ export interface Strings {
   readonly noPublicImages: string;
   /** Under the dialog's title: it has no upload. */
   readonly howToAddImage: string;
+  readonly howToUploadImage: string;
+  readonly noSiteImages: string;
   readonly noMatchingImages: (query: string) => string;
   readonly listTruncated: (count: number) => string;
   readonly imageListLabel: string;
+  readonly siteImageListLabel: string;
   readonly selectedImage: string;
   readonly showingRange: (from: number, to: number, total: number) => string;
   readonly previousPage: string;

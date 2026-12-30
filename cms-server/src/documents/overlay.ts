@@ -7,6 +7,7 @@
 import type { RenderRequest } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
 import type { Logger } from '../log.ts';
+import { type NamingDocument, sourceMediaOf } from '../media/source-images.ts';
 import type { MediaFiles } from '../save/context.ts';
 import { mediaMapOf } from '../save/validate.ts';
 import { type ChangesetRepo, changesetOf } from './changeset.ts';
@@ -28,7 +29,8 @@ interface OverlayInput {
 /**
  * The render request of the working copy's changes. `documents` holds each changed document's value by key, and null for
  * a document the bundle has that the working copy no longer does. `media` holds the staged images that the bundle's
- * images.json lacks, under their staging URL and their project path (mediaMapOf).
+ * images.json lacks, under their staging URL and their project path (mediaMapOf), and the other `src/` images that the
+ * changed documents name and images.json lacks, under their project path (sourceMediaOf).
  */
 export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
   const { bundle, repo, siteFolder, media, mediaFolder, log } = input;
@@ -36,6 +38,18 @@ export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
   // One memo for the request: a file shared by several entries is read once.
   const reads: FileReads = new Map();
   const entries: [string, unknown][] = [];
+  const naming: NamingDocument[] = [];
+  const add = (document: DocumentEntry, entry: [string, unknown]) => {
+    entries.push(entry);
+    naming.push({
+      key: document.key,
+      value: entry[1],
+      file: document.file,
+      markdown:
+        (document.format === 'md' || document.format === 'mdx') &&
+        document.entryKey === undefined,
+    });
+  };
   for (const document of bundle.documents.values()) {
     const entry = await overlayEntry(
       siteFolder,
@@ -43,22 +57,30 @@ export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
       reads,
       document.revision,
     );
-    if (entry !== undefined) entries.push(entry);
+    if (entry !== undefined) add(document, entry);
   }
   for (const record of createdRecords) {
     const entry = await overlayEntry(siteFolder, record, reads, undefined);
-    if (entry !== undefined) entries.push(entry);
+    if (entry !== undefined) add(record, entry);
   }
   // An image whose 16-character name the bundle's images.json holds is in the bundle already (revisionOf is that name).
   const bundled = new Set(bundle.images.map((image) => image.hash));
   return {
     documents: Object.fromEntries(entries),
-    media: await mediaMapOf(
-      media,
-      mediaFolder,
-      log,
-      (name) => !bundled.has(name),
-    ),
+    media: {
+      ...(await sourceMediaOf({
+        siteFolder,
+        cmsOrigin: media.cmsOrigin,
+        bundle,
+        documents: naming,
+      })),
+      ...(await mediaMapOf(
+        media,
+        mediaFolder,
+        log,
+        (name) => !bundled.has(name),
+      )),
+    },
   };
 }
 

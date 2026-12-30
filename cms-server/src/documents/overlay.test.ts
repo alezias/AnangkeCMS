@@ -59,6 +59,28 @@ async function mediaIn(mediaJson: string | null) {
 }
 
 describe('overlayOf', () => {
+  it('has an entry for an image of src/ that a changed document names and images.json lacks', async () => {
+    const siteFolder = await sampleWorkingCopy({
+      'src/assets/mark.svg': '<svg width="4" height="3"/>',
+      'src/content/authors/ana-torres.json':
+        '{"name":"Ana","avatar":"../../assets/mark.svg"}\n',
+    });
+    const { media } = await overlayOf({
+      bundle: await bundleIn(FIXTURE_BUNDLE),
+      repo: repoWith(),
+      siteFolder,
+      media: await mediaIn(null),
+      mediaFolder: MEDIA_FOLDER,
+      log: silentLog(),
+    });
+    expect(Object.keys(media)).toStrictEqual(['src/assets/mark.svg']);
+    expect(media['src/assets/mark.svg']).toMatchObject({
+      width: 4,
+      height: 3,
+      format: 'svg',
+    });
+  });
+
   it('is empty when the working copy holds the documents the bundle holds', async () => {
     const siteFolder = await sampleWorkingCopy();
     expect(

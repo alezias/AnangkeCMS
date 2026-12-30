@@ -4,10 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTHOR,
   bundleOf,
+  documentOf,
   fakeTx,
   MEDIA,
   MEDIA_CONFIG,
 } from '../../test/helpers/save-context.ts';
+import {
+  removeWorkingCopies,
+  tempWorkingCopy,
+} from '../../test/helpers/working-copy.ts';
 import { BundleError, type DocumentEntry } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
 import type { ChangedDocument, Changeset } from '../documents/changeset.ts';
@@ -104,6 +109,10 @@ interface RigOptions {
   readonly buildCheck?: 'always' | 'never' | 'auto';
   /** The records of the bundle, which the build check reads. The default is none. */
   readonly records?: readonly DocumentEntry[];
+  /** The collections of the bundle. The default is none. */
+  readonly collections?: Parameters<typeof bundleOf>[1];
+  /** The site folder of the working copy. The default holds nothing. */
+  readonly siteFolder?: string;
   /** The text of each file at the merge base, by path: what the build check reads there (`beforeOf`). The default is none. */
   readonly baseFiles?: ReadonlyMap<string, string>;
   /** The answer of a candidate build, by commit. The default builds it into a bundle named after the commit. */
@@ -208,7 +217,7 @@ function rig(options: RigOptions = {}) {
     }),
     mergeBase: vi.fn(async () => BASE),
   };
-  const bundle = bundleOf(options.records ?? []);
+  const bundle = bundleOf(options.records ?? [], options.collections);
   const bundles: BundleStore = {
     current: vi.fn(async () => {
       if (options.bundle === 'none') return null;
@@ -283,7 +292,7 @@ function rig(options: RigOptions = {}) {
   const publish = createPublish({
     repo,
     bundles,
-    siteFolder: 'unused-site',
+    siteFolder: options.siteFolder ?? 'unused-site',
     config: {
       collections: {},
       media: MEDIA_CONFIG,
@@ -448,6 +457,37 @@ describe('createPublish: the order of a publish', () => {
     });
     await publish();
     expect(preview.validate).toHaveBeenCalledWith({ a: null, b: 0, c: '' }, {});
+  });
+});
+
+describe('createPublish: an image of src/ that images.json lacks', () => {
+  it('sends an entry for it with the validation', async () => {
+    const siteFolder = await tempWorkingCopy({
+      'src/assets/mark.svg': '<svg width="4" height="3"/>',
+    });
+    const { publish, preview } = rig({
+      siteFolder,
+      records: [documentOf('notes/a')],
+      collections: new Map([
+        [
+          'notes',
+          {
+            schema: {
+              type: 'object',
+              properties: { art: { type: 'string', cms: 'image' } },
+            },
+          },
+        ],
+      ]),
+      changesets: [
+        changesetOf(changed('notes/a', { art: '../../assets/mark.svg' })),
+      ],
+    });
+    expect((await publish()).status).toBe(200);
+    expect(vi.mocked(preview.validate).mock.calls[0]?.[1]).toMatchObject({
+      'src/assets/mark.svg': { width: 4, height: 3, format: 'svg' },
+    });
+    await removeWorkingCopies();
   });
 });
 
