@@ -12,6 +12,7 @@ import {
   isRootPath,
   publicSegmentsOf,
 } from '../media/public-path.ts';
+import { publicFileOf } from '../media/public-uploads.ts';
 import { type SchemaNode, walkMarkers } from '../schema/walk.ts';
 import type { SaveChange } from './body.ts';
 import type { SaveContext, SaveStage } from './context.ts';
@@ -44,57 +45,76 @@ export const collectWarnings: SaveStage = async (ctx) => {
   return undefined;
 };
 
+/** The paths of the missing images among the new or changed strings of one change. */
+async function missingImagesOf(
+  change: SaveChange,
+  ctx: SaveContext,
+): Promise<PathSegment[][]> {
+  const missing: PathSegment[][] = [];
+  for (const { path, text } of newImagePathsOf(change, ctx)) {
+    if (await isMissingImage(text, ctx)) missing.push(path);
+  }
+  return missing;
+}
+
+/** A string that looks like the path of a public image, and its place in the document's data. */
+interface ImagePath {
+  readonly path: PathSegment[];
+  readonly text: string;
+}
+
 /**
- * The paths of the missing images among the new or changed strings of one change. A document whose collection has no
+ * The new or changed image paths of one change. A document whose collection has no
  * schema is skipped, as its image() fields are unknown. A schema that cannot be walked is logged and skipped, so that a
- * broken schema never fails the save.
+ * broken schema never fails the save. With `unknownImages: 'include'` neither is skipped, and every string is read: a
+ * staged file must reach `public/` whatever the schema says.
  *
  * A string counts as unchanged only when the stored value has the same text at the same path. So an array item that
  * moves, or a new item inserted before it, counts as new and can warn again on the same save. That is accepted.
  * The image() marks are read from each side: a path that is an image() in the stored value and a plain
  * string in the new one is checked.
  */
-async function missingImagesOf(
+export function newImagePathsOf(
   change: SaveChange,
   ctx: SaveContext,
-): Promise<PathSegment[][]> {
+  { unknownImages = 'skip' }: { unknownImages?: 'skip' | 'include' } = {},
+): ImagePath[] {
   const { document } = change;
   const isData = document.startsWith('data:');
   const schema = isData ? undefined : schemaOf(document, ctx);
-  if (!isData && schema === undefined) return [];
+  if (!isData && schema === undefined && unknownImages === 'skip') return [];
   const markdown = isMarkdownDocument(document, ctx);
   const fields = markdown ? dataOf(change.data) : change.data;
   const stored = ctx.stored.get(document);
   const storedFields =
     stored === undefined ? undefined : markdown ? dataOf(stored) : stored;
-  let newImages: ReadonlySet<string>;
-  let storedImages: ReadonlySet<string>;
+  let newImages: ReadonlySet<string> = new Set();
+  let storedImages: ReadonlySet<string> = new Set();
   try {
     newImages = imagePathKeysOf(schema, fields);
     storedImages = imagePathKeysOf(schema, storedFields);
   } catch (error) {
-    ctx.log.warn(
-      'the image check of a document is skipped: its schema cannot be walked',
-      {
-        document,
-        reason: error instanceof Error ? error.message : String(error),
-      },
-    );
-    return [];
+    if (unknownImages === 'skip') {
+      ctx.log.warn(
+        'the image check of a document is skipped: its schema cannot be walked',
+        {
+          document,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      );
+      return [];
+    }
+    newImages = new Set();
+    storedImages = new Set();
   }
   const before = stringsByPath(storedFields, storedImages);
-  const candidates: { readonly path: PathSegment[]; readonly text: string }[] =
-    [];
+  const candidates: ImagePath[] = [];
   forEachString(fields, (path, text) => {
     const key = pathKeyOf(path);
     if (newImages.has(key) || before.get(key) === text) return;
     if (looksLikeImagePath(text)) candidates.push({ path, text });
   });
-  const missing: PathSegment[][] = [];
-  for (const { path, text } of candidates) {
-    if (await isMissingImage(text, ctx.siteFolder)) missing.push(path);
-  }
-  return missing;
+  return candidates;
 }
 
 /** The schema of a document's collection, or undefined when the collection has none. */
@@ -168,14 +188,22 @@ function looksLikeImagePath(text: string): boolean {
   return isRootPath(text) && IMAGE_EXTENSION.test(cutQueryAndHash(text));
 }
 
-/** Whether the image that `text` names is missing from `<siteFolder>/public/`. A path that leaves it is missing. */
+/**
+ * Whether the image that `text` names is missing from `<siteFolder>/public/`. A path that leaves it is missing. A file
+ * that this save copies in is not, and a path written with the site's base names the file without it.
+ */
 async function isMissingImage(
   text: string,
-  siteFolder: string,
+  ctx: SaveContext,
 ): Promise<boolean> {
   const segments = publicSegmentsOf(text);
   if (segments === undefined) return true;
-  return !(await isFile(join(siteFolder, 'public', ...segments)));
+  if (await isFile(join(ctx.siteFolder, 'public', ...segments))) return false;
+  const file = publicFileOf(text, ctx.bundle.identity.base);
+  if (file === undefined) return true;
+  const to = ['public', ...file].join('/');
+  if (ctx.copies.some((copy) => copy.to === to)) return false;
+  return !(await isFile(join(ctx.siteFolder, to)));
 }
 
 /** Whether `path` is a file. A path that cannot be looked up is not a file. */

@@ -33,6 +33,7 @@ import {
 } from '../documents/read.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
 import { cancelOverwroteTrailer, type Repo, type RepoTx } from '../git/ops.ts';
+import { isPublicImage } from '../media/public-images.ts';
 import { revisionConflict, visibleDocuments } from './conflicts.ts';
 import type { SaveStop } from './context.ts';
 import { checkUndoReferences } from './delete-guard.ts';
@@ -348,8 +349,8 @@ async function publishedValues(saved: Saved): Promise<Map<string, unknown>> {
 }
 
 /**
- * The files under the media folder that the saved changes added and that an undone document names now. An image is
- * named by its file name, which the CMS makes from the image's bytes.
+ * The files under the media folder and under `public/` that the saved changes added and that an undone document names
+ * now. An image is named by its file name, which the CMS makes from the image's bytes.
  */
 async function usedImages(
   saved: Saved,
@@ -358,7 +359,9 @@ async function usedImages(
   const folder = posix.join(saved.input.config.media.folder, '/');
   const added = changed
     .filter(
-      ({ path, status }) => status === 'created' && path.startsWith(folder),
+      ({ path, status }) =>
+        status === 'created' &&
+        (path.startsWith(folder) || isPublicImage(path)),
     )
     .map(({ path }) => path);
   if (added.length === 0) return [];

@@ -2234,6 +2234,26 @@ describe('openRepo: reapply', () => {
     expect(await workHas(fixture, 'src/assets/uploads/old.png')).toBe(false);
   });
 
+  it('restores a saved public image from the old tip, and no other saved file of public/', async () => {
+    const root = await newRoot();
+    const { fixture, bundles } = await reapplySite(root);
+    const repo = repoOf(fixture);
+    const siteFolder = fixture.state.siteFolder;
+    await mkdir(join(siteFolder, 'public/images'), { recursive: true });
+    await writeFile(join(siteFolder, 'public/images/hero.png'), PNG_HERO);
+    await writeFile(join(siteFolder, 'public/robots.txt'), 'saved\n');
+    await save(
+      repo,
+      ['public/images/hero.png', 'public/robots.txt'],
+      'save public files',
+    );
+    await pushAsDeveloper(root, { 'docs/notes.md': 'notes\n' }, 'dev: notes');
+    await syncAndReapply(fixture, bundles);
+    const restored = await readFile(join(siteFolder, 'public/images/hero.png'));
+    expect(restored.equals(PNG_HERO)).toBe(true);
+    expect(await workHas(fixture, 'public/robots.txt')).toBe(false);
+  });
+
   it('moves cms/work to upstream, with no commit, when nothing is saved', async () => {
     const root = await newRoot();
     const { fixture, bundles } = await reapplySite(root);

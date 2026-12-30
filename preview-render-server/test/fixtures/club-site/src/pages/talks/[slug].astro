@@ -1,0 +1,13 @@
+---
+import { getEntry, render } from 'astro:content';
+import Page from '../../layouts/Page.astro';
+
+// Rendered on demand. An entry it does not know sends the visitor home.
+export const prerender = false;
+const entry = await getEntry('talks', Astro.params.slug ?? '');
+if (!entry) return Astro.redirect('/club/');
+const { Content } = await render(entry);
+---
+<Page title={entry.data.title}>
+  <Content />
+</Page>

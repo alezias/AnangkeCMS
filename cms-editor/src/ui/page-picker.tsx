@@ -1,11 +1,20 @@
 // The page picker: a button with the page's name that opens a popup with the site's fixed pages and a box to type an
-// address. In the list, the arrow keys move and wrap, Home and End go to the ends, and only one page is in the tab order.
+// address. Actions come as rows above the pages; one that is chosen takes the popup's place. In the list, the arrow keys move and wrap, Home and End go to the ends, and only one page is in the tab order.
 // Escape, or focus leaving the picker, closes the popup.
 
 import { normalizePagePath } from 'cms-contract';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sitePathOf } from '../model/address.ts';
 import type { Strings } from '../strings/strings.ts';
+
+/** A row above the pages that asks for more in the popup. */
+interface PageAction {
+  readonly id: string;
+  readonly label: string;
+  /** What takes the popup's place. `close` closes the popup. */
+  readonly panel: (close: () => void) => ComponentChildren;
+}
 
 export interface PagePickerProps {
   /** The name of the page the preview is on: the button's text. */
@@ -21,10 +30,13 @@ export interface PagePickerProps {
   /** True while the preview cannot be asked for a page. */
   readonly disabled?: boolean;
   readonly strings: Strings;
+  readonly actions?: readonly PageAction[] | undefined;
   /** Shows the page at a path of the site. `typed` is true for an address a person wrote, which may carry the site's
    *  base; a listed page is written without it. */
   readonly onChoose: (path: string, typed: boolean) => void;
 }
+
+const NO_ACTIONS: readonly PageAction[] = [];
 
 export function PagePicker({
   name,
@@ -35,11 +47,15 @@ export function PagePicker({
   disabled = false,
   strings,
   onChoose,
+  actions = NO_ACTIONS,
 }: PagePickerProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [text, setText] = useState('');
   const [refused, setRefused] = useState(false);
+  /** The action that has taken the popup's place. */
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const listed = ['/', ...pages.filter((page) => page !== '/')];
@@ -49,18 +65,23 @@ export function PagePicker({
       : listed.findIndex(
           (page) => normalizePagePath(page) === normalizePagePath(path),
         );
+  // The rows above the pages come first in the list's order.
+  const above = actions.length;
+  const rows = above + listed.length;
+  const chosenAction = actions.find((action) => action.id === chosen);
   const focusPage = (at: number): void => {
     setActive(at);
     list.current?.querySelectorAll('button')[at]?.focus();
   };
   // The popup opens with the focus on the page the preview is on, else on the first one.
   useEffect(() => {
-    if (open) focusPage(Math.max(current, 0));
+    if (open) focusPage(above + Math.max(current, 0));
   }, [open]);
   const show = (): void => {
     setText('');
     setRefused(false);
-    setActive(Math.max(current, 0));
+    setChosen(undefined);
+    setActive(above + Math.max(current, 0));
     setOpen(true);
   };
   const close = (): void => {
@@ -74,13 +95,13 @@ export function PagePicker({
   const onListKeyDown = (event: KeyboardEvent): void => {
     const next =
       event.key === 'ArrowDown'
-        ? (active + 1) % listed.length
+        ? (active + 1) % rows
         : event.key === 'ArrowUp'
-          ? (active + listed.length - 1) % listed.length
+          ? (active + rows - 1) % rows
           : event.key === 'Home'
             ? 0
             : event.key === 'End'
-              ? listed.length - 1
+              ? rows - 1
               : undefined;
     if (next === undefined) return;
     event.preventDefault();
@@ -127,56 +148,80 @@ export function PagePicker({
         <div
           class="page-menu"
           role="dialog"
-          aria-label={strings.choosePage}
+          ref={menu}
+          aria-label={chosenAction?.label ?? strings.choosePage}
           tabIndex={-1}
         >
-          <ul ref={list} onKeyDown={onListKeyDown}>
-            {listed.map((page, at) => (
-              <li key={page}>
-                <button
-                  type="button"
-                  data-page={page}
-                  aria-current={at === current ? 'page' : undefined}
-                  tabIndex={at === active ? 0 : -1}
-                  onClick={() => choose(page, false)}
-                >
-                  {page === '/' ? (
-                    <>
-                      {strings.homeName} <span class="row-path">/</span>
-                    </>
-                  ) : (
-                    page
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form onSubmit={submit} noValidate>
-            <label for="page-address">{strings.typeAddress}</label>
-            <div class="page-address">
-              <input
-                id="page-address"
-                type="text"
-                autoComplete="off"
-                spellcheck={false}
-                placeholder="/blog/my-post"
-                aria-label={strings.addressLabel}
-                aria-invalid={refused}
-                aria-describedby={refused ? 'page-address-error' : undefined}
-                value={text}
-                onInput={(event) => {
-                  setText(event.currentTarget.value);
-                  setRefused(false);
-                }}
-              />
-              <button type="submit">{strings.showAddress}</button>
-            </div>
-            {refused && (
-              <p id="page-address-error" role="alert">
-                {strings.otherSite}
-              </p>
-            )}
-          </form>
+          {chosenAction !== undefined ? (
+            chosenAction.panel(close)
+          ) : (
+            <>
+              <ul ref={list} onKeyDown={onListKeyDown}>
+                {actions.map((action, at) => (
+                  <li key={`action:${action.id}`} class="page-action">
+                    <button
+                      type="button"
+                      tabIndex={at === active ? 0 : -1}
+                      onClick={() => {
+                        // The list goes: the focus must stay inside the popup, or it closes.
+                        menu.current?.focus();
+                        setChosen(action.id);
+                      }}
+                    >
+                      <span aria-hidden="true">＋</span> {action.label}
+                    </button>
+                  </li>
+                ))}
+                {listed.map((page, at) => (
+                  <li key={page}>
+                    <button
+                      type="button"
+                      data-page={page}
+                      aria-current={at === current ? 'page' : undefined}
+                      tabIndex={above + at === active ? 0 : -1}
+                      onClick={() => choose(page, false)}
+                    >
+                      {page === '/' ? (
+                        <>
+                          {strings.homeName} <span class="row-path">/</span>
+                        </>
+                      ) : (
+                        page
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <form class="page-typed" onSubmit={submit} noValidate>
+                <label for="page-address">{strings.typeAddress}</label>
+                <div class="page-address">
+                  <input
+                    id="page-address"
+                    type="text"
+                    autoComplete="off"
+                    spellcheck={false}
+                    placeholder="/blog/my-post"
+                    aria-label={strings.addressLabel}
+                    aria-invalid={refused}
+                    aria-describedby={
+                      refused ? 'page-address-error' : undefined
+                    }
+                    value={text}
+                    onInput={(event) => {
+                      setText(event.currentTarget.value);
+                      setRefused(false);
+                    }}
+                  />
+                  <button type="submit">{strings.showAddress}</button>
+                </div>
+                {refused && (
+                  <p id="page-address-error" role="alert">
+                    {strings.otherSite}
+                  </p>
+                )}
+              </form>
+            </>
+          )}
         </div>
       )}
     </div>

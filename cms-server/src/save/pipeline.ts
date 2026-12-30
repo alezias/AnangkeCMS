@@ -27,6 +27,7 @@ import type {
 import { checkDeleteGuard, updateIndexAfterCommit } from './delete-guard.ts';
 import { rewriteStagedImages } from './images.ts';
 import { planChanges } from './plan.ts';
+import { copyPublicUploads } from './public-uploads.ts';
 import { validateChanges } from './validate.ts';
 import { collectWarnings } from './warnings.ts';
 import { copyFileAtomic, writeChanges } from './write.ts';
@@ -36,6 +37,7 @@ export const SAVE_STAGES: readonly SaveStage[] = [
   checkRevisions,
   checkDeleteGuard,
   rewriteStagedImages,
+  copyPublicUploads,
   planChanges,
   validateChanges,
   collectWarnings,

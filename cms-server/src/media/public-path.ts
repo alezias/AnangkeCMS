@@ -31,7 +31,7 @@ export function publicSegmentsOf(text: string): string[] | undefined {
 }
 
 /** The text percent-decoded. Text that is not valid percent-encoding stays as it is, a name with a literal `%`. */
-function decodedOf(text: string): string {
+export function decodedOf(text: string): string {
   try {
     return decodeURIComponent(text);
   } catch {

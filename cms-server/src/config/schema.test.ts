@@ -50,7 +50,7 @@ describe('parseConfig defaults', () => {
         preview: 'http://preview.localhost:4401',
       },
       publish: { buildCheck: 'auto' },
-      media: { folder: 'src/assets/uploads' },
+      media: { folder: 'src/assets/uploads', publicFolder: 'images' },
       syncIntervalSeconds: 60,
       collections: {},
       git: { author: 'AnangkeCMS <cms@localhost>' },
@@ -63,7 +63,7 @@ describe('parseConfig defaults', () => {
       branch: 'trunk',
       siteDir: 'apps/site',
       publish: { buildCheck: 'always' },
-      media: { folder: 'public/uploads' },
+      media: { folder: 'public/uploads', publicFolder: 'images' },
       syncIntervalSeconds: 5,
       collections: { posts: { newEntryFormat: 'mdx' }, authors: {} },
       git: { author: 'Ada <ada@example.test>' },
@@ -554,4 +554,29 @@ describe('originsShareHost', () => {
   ])('says whether %s and %s share a host: %s', (cms, preview, shares) => {
     expect(originsShareHost({ cms, preview })).toBe(shares);
   });
+});
+
+describe('media.publicFolder', () => {
+  const folderOf = (publicFolder: string) =>
+    parseConfig({ ...minimal(), media: { publicFolder } }).media.publicFolder;
+
+  it.each([
+    ['brand/pictures', 'brand/pictures'],
+    ['./brand//', 'brand'],
+    ['.', ''],
+  ])('reads %j as %j', (given, folder) => {
+    expect(folderOf(given)).toBe(folder);
+  });
+
+  it.each([['/images'], ['../images'], ['a\\b'], ['c:/images']])(
+    'refuses %j',
+    (publicFolder) => {
+      expect(rejection({ ...minimal(), media: { publicFolder } })).toEqual([
+        {
+          path: 'media.publicFolder',
+          message: 'media.publicFolder must be a relative path inside public/',
+        },
+      ]);
+    },
+  );
 });

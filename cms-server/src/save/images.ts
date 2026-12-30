@@ -22,7 +22,7 @@ import { schemaOf } from './warnings.ts';
 /** The code of an image whose upload is not in `media.json`, or whose staged file is gone. */
 const STAGED_IMAGE_MISSING = 'staged-image-missing';
 /** The code of an image whose name in the media folder holds other bytes. */
-const MEDIA_COLLISION = 'media-collision';
+export const MEDIA_COLLISION = 'media-collision';
 
 /** The length of the image name: `revisionOf`, the first 16 hex characters of the sha256. */
 const NAME_LENGTH = 16;
@@ -258,7 +258,7 @@ function stagedBytes(
 }
 
 /** The bytes of a file, or undefined when it does not exist. */
-async function readIfExists(file: string): Promise<Buffer | undefined> {
+export async function readIfExists(file: string): Promise<Buffer | undefined> {
   try {
     return await readFile(file);
   } catch (error) {

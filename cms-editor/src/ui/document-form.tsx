@@ -141,6 +141,8 @@ export interface DocumentFormProps {
   readonly hasPage?: boolean;
   /** No page of the site was found that shows the document: a line above the form says so. */
   readonly noPage?: boolean;
+  /** A line over the fields: how a new page gets into a menu. */
+  readonly hint?: string | undefined;
   /** The way back to the list, on the bar that stays at the top. Without it there is no bar. */
   readonly back?: ComponentChildren;
   /** Takes the preview to the document's own page. Without it the heading offers no link to it. */
@@ -265,6 +267,7 @@ export function DocumentForm({
   nameOf,
   hasPage = false,
   noPage = false,
+  hint,
   back,
   onSeePage,
   shared,
@@ -783,6 +786,7 @@ export function DocumentForm({
           />
         )}
       </DocumentHeading>
+      {hint !== undefined && <p class="new-page-hint">{hint}</p>}
       {noPage && <h3 class="no-page">{strings.noPageShowsThis}</h3>}
       {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {otherTab?.has(open.key) === true && (

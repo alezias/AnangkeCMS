@@ -2,11 +2,11 @@
 // refused before the document opens when the collection already has a document with it (the collection is read again, so a
 // document saved since is seen). The server refuses an id that is taken too, when the new document is saved.
 import { collectionName, type DocumentListBody } from 'cms-contract';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
-import { existsText } from '../api/messages.ts';
 import { idOfTitle } from '../model/document-actions.ts';
 import type { Strings } from '../strings/strings.ts';
+import { useFreeKey } from './use-free-key.ts';
 
 export interface ContentCreateProps {
   readonly strings: Strings;
@@ -43,65 +43,31 @@ export function ContentCreate({
   listCollection,
   onCreate,
   onCancel,
-  openCount = () => 0,
+  openCount,
 }: ContentCreateProps) {
   const nameOf = (name: string): string =>
     collectionName(name, labels.get(name));
   const [collection, setCollection] = useState(collections[0] ?? '');
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<string | undefined>(undefined);
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
+  const { refusal, busy, freeKey, clearRefusal, drop } = useFreeKey(
+    strings,
+    listCollection,
+    openCount,
+  );
   const id = idOfTitle(title);
   // The types of the chosen collection; the first one is taken until the user picks another of them.
   const types = rootTypes.get(collection) ?? NO_CHOICES;
   const type =
     chosen !== undefined && types.includes(chosen) ? chosen : types[0];
-  // Each submission takes the next number. Cancelling or unmounting takes one more, so a list read that answers after it
-  // is dropped: it must not open a document the user has already left.
-  const submission = useRef(0);
-  // A layout effect, so its cleanup is registered before the form can take any input.
-  useLayoutEffect(
-    () => () => {
-      submission.current += 1;
-    },
-    [],
-  );
-
   async function submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (busy) return;
-    setRefusal(undefined);
-    if (id === '') {
-      setRefusal(strings.newDocumentNoId);
-      return;
-    }
-    const key = `${collection}/${id}`;
-    submission.current += 1;
-    const mine = submission.current;
-    const opens = openCount();
-    setBusy(true);
-    const answer = await listCollection(collection);
-    if (mine !== submission.current) return;
-    setBusy(false);
-    // A document opened after this submission (from the tree, or the page's list) supersedes it: nothing is created then, and
-    // the form stays for another submission.
-    if (openCount() !== opens) return;
-    if (!answer.ok) {
-      setRefusal(strings.contentLoadFailed(collection));
-      return;
-    }
-    const taken = answer.body.documents.find((item) => item.key === key);
-    if (taken !== undefined) {
-      setRefusal(existsText(taken.title, strings));
-      return;
-    }
-    onCreate(key, title.trim(), type);
+    const key = await freeKey(collection, id);
+    if (key !== undefined) onCreate(key, title.trim(), type);
   }
 
   function cancel(): void {
-    submission.current += 1;
-    setBusy(false);
+    drop();
     onCancel();
   }
 
@@ -151,7 +117,7 @@ export function ContentCreate({
           value={title}
           onInput={(event) => {
             setTitle(event.currentTarget.value);
-            setRefusal(undefined);
+            clearRefusal();
           }}
         />
       </label>

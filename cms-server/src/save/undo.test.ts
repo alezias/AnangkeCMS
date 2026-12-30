@@ -1114,6 +1114,26 @@ describe('undoChanges', () => {
       expect(await rig.saved()).toStrictEqual([]);
     });
 
+    it('takes an added public image that an undone document names, and keeps any other public file', async () => {
+      const rig = await rigOf();
+      const image = 'public/images/photo-0a1b2c3d.png';
+      const other = 'public/images/other-9f8e7d6c.png';
+      const notes = 'public/notes.txt';
+      await rig.commit({
+        [image]: 'image',
+        [other]: 'other',
+        [notes]: 'notes',
+        [ANA]: await usingText(rig, ANA, `/images/${NAME} notes.txt`),
+      });
+
+      await rig.undo(named([ANA_KEY, await rig.revision(ANA)]));
+
+      expect(await rig.saved()).toStrictEqual([
+        `A\tsite/${other}`,
+        `A\tsite/${notes}`,
+      ]);
+    });
+
     it('takes an image that an undone entry of a shared file names', async () => {
       const rig = await rigOf();
       const [ana, marco, , kofi] = await rig.json(TESTIMONIALS);

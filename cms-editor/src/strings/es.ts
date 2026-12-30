@@ -82,6 +82,13 @@ export const es: Strings = {
   newDocumentFixed: (collections) =>
     `No se ofrecen, porque sus documentos son un conjunto fijo: ${collections}.`,
   createDocument: 'Crear',
+  newPage: 'Nueva página',
+  newPageKind: 'Tipo de página',
+  newPageAddress: (address) => `Dirección: ${address}`,
+  changeAddress: 'Cambiar',
+  newPageMenuHint: 'Para ponerla en un menú, añade allí un enlace.',
+  newPageFillIn: (fields) => `Para ver esta página, completa: ${fields}`,
+  newPageAfterPublish: 'Verás esta página aquí después de publicarla.',
   deleteDocument: 'Borrar',
   confirmDelete: (name) => `¿Borrar ${name}? Su archivo se quitará del sitio.`,
   confirmDeleteAction: 'Sí, borrar',

@@ -146,6 +146,7 @@ const server = createFrontServer({
   csp: settings.csp,
   editorOrigins: parseEditorOrigins(process.env.PREVIEW_EDITOR_ORIGINS),
   base,
+  routes,
   gate,
   pool,
   reload,

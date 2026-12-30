@@ -769,6 +769,7 @@ describe('run', () => {
             mediaFile: join(siteDir, 'media.json'),
             cmsOrigin: CMS_ORIGIN,
           },
+          publicFolder: 'images',
           cmsOrigin: CMS_ORIGIN,
           // The actor is git.author, and the report and the site answer the versions read at start.
           actor: { name: 'AnangkeCMS', email: 'cms@localhost' },

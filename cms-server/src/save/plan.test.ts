@@ -252,7 +252,7 @@ describe('planChanges', () => {
         get collections(): never {
           throw failure;
         },
-        media: { folder: 'src/assets/uploads' },
+        media: { folder: 'src/assets/uploads', publicFolder: 'images' },
       },
       changes: [
         {
