@@ -1,12 +1,12 @@
 # Roadmap
 
-What comes after `v0.1.0`, and what will happen with its [known limitations](releases/v0.1.0.md#known-limitations). The order can change, and there are no dates. To ask for something, open a [feature request](https://github.com/alezias/AnangkeCMS/issues/new/choose).
+What comes after `v0.1.1`, and what will happen with its [known limitations](releases/v0.1.1.md#known-limitations). The order can change, and there are no dates. To ask for something, open a [feature request](https://github.com/alezias/AnangkeCMS/issues/new/choose).
 
 ## Next
 
 New in the editor:
 
-- **New page.** Create a page of a kind your site already has, such as a blog post, from the page picker, or start from a copy of another page.
+- **A copy of a page.** Start a new page from a copy of another one.
 - **Put documents in order.** Arrange a list, such as products, in the order your site shows it.
 
 Limits this will cover:
@@ -14,7 +14,7 @@ Limits this will cover:
 | Today | What will change |
 | --- | --- |
 | The preview of unsaved changes does not run a site's middleware. | It will run it. |
-| When a developer pushes a change to a document you saved but have not published, your version replaces theirs. | Both sets of changes will be kept, and the editor will ask only about a field that both changed. |
+| When you and a developer change the same field of a document that you saved but have not published, your version stays. | The editor will ask which one to keep. |
 | On some tag and category pages, a click does not find its field. | More of these pages will find it. |
 | Some reasons for a refused save are in English in the Spanish editor. | The ones the CMS writes will be in the editor's language. |
 
