@@ -1,5 +1,6 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
 import {
@@ -7,8 +8,8 @@ import {
   FIXTURE_BUNDLE,
   removeBundleFolders,
 } from '../../test/helpers/bundle.ts';
-import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
-import { saveRepoIn } from '../../test/helpers/repo.ts';
+import { git, makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
+import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import {
   emptyChangeset,
   previewSays,
@@ -21,6 +22,7 @@ import type { DocumentEntry } from '../bundle/read.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import { createDeleteGuard } from '../save/delete-guard.ts';
+import { overlayOf } from './overlay.ts';
 import { standingDocuments } from './standing.ts';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -64,6 +66,26 @@ async function standingKeys(
 }
 
 describe('standingDocuments', () => {
+  it('does not ask git when every file and entry is on the disk', async () => {
+    const siteFolder = await tempWorkingCopy({
+      'page.json': '{}',
+      'list.json': '[{"id":"kept"}]',
+    });
+    const committedFiles = vi.fn(async () => new Set<string>());
+    const documents = [
+      documentOf('pages/page', 'page.json'),
+      documentOf('list/kept', 'list.json', 'kept'),
+      documentOf('pages/nofile', undefined),
+    ];
+    await expect(
+      standingDocuments(documents, {
+        repo: { ...emptyChangeset(), committedFiles },
+        siteFolder,
+      }),
+    ).resolves.toEqual(documents);
+    expect(committedFiles).not.toHaveBeenCalled();
+  });
+
   it('leaves out a file that neither the commit nor the disk has', async () => {
     const documents = [
       documentOf('pages/gone', 'gone.json'),
@@ -104,15 +126,17 @@ describe('standingDocuments', () => {
 });
 
 /** An app over a real clone, whose bundle can be built again from a new list of documents. */
-async function rigOf() {
+async function rigOf(seed: Record<string, string> = {}) {
   const root = await makeTestRoot();
   roots.push(root);
-  const { repo, state, config } = await saveRepoIn(root);
+  const { repo, state, config } = await saveRepoIn(root, seed);
+  const { siteFolder, repoDir } = state;
   const bundleDir = await bundleFolder();
+  const bundles = createBundleStore(directoryBundleSource(bundleDir));
   const app = createTestApp({
     ...fakeAppDeps(),
-    bundle: createBundleStore(directoryBundleSource(bundleDir)),
-    workingCopy: state.siteFolder,
+    bundle: bundles,
+    workingCopy: siteFolder,
     repo,
     save: {
       config,
@@ -131,17 +155,26 @@ async function rigOf() {
   };
   const fixture = async (name: string) =>
     JSON.parse(await readFile(join(FIXTURE_BUNDLE, name), 'utf8'));
+  let builds = 0;
+  const change = (
+    document: string,
+    baseRevision: string | null,
+    what: { data: unknown } | { deleted: true },
+  ) =>
+    send('PUT', '/api/changes', {
+      changes: [{ document, baseRevision, ...what }],
+    });
   return {
-    siteFolder: state.siteFolder,
+    siteFolder,
+    /** The answer of a save of one change. */
+    change,
     /** Saves one change, and returns the new revision of the document. */
     async save(
       document: string,
       baseRevision: string | null,
-      change: { data: unknown } | { deleted: true },
+      what: { data: unknown } | { deleted: true },
     ): Promise<string> {
-      const answer = await send('PUT', '/api/changes', {
-        changes: [{ document, baseRevision, ...change }],
-      });
+      const answer = await change(document, baseRevision, what);
       expect(answer).not.toHaveProperty('error');
       return answer.revisions[document];
     },
@@ -152,16 +185,17 @@ async function rigOf() {
       expect(answer).not.toHaveProperty('error');
     },
     /** A new bundle that holds the fixture's documents and `added`. */
-    async rebuild(added: object): Promise<void> {
+    async rebuild(...added: object[]): Promise<void> {
+      builds += 1;
       await writeFile(
         join(bundleDir, 'documents.json'),
-        JSON.stringify([...(await fixture('documents.json')), added]),
+        JSON.stringify([...(await fixture('documents.json')), ...added]),
       );
       await writeFile(
         join(bundleDir, 'bundle.json'),
         JSON.stringify({
           ...(await fixture('bundle.json')),
-          bundleId: 'rebuilt',
+          bundleId: `rebuilt-${builds}`,
         }),
       );
     },
@@ -176,6 +210,40 @@ async function rigOf() {
         await tx.resetWork(commit);
       });
     },
+    /** Takes in a commit that someone else pushed: the saves are re-applied on it. */
+    async sync(): Promise<void> {
+      const other = join(root, 'other');
+      await git(root, ['clone', config.remote, other]);
+      await writeFile(join(other, 'upstream.txt'), 'from upstream\n');
+      await git(other, ['add', '--all']);
+      await git(other, ['commit', '--message', 'upstream']);
+      await git(other, ['push', 'origin', 'HEAD:main']);
+      const fetched = await repo.locked('sync', (tx) => tx.fetch(bundles));
+      if (!fetched.ok) throw new Error(fetched.syncError.message);
+      await repo.locked('reapply', (tx) =>
+        tx.reapply(fetched.upstream, bundles),
+      );
+    },
+    /** The documents of the preview's overlay. */
+    async overlay() {
+      const bundle = await bundles.current();
+      if (bundle === null) throw new Error('no bundle');
+      const { documents } = await overlayOf({
+        bundle,
+        repo,
+        siteFolder,
+        media: {
+          stagingDir: join(root, 'staging'),
+          mediaFile: join(root, 'media.json'),
+          cmsOrigin: 'http://cms.localhost:4400',
+        },
+        mediaFolder: config.media.folder,
+        log: silentLog(),
+      });
+      return documents;
+    },
+    head: async () => (await git(repoDir, ['rev-parse', 'HEAD'])).trim(),
+    text: (file: string) => readFile(join(siteFolder, file), 'utf8'),
     async row(key: string) {
       const collection = key.slice(0, key.indexOf('/'));
       const res = await app.request(`/api/documents?collection=${collection}`);
@@ -193,6 +261,7 @@ const PAGE = {
   key: 'blog/new-page',
   built: { file: 'src/content/blog/new-page.md', format: 'md' },
   data: { data: { title: 'New page' }, body: 'Text\n' },
+  other: { data: { title: 'Other page' }, body: 'Other\n' },
 };
 const ENTRY = {
   key: 'testimonials/t-new',
@@ -202,6 +271,7 @@ const ENTRY = {
     entryKey: 't-new',
   },
   data: { name: 'New person' },
+  other: { name: 'Other person' },
 };
 
 describe('a document that a build holds and that was removed', () => {
@@ -237,21 +307,6 @@ describe('a document that a build holds and that was removed', () => {
     },
   );
 
-  it('shows a page made again in a file of another name than the removed one', async () => {
-    const rig = await rigOf();
-    await rig.rebuild({
-      key: PAGE.key,
-      file: 'src/content/blog/new-page.mdx',
-      format: 'mdx',
-      buildTime: false,
-      revision: '0000000000000000',
-    });
-    const revision = await rig.save(PAGE.key, null, { data: PAGE.data });
-    const made = { key: PAGE.key, file: PAGE.built.file, revision };
-    expect(await rig.row(PAGE.key)).toMatchObject(made);
-    expect((await rig.document(PAGE.key)).body).toMatchObject(made);
-  });
-
   it('keeps the row, with an error, of a file that the commit holds and the disk lacks', async () => {
     const rig = await rigOf();
     await rm(join(rig.siteFolder, 'src/content/blog/blog-1.md'));
@@ -263,4 +318,121 @@ describe('a document that a build holds and that was removed', () => {
       'document-missing',
     );
   });
+});
+
+const OLD = 'src/content/blog/old.mdx';
+const OLD_TEXT = '---\ntitle: Old\n---\nText\n';
+const OLD_PAGE = {
+  key: 'blog/old',
+  file: OLD,
+  format: 'mdx',
+  buildTime: false,
+  revision: revisionOf(OLD_TEXT),
+};
+const SLUGGED = 'src/content/blog/slugged.md';
+const SLUGGED_TEXT = '---\ntitle: Slugged\nslug: other-name\n---\nText\n';
+const SLUGGED_PAGE = {
+  key: 'blog/other-name',
+  file: SLUGGED,
+  format: 'md',
+  buildTime: false,
+  revision: revisionOf(SLUGGED_TEXT),
+};
+
+describe('a document made again at the key of a removed one', () => {
+  it.each(
+    [
+      { what: 'page', ...PAGE },
+      { what: 'entry', ...ENTRY },
+    ].flatMap((kind) =>
+      [true, false].flatMap((same) =>
+        [true, false].map((between) => ({ ...kind, same, between })),
+      ),
+    ),
+  )(
+    'saves a published $what again (same text: $same, a build after the delete: $between)',
+    async ({ key, built, data, other, same, between }) => {
+      const rig = await rigOf();
+      const published = await rig.save(key, null, { data });
+      await rig.publish();
+      const held = {
+        key,
+        ...built,
+        buildTime: false,
+        revision: published,
+      };
+      await rig.rebuild(held);
+      await rig.save(key, published, { deleted: true });
+      if (between) await rig.rebuild();
+
+      const again = await rig.save(key, null, { data: same ? data : other });
+      expect(again === published).toBe(same);
+      // With the published text nothing differs, so a build that lacks the key lists it again only with the next one.
+      if (same && between) await rig.rebuild(held);
+      expect(await rig.row(key)).toMatchObject({
+        file: built.file,
+        revision: again,
+      });
+    },
+  );
+
+  it.each([true, false])(
+    'goes back to the .mdx file the page had, where a new page is .md (a build after the delete: %s)',
+    async (built) => {
+      const rig = await rigOf({ [OLD]: OLD_TEXT });
+      await rig.rebuild(OLD_PAGE);
+      await rig.save(OLD_PAGE.key, OLD_PAGE.revision, { deleted: true });
+      if (built) await rig.rebuild();
+
+      const data = { data: { title: 'Again' }, body: 'Again\n' };
+      const revision = await rig.save(OLD_PAGE.key, null, { data });
+      const row = { file: OLD, format: 'mdx', revision };
+      expect(await rig.row(OLD_PAGE.key)).toMatchObject(row);
+      expect(await rig.overlay()).toEqual({ [OLD_PAGE.key]: data });
+      await expect(rig.text('src/content/blog/old.md')).rejects.toThrow(
+        'ENOENT',
+      );
+
+      await rig.sync();
+      expect(await rig.row(OLD_PAGE.key)).toMatchObject(row);
+      expect(revisionOf(await rig.text(OLD))).toBe(revision);
+    },
+  );
+
+  it('goes back to the file of a removed page that no save wrote', async () => {
+    const rig = await rigOf();
+    const file = 'src/content/blog/new-page.mdx';
+    await rig.rebuild({
+      key: PAGE.key,
+      file,
+      format: 'mdx',
+      buildTime: false,
+      revision: '0000000000000000',
+    });
+    const revision = await rig.save(PAGE.key, null, { data: PAGE.data });
+    expect(await rig.row(PAGE.key)).toMatchObject({ file, revision });
+    await expect(rig.text(PAGE.built.file)).rejects.toThrow('ENOENT');
+  });
+
+  it.each([true, false])(
+    'is refused, with nothing written, when the old file name does not give the key (a build after the delete: %s)',
+    async (built) => {
+      const rig = await rigOf({ [SLUGGED]: SLUGGED_TEXT });
+      await rig.rebuild(SLUGGED_PAGE);
+      const { key, revision } = SLUGGED_PAGE;
+      await rig.save(key, revision, { deleted: true });
+      if (built) await rig.rebuild();
+      const head = await rig.head();
+
+      const data = { data: { title: 'Again' }, body: '' };
+      expect(await rig.change(key, null, { data })).toMatchObject({
+        error: 'pattern-mismatch',
+      });
+      expect(await rig.head()).toBe(head);
+      await expect(rig.text(SLUGGED)).rejects.toThrow('ENOENT');
+      await expect(rig.text('src/content/blog/other-name.md')).rejects.toThrow(
+        'ENOENT',
+      );
+    },
+  );
 });

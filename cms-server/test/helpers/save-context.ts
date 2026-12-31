@@ -146,6 +146,7 @@ export function saveContext(overrides: Partial<SaveContext> = {}): SaveContext {
     reads: new Map(),
     stored: new Map(),
     documents: new Map(),
+    former: new Map(),
     plan: [],
     refinements: [],
     rebuild: false,

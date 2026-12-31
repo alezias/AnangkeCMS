@@ -1585,3 +1585,73 @@ describe('planWrite: dates', () => {
     ).toBe('title: A\ndate: 2025-04-04\n');
   });
 });
+
+describe('planWrite: a create at the key of a removed document', () => {
+  const create: WriteChange = {
+    op: 'create',
+    collection: 'blog',
+    id: 'hello',
+    value: { data: {}, body: 'Text\n' },
+  };
+  const ctxWith = (former: Partial<DocumentEntry>): PlanContext => ({
+    ...ctxOf({}, [], {
+      blog: globLoader('**/*.{md,mdx}', 'src/content/blog'),
+    }),
+    former: new Map([
+      ['blog/hello', docOf({ key: 'blog/hello', format: 'mdx', ...former })],
+    ]),
+  });
+
+  it('writes the file that the document had', async () => {
+    const ctx = ctxWith({ file: 'src/content/blog/hello/index.mdx' });
+    await expect(planWrite([create], ctx)).resolves.toEqual([
+      {
+        op: 'write',
+        path: 'src/content/blog/hello/index.mdx',
+        text: 'Text\n',
+      },
+    ]);
+  });
+
+  it.each([
+    {
+      what: 'a read-only document',
+      former: { file: 'src/content/blog/hello.mdx', editable: false as const },
+      code: 'read-only',
+      message: 'The document "blog/hello" is read-only',
+    },
+    {
+      what: 'a format with no codec',
+      former: { file: 'src/content/blog/hello.toml', format: 'toml' as const },
+      code: 'unwritable',
+      message: 'The format "toml" cannot be written',
+    },
+    {
+      what: 'a file outside the loader base',
+      former: { file: 'src/other/hello.mdx' },
+      code: 'pattern-mismatch',
+      message:
+        '"src/other/hello.mdx" does not match the loader pattern "**/*.{md,mdx}"',
+    },
+    {
+      what: 'a file the pattern does not match',
+      former: { file: 'src/content/blog/hello.markdown' },
+      code: 'pattern-mismatch',
+      message:
+        '"hello.markdown" does not match the loader pattern "**/*.{md,mdx}"',
+    },
+    {
+      what: 'a file whose path gives another id',
+      former: { file: 'src/content/blog/other.mdx' },
+      code: 'pattern-mismatch',
+      message:
+        'The id "hello" would be saved as "other": the build gives a file its id from its frontmatter slug or its path',
+    },
+  ])('refuses $what', async ({ former, code, message }) => {
+    await expect(planWrite([create], ctxWith(former))).rejects.toMatchObject({
+      code,
+      key: 'blog/hello',
+      message,
+    });
+  });
+});

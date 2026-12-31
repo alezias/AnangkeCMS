@@ -170,7 +170,8 @@ async function applyOp(ctx: SaveContext, op: FileOp): Promise<void> {
 
 /**
  * The revision of each created and updated document, read from the working copy after the commit. An update is read
- * from its document; a create is in the changeset, which holds the documents that cms/work adds to the merge base.
+ * from its document, and so is a create that went back to the file of a removed one: with the published text it is no
+ * change, so no record. Any other create is in the changeset, which holds the documents cms/work adds to the merge base.
  */
 async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
   const reads: FileReads = new Map();
@@ -178,7 +179,8 @@ async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
   const revisions = new Map<string, string>();
   for (const change of ctx.changes) {
     if (change.deleted) continue;
-    const known = ctx.documents.get(change.document);
+    const known =
+      ctx.documents.get(change.document) ?? ctx.former.get(change.document);
     let revision: string | null | undefined;
     if (known === undefined) {
       created ??= await createdRecordsOf(ctx);
@@ -203,13 +205,8 @@ async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
 async function createdRecordsOf(
   ctx: SaveContext,
 ): Promise<ReadonlyMap<string, DocumentEntry>> {
-  // The changeset gives a record only for a key its bundle does not hold. A document made again at the key of a removed
-  // one is a create too, so the keys the save did not see are left out.
-  const documents = new Map(
-    [...ctx.bundle.documents].filter(([key]) => ctx.documents.has(key)),
-  );
   const changeset = await changesetOf({
-    bundle: { documents, collections: ctx.bundle.collections },
+    bundle: ctx.bundle,
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
   });

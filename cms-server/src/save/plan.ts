@@ -39,6 +39,7 @@ export async function planChanges(
           : new TextDecoder('utf-8', { ignoreBOM: true }).decode(read.bytes);
       },
       documents: ctx.documents,
+      former: ctx.former,
       collections: ctx.bundle.collections,
       config: ctx.config,
     });

@@ -3,13 +3,13 @@
 // (`baseRevision` null) is a create, and planning decides it.
 import { apiError, type ConflictingDocument } from 'cms-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
-import { changesetOf } from '../documents/changeset.ts';
+import { changesetWithTombstones } from '../documents/changeset.ts';
 import type { FileReads } from '../documents/read.ts';
 import {
   type DocumentFacts,
   revisionOfDocument,
 } from '../documents/revision.ts';
-import { standingBundle } from '../documents/standing.ts';
+import { standingDocuments } from '../documents/standing.ts';
 import type { SaveContext, SaveStop } from './context.ts';
 
 /** The documents a save can see: the bundle's, and the ones that earlier saves created (the changeset's createdRecords). */
@@ -66,23 +66,35 @@ export async function revisionConflict(
 }
 
 /**
- * Sets `ctx.documents` and `ctx.stored`, then checks every change's base revision. Any mismatch answers 409 with each
+ * Sets `ctx.documents`, `ctx.former` and `ctx.stored`, then checks every change's base revision. Any mismatch answers 409 with each
  * mismatched document (`error: 'conflict'`). A missing document has revision null, so an update of one conflicts.
  */
 export async function checkRevisions(
   ctx: SaveContext,
 ): Promise<SaveStop | undefined> {
   // A document that was removed since the build is not there: a change of it with no base revision creates it.
-  const standing = await standingBundle(ctx.bundle, {
+  const standing = new Map(
+    (
+      await standingDocuments(ctx.bundle.documents.values(), {
+        repo: ctx.repo,
+        siteFolder: ctx.siteFolder,
+      })
+    ).map((document) => [document.key, document]),
+  );
+  const { changeset, tombstones } = await changesetWithTombstones({
+    bundle: { documents: standing, collections: ctx.bundle.collections },
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
   });
-  const changeset = await changesetOf({
-    bundle: standing,
-    repo: ctx.repo,
-    siteFolder: ctx.siteFolder,
-  });
-  ctx.documents = visibleDocuments(standing, changeset.createdRecords);
+  ctx.documents = visibleDocuments(
+    { documents: standing },
+    changeset.createdRecords,
+  );
+  // The bundle's record of a removed document comes last. A build since the delete no longer has one: the tombstone does.
+  ctx.former = new Map([
+    ...tombstones.map((record) => [record.key, record] as const),
+    ...[...ctx.bundle.documents].filter(([key]) => !standing.has(key)),
+  ]);
   const conflicts: ConflictingDocument[] = [];
   for (const change of ctx.changes) {
     const known = ctx.documents.get(change.document);

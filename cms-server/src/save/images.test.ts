@@ -173,6 +173,28 @@ describe('rewriteStagedImages', () => {
     });
   });
 
+  it('writes the path from the file of a removed document that the create goes back to', async () => {
+    const site = await siteWith({ a: 'bytes a' });
+    const ctx = ctxOf(
+      site.folder,
+      [create('authors/lee', { avatar: site.url('a') })],
+      {
+        former: new Map([
+          [
+            'authors/lee',
+            documentOf('authors/lee', {
+              file: 'src/content/authors/lee/index.json',
+            }),
+          ],
+        ]),
+      },
+    );
+    expect(await rewriteStagedImages(ctx)).toBeUndefined();
+    expect(ctx.changes[0]?.data).toStrictEqual({
+      avatar: `../../../assets/uploads/${site.id('a').slice(0, 16)}.png`,
+    });
+  });
+
   it('leaves the staged file in place once its copy is made, so its staging URL still loads in the preview', async () => {
     const site = await siteWith({ a: 'bytes a' });
     const ctx = ctxOf(site.folder, [

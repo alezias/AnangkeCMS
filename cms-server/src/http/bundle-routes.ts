@@ -30,7 +30,7 @@ import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
 import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
-import { standingBundle, standingDocuments } from '../documents/standing.ts';
+import { standingDocuments } from '../documents/standing.ts';
 import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { collectionsWithSettings, singularOf } from '../site/settings.ts';
@@ -253,24 +253,21 @@ export async function listedDocumentsOf(
   repo: ChangesetRepo | undefined,
 ): Promise<DocumentEntry[]> {
   if (repo === undefined) return [...bundle.documents.values()];
-  const standing = await standingBundle(bundle, {
-    repo,
-    siteFolder: workingCopy,
-  });
-  const { documents, createdRecords } = await changesetOf({
-    bundle: standing,
-    repo,
-    siteFolder: workingCopy,
-  });
+  const [{ documents, createdRecords }, standing] = await Promise.all([
+    changesetOf({ bundle, repo, siteFolder: workingCopy }),
+    standingDocuments(bundle.documents.values(), {
+      repo,
+      siteFolder: workingCopy,
+    }),
+  ]);
   const deleted = new Set(
     documents
       .filter((document) => document.status === 'deleted')
       .map((document) => document.key),
   );
-  return [
-    ...standing.documents.values(),
-    ...firstPerKey(createdRecords),
-  ].filter((doc) => !deleted.has(doc.key));
+  return [...standing, ...firstPerKey(createdRecords)].filter(
+    (doc) => !deleted.has(doc.key),
+  );
 }
 
 /**
@@ -458,19 +455,15 @@ async function documentOf(
 ): Promise<DocumentEntry | undefined> {
   const listed = bundle.documents.get(key);
   if (repo === undefined) return listed;
-  let held = bundle;
   if (listed !== undefined) {
     const [standing] = await standingDocuments([listed], {
       repo,
       siteFolder: workingCopy,
     });
-    if (standing !== undefined) return standing;
-    const documents = new Map(bundle.documents);
-    documents.delete(key);
-    held = { ...bundle, documents };
+    return standing;
   }
   const { createdRecords } = await changesetOf({
-    bundle: held,
+    bundle,
     repo,
     siteFolder: workingCopy,
   });

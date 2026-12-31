@@ -1,27 +1,15 @@
 // Which documents of the bundle are still there. The bundle is as old as its build, so it can hold a document that was
 // removed since: saved and never published, then undone or deleted, or deleted on the remote. The commit of cms/work
 // does not have such a file. A file that the commit has and the disk lacks is damage, not a removal: its document stays.
-import type { Bundle, DocumentEntry } from '../bundle/read.ts';
+import type { DocumentEntry } from '../bundle/read.ts';
 import type { ChangesetRepo } from './changeset.ts';
-import { type FileReads, readFileOnce } from './read.ts';
+import { type FileReads, readFileOnce, realPathInside } from './read.ts';
 import { revisionOfDocument } from './revision.ts';
 
 /**
- * `bundle` without its removed documents. A changeset read with it gives a created record to a document that was made
- * again at the key of a removed one, which it would not do for a key the bundle holds.
+ * The documents of `documents` that were not removed, in their order. A document that is on the disk stays, such as one
+ * below a linked folder, which the commit does not list. Git is read once, and only when a document is missing.
  */
-export async function standingBundle(
-  bundle: Bundle,
-  from: { readonly repo: ChangesetRepo; readonly siteFolder: string },
-): Promise<Bundle> {
-  const standing = await standingDocuments(bundle.documents.values(), from);
-  return {
-    ...bundle,
-    documents: new Map(standing.map((document) => [document.key, document])),
-  };
-}
-
-/** The documents of `documents` that were not removed, in their order. Git is read once. */
 export async function standingDocuments(
   documents: Iterable<DocumentEntry>,
   {
@@ -29,32 +17,54 @@ export async function standingDocuments(
     siteFolder,
   }: { readonly repo: ChangesetRepo; readonly siteFolder: string },
 ): Promise<DocumentEntry[]> {
-  const committed = await repo.committedFiles();
   const reads: FileReads = new Map();
   const all = [...documents];
+  const there = await Promise.all(
+    all.map((document) => isOnDisk(document, siteFolder, reads)),
+  );
+  if (there.every(Boolean)) return all;
+  const committed = await repo.committedFiles();
   const stands = await Promise.all(
-    all.map((document) => isStanding(document, committed, siteFolder, reads)),
+    all.map(
+      async (document, at) =>
+        there[at] === true ||
+        (await isDamaged(document, committed, siteFolder, reads)),
+    ),
   );
   return all.filter((_, at) => stands[at]);
 }
 
-async function isStanding(
+/** Whether the working copy has the document: its file, and for an entry of a shared file the entry. */
+async function isOnDisk(
   document: DocumentEntry,
+  siteFolder: string,
+  reads: FileReads,
+): Promise<boolean> {
+  const { file, entryKey } = document;
+  if (file === undefined) return true;
+  if (entryKey !== undefined)
+    return (
+      (await revisionOfDocument(siteFolder, document, reads, false)) !== null
+    );
+  // The file is not opened: this runs for every document of the bundle. A path that cannot be followed is left to git.
+  try {
+    return (await realPathInside(siteFolder, file)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a missing document is damage: the commit has its file and the disk does not. */
+async function isDamaged(
+  { file, format, entryKey }: DocumentEntry,
   committed: ReadonlySet<string>,
   siteFolder: string,
   reads: FileReads,
 ): Promise<boolean> {
-  const { file, format, entryKey } = document;
-  if (file === undefined) return true;
-  // The usual case, answered without reading the file. An entry of a shared file needs the file's content.
-  if (entryKey === undefined && committed.has(file)) return true;
-  // A file the commit lacks can still be there to read, such as one below a linked folder.
-  if ((await revisionOfDocument(siteFolder, document, reads, false)) !== null)
-    return true;
-  // The file or the entry is missing. An entry that is gone from a file that reads was removed.
+  if (file === undefined || !committed.has(file)) return false;
+  // An entry that is gone from a file that reads was removed.
   return (
-    entryKey !== undefined &&
-    committed.has(file) &&
+    entryKey === undefined ||
     (await readFileOnce(siteFolder, file, format, reads)) === null
   );
 }
