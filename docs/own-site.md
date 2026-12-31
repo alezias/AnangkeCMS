@@ -200,7 +200,7 @@ A name that is no collection is dropped with a warning: `fixedCollections lists 
 
 The form of a Markdown or MDX document offers a body field. If a collection's page never shows that text (the sample site's homepage), say so in the config: `body: { homepage: 'hidden' }`. The value is `'shown'` or `'hidden'`, keyed by collection name.
 
-The body field is labelled **Content** (**Contenido** in Spanish). To label it yourself, add a hint for `<collection>.body`, such as `uiHints: { 'blog.body': { label: 'Article' } }`; only the `label` of that hint counts. When the schema has a field `body` of its own, the hint is for that field.
+The body field is labelled **Content** (**Contenido** in Spanish). To label it yourself, add a hint for `<collection>.body`, such as `uiHints: { 'blog.body': { label: 'Article' } }`; only the `label` of that hint counts, and the `uiHints` of [`anangke.json`](#settings-the-site-keeps-itself-anangkejson) take it too. When the schema has a field `body` of its own, the hint is for that field.
 
 - Without `body`, a body with text shows its text area and an empty body shows an "Add body text" button.
 - With `'shown'`, the text area is always there.

@@ -170,7 +170,7 @@ describe('click-to-field and show in preview in the editor', () => {
           });
           return window.scrollY;
         });
-        await waitForShowInPreview(page, /^Body/);
+        await waitForShowInPreview(page, /^Content/);
         await page.locator('#body-field').focus();
         await waitInViewport(frame, '.content p');
         const bodyScroll = await frame.evaluate(() => window.scrollY);

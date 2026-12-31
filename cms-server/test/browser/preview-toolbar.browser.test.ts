@@ -551,7 +551,7 @@ describe('the preview toolbar', () => {
           };
         });
         expect(start.bottom).toBeLessThan(0);
-        const bodyRow = fieldRowOf(page, /^Body/);
+        const bodyRow = fieldRowOf(page, /^Content/);
         await bodyRow
           .getByRole('button', { name: 'Show in preview' })
           .waitFor();
