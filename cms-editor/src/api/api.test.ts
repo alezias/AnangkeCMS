@@ -889,6 +889,17 @@ describe('getPublicImages', () => {
     });
   });
 
+  it.each([
+    ['', '/api/media/public'],
+    ['/docs/a b.png', '/api/media/public?current=%2Fdocs%2Fa+b.png'],
+  ])('asks in the form of the current value %j', async (current, url) => {
+    const fetchImpl = fetchAnswering(
+      Response.json({ files: [], truncated: false }),
+    );
+    await getPublicImages(fetchImpl, current);
+    expect(fetchImpl).toHaveBeenCalledWith(url);
+  });
+
   it('reports an answer with the wrong shape', async () => {
     expect(
       await getPublicImages(fetchAnswering(Response.json({ files: [] }))),
@@ -944,6 +955,28 @@ describe('uploadMedia', () => {
         format: 'png',
       },
     });
+  });
+
+  it('asks for a public path with the file name and the current value', async () => {
+    const body = {
+      id: 'm1',
+      url: '/media/staging/m1.png',
+      width: 2,
+      height: 3,
+      format: 'png',
+      path: '/images/a-0a1b2c3d.png',
+    };
+    const file = new File(['x'], 'A & b.png', { type: 'image/png' });
+    const fetchImpl = fetchAnswering(Response.json(body, { status: 201 }));
+    const answer = await uploadMedia(fetchImpl, file, {
+      name: file.name,
+      current: '/images/old.png',
+    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/media?for=public&name=A+%26+b.png&current=%2Fimages%2Fold.png',
+      { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: file },
+    );
+    expect(answer).toEqual({ ok: true, body });
   });
 
   it('keeps the text of a refusal, which has no code', async () => {

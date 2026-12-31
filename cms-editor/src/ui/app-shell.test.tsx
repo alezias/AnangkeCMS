@@ -113,6 +113,7 @@ function sessionStub(): DocumentSession {
     heldText: () => undefined,
     holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
+    typedName: () => signal<string | undefined>(undefined),
   };
 }
 
@@ -196,7 +197,6 @@ function fieldPropsOf(overrides: Partial<FieldProps> = {}): FieldProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     services: servicesStub(),
     strings: en,
     onChange: vi.fn(),

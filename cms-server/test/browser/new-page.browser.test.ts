@@ -125,7 +125,10 @@ async function save(page: Page): Promise<void> {
       response.request().method() === 'PUT' &&
       response.url().endsWith('/api/changes'),
   );
-  await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+  await page
+    .locator('.save-bar')
+    .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+    .click();
   expect((await saved).status()).toBe(200);
   // The editor is busy until it has read the changes again, and a Delete pressed before then does nothing.
   await browserExpect(
@@ -134,7 +137,7 @@ async function save(page: Page): Promise<void> {
 }
 
 async function remove(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.locator('.form-delete > button').click();
   await page.getByRole('button', { name: 'Delete it' }).click();
   // A saved page is deleted by a write, which takes longer than a discard.
   await browserExpect(page.locator('section.form')).toHaveCount(0, {
@@ -157,6 +160,77 @@ async function shown(
 }
 
 describe('New page', () => {
+  it('names the page by its title as it is typed until the first save, and Delete names it too', async () => {
+    await onEditor(bundle, async (page) => {
+      await create(page, 'walks', 'Forest loop');
+      const form = page.locator('section.form[data-document]');
+      const heading = form.locator('[data-document-heading]');
+      const remove = form.locator('.form-delete > button');
+      const title = form.getByLabel(/^Title/);
+      const named = async (name: string): Promise<void> => {
+        await browserExpect(heading).toHaveText(name);
+        await browserExpect(remove).toHaveText(`Delete “${name}”`);
+        await browserExpect(remove).toHaveAttribute('title', name);
+      };
+      await named('Forest loop');
+      await title.fill('');
+      await title.pressSequentially('Summer');
+      await named('Summer');
+      await browserExpect(title).toBeFocused();
+      await title.fill('');
+      await named('Summer');
+      await browserExpect(form.locator('.doc-id')).toHaveText(
+        'walks/forest-loop',
+      );
+      // The bar that stays on top, once the heading has scrolled away from a low window.
+      await title.fill('Summer');
+      const size = page.viewportSize() ?? { width: 1280, height: 720 };
+      await page.setViewportSize({ width: size.width, height: 320 });
+      await remove.scrollIntoViewIfNeeded();
+      await browserExpect(form.locator('.bar-name')).toHaveText('Summer');
+      await page.setViewportSize(size);
+
+      // A long name is cut on one line, and is whole in the tooltip.
+      const long = 'A very long name for a walk by the river and the hills';
+      const rowHeight = (await remove.boundingBox())?.height;
+      await title.fill(long);
+      await named(long);
+      expect((await remove.boundingBox())?.height).toBe(rowHeight);
+      expect(
+        await remove
+          .locator('span')
+          .evaluate((node) => node.scrollWidth > node.clientWidth),
+      ).toBe(true);
+
+      await title.fill('Summer');
+      await remove.click();
+      await browserExpect(form.locator('.form-delete p')).toHaveText(
+        'Delete Summer?',
+      );
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await page.locator('#field-meets').fill('The old gate');
+      // Before Delete, the page never saved says so and offers Save itself.
+      const keep = form.locator('.first-save');
+      await browserExpect(keep).toContainText('Save to keep');
+      expect((await keep.boundingBox())?.y).toBeLessThan(
+        (await remove.boundingBox())?.y ?? 0,
+      );
+      await keep.getByRole('button', { name: 'Save' }).click();
+      await browserExpect(keep).toHaveCount(0);
+      await browserExpect(heading).toBeFocused();
+      await named('Summer');
+      await title.fill('Winter');
+      await browserExpect(title).toHaveValue('Winter');
+      await named('Summer');
+      await save(page);
+      await named('Winter');
+      await remove.click();
+      await browserExpect(form.locator('.form-delete p')).toHaveText(
+        'Delete Winter? Its file is removed from the site.',
+      );
+    });
+  }, 180_000);
+
   it('asks the kind, the title and the address, and refuses a taken one', async () => {
     await onEditor(bundle, async (page) => {
       await openForm(page);

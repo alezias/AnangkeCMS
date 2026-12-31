@@ -190,7 +190,6 @@ function propsOf(overrides: Partial<GrowingAreaProps> = {}): GrowingAreaProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     services: {} as FieldProps['services'],
     strings: en,
     onChange: vi.fn(),

@@ -3,37 +3,14 @@
 // The upload's URL is written to the field; the save moves the staged file into the site (cms-server save/images.ts).
 // A chosen image is written as the path the CMS gives for it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ApiFailure } from '../../api/api.ts';
-import { failureSentenceOf } from '../../api/messages.ts';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { isStagedUpload, SITE_IMAGE } from '../../model/thumbnail.ts';
-import type { Strings } from '../../strings/strings.ts';
 import { Icon } from '../icons.tsx';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
+import { ACCEPT, uploadFailureText } from './image-upload.ts';
 import { SourceImagePicker } from './source-image-picker.tsx';
 import { useThumbnailHint } from './thumbnail-hint.ts';
-
-/** The types an upload may have: the ones `POST /api/media` accepts (cms-server http/media.ts). */
-const ACCEPT = 'image/png,image/jpeg,image/webp,image/avif,image/gif';
-
-/** The words under the field for a failed upload: the reason of a refusal, by its code; any other failure, the text the server sent. */
-function failureTextOf(failure: ApiFailure, strings: Strings): string {
-  switch (failure.code) {
-    case 'media-type':
-      return strings.imageTypeRefused;
-    case 'media-size':
-      return strings.imageSizeRefused;
-    case 'media-unreadable':
-      return strings.imageUnreadable;
-    default:
-      return failureSentenceOf(
-        failure,
-        (text) => strings.imageUploadFailed(text),
-        strings,
-      );
-  }
-}
 
 export function ImageField(props: FieldProps) {
   const [uploading, setUploading] = useState(false);
@@ -98,7 +75,7 @@ export function ImageField(props: FieldProps) {
     const answer = await props.services.uploadImage(file);
     setUploading(false);
     if (answer.ok) props.onChange(answer.body.url);
-    else setFailure(failureTextOf(answer.failure, props.strings));
+    else setFailure(uploadFailureText(answer.failure, props.strings));
   };
   return (
     <FieldFrame

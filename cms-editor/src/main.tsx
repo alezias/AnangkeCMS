@@ -12,6 +12,7 @@ import {
   getPublicImages,
   getSchema,
   getSourceImages,
+  type PublicUploadTarget,
 } from './api/api.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDiscardUndo } from './model/discard-undo.ts';
@@ -214,8 +215,10 @@ if (root) {
     reinstated: (key) => session.reinstated?.(key),
   });
   const services = {
-    uploadImage: (file: Blob) => shell.uploadImage(file),
-    listPublicImages: () => getPublicImages(window.fetch.bind(window)),
+    uploadImage: (file: Blob, forPublic?: PublicUploadTarget) =>
+      shell.uploadImage(file, forPublic),
+    listPublicImages: (current?: string) =>
+      getPublicImages(window.fetch.bind(window), current),
     sourceImages: {
       list: (key: string, current: string) =>
         getSourceImages(window.fetch.bind(window), key, current),

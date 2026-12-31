@@ -197,7 +197,7 @@ A public-image field (a string with the `public-image` hint) holds a path into `
 
 - **Name.** `<slug>-<hash8>.<ext>`: the slug is the original name in lower-case ASCII letters and digits with `-` between (at most 60; `image` when nothing is left), `hash8` the first 8 hex characters of the sha256 of the stored bytes, `ext` the measured format.
 - **Folder.** That of `current`, when it names an image file under `public/` whose folder exists and is reached through no link; else `media.publicFolder` (default `images`).
-- **Base.** `path` carries the site's `base` when `current` does, else not. `GET /api/media/public?current=` writes its paths by the same rule.
+- **Base.** `path` carries the site's `base` when `current` does, else not. `GET /api/media/public?current=` writes its paths by the same rule. When `current` is no path (empty, a web address) and the site has a `base`, the documents of the current build decide: with public image paths that all carry it, `path` does too; with one that does not, or none at all, it does not. So on a site with a `base` whose documents hold no picture yet, the first path is written without it, and a developer adds the base to it by hand if the site's code needs it. Each such request reads every document.
 
 Nothing is kept between the upload and the save: a path that ends in `-<hash8>.<ext>` stands for the one staged file of that format whose hash starts with those characters (none, or more than one, is no file). So a restart of the server loses nothing.
 

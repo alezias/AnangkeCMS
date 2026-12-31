@@ -212,7 +212,7 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
     });
   }, 180_000);
 
-  it("shows the thumbnail of a site path from the preview origin: the editor's img-src allows it and the preview cookie is sent", async () => {
+  it('shows the thumbnail of a public image path, read from the CMS', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -226,9 +226,8 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           state: 'attached',
         });
 
-        // blog-1's image is the site path /images/blog-1.jpg. The preview's own page loads the same file in its frame, so the
-        // request is taken from the editor's main frame: the thumbnail's request, with the preview cookie it carried.
-        const source = `${previewOrigin}/images/blog-1.jpg`;
+        // blog-1's image is the site path /images/blog-1.jpg.
+        const source = `${cmsOrigin}/media/public/images/blog-1.jpg`;
         const thumbnailRequest = page.waitForResponse(
           (response) =>
             response.url() === source &&
@@ -243,9 +242,11 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         await page.locator(`section.form[data-document="${POST}"]`).waitFor();
 
         const thumbnail = fieldOf(page, /^Image/).locator('img.thumbnail');
-        await browserExpect(thumbnail).toHaveAttribute('src', source, {
-          timeout: 30_000,
-        });
+        await browserExpect(thumbnail).toHaveAttribute(
+          'src',
+          '/media/public/images/blog-1.jpg',
+          { timeout: 30_000 },
+        );
         await page.waitForFunction(
           () => {
             const image = document.querySelector<HTMLImageElement>(
@@ -258,12 +259,6 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
         );
         const response = await thumbnailRequest;
         expect(response.status()).toBe(200);
-        const cookies = (await response.request().allHeaders()).cookie ?? '';
-        expect(
-          cookies
-            .split('; ')
-            .some((pair) => pair.startsWith('__Host-preview=')),
-        ).toBe(true);
       } finally {
         await context.close();
       }

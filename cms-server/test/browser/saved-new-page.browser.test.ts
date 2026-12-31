@@ -121,7 +121,10 @@ async function saveNewWalk(
       response.request().method() === 'PUT' &&
       response.url().endsWith('/api/changes'),
   );
-  await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+  await page
+    .locator('.save-bar')
+    .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+    .click();
   expect((await saved).status()).toBe(200);
 }
 

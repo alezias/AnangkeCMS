@@ -25,6 +25,23 @@ export async function chooseImage(
   await picker.waitFor({ state: 'hidden' });
 }
 
+/**
+ * Types `address` in the box that "Use a web address" opens in the picker of `chooseButton`, and presses its button.
+ * The picker closes when the address is accepted.
+ */
+export async function useWebAddress(
+  chooseButton: Locator,
+  address: string,
+): Promise<void> {
+  await chooseButton.click();
+  const picker = chooseButton.page().getByRole('dialog', {
+    name: 'Choose an image',
+  });
+  await picker.getByRole('button', { name: 'Use a web address' }).click();
+  await picker.getByLabel('Web address').fill(address);
+  await picker.getByRole('button', { name: 'Use this address' }).click();
+}
+
 /** The Choose image button of the field with this key, inside `scope` (the form, or one block of it). */
 export function chooseButtonIn(scope: Locator, key: string): Locator {
   return scope.locator(`button[id$="-${key}"]`).first();

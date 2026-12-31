@@ -134,6 +134,7 @@ function sessionOf(store: DraftStore, open?: string) {
     heldText: () => undefined,
     holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
+    typedName: () => signal<string | undefined>(undefined),
     discarded: vi.fn(),
     resolved: vi.fn(),
   };

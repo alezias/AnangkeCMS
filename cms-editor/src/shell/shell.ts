@@ -27,6 +27,7 @@ import {
   getOverlay,
   getPreviewUrl,
   getSite,
+  type PublicUploadTarget,
   uploadMedia,
 } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
@@ -287,8 +288,12 @@ export interface Shell {
   documentGone(key: string, declared?: string): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty. */
   noteOpened(key: string): void;
-  /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft. */
-  uploadImage(file: Blob): Promise<ApiResult<MediaBody>>;
+  /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft. An upload for a
+   *  public image field (`forPublic`) is not registered: the draft names it by its path, which the preview asks for. */
+  uploadImage(
+    file: Blob,
+    forPublic?: PublicUploadTarget,
+  ): Promise<ApiResult<MediaBody>>;
   /** Registers an image of the site that the bundle does not hold, before the caller writes its path into a draft. */
   registerImage(ref: string, info: OverlayBody['media'][string]): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
@@ -1179,9 +1184,12 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** Uploads an image (`POST /api/media`). The staged image is registered with the preview here, before the caller writes its URL
    *  into a draft: the preview resolves a draft's image from the overlay's media map, so the draft's preview shows it. */
-  async function uploadImage(file: Blob): Promise<ApiResult<MediaBody>> {
-    const answer = await uploadMedia(fetchImpl, file);
-    if (answer.ok) {
+  async function uploadImage(
+    file: Blob,
+    forPublic?: PublicUploadTarget,
+  ): Promise<ApiResult<MediaBody>> {
+    const answer = await uploadMedia(fetchImpl, file, forPublic);
+    if (answer.ok && forPublic === undefined) {
       const { url, width, height, format } = answer.body;
       stagedMedia.set(url, { url, width, height, format });
     }

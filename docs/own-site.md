@@ -208,7 +208,7 @@ The editor never drops the text: a save writes the body back byte for byte. A na
 
 ### Mark the fields that hold a picture of `public/`
 
-A text field that holds a path such as `/images/logo.png` shows as a plain text box. Give it the `public-image` widget, and the form shows the picture with **Choose image**. `[]` marks the items of a list:
+A text field that holds a path such as `/images/logo.png` shows as a plain text box. Give it the `public-image` widget, and the form shows the picture with **Choose image** and **Upload image**. `[]` marks the items of a list:
 
 ```ts
 uiHints: {

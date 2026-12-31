@@ -1160,6 +1160,32 @@ describe('createPreviewController: a moved item', () => {
     expect(sent(post).map(({ type }) => type)).toStrictEqual(['preview:draft']);
   });
 
+  it('tells every move made in one pause, in order, before the draft that applies them', () => {
+    const { post, controller, timer } = setup();
+    controller.handle(ready);
+    post.mockClear();
+    controller.moved('blog/x', ['list', 1], ['list', 0]);
+    controller.moved('blog/x', ['list', 2], ['list', 1]);
+    controller.setEnvelope({
+      documents: { 'blog/x': { data: {} } },
+      media: {},
+    });
+    timer.fire();
+    const messages = sent(post);
+    const { draftId } = messages.at(-1) as { draftId: number };
+    const told = {
+      type: 'preview:highlight',
+      kind: 'moved',
+      document: 'blog/x',
+      draftId,
+    };
+    expect(messages.slice(0, -1)).toStrictEqual([
+      { ...told, path: ['list', 1], from: ['list', 0] },
+      { ...told, path: ['list', 2], from: ['list', 1] },
+    ]);
+    expect(messages.at(-1)?.type).toBe('preview:draft');
+  });
+
   it('forgets a move when the page loads again', () => {
     const { post, controller, timer } = setup();
     controller.handle(ready);

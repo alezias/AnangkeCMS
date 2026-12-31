@@ -138,7 +138,7 @@ describe('The two rows of an image field, at /editor/ on the CMS origin', () => 
           await page.keyboard.press('Tab');
           order.push(await focusedName(page));
         }
-        expect(order).toStrictEqual(['Clear', 'Choose image', 'Web address']);
+        expect(order).toStrictEqual(['Clear', 'Choose image', 'Upload image']);
 
         await field.getByRole('button', { name: 'Clear', exact: true }).click();
         await browserExpect(

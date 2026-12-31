@@ -4,9 +4,10 @@ import Base from "@/layouts/Base.astro";
 import { getEntry } from "astro:content";
 
 // Test-only (browser suite): a list of blocks that stand side by side in one element. A dark block has a script right after
-// its element, so the page's elements and the blocks are not counted alike. A block's id is its place in the list.
+// its element, so the page's elements and the blocks are not counted alike. A hidden block renders nothing.
+// A block's id is its place among the ones that show.
 const entry = await getEntry("fixtures-sections", "blocks");
-const sections = entry?.data.sections ?? [];
+const sections = (entry?.data.sections ?? []).filter((section) => !section.hidden);
 ---
 
 <Base title="Blocks fixture">

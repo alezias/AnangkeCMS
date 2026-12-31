@@ -8476,6 +8476,226 @@ describe('startProbe: the highlight', () => {
     });
   });
 
+  describe('a move in a list where an item shows nothing', () => {
+    const NAMES = ['Heron', 'Plover', 'Curlew'];
+    type Kind = 'texts' | 'references';
+
+    /** The list as the page draws it: the item named `off` renders nothing. */
+    const drawn = (names: string[], off: string, marked = false): string =>
+      `<main><h1>${marked ? 'xcms9x ' : ''}Birds</h1><ul>${names
+        .filter((name) => name !== off)
+        .map((name) => {
+          const n = NAMES.indexOf(name) + 1;
+          const [one, two] = marked ? [`xcms${n}x `, `xcms1${n}x `] : ['', ''];
+          return `<li><b>${one}${name}</b><i>${two}Seen by ${name}</i></li>`;
+        })
+        .join('')}</ul></main>`;
+
+    /** What the probe answers: an item that renders nothing has no token on the page. For references the texts are those
+     *  of the documents that the items name. */
+    const answered = (kind: Kind, names: string[], off: string): Response => {
+      const isText = kind === 'texts';
+      const shown = names.filter((name) => name !== off);
+      return Response.json({
+        ...probePayload(),
+        html: `<html><head></head><body>${drawn(names, off, true)}</body></html>`,
+        own: { document: 'blog/a' },
+        probe: {
+          tokens: Object.fromEntries([
+            ['xcms9x', titleToken(['title'])],
+            ...shown.flatMap((name) => {
+              const n = NAMES.indexOf(name) + 1;
+              const field = (key: string) => ({
+                document: isText ? 'blog/a' : `birds/${name}`,
+                path: isText ? ['list', names.indexOf(name), key] : [key],
+                kind: 'string',
+              });
+              return [
+                [`xcms${n}x`, field('name')],
+                [`xcms1${n}x`, field('note')],
+              ];
+            }),
+          ]),
+          capped: false,
+          references: isText
+            ? []
+            : names.map((name, index) => ({
+                document: 'blog/a',
+                path: ['list', index],
+                target: `birds/${name}`,
+              })),
+        },
+      });
+    };
+
+    const draft = (kind: Kind, names: string[], off: string, id: number) => ({
+      documents: {
+        'blog/a': {
+          title: 'Birds',
+          list: names.map((name) =>
+            kind === 'texts'
+              ? { name, note: `Seen by ${name}`, off: name === off }
+              : `birds/${name}`,
+          ),
+        },
+      },
+      media: {},
+      draftId: id,
+    });
+    const answers = (h: Harness, count: number) =>
+      vi.waitFor(
+        () => {
+          h.idle();
+          expect(
+            h.sent.filter(({ type }) => type === 'preview:shown'),
+          ).toHaveLength(count);
+        },
+        { timeout: 3000 },
+      );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /** A page whose positions are known, with a way to move items and to land a render of the list as it is then. */
+    async function opened(kind: Kind, off: string) {
+      outlined.tints.length = 0;
+      revealed.sink = [];
+      const h = setup();
+      let names = NAMES;
+      let id = 1;
+      const land = () => {
+        h.fetch.mockImplementation(async () => answered(kind, names, off));
+        document.body.innerHTML = drawn(names, off);
+        h.probe.rendered('/blog/a', ['blog/a'], draft(kind, names, off, id));
+      };
+      land();
+      await answers(h, 1);
+      return {
+        h,
+        /** Tells the page of a move that the next render has. */
+        move(from: number, to: number) {
+          const next = [...names];
+          next.splice(to, 0, ...next.splice(from, 1));
+          names = next;
+          h.probe.handle({
+            type: 'preview:highlight',
+            kind: 'moved',
+            document: 'blog/a',
+            path: ['list', to],
+            from: ['list', from],
+            draftId: id + 1,
+          });
+        },
+        /** Lands the render that has the moves told so far. */
+        next() {
+          id += 1;
+          land();
+        },
+      };
+    }
+    /** The items that were tinted, with the way of the arrow: undefined for a tint that only follows its item. */
+    const tinted = () =>
+      outlined.tints.map(([place, up]) => {
+        const item = place
+          .split(',')
+          .reduce<Element | undefined>(
+            (node, index) => node?.children[Number(index)],
+            document.body,
+          );
+        return [item?.localName, item?.querySelector('b')?.textContent, up];
+      });
+
+    const MOVES = [
+      [0, 1],
+      [1, 2],
+      [2, 1],
+      [1, 0],
+    ] as const;
+    it.each(
+      (['texts', 'references'] as const).flatMap((kind) =>
+        NAMES.flatMap((off) =>
+          MOVES.map(([from, to]) => ({ kind, off, from, to })),
+        ),
+      ),
+    )(
+      'marks the moved item alone, and nothing for one that shows nothing: $kind, $off shows nothing, $from to $to',
+      async ({ kind, off, from, to }) => {
+        const { h, move, next } = await opened(kind, off);
+        move(from, to);
+        next();
+        await settle();
+        const name = NAMES[from];
+        const expected = name === off ? [] : [['li', name, to < from]];
+        expect(tinted()).toStrictEqual(expected);
+        expect(revealed.sink).toHaveLength(expected.length);
+        // The new positions say the same.
+        await answers(h, 2);
+        await settle();
+        expect(tinted()).toStrictEqual(expected);
+        expect(revealed.sink).toHaveLength(expected.length);
+      },
+    );
+
+    it.each([
+      ['each with its render', true],
+      ['both in one render', false],
+    ])(
+      'follows an item over two quick moves, past one that shows nothing: %s',
+      async (_, apart) => {
+        const { h, move, next } = await opened('texts', 'Plover');
+        move(0, 1);
+        if (apart) next();
+        await settle();
+        move(1, 2);
+        next();
+        await settle();
+        expect(tinted().at(-1)).toStrictEqual(['li', 'Heron', false]);
+        const count = outlined.tints.length;
+        await answers(h, 2);
+        await settle();
+        expect(outlined.tints).toHaveLength(count);
+      },
+    );
+
+    it('marks nothing for an item that shows nothing, over two quick moves', async () => {
+      const { h, move, next } = await opened('texts', 'Heron');
+      move(0, 1);
+      next();
+      move(1, 2);
+      next();
+      await answers(h, 2);
+      await settle();
+      expect(outlined.tints).toStrictEqual([]);
+    });
+
+    it('counts a second item from where the first move left the list', async () => {
+      const { move, next } = await opened('texts', 'Heron');
+      // The one that shows nothing goes last, and then the last of the others goes up.
+      move(0, 2);
+      next();
+      move(1, 0);
+      next();
+      await settle();
+      expect(tinted()).toStrictEqual([['li', 'Curlew', true]]);
+    });
+
+    it('waits for the new positions for a move after another change of the list', async () => {
+      const { h, move, next } = await opened('texts', 'Plover');
+      move(0, 1);
+      next();
+      await settle();
+      outlined.tints.length = 0;
+      // A switch of an item: which ones show is not known until the next probe.
+      const now = ['Plover', 'Heron', 'Curlew'];
+      h.probe.rendered('/blog/a', ['blog/a'], draft('texts', now, 'Curlew', 2));
+      move(1, 2);
+      next();
+      await settle();
+      expect(outlined.tints).toStrictEqual([]);
+      await answers(h, 2);
+      await settle();
+      expect(tinted()).toStrictEqual([['li', 'Heron', false]]);
+    });
+  });
+
   describe('the items added since the last save', () => {
     const items: Record<string, ProbeToken> = {
       xcms1x: titleToken(['links', 0, 'name']),

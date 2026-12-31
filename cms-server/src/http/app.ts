@@ -7,6 +7,7 @@ import type { Repo } from '../git/ops.ts';
 import { logger } from '../log.ts';
 import type { AddressBooks } from '../preview/address-book.ts';
 import type { StatusSource } from '../preview/status.ts';
+import { type FormValue, formValueIn } from '../references/public-form.ts';
 import type { PollLoop } from '../sync/poll.ts';
 import { type Actor, actorMiddleware } from './actor.ts';
 import { registerBundleRoutes } from './bundle-routes.ts';
@@ -113,6 +114,10 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
   app.route('/', editorRoutes(deps.editor));
   const base = baseOf(deps.bundle);
+  const formValue: FormValue | undefined =
+    deps.bundle !== undefined && deps.workingCopy !== undefined
+      ? formValueIn(deps.bundle, deps.workingCopy)
+      : undefined;
   app.route(
     '/',
     mediaRoutes({
@@ -124,13 +129,14 @@ export function createApp(deps: AppDeps): Hono {
               siteFolder: deps.workingCopy,
               publicFolder: deps.publicFolder ?? 'images',
               base,
+              formValue,
             },
     }),
   );
   // GET /api/media/public (the images of the site's public folder), GET /media/public/* (one of them by its path, also
   // before it is saved) and GET /api/media/file (the picture an image() field names).
   if (deps.workingCopy !== undefined) {
-    registerPublicMediaRoutes(app, deps.workingCopy, base);
+    registerPublicMediaRoutes(app, deps.workingCopy, base, formValue);
     registerPublicFileRoutes(app, {
       siteFolder: deps.workingCopy,
       stagingDir: deps.media.stagingDir,
