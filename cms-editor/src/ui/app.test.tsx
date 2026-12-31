@@ -2370,7 +2370,7 @@ describe('App', () => {
     expect(root.querySelectorAll('li')).toHaveLength(2);
   });
 
-  it('gives a public image the thumbnail on the origin of the frame, and none without a usable address', async () => {
+  it('gives an image path the thumbnail on the origin of the frame, and none without a usable address', async () => {
     const session: DocumentSession = {
       ...sessionStub(),
       current: signal<OpenDocument | undefined>({
@@ -2380,8 +2380,7 @@ describe('App', () => {
         tree: {
           fields: [
             {
-              kind: 'string',
-              publicImage: true,
+              kind: 'image',
               path: 'image',
               key: 'image',
               label: 'Image',

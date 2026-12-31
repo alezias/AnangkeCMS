@@ -1,7 +1,7 @@
-// The public image widget: the thumbnail of the value, the path as
-// read-only text with a copy button, and the ways to change it: choose an image of the site's `public/` folder (or, in
-// the same dialog, a web address), upload one into it, or clear it. A local path is never typed. An external address shows its host, a badge
-// and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.
+// The public image widget: the thumbnail of the value, the path as read-only text with a copy button, and the ways to
+// change it: choose an image of the site's `public/` folder (or, in the same dialog, a web address), upload one into it,
+// or clear it. A local path is never typed. An external address shows its host, a badge and an Open link, and no
+// thumbnail: the editor's CSP allows no image of another site.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
 import { hostOf, kindOf } from '../../model/public-images.ts';
