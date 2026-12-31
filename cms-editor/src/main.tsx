@@ -2,11 +2,13 @@
 // into data-site (cms-server/src/editor/dist.ts). The editor's language is resolved and loaded before the first render.
 // Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
-import { collectionOfKey } from 'cms-contract';
+import { collectionOfKey, pagePathOfKey } from 'cms-contract';
 import { render } from 'preact';
 import {
+  askPageAddress,
   getCollection,
   getDocumentPage,
+  getPageKinds,
   getPublicImages,
   getSchema,
   getSourceImages,
@@ -187,6 +189,7 @@ if (root) {
     removed: (key) => {
       undo.forget(key);
       session.removed(key);
+      shell.documentGone(key, pagePathOfKey(schema.permalinks.value, key));
     },
   });
   const session = createDocumentSession({
@@ -247,6 +250,11 @@ if (root) {
   );
   const documentPage = (key: string) =>
     getDocumentPage(window.fetch.bind(window), key);
+  const newPages = {
+    kinds: () => getPageKinds(window.fetch.bind(window)),
+    address: (key: string, value: unknown) =>
+      askPageAddress(window.fetch.bind(window), key, value),
+  };
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {
@@ -261,6 +269,7 @@ if (root) {
         otherTab={otherTab}
         session={session}
         documentPage={documentPage}
+        newPages={newPages}
         services={services}
         contentTree={contentTree}
         hiddenOf={hiddenOf}

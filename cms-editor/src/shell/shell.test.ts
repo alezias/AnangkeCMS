@@ -6120,6 +6120,43 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     });
   });
 
+  it('forgets the pages of a document that is gone: the ones shown as its own, and the declared one', async () => {
+    const { h, send, arrive } = await onHome();
+    const rendered = (path: string, document: string) =>
+      send({
+        ...renderedOf(path, [document]),
+        own: { document, rule: 'props' },
+      });
+    arrive('/crew/ana');
+    rendered('/crew/ana', 'people/ana');
+    arrive('/crew/bo');
+    rendered('/crew/bo', 'people/bo');
+    arrive('/walks/coast');
+    h.shell.documentGone('people/ana');
+    expect(h.shell.view.value.history?.seen).toStrictEqual([
+      '/',
+      '/crew/bo',
+      '/walks/coast',
+    ]);
+    h.shell.documentGone('walks/coast', '/walks/coast');
+    expect(h.shell.view.value.history).toStrictEqual({
+      trail: ['/', '/crew/bo'],
+      seen: ['/', '/crew/bo'],
+    });
+  });
+
+  it('adds the base to the declared address of a document that is gone', async () => {
+    const h = harness({ status: statusBody('ready'), base: () => '/club' });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const send = (path: string) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data: readyOf(path) });
+    send('/club/');
+    send('/club/walks/coast');
+    h.shell.documentGone('walks/coast', '/walks/coast');
+    expect(h.shell.view.value.history?.seen).toStrictEqual(['/club/']);
+  });
+
   it('keeps no list for an address with no page before the first page', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

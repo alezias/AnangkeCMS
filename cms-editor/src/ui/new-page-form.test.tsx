@@ -212,3 +212,51 @@ describe('NewPageForm', () => {
     expect(mount({ kinds: [] }).root.innerHTML).toBe('');
   });
 });
+
+const person: PageKind = {
+  collection: 'people',
+  name: 'Person',
+  permalink: undefined,
+  types: [],
+};
+
+describe('NewPageForm for a kind with no permalink', () => {
+  it('shows no address and no Change, and creates with none', async () => {
+    const isTaken = vi.fn(() => true);
+    const form = mount({ kinds: [person], isTaken });
+    form.write(form.titleBox, 'Ana Ruiz');
+    expect(form.address()).toBeUndefined();
+    expect(form.root.querySelector('.btn-text')).toBeNull();
+    await form.submit();
+    await act(async () => {});
+    expect(form.onCreate).toHaveBeenCalledWith({
+      key: 'people/ana-ruiz',
+      title: 'Ana Ruiz',
+      type: undefined,
+      path: undefined,
+    });
+    expect(isTaken).not.toHaveBeenCalled();
+  });
+
+  it('refuses a taken id', async () => {
+    const form = mount({ kinds: [person] });
+    form.write(form.titleBox, 'Taken');
+    await form.submit();
+    expect(form.find('[role="alert"]').textContent).toContain('Old one');
+    expect(form.onCreate).not.toHaveBeenCalled();
+  });
+
+  it('takes the id from the title, not from an address typed for another kind', async () => {
+    const form = mount({ kinds: [walk, person] });
+    form.write(form.titleBox, 'Ana');
+    form.change();
+    form.write(form.addressBox, 'typed');
+    form.select(0, 'people');
+    expect(form.root.querySelector(form.addressBox)).toBeNull();
+    await form.submit();
+    await act(async () => {});
+    expect(form.onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'people/ana' }),
+    );
+  });
+});

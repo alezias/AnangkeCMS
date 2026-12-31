@@ -18,7 +18,7 @@ const REPO_DIR = path.resolve(CMS_DIR, '..');
 const SITE = {
   source: 'club-site',
   config: 'test/fixtures/club-site/site.config.ts',
-  // People have pages too, but no permalink: they are not offered.
+  // People have pages too, but no permalink: the preview's own list of pages says they have them.
   permalinks: {
     walks: '/walks/{id}',
     talks: '/talks/{id}',
@@ -127,6 +127,19 @@ async function save(page: Page): Promise<void> {
   );
   await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
   expect((await saved).status()).toBe(200);
+  // The editor is busy until it has read the changes again, and a Delete pressed before then does nothing.
+  await browserExpect(
+    page.getByRole('button', { name: /^Publish \(\d+\)$/ }),
+  ).toHaveAttribute('aria-disabled', 'false', { timeout: 30_000 });
+}
+
+async function remove(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete it' }).click();
+  // A saved page is deleted by a write, which takes longer than a discard.
+  await browserExpect(page.locator('section.form')).toHaveCount(0, {
+    timeout: 30_000,
+  });
 }
 
 /** The preview shows the page at `address` with `heading`, and no line covers it. */
@@ -147,13 +160,18 @@ describe('New page', () => {
   it('asks the kind, the title and the address, and refuses a taken one', async () => {
     await onEditor(bundle, async (page) => {
       await openForm(page);
-      await browserExpect(menu(page).locator('option')).toHaveText([
-        'Walks',
-        'Talks',
-        'Meals',
-        'Outings',
-        'Notices',
-      ]);
+      await browserExpect(menu(page).locator('option')).toHaveText(
+        [
+          'Walks',
+          'Talks',
+          'Meals',
+          'Outings',
+          'Notices',
+          // The preview node's list of pages names them, a little after it starts.
+          'People',
+        ],
+        { timeout: 60_000 },
+      );
       await menu(page).getByLabel('Kind').selectOption('walks');
       await menu(page).getByLabel('Title').fill('Coast');
       await browserExpect(menu(page)).toContainText(
@@ -269,4 +287,81 @@ describe('New page', () => {
       }
     });
   }, 600_000);
+
+  it('makes a page of a kind with no permalink, whose address the site tells', async () => {
+    await onEditor(bundle, async (page) => {
+      await openForm(page);
+      await menu(page).getByLabel('Kind').selectOption('people');
+      await menu(page).getByLabel('Title').fill('Ana');
+      await browserExpect(menu(page)).not.toContainText('Address:');
+      await browserExpect(
+        menu(page).getByRole('button', { name: 'Change' }),
+      ).toHaveCount(0);
+      await menu(page).getByRole('button', { name: 'Create' }).click();
+      await browserExpect(menu(page).getByRole('alert')).toContainText('Ana');
+      await menu(page).getByLabel('Title').fill('Bo Lind');
+      await menu(page).getByRole('button', { name: 'Create' }).click();
+      await shown(page, '/club/people/bo-lind', 'Bo Lind');
+      await browserExpect(page.locator('.page-trail')).toContainText('bo-lind');
+      await browserExpect(hint(page)).toHaveText(HINT);
+    });
+  }, 180_000);
+
+  it('makes a discarded or deleted page again under the same title', async () => {
+    await onEditor(bundle, async (page) => {
+      const forest = async () => {
+        await create(page, 'walks', 'Forest loop');
+        await page.locator('#field-meets').fill('The old gate');
+        await shown(page, '/club/walks/forest-loop', 'Forest loop');
+      };
+      await forest();
+      await page.locator('.panel-back').click();
+      await page.locator('.drawer-unsaved .drawer-toggle').click();
+      await page
+        .getByRole('button', { name: 'Discard walks/forest-loop' })
+        .click();
+      await page
+        .locator('.drawer-unsaved')
+        .getByRole('button', { name: 'Discard', exact: true })
+        .click();
+      await browserExpect(
+        page.locator('.drawer-unsaved .drawer-row'),
+      ).toHaveCount(0);
+      await forest();
+      await remove(page);
+      await forest();
+      await save(page);
+      await remove(page);
+      await forest();
+    });
+  }, 300_000);
+
+  it('makes a saved page of a kind with no permalink again once it is deleted', async () => {
+    await onEditor(bundle, async (page) => {
+      const bo = async () => {
+        await create(page, 'people', 'Bo Lind');
+        await shown(page, '/club/people/bo-lind', 'Bo Lind');
+      };
+      await bo();
+      await save(page);
+      await remove(page);
+      await bo();
+    });
+  }, 300_000);
+
+  it('makes the page that a broken link points to', async () => {
+    await onEditor(bundle, async (page) => {
+      await page.locator('.page-button').click();
+      await page
+        .getByRole('textbox', { name: 'Address' })
+        .fill('/club/walks/river');
+      await page.getByRole('button', { name: 'Show', exact: true }).click();
+      await browserExpect(page.locator('footer')).toContainText(
+        'There is no page at this address.',
+      );
+      await create(page, 'walks', 'River');
+      await page.locator('#field-meets').fill('The ford');
+      await shown(page, '/club/walks/river', 'River');
+    });
+  }, 180_000);
 });

@@ -9,6 +9,7 @@ import {
   type OverlayBody,
   type StatusAnswerBody,
   samePage,
+  withBase,
 } from 'cms-contract';
 import {
   type AddedItem,
@@ -281,6 +282,9 @@ export interface Shell {
   documentEdited(key: string): void;
   /** A draft of this document was discarded: its Save refusal, if any, goes with the edit it refused. */
   draftDiscarded(key: string): void;
+  /** A document is gone (deleted, or new and discarded): its own pages are no longer known pages. `declared` is the address
+   *  its permalink gives it, without the base. */
+  documentGone(key: string, declared?: string): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty. */
   noteOpened(key: string): void;
   /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft. */
@@ -432,6 +436,8 @@ export function createShell(deps: ShellDeps): Shell {
   /** The page the back arrow asked for, until the preview shows it. The list loses its later steps only then, so a page
    *  being left that announces itself again meanwhile adds none. */
   let goingBack: string | undefined;
+  /** By document, the addresses the preview has said are its own page. */
+  const ownPages = new Map<string, Set<string>>();
   /** The image state of the page the frame is on, from its newest answer. */
   const imageState = signal<ImageState>(NO_IMAGE_STATE);
   /** The fields the page's last probe located; undefined before the first answer of the current page. */
@@ -884,6 +890,13 @@ export function createShell(deps: ShellDeps): Shell {
             }
           : NO_IMAGE_STATE;
         readsOfPage = event.documents;
+        if (event.own !== undefined) {
+          const { document } = event.own;
+          ownPages.set(
+            document,
+            (ownPages.get(document) ?? new Set()).add(event.path),
+          );
+        }
         if (
           shownKey !== undefined &&
           shownKey !== evidenceKeyOf(nodeBundleId, key)
@@ -1469,6 +1482,14 @@ export function createShell(deps: ShellDeps): Shell {
     },
     draftDiscarded(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
+    documentGone(key, declared) {
+      const gone = [...(ownPages.get(key) ?? [])];
+      ownPages.delete(key);
+      if (declared !== undefined) gone.push(withBase(deps.base?.(), declared));
+      const { history } = view.peek();
+      if (history !== undefined && gone.length > 0)
+        update({ history: gone.reduce(pageGoneFrom, history) });
     },
     start() {
       win.addEventListener('message', onMessage);

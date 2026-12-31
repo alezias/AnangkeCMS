@@ -630,6 +630,8 @@ async function start(
       ask: () => preview.addresses(),
       node: () => supervisor.status(),
     }),
+    // POST /api/documents/page-address: where the node would show a draft of New page.
+    shownAt: (documents, media) => preview.shownAt(documents, media),
     save: {
       config,
       preview,

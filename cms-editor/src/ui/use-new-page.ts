@@ -1,23 +1,47 @@
-// What follows Create in New page. The preview goes to the new page once the draft can be drawn, and until then, or when it
-// cannot show the page, a line takes its place: the fields to fill in, or that a publish comes first. The line about menus
-// stays over the form until the first save. All of it lasts while the editor is open.
+// The kinds New page offers, and what follows Create. The preview goes to the new page once the draft can be drawn, and until
+// then, or when it cannot show the page, a line takes its place: the fields to fill in, or that a publish comes first. A page
+// of a kind with no permalink is first asked for its address, which the site's own code gives for the draft. The line about
+// menus stays over the form until the first save. All of it lasts while the editor is open.
 import { effect } from '@preact/signals';
-import { type FieldSegment, samePage } from 'cms-contract';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import {
+  type DraftPageBody,
+  type FieldSegment,
+  type PageKindsBody,
+  type SchemaBody,
+  samePage,
+  withBase,
+} from 'cms-contract';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ApiResult } from '../api/api.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import {
   fieldNamesOf,
   type NamedDocument,
   outcomeOf,
+  type PageKind,
+  pageKindsOf,
   unfilledOf,
 } from '../model/new-page.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
+import { ASK_AGAIN_MS } from './use-document-page.ts';
+
+/** How long a draft rests before its address is asked for. */
+export const ADDRESS_PAUSE_MS = 600;
+
+/** The requests New page makes of the server. */
+export interface NewPageRequests {
+  readonly kinds: () => Promise<ApiResult<PageKindsBody>>;
+  readonly address: (
+    key: string,
+    value: unknown,
+  ) => Promise<ApiResult<DraftPageBody>>;
+}
 
 interface Asked {
   readonly key: string;
-  /** With the site's base. */
-  readonly path: string;
+  /** With the site's base. Undefined until the site has said it, for a kind with no permalink. */
+  readonly path: string | undefined;
   /** `waiting`: to be asked for once nothing is left to fill in. `later`: it was asked for and did not show. `left`: the
    *  person asked for another page, so the preview is theirs. */
   readonly stage: 'waiting' | 'asked' | 'later' | 'left';
@@ -36,9 +60,43 @@ type NewPageCover =
   | { readonly kind: 'fill'; readonly fields: string }
   | { readonly kind: 'later' };
 
+/** The answer for a draft whose address is not told: the fields to fill in, or none. */
+interface Untold {
+  readonly key: string;
+  readonly fields: string;
+}
+
+/** The collections whose entries have pages, asked again while the server is still finding out, and for each new build. */
+function usePagedCollections(
+  requests: NewPageRequests | undefined,
+  build: string | undefined,
+): ReadonlySet<string> {
+  const [names, setNames] = useState<ReadonlySet<string>>(new Set<string>());
+  useEffect(() => {
+    if (requests === undefined) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (): Promise<void> => {
+      const answer = await requests.kinds();
+      if (!live) return;
+      if (answer.ok) setNames(new Set(answer.body.collections));
+      if (!answer.ok || answer.body.pending === true)
+        timer = setTimeout(() => void ask(), ASK_AGAIN_MS);
+    };
+    void ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [build]);
+  return names;
+}
+
 interface NewPageState {
-  /** A new page was made: `path` is its address, with the site's base. */
-  start(key: string, path: string): void;
+  /** The kinds offered. */
+  readonly kinds: readonly PageKind[];
+  /** A new page was made: `path` is its address, with the site's base, when it is already known. */
+  start(key: string, path: string | undefined): void;
   /** Asks again for the page of the open new page, and says true; false for any other page, which is shown as usual. */
   seeAgain(path: string): boolean;
   /** Whether the open document takes the line about menus. */
@@ -54,6 +112,9 @@ export function useNewPage({
   view,
   saved,
   strings,
+  entries,
+  base,
+  requests,
 }: {
   readonly session: DocumentSession;
   readonly shell: Shell;
@@ -61,7 +122,20 @@ export function useNewPage({
   /** Whether the open document has been saved. */
   readonly saved: boolean;
   readonly strings: Strings;
+  /** The schema's collections, by name. */
+  readonly entries:
+    | ReadonlyMap<string, SchemaBody['collections'][number]>
+    | undefined;
+  readonly base: string | undefined;
+  /** Without it no kind without a permalink is offered. */
+  readonly requests: NewPageRequests | undefined;
 }): NewPageState {
+  const paged = usePagedCollections(requests, view.frameBuild);
+  const kinds = useMemo(
+    () => pageKindsOf([...(entries?.values() ?? [])], paged),
+    [entries, paged],
+  );
+  const [untold, setUntold] = useState<Untold | undefined>(undefined);
   const [page, setPage] = useState<Asked | undefined>(undefined);
   const made = useRef(new Set<string>());
   const open = session.current.value;
@@ -100,13 +174,57 @@ export function useNewPage({
     });
   }, [waiting, openKey, strings]);
 
+  // A page with no address yet asks for it once nothing is left to fill in, and again whenever the draft has rested after a
+  // change, until the site can say it.
+  const unaddressed =
+    waiting && page.path === undefined && unfilled?.fields === ''
+      ? page.key
+      : undefined;
+  useEffect(() => {
+    if (unaddressed === undefined || requests === undefined) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = effect(() => {
+      const value = session.value.value;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const answer = await requests.address(unaddressed, value);
+        // An answer for a draft that has changed since is dropped.
+        if (!live || session.value.peek() !== value) return;
+        const body = answer.ok ? answer.body : undefined;
+        const path = body?.path;
+        if (path !== undefined) {
+          setPage((now) =>
+            now?.key === unaddressed
+              ? { ...now, path: withBase(base, path) }
+              : now,
+          );
+          return;
+        }
+        const now = session.current.peek();
+        setUntold({
+          key: unaddressed,
+          fields:
+            now === undefined
+              ? ''
+              : namesOf({ ...now, value }, body?.errors ?? []),
+        });
+      }, ADDRESS_PAUSE_MS);
+    });
+    return () => {
+      live = false;
+      stop();
+      clearTimeout(timer);
+    };
+  }, [unaddressed, view.frameBuild, strings]);
+
   useEffect(() => {
     if (page === undefined || !here || page.stage === 'left') return;
     if (shell.navigations() !== page.navigations) {
       setPage({ ...page, stage: 'left' });
       return;
     }
-    if (page.stage === 'waiting') return;
+    if (page.stage === 'waiting' || page.path === undefined) return;
     const outcome = outcomeOf(view, page.path, page.loads);
     if (outcome === 'shown') setPage(undefined);
     else if (page.stage === 'asked' && outcome === 'elsewhere')
@@ -118,7 +236,8 @@ export function useNewPage({
   }, [view, page, here]);
 
   useEffect(() => {
-    if (!waiting || view.frameText !== undefined) return;
+    if (!waiting || page.path === undefined || view.frameText !== undefined)
+      return;
     if (unfilled?.key !== page.key || unfilled.fields !== '') return;
     // A page the person asked for meanwhile is not taken from them.
     if (shell.navigations() !== page.navigations) return;
@@ -131,17 +250,21 @@ export function useNewPage({
       build,
       navigations: shell.navigations(),
     });
-  }, [waiting, unfilled, view.frameText]);
+  }, [waiting, page?.path, unfilled, view.frameText]);
 
   const coverOf = (): NewPageCover | undefined => {
     if (!here || page.stage === 'left' || view.frameText !== undefined)
       return undefined;
     const later = page.again ? ({ kind: 'later' } as const) : undefined;
     if (page.stage === 'later') return { kind: 'later' };
-    if (page.stage === 'waiting')
-      return unfilled?.key === page.key && unfilled.fields !== ''
-        ? { kind: 'fill', fields: unfilled.fields }
-        : later;
+    if (page.stage === 'waiting') {
+      if (unfilled?.key === page.key && unfilled.fields !== '')
+        return { kind: 'fill', fields: unfilled.fields };
+      if (page.path !== undefined || untold?.key !== page.key) return later;
+      return untold.fields === ''
+        ? { kind: 'later' }
+        : { kind: 'fill', fields: untold.fields };
+    }
     // The preview refused the draft: the fields it names are the ones to fill in.
     const errors = view.draftErrors.filter((error) => error.key === page.key);
     if (!view.lastValid || errors.length === 0 || open === undefined)
@@ -155,9 +278,11 @@ export function useNewPage({
 
   const cover = coverOf();
   return {
+    kinds,
     start(key, path) {
       made.current.add(key);
       setUnfilled(undefined);
+      setUntold(undefined);
       setPage({
         key,
         path,
@@ -169,7 +294,7 @@ export function useNewPage({
       });
     },
     seeAgain(path) {
-      if (page === undefined || !here || !samePage(path, page.path))
+      if (page?.path === undefined || !here || !samePage(path, page.path))
         return false;
       setPage({
         ...page,

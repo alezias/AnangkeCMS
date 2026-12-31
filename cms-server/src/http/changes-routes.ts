@@ -107,8 +107,8 @@ export function changesUnavailable(c: Context, error: unknown): Response {
 }
 
 // The text of a write request's JSON body, or the answer that refuses the request: 404 for another content type, 403
-// for a cross-site request, and 413 for a body over the limit.
-async function writeBody(c: Context): Promise<string | Response> {
+// for a cross-site request, and 413 for a body over the limit. Exported for POST /api/documents/page-address.
+export async function writeBody(c: Context): Promise<string | Response> {
   const request = c.req.raw;
   const rejection = rejectUnlessContentType(request, JSON_CONTENT_TYPE);
   if (rejection) return rejection;

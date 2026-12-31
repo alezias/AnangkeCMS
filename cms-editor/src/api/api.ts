@@ -8,10 +8,12 @@ import {
   type DocumentListBody,
   type DocumentPageBody,
   type DocumentUsageBody,
+  type DraftPageBody,
   documentAnswerSchema,
   documentListAnswerSchema,
   documentPageAnswerSchema,
   documentUsageAnswerSchema,
+  draftPageAnswerSchema,
   type ErrorBody,
   type ErrorCode,
   errorTable,
@@ -19,9 +21,11 @@ import {
   mediaAnswerSchema,
   type OverlayBody,
   overlayAnswerSchema,
+  type PageKindsBody,
   type PreviewUrlBody,
   type PublicMediaBody,
   type PublishBody,
+  pageKindsAnswerSchema,
   previewUrlAnswerSchema,
   publicMediaAnswerSchema,
   publishAnswerSchema,
@@ -225,6 +229,31 @@ export function getDocumentPage(
     fetchImpl,
     `/api/documents/page?key=${encodeURIComponent(key)}`,
     documentPageAnswerSchema,
+  );
+}
+
+/** `GET /api/documents/page-kinds`: the collections whose entries have pages of their own. */
+export function getPageKinds(
+  fetchImpl: FetchLike,
+): Promise<ApiResult<PageKindsBody>> {
+  return request(fetchImpl, '/api/documents/page-kinds', pageKindsAnswerSchema);
+}
+
+/** `POST /api/documents/page-address`: where the site would show a document that is not saved yet. */
+export function askPageAddress(
+  fetchImpl: FetchLike,
+  key: string,
+  value: unknown,
+): Promise<ApiResult<DraftPageBody>> {
+  return request(
+    fetchImpl,
+    '/api/documents/page-address',
+    draftPageAnswerSchema,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key, value }),
+    },
   );
 }
 

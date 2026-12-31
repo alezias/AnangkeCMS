@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { documentPageAnswerSchema } from 'cms-contract';
+import { documentPageAnswerSchema, pageKindsAnswerSchema } from 'cms-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
 import {
@@ -14,6 +14,8 @@ import type { CmsConfig } from '../config/schema.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import type { AddressBook, AddressBooks } from '../preview/address-book.ts';
+import { PreviewUnavailableError } from '../preview/client.ts';
+import type { AppDeps } from './app.ts';
 
 const BUNDLE_ID = 'club-1';
 
@@ -306,4 +308,167 @@ describe('GET /api/documents/page', () => {
     const response = await app.request('/api/documents/page?key=notes%2Fone');
     expect(await response.json()).toStrictEqual({ error: 'not_found' });
   });
+});
+
+describe('GET /api/documents/page-kinds', () => {
+  async function kinds(books: AddressBooks) {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(await clubBundle())),
+      workingCopy: site,
+      addressBooks: books,
+    });
+    const response = await app.request('/api/documents/page-kinds');
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(pageKindsAnswerSchema.parse(body)).toStrictEqual(body);
+    return body;
+  }
+
+  it('names once each collection with an entry that has its own page', async () => {
+    const own = (path: string, document: string) => ({
+      path,
+      route: '/x/[id]',
+      own: { document },
+    });
+    const listed = book({
+      addresses: [
+        { path: '/club', route: '/' },
+        own('/club/n/one', 'notes/one'),
+        own('/club/n/two', 'notes/two'),
+        own('/club/crew/bo', 'people/bo'),
+      ],
+    });
+    expect(await kinds(booksOf(listed))).toStrictEqual({
+      collections: ['notes', 'people'],
+    });
+  });
+
+  const answering = (now: AddressBook | undefined): AddressBooks => ({
+    read: async () => ({
+      now: now === undefined ? undefined : { bundleId: BUNDLE_ID, book: now },
+      complete: undefined,
+      searched: undefined,
+    }),
+  });
+  const empty = { addresses: [] };
+
+  it.each([
+    ['the node gives no answer', undefined],
+    ['its book is being built', book({ ...empty, state: 'building' })],
+  ])('says it is still finding out while %s', async (_case, now) => {
+    expect(await kinds(answering(now))).toStrictEqual({
+      collections: [],
+      pending: true,
+    });
+  });
+
+  it('names what the last book holds while the next one is built', async () => {
+    const last = book({
+      addresses: [
+        {
+          path: '/club/n/one',
+          route: '/n/[slug]',
+          own: { document: 'notes/one' },
+        },
+      ],
+    });
+    const books: AddressBooks = {
+      read: async () => ({
+        now: { bundleId: BUNDLE_ID, book: book({ state: 'building' }) },
+        complete: last,
+        searched: last,
+      }),
+    };
+    expect(await kinds(books)).toStrictEqual({
+      collections: ['notes'],
+      pending: true,
+    });
+  });
+
+  it('does not wait for a node that builds no book', async () => {
+    const none = book({ ...empty, state: 'unavailable' });
+    expect(await kinds(answering(none))).toStrictEqual({ collections: [] });
+  });
+});
+
+describe('POST /api/documents/page-address', () => {
+  type ShownAt = NonNullable<AppDeps['shownAt']>;
+  const value = { data: { title: 'Ana' }, body: '' };
+
+  async function ask(shownAt: ShownAt, body: string) {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      bundle: createBundleStore(directoryBundleSource(await clubBundle())),
+      workingCopy: site,
+      addressBooks: booksOf(book()),
+      shownAt,
+      overlay: { mediaFolder: 'src/assets' },
+    });
+    return app.request('/api/documents/page-address', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+  }
+
+  async function answerOf(shownAt: ShownAt) {
+    const response = await ask(
+      shownAt,
+      JSON.stringify({ key: 'people/ana', value }),
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it('sends the draft to the node, and answers its own address without the base', async () => {
+    const shownAt = vi.fn<ShownAt>(async () => ({
+      addresses: [
+        { path: '/club/crew/bo', own: { document: 'people/bo' } },
+        { path: '/club/crew/ana', own: { document: 'people/ana' } },
+      ],
+    }));
+    expect(await answerOf(shownAt)).toStrictEqual({ path: '/crew/ana' });
+    expect(shownAt).toHaveBeenCalledWith({ 'people/ana': value }, {});
+  });
+
+  it("answers the fields of this draft that the site refuses, and no other document's", async () => {
+    const errors = [
+      {
+        key: 'people/ana',
+        path: ['data', 'name'],
+        message: 'no',
+        kind: 'invalid' as const,
+      },
+      {
+        key: 'people/bo',
+        path: ['data', 'title'],
+        message: 'no',
+        kind: 'invalid' as const,
+      },
+    ];
+    expect(await answerOf(async () => ({ errors }))).toStrictEqual({
+      errors: [['data', 'name']],
+    });
+  });
+
+  it('answers nothing for a draft that no page shows', async () => {
+    expect(await answerOf(async () => ({ addresses: [] }))).toStrictEqual({});
+  });
+
+  it('answers nothing while the node cannot be asked', async () => {
+    const down = async () => {
+      throw new PreviewUnavailableError('down');
+    };
+    expect(await answerOf(down)).toStrictEqual({});
+  });
+
+  it.each(['{', '{"key":"","value":{}}', '{"key":"people/ana","value":1}'])(
+    'refuses the body %s',
+    async (body) => {
+      const shownAt = vi.fn<ShownAt>();
+      expect((await ask(shownAt, body)).status).toBe(400);
+      expect(shownAt).not.toHaveBeenCalled();
+    },
+  );
 });

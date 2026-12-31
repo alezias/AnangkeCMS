@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  askPageAddress,
   type FetchLike,
   getChanges,
   getCollection,
@@ -7,6 +8,7 @@ import {
   getDocumentPage,
   getDocumentUsage,
   getOverlay,
+  getPageKinds,
   getPreviewUrl,
   getPublicImages,
   getSchema,
@@ -1155,4 +1157,33 @@ describe('getDocumentPage', () => {
       );
     },
   );
+});
+
+describe('the requests of New page', () => {
+  it('reads the kinds with pages', async () => {
+    const body = { collections: ['crew'], pending: true };
+    const fetchImpl = fetchAnswering(Response.json(body));
+    await expect(getPageKinds(fetchImpl)).resolves.toStrictEqual({
+      ok: true,
+      body,
+    });
+    expect(fetchImpl.mock.calls).toStrictEqual([['/api/documents/page-kinds']]);
+  });
+
+  it('posts a draft to ask for its address', async () => {
+    const fetchImpl = fetchAnswering(Response.json({ path: '/crew/ana' }));
+    await expect(
+      askPageAddress(fetchImpl, 'crew/ana', { title: 'Ana' }),
+    ).resolves.toStrictEqual({ ok: true, body: { path: '/crew/ana' } });
+    expect(fetchImpl.mock.calls).toStrictEqual([
+      [
+        '/api/documents/page-address',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{"key":"crew/ana","value":{"title":"Ana"}}',
+        },
+      ],
+    ]);
+  });
 });
