@@ -40,6 +40,7 @@ async function bundleIn(dir: string): Promise<Bundle> {
 function repoWith(paths: ChangedPath[] = []): ChangesetRepo {
   return {
     changedPaths: async () => paths,
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     showAtBytes: async () => null,
     overwrittenSince: async () => new Map(),

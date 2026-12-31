@@ -203,8 +203,13 @@ async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
 async function createdRecordsOf(
   ctx: SaveContext,
 ): Promise<ReadonlyMap<string, DocumentEntry>> {
+  // The changeset gives a record only for a key its bundle does not hold. A document made again at the key of a removed
+  // one is a create too, so the keys the save did not see are left out.
+  const documents = new Map(
+    [...ctx.bundle.documents].filter(([key]) => ctx.documents.has(key)),
+  );
   const changeset = await changesetOf({
-    bundle: ctx.bundle,
+    bundle: { documents, collections: ctx.bundle.collections },
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
   });

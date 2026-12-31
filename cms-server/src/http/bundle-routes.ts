@@ -30,6 +30,7 @@ import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
 import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
+import { standingBundle, standingDocuments } from '../documents/standing.ts';
 import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { collectionsWithSettings, singularOf } from '../site/settings.ts';
@@ -242,9 +243,9 @@ async function documentsAnswer(
 }
 
 /**
- * The documents a collection list is read from: the bundle's, less the ones the changeset deletes, then the ones the saves
- * created (the changeset's createdRecords, one per key). Without a repo there is no changeset, so the bundle's documents
- * alone. Exported for GET /api/media/usage, which reads the same documents.
+ * The documents a collection list is read from: the bundle's that are still there (standingDocuments), then the ones the
+ * saves created (the changeset's createdRecords, one per key), less the ones the changeset deletes. Without a repo there is
+ * no changeset, so the bundle's documents alone. Exported for the other routes that read the same documents.
  */
 export async function listedDocumentsOf(
   bundle: Bundle,
@@ -252,8 +253,12 @@ export async function listedDocumentsOf(
   repo: ChangesetRepo | undefined,
 ): Promise<DocumentEntry[]> {
   if (repo === undefined) return [...bundle.documents.values()];
+  const standing = await standingBundle(bundle, {
+    repo,
+    siteFolder: workingCopy,
+  });
   const { documents, createdRecords } = await changesetOf({
-    bundle,
+    bundle: standing,
     repo,
     siteFolder: workingCopy,
   });
@@ -262,9 +267,10 @@ export async function listedDocumentsOf(
       .filter((document) => document.status === 'deleted')
       .map((document) => document.key),
   );
-  return [...bundle.documents.values(), ...firstPerKey(createdRecords)].filter(
-    (doc) => !deleted.has(doc.key),
-  );
+  return [
+    ...standing.documents.values(),
+    ...firstPerKey(createdRecords),
+  ].filter((doc) => !deleted.has(doc.key));
 }
 
 /**
@@ -443,7 +449,7 @@ async function placeholdersOf(
   );
 }
 
-/** The entry of a key: the bundle's, or else the one an earlier save created (the changeset's createdRecords). Undefined when neither has it. */
+/** The entry of a key: the bundle's unless it was removed, or else the one an earlier save created (the changeset's createdRecords). Undefined when neither has it. */
 async function documentOf(
   bundle: Bundle,
   key: string,
@@ -451,9 +457,20 @@ async function documentOf(
   repo: ChangesetRepo | undefined,
 ): Promise<DocumentEntry | undefined> {
   const listed = bundle.documents.get(key);
-  if (listed !== undefined || repo === undefined) return listed;
+  if (repo === undefined) return listed;
+  let held = bundle;
+  if (listed !== undefined) {
+    const [standing] = await standingDocuments([listed], {
+      repo,
+      siteFolder: workingCopy,
+    });
+    if (standing !== undefined) return standing;
+    const documents = new Map(bundle.documents);
+    documents.delete(key);
+    held = { ...bundle, documents };
+  }
   const { createdRecords } = await changesetOf({
-    bundle,
+    bundle: held,
     repo,
     siteFolder: workingCopy,
   });

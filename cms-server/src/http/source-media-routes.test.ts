@@ -80,6 +80,7 @@ function repoWith(added: string[], failure?: Error): ChangesetRepo {
       if (failure !== undefined) throw failure;
       return added.map((path) => ({ path, status: 'created' as const }));
     },
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     showAtBytes: async () => null,
     overwrittenSince: async () => new Map(),

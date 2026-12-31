@@ -40,6 +40,7 @@ async function documentsSinceBundle(
         showAtBytes: (ref, path) => repo.showAtBytes(ref, path),
         // The trailers mark saves that overwrote upstream, which the list of documents does not say.
         overwrittenSince: async () => new Map(),
+        committedFiles: () => repo.committedFiles(),
       });
       const counted = new Set(documents.map((document) => document.file));
       const complete = since.every(

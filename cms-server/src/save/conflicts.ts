@@ -9,6 +9,7 @@ import {
   type DocumentFacts,
   revisionOfDocument,
 } from '../documents/revision.ts';
+import { standingBundle } from '../documents/standing.ts';
 import type { SaveContext, SaveStop } from './context.ts';
 
 /** The documents a save can see: the bundle's, and the ones that earlier saves created (the changeset's createdRecords). */
@@ -71,12 +72,17 @@ export async function revisionConflict(
 export async function checkRevisions(
   ctx: SaveContext,
 ): Promise<SaveStop | undefined> {
-  const changeset = await changesetOf({
-    bundle: ctx.bundle,
+  // A document that was removed since the build is not there: a change of it with no base revision creates it.
+  const standing = await standingBundle(ctx.bundle, {
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
   });
-  ctx.documents = visibleDocuments(ctx.bundle, changeset.createdRecords);
+  const changeset = await changesetOf({
+    bundle: standing,
+    repo: ctx.repo,
+    siteFolder: ctx.siteFolder,
+  });
+  ctx.documents = visibleDocuments(standing, changeset.createdRecords);
   const conflicts: ConflictingDocument[] = [];
   for (const change of ctx.changes) {
     const known = ctx.documents.get(change.document);
