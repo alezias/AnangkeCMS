@@ -79,6 +79,7 @@ function lockedRepo(
     changedPaths: async () => [],
     showAt: async () => null,
     showAtBytes: async () => null,
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     revParse: () => Promise.reject(new Error('revParse is not used here')),
     askedSince: async () => new Map(),
@@ -89,6 +90,7 @@ function lockedRepo(
       readers.push(held ?? 'no lock');
       return {
         changedPaths: async () => [],
+        committedFiles: async () => new Set<string>(),
         mergeBase: async () => 'base',
         showAtBytes: async () => null,
         overwrittenSince: async () => new Map(),
@@ -663,6 +665,7 @@ describe('saveChanges: the publish gate', () => {
       locked,
       changesetReader: async () => ({
         changedPaths: async () => [],
+        committedFiles: async () => new Set<string>(),
         mergeBase: async () => 'base',
         showAtBytes: async () => null,
         overwrittenSince: async () => new Map(),

@@ -170,6 +170,7 @@ function repoOf(changedPaths: Repo['changedPaths']): Repo {
   const unused = () => Promise.reject(new Error('not used by a read'));
   return {
     changedPaths,
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     showAtBytes: async () => null,
     askedSince: async () => new Map(),

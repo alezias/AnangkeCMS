@@ -55,7 +55,7 @@ export type AfterCommitHook = (ctx: SaveContext) => Promise<void>;
 /** What the guard reads to build its index: the documents it sees, their files, and the collections' config. */
 export type GuardInput = Pick<
   SaveContext,
-  'bundle' | 'siteFolder' | 'reads' | 'documents' | 'config' | 'log'
+  'bundle' | 'siteFolder' | 'reads' | 'documents' | 'former' | 'config' | 'log'
 >;
 
 /** What a recheck after a sync reads: the bundle the working copy is built on, and the repo to read its changeset. */
@@ -119,6 +119,8 @@ export interface SaveContext {
   readonly stored: Map<string, unknown>;
   /** The documents the save can see: the bundle's, and those that earlier saves created. Set by the revision check. */
   documents: ReadonlyMap<string, DocumentEntry>;
+  /** The records of removed documents, by key: what a create at such a key goes back to. Set by the revision check. */
+  former: ReadonlyMap<string, DocumentEntry>;
   /** The file operations of the save. Set by the planning stage. */
   plan: readonly FileOp[];
   /** The keys whose validation threw a refinement. They do not block the save; the build check reads them. */

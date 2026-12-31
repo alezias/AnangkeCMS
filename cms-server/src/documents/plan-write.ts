@@ -45,6 +45,8 @@ export interface PlanContext {
   readonly readText: (path: string) => Promise<string | null>;
   /** The bundle's documents by key (documents.json). */
   readonly documents: ReadonlyMap<string, DocumentEntry>;
+  /** The records of removed documents, by key. A create at such a key writes the file the record names. */
+  readonly former?: ReadonlyMap<string, DocumentEntry>;
   /** The bundle's collections by name (schema.json). A collection without a loader has no `loader`. */
   readonly collections: ReadonlyMap<string, CollectionSchemaJson>;
   /** The config, for `newEntryFormat` of each collection. */
@@ -398,17 +400,8 @@ async function planCreate(
       key,
       `The id "${id}" of "${collection}" cannot be turned into a path: its ids come from generateId`,
     );
-  // A glob collection: each entry is a file of its own, `base/id.ext`, and the id must match the pattern.
-  const ext = newFileExtension(collection, loader.pattern, ctx.config);
-  const format = ext === undefined ? undefined : formatOfExtension(ext);
-  const codec = format === undefined ? null : codecFor(format);
-  if (ext === undefined || format === undefined || codec === null)
-    throw new WritePlanError(
-      'unwritable',
-      key,
-      `No format the CMS can write for the collection "${collection}"`,
-    );
-  const rel = `${id}.${ext}`;
+  // A glob collection: each entry is a file of its own, and it must match the pattern.
+  const { rel, format, codec } = createdFileOf(change, key, loader, ctx);
   if (!posix.matchesGlob(rel, loader.pattern))
     throw new WritePlanError(
       'pattern-mismatch',
@@ -447,6 +440,64 @@ async function planCreate(
       ),
     ),
   );
+}
+
+/**
+ * The file a create in a glob collection writes, relative to the loader's base: `id.ext`, or the file that a removed
+ * document of this key had. A second file for one key would be a second document to everything that reads the changes.
+ */
+function createdFileOf(
+  { collection, id }: Extract<WriteChange, { op: 'create' }>,
+  key: string,
+  loader: { readonly base?: string | undefined; readonly pattern: string },
+  ctx: PlanContext,
+): {
+  readonly rel: string;
+  readonly format: DocumentRecord['format'];
+  readonly codec: NonNullable<ReturnType<typeof codecFor>>;
+} {
+  const ext = newFileExtension(collection, loader.pattern, ctx.config);
+  const usual = ext === undefined ? undefined : formatOfExtension(ext);
+  const former = ctx.former?.get(key);
+  if (former?.file !== undefined) {
+    if (former.editable === false)
+      throw new WritePlanError(
+        'read-only',
+        key,
+        `The document "${key}" is read-only`,
+      );
+    const codec = codecFor(former.format);
+    // The value was made for a new file of the collection: Markdown keeps its fields under `data`, other formats do not.
+    const otherShape =
+      usual !== undefined && isMarkdown(usual) !== isMarkdown(former.format);
+    if (codec === null || otherShape)
+      throw new WritePlanError(
+        'unwritable',
+        key,
+        `The format "${former.format}" cannot be written`,
+      );
+    const rel = relativeToBase(loader.base, former.file);
+    if (rel === undefined)
+      throw new WritePlanError(
+        'pattern-mismatch',
+        key,
+        `"${former.file}" does not match the loader pattern "${loader.pattern}"`,
+      );
+    return { rel, format: former.format, codec };
+  }
+  const codec = usual === undefined ? null : codecFor(usual);
+  if (ext === undefined || usual === undefined || codec === null)
+    throw new WritePlanError(
+      'unwritable',
+      key,
+      `No format the CMS can write for the collection "${collection}"`,
+    );
+  return { rel: `${id}.${ext}`, format: usual, codec };
+}
+
+/** True for the formats whose value is `{ data, body }`. */
+function isMarkdown(format: DocumentRecord['format']): boolean {
+  return format === 'md' || format === 'mdx';
 }
 
 /** The extension a new file of a glob collection gets: the configured `newEntryFormat`, else the pattern's first. */

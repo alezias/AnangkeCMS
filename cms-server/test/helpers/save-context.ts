@@ -56,6 +56,7 @@ export function authorsCollections(): Bundle['collections'] {
 export function emptyChangeset(): ChangesetRepo {
   return {
     changedPaths: vi.fn(async () => []),
+    committedFiles: async () => new Set<string>(),
     mergeBase: vi.fn(async () => 'base'),
     showAtBytes: vi.fn(async () => null),
     overwrittenSince: vi.fn(async () => new Map<string, string>()),
@@ -145,6 +146,7 @@ export function saveContext(overrides: Partial<SaveContext> = {}): SaveContext {
     reads: new Map(),
     stored: new Map(),
     documents: new Map(),
+    former: new Map(),
     plan: [],
     refinements: [],
     rebuild: false,

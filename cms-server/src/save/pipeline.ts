@@ -130,6 +130,7 @@ export async function saveChanges(
         reads: new Map(),
         stored: new Map(),
         documents: new Map(),
+        former: new Map(),
         plan: [],
         refinements: [],
         rebuild: false,

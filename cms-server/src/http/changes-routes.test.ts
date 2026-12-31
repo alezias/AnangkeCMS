@@ -46,6 +46,7 @@ afterEach(async () => {
 // A repo in which only blog-1 changed, from OLD (at the merge base) to NEW (in the working copy). GET reads only these.
 const repo: Repo = {
   changedPaths: async () => [{ path: BLOG_1, status: 'modified' }],
+  committedFiles: async () => new Set<string>(),
   mergeBase: async () => 'base',
   revParse: () => Promise.reject(new Error('revParse is not used here')),
   showAtBytes: async (_ref, path) =>
@@ -887,6 +888,7 @@ describe('PUT /api/changes', () => {
     const failing: Repo = {
       ...repo,
       locked: (_holder, work) => work(fakeTx()),
+      committedFiles: async () => new Set<string>(),
       mergeBase: () =>
         Promise.reject(
           new GitError('failed', 'git merge-base failed (exit 128)', {

@@ -173,6 +173,66 @@ describe('rewriteStagedImages', () => {
     });
   });
 
+  it('writes the path from the file of a removed document that the create goes back to', async () => {
+    const site = await siteWith({ a: 'bytes a' });
+    const ctx = ctxOf(
+      site.folder,
+      [create('authors/lee', { avatar: site.url('a') })],
+      {
+        former: new Map([
+          [
+            'authors/lee',
+            documentOf('authors/lee', {
+              file: 'src/content/authors/lee/index.json',
+            }),
+          ],
+        ]),
+      },
+    );
+    expect(await rewriteStagedImages(ctx)).toBeUndefined();
+    expect(ctx.changes[0]?.data).toStrictEqual({
+      avatar: `../../../assets/uploads/${site.id('a').slice(0, 16)}.png`,
+    });
+  });
+
+  it('copies the image of a removed Markdown document made again, when its pattern names no extension', async () => {
+    const site = await siteWith({ a: 'bytes a' });
+    const file = 'src/content/notes/old.md';
+    const ctx = ctxOf(
+      site.folder,
+      [create('notes/old', { data: { cover: site.url('a') }, body: 'x' })],
+      {
+        bundle: bundleOf(
+          [],
+          new Map([
+            [
+              'notes',
+              {
+                loader: {
+                  kind: 'glob',
+                  pattern: '**/*',
+                  base: 'src/content/notes',
+                },
+                schema: { type: 'object', properties: { cover: IMAGE } },
+              },
+            ],
+          ]),
+        ),
+        former: new Map([
+          ['notes/old', documentOf('notes/old', { file, format: 'md' })],
+        ]),
+      },
+    );
+    expect(await rewriteStagedImages(ctx)).toBeUndefined();
+    expect(ctx.changes[0]?.data).toStrictEqual({
+      data: { cover: `../../assets/uploads/${site.id('a').slice(0, 16)}.png` },
+      body: 'x',
+    });
+    expect(ctx.copies.map(({ to }) => to)).toStrictEqual([
+      nameOf(site.id('a')),
+    ]);
+  });
+
   it('leaves the staged file in place once its copy is made, so its staging URL still loads in the preview', async () => {
     const site = await siteWith({ a: 'bytes a' });
     const ctx = ctxOf(site.folder, [

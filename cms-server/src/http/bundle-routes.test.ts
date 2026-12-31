@@ -1086,6 +1086,7 @@ describe('GET /api/documents?key=', () => {
       changedPaths: async () => [
         { path: 'src/content/authors/new-one.json', status: 'created' },
       ],
+      committedFiles: async () => new Set<string>(),
       mergeBase: async () => 'base',
       revParse: () => Promise.reject(new Error('revParse is not used here')),
       showAtBytes: async () => null,
@@ -1130,6 +1131,7 @@ describe('GET /api/documents?key=', () => {
         Promise.reject(
           new GitError('failed', 'git diff --name-status failed (exit 128)'),
         ),
+      committedFiles: async () => new Set<string>(),
       mergeBase: async () => 'base',
       revParse: () => Promise.reject(new Error('revParse is not used here')),
       showAtBytes: async () => null,
@@ -1164,6 +1166,7 @@ describe('GET /api/documents?key=', () => {
       const root = await tempWorkingCopy({});
       const repo: Repo = {
         changedPaths: () => Promise.reject(new Error('boom')),
+        committedFiles: async () => new Set<string>(),
         mergeBase: async () => 'base',
         revParse: () => Promise.reject(new Error('revParse is not used here')),
         showAtBytes: async () => null,
@@ -1647,6 +1650,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     base: Record<string, string> = {},
   ): Repo => ({
     changedPaths: async () => changed,
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     revParse: () => Promise.reject(new Error('revParse is not used here')),
     showAtBytes: async (_ref, path) => {
@@ -2180,6 +2184,7 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
       Promise.reject(
         new GitError('failed', 'git diff --name-status failed (exit 128)'),
       ),
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     revParse: () => Promise.reject(new Error('revParse is not used here')),
     showAtBytes: async () => null,

@@ -31,7 +31,8 @@ import {
 import { type DocumentError, entryRevision, errorOf } from './revision.ts';
 
 /**
- * What the changeset reads from the repo: the changed paths, the merge base, bytes at it, and the trailers. A `Repo`
+ * What the changeset and the document list read from the repo: the changed paths, the merge base, bytes at it, the
+ * trailers, and the files of cms/work. A `Repo`
  * (git/ops.ts) has these, with the same shapes.
  */
 export interface ChangesetRepo {
@@ -39,6 +40,8 @@ export interface ChangesetRepo {
   mergeBase(): Promise<string>;
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
   overwrittenSince(): Promise<ReadonlyMap<string, string>>;
+  /** The files in the commit of cms/work, relative to the site folder. */
+  committedFiles(): Promise<ReadonlySet<string>>;
 }
 
 /** One document that differs. `value` is absent when it was deleted or cannot be read, and `error` says why it cannot. */

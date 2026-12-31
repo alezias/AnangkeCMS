@@ -31,6 +31,7 @@ async function openOf(
 ) {
   const repo: ChangesetRepo = {
     changedPaths: async () => [],
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     showAtBytes: async () =>
       other === undefined ? null : Buffer.from(JSON.stringify(other)),
