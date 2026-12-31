@@ -18,23 +18,27 @@ import { getPath } from './paths.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
 
-/** A kind of page New page can make: a collection whose documents each have a page at an address the site declares. */
+/** A kind of page New page can make: a collection whose documents each have a page of their own. */
 export interface PageKind {
   readonly collection: string;
   /** One page of the kind, as the site names it, else the collection's name. */
   readonly name: string;
-  readonly permalink: string;
+  /** The address the site declares for its pages. Without one only the site's code says where a page is. */
+  readonly permalink: string | undefined;
   /** The types a page of a kind whose root is a union can take; empty for any other kind. */
   readonly types: readonly string[];
 }
 
-/** The kinds offered, in the schema's order: the collections a new document can be created in that have a permalink. */
+/** The kinds offered, in the schema's order: the collections a new document can be created in that have a permalink, or
+ *  whose entries have pages (`withPages`). */
 export function pageKindsOf(
   entries: readonly SchemaEntry[],
+  withPages: ReadonlySet<string> = new Set(),
 ): readonly PageKind[] {
   const creatable = new Set(creatableCollections(entries));
   return entries.flatMap((entry) =>
-    creatable.has(entry.name) && entry.permalink !== undefined
+    creatable.has(entry.name) &&
+    (entry.permalink !== undefined || withPages.has(entry.name))
       ? [
           {
             collection: entry.name,
@@ -47,13 +51,16 @@ export function pageKindsOf(
   );
 }
 
-/** The address a page of a kind will have, with the site's base. */
+/** The address a page of a kind will have, with the site's base. Undefined for a kind with no permalink: it is not known
+ *  before the page exists, and it is never guessed. */
 export function newPageAddress(
   kind: PageKind,
   id: string,
   base: string | undefined,
-): string {
-  return withBase(base, permalinkOf(kind.permalink, id));
+): string | undefined {
+  return kind.permalink === undefined
+    ? undefined
+    : withBase(base, permalinkOf(kind.permalink, id));
 }
 
 /** What the names of a document's fields are read from. */

@@ -245,6 +245,7 @@ function mount(
     buildAsked: vi.fn(),
     documentEdited: vi.fn(),
     draftDiscarded: vi.fn(),
+    documentGone: vi.fn(),
     onShortcut: () => () => undefined,
     onHover: (name) => {
       hovers.push(name);

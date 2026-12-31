@@ -182,6 +182,7 @@ function rig(options: RigOptions = {}) {
   });
   // The reads of the merge base through the reader: each throws when the test says none may happen (`failBaseReads`).
   const baseReads = {
+    committedFiles: async () => new Set<string>(),
     mergeBase: vi.fn(async () => {
       if (options.failBaseReads) throw new Error('a read of the merge base');
       return BASE;
@@ -213,11 +214,13 @@ function rig(options: RigOptions = {}) {
       events.push('reader');
       return {
         changedPaths: async () => [],
+        committedFiles: async () => new Set<string>(),
         mergeBase: baseReads.mergeBase,
         showAtBytes: baseReads.showAtBytes,
         overwrittenSince: async () => new Map<string, string>(),
       };
     }),
+    committedFiles: async () => new Set<string>(),
     mergeBase: vi.fn(async () => BASE),
     askedSince: vi.fn(async () => options.asked ?? new Map()),
   };

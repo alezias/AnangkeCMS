@@ -248,6 +248,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
     changedPaths: async () => [],
     showAt: async () => null,
     showAtBytes: async () => null,
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => m.workBase,
     revParse: async () => m.workHead,
     overwrittenSince: async () => new Map<string, string>(),

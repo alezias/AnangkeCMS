@@ -46,6 +46,7 @@ function repoOf(changes: Changes, since: Changes = changes): Repo {
       expect(from).toBe(SITE_COMMIT);
       return since;
     },
+    committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
     showAtBytes: async (_ref, path) =>
       path === BLOG_1 ? Buffer.from(POST) : null,

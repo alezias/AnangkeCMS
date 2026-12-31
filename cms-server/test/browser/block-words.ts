@@ -5,11 +5,11 @@
 
 /** The words of a row, relative to the row: use it inside `filter({ has })`, where the row is the outer element. */
 export const ROW_WORDS =
-  '.row-head .row-block, .row-head .row-title:not(:has(~ .row-block))';
+  '.row-head .row-block, .row-head .row-title:not(:has(~ .row-extras .row-block))';
 
 /**
  * The words of each block of a blocks list, one per block. Only the rows that are not inside another row count: the rows
  * inside a block are not blocks, and their words are left out.
  */
 export const BLOCK_WORDS =
-  '.list-row:not(.list-row .list-row) > .row-head .row-block, .list-row:not(.list-row .list-row) > .row-head .row-title:not(:has(~ .row-block))';
+  '.list-row:not(.list-row .list-row) > .row-head .row-block, .list-row:not(.list-row .list-row) > .row-head .row-title:not(:has(~ .row-extras .row-block))';

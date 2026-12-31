@@ -208,6 +208,53 @@ describe('validate: the answers of the node', () => {
   });
 });
 
+describe('shownAt', () => {
+  const found = [{ path: '/crew/ana', own: { document: 'people/ana' } }];
+
+  it('posts the drafts and the media, and resolves with the addresses of a 200', async () => {
+    const fetch = vi.fn<Fetch>(async () => answer(200, { addresses: found }));
+    expect(await clientOf(fetch).shownAt(DOCUMENTS, MEDIA)).toStrictEqual({
+      addresses: found,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `http://127.0.0.1:${PORT}/__preview/addresses`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${SECRET}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ documents: DOCUMENTS, media: MEDIA }),
+        signal: expect.any(AbortSignal) as AbortSignal,
+      },
+    );
+  });
+
+  it('resolves with the errors of a 422', async () => {
+    const error = { key: 'people/ana', path: ['name'], message: 'too short' };
+    const fetch = vi.fn<Fetch>(async () => answer(422, { errors: [error] }));
+    expect(await clientOf(fetch).shownAt(DOCUMENTS, MEDIA)).toStrictEqual({
+      errors: [{ ...error, kind: 'invalid' }],
+    });
+  });
+
+  it.each([
+    [500, undefined],
+    [200, { addresses: [{ path: '/crew/ana' }] }],
+  ])(
+    'rejects an answer of status %i that it cannot read',
+    async (status, body) => {
+      const fetch = vi.fn<Fetch>(async () => answer(status, body));
+      const asked = clientOf(fetch).shownAt(DOCUMENTS, MEDIA);
+      await expect(asked).rejects.toBeInstanceOf(PreviewUnavailableError);
+      await expect(asked).rejects.toMatchObject({
+        message: 'The preview node did not give its address book.',
+        status,
+      });
+    },
+  );
+});
+
 describe('validate: the node state is read first', () => {
   it.each(['starting', 'restarting', 'stopped', 'failed'] as const)(
     'refuses at once when the node is %s, without a call',

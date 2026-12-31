@@ -652,3 +652,54 @@ describe('applyVisibility', () => {
     ]);
   });
 });
+
+describe('applyUiHints: the label of the Markdown body', () => {
+  const posts = (): Record<string, CollectionSchema> => ({
+    posts: {
+      schema: { type: 'object', properties: { title: { type: 'string' } } },
+    },
+  });
+
+  it('puts the label of <collection>.body on the schema', () => {
+    const warn = vi.fn();
+    const applied = applyUiHints(
+      posts(),
+      { 'posts.body': { label: 'Article', widget: 'textarea' } },
+      warn,
+    );
+    expect(applied.posts?.schema).toStrictEqual({
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      cmsBodyLabel: 'Article',
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('labels the field, not the body, when the schema has a field body', () => {
+    const applied = applyUiHints(
+      {
+        posts: {
+          schema: { type: 'object', properties: { body: { type: 'string' } } },
+        },
+      },
+      { 'posts.body': { label: 'Article' } },
+    );
+    expect(applied.posts?.schema).toStrictEqual({
+      type: 'object',
+      properties: { body: { type: 'string', ui: { label: 'Article' } } },
+    });
+  });
+
+  it.each([
+    ['posts.body', { hidden: true }],
+    ['posts.body.text', { label: 'Article' }],
+    ['posts.body[]', { label: 'Article' }],
+    ['posts.bodies', { label: 'Article' }],
+  ] as const)('warns for %s with %o and applies nothing', (key, hint) => {
+    const warn = vi.fn();
+    expect(applyUiHints(posts(), { [key]: hint }, warn)).toStrictEqual(posts());
+    expect(warn).toHaveBeenCalledWith(
+      `ui hint "${key}" matches no field, so it is not applied`,
+    );
+  });
+});

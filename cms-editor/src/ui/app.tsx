@@ -71,7 +71,7 @@ import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import { linkedDocumentOf } from '../model/linked-document.ts';
-import { isKnownAddress, pageKindsOf } from '../model/new-page.ts';
+import { isKnownAddress } from '../model/new-page.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -121,7 +121,7 @@ import {
   type DocumentPageRequest,
   useDocumentPage,
 } from './use-document-page.ts';
-import { useNewPage } from './use-new-page.ts';
+import { type NewPageRequests, useNewPage } from './use-new-page.ts';
 
 /** The "Also" line of the field a click opened, in the open of the document it was made for. */
 interface AlsoState {
@@ -148,6 +148,8 @@ export interface AppProps {
   readonly session: DocumentSession;
   /** Asks for the page of a document. Without it only the settings file and the permalinks name a document's page. */
   readonly documentPage?: DocumentPageRequest;
+  /** What New page asks the server about kinds with no permalink. */
+  readonly newPages?: NewPageRequests;
   /** The requests the form's widgets make. */
   readonly services: FieldServices;
   readonly strings: Strings;
@@ -202,6 +204,7 @@ export function App({
   shell,
   session,
   documentPage,
+  newPages,
   services,
   strings,
   language,
@@ -980,16 +983,21 @@ export function App({
     drafts?.entry(openKey)?.value.baseRevision !== null;
   const showPage = (path: string): void =>
     shell.showPage(withBase(base?.value, path));
-  const newPage = useNewPage({ session, shell, view, saved, strings });
+  const newPage = useNewPage({
+    session,
+    shell,
+    view,
+    saved,
+    strings,
+    entries: schemaEntries,
+    base: base?.value,
+    requests: newPages,
+  });
   /** The address above the preview: the new page's while a line stands for it, else that of the page on screen. */
   const shownPath =
     newPage.address === undefined
       ? sitePath
       : withoutBase(base?.value, newPage.address);
-  const pageKinds = useMemo(
-    () => pageKindsOf([...(schemaEntries?.values() ?? [])]),
-    [schemaEntries],
-  );
   // Saving a new document later is no open: it moves nothing.
   if (!saved && openNow !== undefined && moving.current?.at === openNow.opened)
     moving.current = undefined;
@@ -1137,6 +1145,9 @@ export function App({
     // Writes made for the open document before this discard, such as an upload in flight, are dropped.
     session.discarded?.(key);
     const dropped = drafts?.discard(key);
+    // A new document goes with its draft, and so does its page.
+    if (dropped?.base.revision === null)
+      shell.documentGone(key, pagePathOfKey(permalinkMap, key));
     // The draft can come back for a few seconds.
     if (undoable && dropped !== undefined) undo?.offer(dropped);
     restoration?.discard(key);
@@ -1354,7 +1365,7 @@ export function App({
                 disabled={view.frameText !== undefined}
                 strings={strings}
                 actions={
-                  contentTree === undefined || pageKinds.length === 0
+                  contentTree === undefined || newPage.kinds.length === 0
                     ? undefined
                     : [
                         {
@@ -1363,7 +1374,7 @@ export function App({
                           panel: (close) => (
                             <NewPageForm
                               strings={strings}
-                              kinds={pageKinds}
+                              kinds={newPage.kinds}
                               base={base?.value}
                               isTaken={(address) =>
                                 isKnownAddress(address, {

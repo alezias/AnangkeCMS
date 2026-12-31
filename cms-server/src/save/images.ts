@@ -157,10 +157,13 @@ export function holdingFileOf(
   if (change.baseRevision !== null) return undefined;
   const collection = collectionOf(change.document);
   if (collection === undefined) return undefined;
-  return holdingFileOfCreate(
-    collection,
-    change.document.slice(collection.length + 1),
-    { collections: ctx.bundle.collections, config: ctx.config },
+  return (
+    ctx.former.get(change.document)?.file ??
+    holdingFileOfCreate(
+      collection,
+      change.document.slice(collection.length + 1),
+      { collections: ctx.bundle.collections, config: ctx.config },
+    )
   );
 }
 

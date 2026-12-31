@@ -3,7 +3,11 @@
 // next one is complete, so a publish does not empty it. Nothing here is logged: a book is made of the site's addresses.
 import { z } from 'zod';
 
-const ownSchema = z.object({ document: z.string() });
+// `rule`: how the node found the document. `pages`: the settings file only says it names that document for the address.
+const ownSchema = z.object({
+  document: z.string(),
+  rule: z.string().optional(),
+});
 
 const sampleSchema = z.object({
   path: z.string(),

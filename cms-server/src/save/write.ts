@@ -20,7 +20,8 @@ import { needsRebuild } from './rebuild.ts';
 export async function writeChanges(
   ctx: SaveContext,
 ): Promise<SaveStop | undefined> {
-  ctx.rebuild = needsRebuild(ctx.changes, ctx.documents, ctx.stored);
+  ctx.rebuild =
+    needsRebuild(ctx.changes, ctx.documents, ctx.stored) || remadeUnbuilt(ctx);
   // The copied images and the text files, each path once. commitSave stages them and restore puts them back.
   const paths = [
     ...new Set([
@@ -157,6 +158,23 @@ async function readIfExists(file: string): Promise<Buffer | undefined> {
   }
 }
 
+// Whether the save makes something again at the key of a removed document that the bundle no longer holds. With the
+// published text nothing is left to publish, so no other build may come, and until one does it is listed nowhere.
+function remadeUnbuilt({
+  changes,
+  documents,
+  former,
+  bundle,
+}: SaveContext): boolean {
+  return changes.some(
+    ({ document, deleted }) =>
+      !deleted &&
+      !documents.has(document) &&
+      former.has(document) &&
+      !bundle.documents.has(document),
+  );
+}
+
 // Writes one planned file, or removes it. A new file's folder is made first.
 async function applyOp(ctx: SaveContext, op: FileOp): Promise<void> {
   const target = join(ctx.siteFolder, op.path);
@@ -170,7 +188,8 @@ async function applyOp(ctx: SaveContext, op: FileOp): Promise<void> {
 
 /**
  * The revision of each created and updated document, read from the working copy after the commit. An update is read
- * from its document; a create is in the changeset, which holds the documents that cms/work adds to the merge base.
+ * from its document, and so is a create that went back to the file of a removed one: with the published text it is no
+ * change, so no record. Any other create is in the changeset, which holds the documents cms/work adds to the merge base.
  */
 async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
   const reads: FileReads = new Map();
@@ -178,7 +197,8 @@ async function revisionsAfter(ctx: SaveContext): Promise<Map<string, string>> {
   const revisions = new Map<string, string>();
   for (const change of ctx.changes) {
     if (change.deleted) continue;
-    const known = ctx.documents.get(change.document);
+    const known =
+      ctx.documents.get(change.document) ?? ctx.former.get(change.document);
     let revision: string | null | undefined;
     if (known === undefined) {
       created ??= await createdRecordsOf(ctx);

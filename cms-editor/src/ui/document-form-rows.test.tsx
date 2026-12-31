@@ -220,9 +220,9 @@ describe('a list of items with fields', () => {
     expect(rows).toHaveLength(3);
     expect(rows.map(titleOf)).toStrictEqual([
       'First card',
-      // A row with no text in any field shows its place, and the first text of a row may be in a field that is not the title.
+      // A row with no text in any field shows its place, and a title wins over a text that comes before it.
       'Item 2',
-      'only a note',
+      'Third card',
     ]);
     for (const row of rows) {
       expect(toggleOf(row).getAttribute('aria-expanded')).toBe('false');
@@ -565,7 +565,7 @@ describe('the title of a row', () => {
     });
     expect(rowsOf(list).map(titleOf)).toStrictEqual([
       'First card',
-      'only a note',
+      'Third card',
       'Item 3',
     ]);
   });

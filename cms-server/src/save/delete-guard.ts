@@ -84,6 +84,8 @@ export function createDeleteGuard({
       siteFolder,
       reads: new Map(),
       documents,
+      // A removed document made again is among the created records.
+      former: new Map(),
       config,
       log,
     });

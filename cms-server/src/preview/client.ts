@@ -1,6 +1,8 @@
 // cms-server's client of the preview node: the check of a save's values
-// (POST /__preview/validate), the warm-up (POST /__preview/warm) and the address book (GET /__preview/addresses), over 127.0.0.1 with the internal bearer.
+// (POST /__preview/validate), the warm-up (POST /__preview/warm), the address book (GET /__preview/addresses) and the
+// addresses of drafts (POST /__preview/addresses), over 127.0.0.1 with the internal bearer.
 // The node state and the status snapshot are injected readers, and fetch is injected too; the defaults are the real ones.
+import type { MediaInfo } from 'preview-protocol';
 import { z } from 'zod';
 import type { PreviewClient } from '../save/context.ts';
 import { type AddressBook, addressBookSchema } from './address-book.ts';
@@ -46,7 +48,17 @@ interface PreviewNodeClient extends PreviewClient {
   warm(limitMs?: number): Promise<void>;
   /** The node's address book as it is now, building or not. */
   addresses(): Promise<AddressBook>;
+  /** The addresses at which the site shows these drafts as a page's own document, or the errors that keep it from reading
+   *  them. */
+  shownAt(
+    documents: Record<string, unknown>,
+    media: Record<string, MediaInfo>,
+  ): Promise<ShownAt>;
 }
+
+type ShownAt =
+  | { readonly addresses: z.infer<typeof shownBodySchema>['addresses'] }
+  | { readonly errors: z.infer<typeof invalidBodySchema>['errors'] };
 
 /** The options of the client. Every outside call is a field, and the real one is the default. */
 interface PreviewClientOptions {
@@ -79,6 +91,13 @@ const validBodySchema = z.object({ valid: z.literal(true) });
 /** The 422 answer of POST /__preview/validate: the errors of the values. An empty list is no answer, so a save cannot pass on it. */
 const invalidBodySchema = z.object({
   errors: z.array(fieldErrorSchema).min(1),
+});
+
+/** The 200 answer of POST /__preview/addresses. Each path is with the site's base. */
+const shownBodySchema = z.object({
+  addresses: z.array(
+    z.object({ path: z.string(), own: z.object({ document: z.string() }) }),
+  ),
 });
 
 /**
@@ -194,6 +213,22 @@ export function createPreviewClient(
           response.status,
         );
       return bodyOf(response, addressBookSchema, ADDRESSES_UNAVAILABLE_TEXT);
+    },
+    async shownAt(documents, media) {
+      const response = await callNode(
+        '/__preview/addresses',
+        JSON.stringify({ documents, media }),
+        VALIDATE_TIMEOUT_MS,
+        ADDRESSES_UNAVAILABLE_TEXT,
+      );
+      if (response.status === 200)
+        return bodyOf(response, shownBodySchema, ADDRESSES_UNAVAILABLE_TEXT);
+      if (response.status === 422)
+        return bodyOf(response, invalidBodySchema, ADDRESSES_UNAVAILABLE_TEXT);
+      throw new PreviewUnavailableError(
+        ADDRESSES_UNAVAILABLE_TEXT,
+        response.status,
+      );
     },
   };
 }

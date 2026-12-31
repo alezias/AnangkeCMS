@@ -661,6 +661,26 @@ describe('openRepo: bytes, merge base and trailers', () => {
   });
 });
 
+describe('openRepo: committedFiles', () => {
+  it.each([
+    ['.', ['README.md', 'notes/a.md', 'notes/b.md', 'notes/c.md']],
+    ['site', ['../README.md', 'notes/a.md', 'notes/b.md', 'notes/c.md']],
+  ])(
+    'with the site at %s, lists the files of cms/work from the site folder, not the files of the disk',
+    async (siteDir, expected) => {
+      const fixture = await fixtureIn(await newRoot(), siteDir);
+      const repo = repoOf(fixture);
+      await edit(fixture, 'notes/c.md', 'gamma\n');
+      await save(repo, ['notes/c.md'], 'save');
+      await edit(fixture, 'notes/d.md', 'not committed\n');
+      await rm(join(fixture.state.siteFolder, 'notes/a.md'));
+      const files = [...(await repo.committedFiles())];
+      for (const file of expected) expect(files).toContain(file);
+      expect(files).not.toContain('notes/d.md');
+    },
+  );
+});
+
 describe('parseOverwrote', () => {
   it('splits each value at its last space, so a key may hold spaces', () => {
     expect(parseOverwrote('pages/My Post 1234abcd\n')).toEqual(

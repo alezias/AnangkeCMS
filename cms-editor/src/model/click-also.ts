@@ -11,7 +11,12 @@ import { sameFieldPath } from './field-map.ts';
 import { isAddress } from './field-text-match.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
-import { blockTagOf, rowTitleOf } from './row-title.ts';
+import {
+  blockTagOf,
+  positionNameOf,
+  rowCountOf,
+  rowTitleOf,
+} from './row-title.ts';
 
 /** A field a click leads to. */
 export interface ClickTarget {
@@ -91,9 +96,14 @@ function walk(
     if (typeof segment === 'number') {
       const item: FieldNode | undefined =
         node?.kind === 'list' ? node.item : undefined;
+      const count = rowCountOf(value);
       value = getPath(value, [segment]);
       const title = item === undefined ? '' : rowTitleOf(item, value);
-      trail.push(title === '' ? labels.item(segment + 1) : title);
+      const unnamed =
+        item === undefined
+          ? labels.item(segment + 1)
+          : positionNameOf(item, segment + 1, count, labels.item);
+      trail.push(title === '' ? unnamed : title);
       node = item;
       holder = undefined;
       fields = item === undefined ? [] : fieldsOf(item, value);

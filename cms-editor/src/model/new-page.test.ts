@@ -21,6 +21,30 @@ const entry = (name: string, more: Partial<Entry> = {}): Entry => ({
 });
 
 describe('pageKindsOf', () => {
+  it('offers a collection with no permalink whose entries have pages, and no other', () => {
+    expect(
+      pageKindsOf(
+        [
+          entry('people', { permalink: undefined }),
+          entry('notes', { permalink: undefined }),
+          entry('crew', { permalink: undefined, fixed: true }),
+          entry('walks'),
+        ],
+        new Set(['people', 'crew']),
+      ).map(({ collection, permalink }) => [collection, permalink]),
+    ).toEqual([
+      ['people', undefined],
+      ['walks', '/walks/{id}'],
+    ]);
+  });
+
+  it('gives no address before the page exists for a kind with no permalink', () => {
+    const kind = { collection: 'people', name: 'People', types: [] };
+    expect(
+      newPageAddress({ ...kind, permalink: undefined }, 'ana', '/club'),
+    ).toBeUndefined();
+  });
+
   it('offers a collection that takes new documents and has a permalink, named by its singular', () => {
     expect(
       pageKindsOf([entry('walks', { singular: 'Walk' }), entry('notices')]),

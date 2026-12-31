@@ -259,6 +259,8 @@ export interface Repo {
    * document whose mark names no fields is left out. Read without the lock.
    */
   askedSince(): Promise<OpenFields>;
+  /** The files in the commit of `cms/work`, relative to the site folder (`../` for one outside it). Read without the lock. */
+  committedFiles(): Promise<ReadonlySet<string>>;
   /**
    * A changeset reader whose reads all see the origin tip that is current when this is called. A locked save
    * takes it under the lock, so its changeset cannot mix two tips.
@@ -452,6 +454,17 @@ export function openRepo({
     }
   }
 
+  // The whole tree, not only the site folder: a document's file can be beside it.
+  async function committedFiles(): Promise<ReadonlySet<string>> {
+    const output = await git(['ls-tree', '-r', '-z', '--name-only', WORK]);
+    return new Set(
+      output
+        .split('\0')
+        .filter((path) => path !== '')
+        .map((path) => posix.relative(scope, path)),
+    );
+  }
+
   // A changeset reader that reads origin's tip once, now, so its reads cannot mix two tips. A locked save calls it under the lock.
   async function changesetReader(): Promise<ChangesetRepo> {
     const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
@@ -460,6 +473,7 @@ export function openRepo({
       mergeBase: () => mergeBase(upstream),
       showAtBytes,
       overwrittenSince: () => overwrittenSince(upstream),
+      committedFiles,
     };
   }
 
@@ -491,6 +505,7 @@ export function openRepo({
         mergeBase: () => mergeBase(upstream),
         showAtBytes,
         overwrittenSince: () => overwrittenSince(upstream),
+        committedFiles,
       },
       siteFolder: state.siteFolder,
     });
@@ -877,6 +892,7 @@ export function openRepo({
     revParse,
     overwrittenSince: () => overwrittenSince(),
     askedSince: () => askedSince(),
+    committedFiles,
     changesetReader,
   };
 }
