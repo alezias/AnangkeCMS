@@ -242,6 +242,11 @@ async function rigOf(seed: Record<string, string> = {}) {
       });
       return documents;
     },
+    /** The documents of GET /api/changes. */
+    async changes() {
+      const res = await app.request('/api/changes');
+      return (await res.json()).documents;
+    },
     head: async () => (await git(repoDir, ['rev-parse', 'HEAD'])).trim(),
     text: (file: string) => readFile(join(siteFolder, file), 'utf8'),
     async row(key: string) {
@@ -353,7 +358,9 @@ describe('a document made again at the key of a removed one', () => {
     'saves a published $what again (same text: $same, a build after the delete: $between)',
     async ({ key, built, data, other, same, between }) => {
       const rig = await rigOf();
-      const published = await rig.save(key, null, { data });
+      const first = await rig.change(key, null, { data });
+      expect(first).toMatchObject({ rebuild: false });
+      const published: string = first.revisions[key];
       await rig.publish();
       const held = {
         key,
@@ -365,7 +372,12 @@ describe('a document made again at the key of a removed one', () => {
       await rig.save(key, published, { deleted: true });
       if (between) await rig.rebuild();
 
-      const again = await rig.save(key, null, { data: same ? data : other });
+      const answer = await rig.change(key, null, {
+        data: same ? data : other,
+      });
+      // Only a bundle that lacks the key needs a build: with the published text nothing is left to publish.
+      expect(answer).toMatchObject({ rebuild: between });
+      const again: string = answer.revisions[key];
       expect(again === published).toBe(same);
       // With the published text nothing differs, so a build that lacks the key lists it again only with the next one.
       if (same && between) await rig.rebuild(held);
@@ -375,6 +387,32 @@ describe('a document made again at the key of a removed one', () => {
       });
     },
   );
+
+  it('is one modified document in the changes, and Undo brings the published text back', async () => {
+    const rig = await rigOf();
+    const { key, built, data, other } = PAGE;
+    const published = await rig.save(key, null, { data });
+    await rig.publish();
+    const text = await rig.text(built.file);
+    await rig.rebuild({
+      key,
+      ...built,
+      buildTime: false,
+      revision: published,
+    });
+    await rig.save(key, published, { deleted: true });
+    const again = await rig.save(key, null, { data: other });
+
+    const changed = (await rig.changes()).filter(
+      (document: { key: string }) => document.key === key,
+    );
+    expect(changed).toMatchObject([{ status: 'modified', revision: again }]);
+    expect((await rig.row(key)).revision).toBe(again);
+
+    await rig.undo(key, again);
+    expect(await rig.text(built.file)).toBe(text);
+    expect(await rig.changes()).toEqual([]);
+  });
 
   it.each([true, false])(
     'goes back to the .mdx file the page had, where a new page is .md (a build after the delete: %s)',

@@ -1,6 +1,8 @@
 // The rebuild flag of a save. A save asks for a rebuild when the value
 // at a build-time field of a document changed (canonical JSON, so key order does not count), or when a document that
-// has build-time fields is deleted. A create never asks the save for a rebuild: its record has `buildTime: false`. The build check reads the configured fields of a created document itself.
+// has build-time fields is deleted. By this rule a create never asks for a rebuild: its record has `buildTime: false`. The build
+// check reads the configured fields of a created document itself. The write stage (write.ts) asks for a build on its own
+// when something is made again at the key of a removed document that the bundle no longer holds.
 import { buildTimePathChanged } from 'cms-contract';
 import { canonicalEntryText } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';

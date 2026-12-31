@@ -20,7 +20,8 @@ import { needsRebuild } from './rebuild.ts';
 export async function writeChanges(
   ctx: SaveContext,
 ): Promise<SaveStop | undefined> {
-  ctx.rebuild = needsRebuild(ctx.changes, ctx.documents, ctx.stored);
+  ctx.rebuild =
+    needsRebuild(ctx.changes, ctx.documents, ctx.stored) || remadeUnbuilt(ctx);
   // The copied images and the text files, each path once. commitSave stages them and restore puts them back.
   const paths = [
     ...new Set([
@@ -155,6 +156,23 @@ async function readIfExists(file: string): Promise<Buffer | undefined> {
     if (errorCode(error) === 'ENOENT') return undefined;
     throw error;
   }
+}
+
+// Whether the save makes something again at the key of a removed document that the bundle no longer holds. With the
+// published text nothing is left to publish, so no other build may come, and until one does it is listed nowhere.
+function remadeUnbuilt({
+  changes,
+  documents,
+  former,
+  bundle,
+}: SaveContext): boolean {
+  return changes.some(
+    ({ document, deleted }) =>
+      !deleted &&
+      !documents.has(document) &&
+      former.has(document) &&
+      !bundle.documents.has(document),
+  );
 }
 
 // Writes one planned file, or removes it. A new file's folder is made first.

@@ -1614,6 +1614,40 @@ describe('planWrite: a create at the key of a removed document', () => {
   });
 
   it.each([
+    { former: 'md', usual: 'json' },
+    { former: 'json', usual: 'md' },
+  ] as const)(
+    'refuses a $former file where a new one is $usual: the value would not fit it',
+    async ({ former, usual }) => {
+      const ctx: PlanContext = {
+        ...ctxWith({
+          file: `src/content/blog/hello.${former}`,
+          format: former,
+        }),
+        collections: new Map([
+          ['blog', globLoader('**/*.{md,json}', 'src/content/blog')],
+        ]),
+        config: { collections: { blog: { newEntryFormat: usual } } },
+      };
+      await expect(planWrite([create], ctx)).rejects.toMatchObject({
+        code: 'unwritable',
+        key: 'blog/hello',
+        message: `The format "${former}" cannot be written`,
+      });
+    },
+  );
+
+  it('keeps the former format when the pattern names no usual one', async () => {
+    const ctx: PlanContext = {
+      ...ctxWith({ file: 'src/content/blog/hello.mdx' }),
+      collections: new Map([['blog', globLoader('**/*', 'src/content/blog')]]),
+    };
+    await expect(planWrite([create], ctx)).resolves.toEqual([
+      { op: 'write', path: 'src/content/blog/hello.mdx', text: 'Text\n' },
+    ]);
+  });
+
+  it.each([
     {
       what: 'a read-only document',
       former: { file: 'src/content/blog/hello.mdx', editable: false as const },

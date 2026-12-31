@@ -456,6 +456,8 @@ function createdFileOf(
   readonly format: DocumentRecord['format'];
   readonly codec: NonNullable<ReturnType<typeof codecFor>>;
 } {
+  const ext = newFileExtension(collection, loader.pattern, ctx.config);
+  const usual = ext === undefined ? undefined : formatOfExtension(ext);
   const former = ctx.former?.get(key);
   if (former?.file !== undefined) {
     if (former.editable === false)
@@ -465,7 +467,10 @@ function createdFileOf(
         `The document "${key}" is read-only`,
       );
     const codec = codecFor(former.format);
-    if (codec === null)
+    // The value was made for a new file of the collection: Markdown keeps its fields under `data`, other formats do not.
+    const otherShape =
+      usual !== undefined && isMarkdown(usual) !== isMarkdown(former.format);
+    if (codec === null || otherShape)
       throw new WritePlanError(
         'unwritable',
         key,
@@ -480,16 +485,19 @@ function createdFileOf(
       );
     return { rel, format: former.format, codec };
   }
-  const ext = newFileExtension(collection, loader.pattern, ctx.config);
-  const format = ext === undefined ? undefined : formatOfExtension(ext);
-  const codec = format === undefined ? null : codecFor(format);
-  if (ext === undefined || format === undefined || codec === null)
+  const codec = usual === undefined ? null : codecFor(usual);
+  if (ext === undefined || usual === undefined || codec === null)
     throw new WritePlanError(
       'unwritable',
       key,
       `No format the CMS can write for the collection "${collection}"`,
     );
-  return { rel: `${id}.${ext}`, format, codec };
+  return { rel: `${id}.${ext}`, format: usual, codec };
+}
+
+/** True for the formats whose value is `{ data, body }`. */
+function isMarkdown(format: DocumentRecord['format']): boolean {
+  return format === 'md' || format === 'mdx';
 }
 
 /** The extension a new file of a glob collection gets: the configured `newEntryFormat`, else the pattern's first. */
