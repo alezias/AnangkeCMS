@@ -9,7 +9,7 @@ It is built around four goals:
 - **Astro's own strengths.** Your content schemas make the forms, your components draw the preview, and the CMS adds nothing to your published site.
 - **Somewhat lightweight.** No database, and an editor of less than 175 KB compressed.
 
-> **Early release.** The latest release is `v0.1.0`, the first MVP. It runs, and it has [known limits](#known-limits). The `main` branch can be ahead of it.
+> **Early release.** The latest release is `v0.1.1`, an early release. It runs, and it has [known limits](#known-limits). The `main` branch can be ahead of it.
 
 ![The AnangkeCMS editor: the form of the homepage on the left, with an edited title, and the page showing that title on the right](.github/assets/editor.png)
 
@@ -26,7 +26,7 @@ Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in gi
 
 You need **Node 26**, **git 2.29** or newer, a Chromium-based browser (Chrome, Edge or Brave) and ports 4400 and 4401 free.
 
-Check out `main`: this README describes it, and a release tag such as `v0.1.0` is a copy of `main` from the time of that release.
+Check out `main`: this README describes it, and a release tag such as `v0.1.1` is a copy of `main` from the time of that release.
 
 ```sh
 git clone https://github.com/alezias/AnangkeCMS.git
@@ -72,7 +72,7 @@ You can run the CMS on a site you already build with Astro. Not every site works
 - The editor is in English and Spanish; text that comes from the server (build errors, schema messages) stays in English.
 - Developed on Windows 11. The [compatibility table](#compatibility) says what CI covers on each system.
 
-More limits are in the [notes for v0.1.0](docs/releases/v0.1.0.md#known-limitations). What comes next, and how it covers them, is in the [roadmap](docs/roadmap.md).
+More limits are in the [notes for v0.1.1](docs/releases/v0.1.1.md#known-limitations). What comes next, and how it covers them, is in the [roadmap](docs/roadmap.md).
 
 ## How it is built
 
