@@ -17,6 +17,7 @@ import {
   type HostedDeployment,
   PREVIEW_NODE_PORT,
   readDeployment,
+  signInProblem,
   unreportedError,
 } from './config/deployment.ts';
 import { describeError } from './config/describe-error.ts';
@@ -57,6 +58,11 @@ import { missingPackages } from './preview/missing-packages.ts';
 import { createModePoll } from './preview/mode-poll.ts';
 import { createWarmUp } from './preview/preview-url.ts';
 import { createRenderModeTracker } from './preview/render-mode.ts';
+import {
+  openSiteUser,
+  type SiteUser,
+  type SiteUserFound,
+} from './preview/site-user.ts';
 import {
   createStateStore,
   readState,
@@ -108,6 +114,8 @@ export interface RunDeps {
   checkDataDir: CheckDataDir;
   /** Takes the lock of a data folder, for hosted mode. */
   lockServer: (folder: string) => Promise<ServerLock>;
+  /** The second user of the container image, for hosted mode. */
+  openSiteUser: (env: Env) => SiteUserFound;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
@@ -135,6 +143,7 @@ export const realDeps: RunDeps = {
   loadConfig,
   checkDataDir: (path) => checkDataDir(path),
   lockServer,
+  openSiteUser: (env) => openSiteUser(env),
   loadSecrets,
   ensureRepo,
   openEditorDist: () => openEditorDist(),
@@ -150,6 +159,8 @@ export const realDeps: RunDeps = {
   logger,
 };
 
+const ONE_USER =
+  "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container has no usable second user, or not the rights to switch to it";
 const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const DEFAULT_CONFIG = 'cms.config.ts';
 const NO_SIGN_IN =
@@ -223,6 +234,11 @@ async function loadHosted(
   const refused = deployment.problems.some(
     ({ variable }) => variable === 'SITE_REPO',
   );
+  const signIn =
+    refused || config === undefined
+      ? undefined
+      : signInProblem(config.remote, Boolean(env.GIT_TOKEN));
+  if (signIn !== undefined) lines.push(`remote ${signIn}`);
   const git = readGitCredential(env, refused ? undefined : config?.remote);
   lines.push(...git.problems.map((problem) => problem.message));
   const { port, dataDir } = deployment;
@@ -303,6 +319,9 @@ async function start(
   // Before anything in the folder is read or written. The stop does not free it, since a request handler can still
   // be writing then: the end of the process does.
   const lock = hosted && (await takeLock(siteDir));
+  // Its files are closed to the site's code before any of that code runs.
+  const siteUser = hosted && openedSiteUser(deps, env);
+  if (hosted !== undefined) await siteUser?.closeState(hosted.dataDir, siteDir);
   const secrets = await deps.loadSecrets(siteDir, env);
   // With a credential, the clone, every fetch and every push go through it.
   const credential = hosted?.credential;
@@ -342,6 +361,7 @@ async function start(
     site: config.site,
     editorOrigin: config.origins.cms,
     secrets,
+    siteUser,
     siteConfig: resolve(configDir, config.previewSiteConfig),
     siteFolder: repo.siteFolder,
     reloadPaths,
@@ -409,6 +429,7 @@ async function start(
       site: config.site,
       siteFolder: repo.siteFolder,
       hosted: hosted !== undefined,
+      siteUser,
       stateFile: join(siteDir, 'state.json'),
     });
     // The served bundle is the one the state names, so a swap or a rollback changes what the source answers.
@@ -426,6 +447,8 @@ async function start(
       keptBundles: () =>
         new Set([...store.keptBundles(), ...(lifecycle?.pendingSwaps() ?? [])]),
       log: deps.logger,
+      siteUser,
+      nodePid: () => supervisor.pid(),
       // A hosted install gets packages with a deploy, so a failed build says which ones it lacks.
       ...(hosted === undefined ? {} : { missingPackages }),
     });
@@ -437,6 +460,7 @@ async function start(
       state: store,
       status,
       bundlesDir,
+      deleteFolder: siteUser?.deleteFolder,
       log: deps.logger,
     });
   }
@@ -743,6 +767,13 @@ function closeServer(server: Server): Promise<void> {
   });
 }
 
+/** The user the site's code runs as, or undefined for the server's own. Says so when the image has one that it may not use. */
+function openedSiteUser(deps: RunDeps, env: Env): SiteUser | undefined {
+  const { user, refused } = deps.openSiteUser(env);
+  if (refused) deps.logger.warn(ONE_USER);
+  return user;
+}
+
 /** The builder's start-up: the leftover sweep and the astro check, then the state file. The sweep runs first, so a bundle folder with no bundle.json is gone before the state names it. Returns the state store, read from the file. */
 async function prepareBuilder(
   deps: RunDeps,
@@ -752,6 +783,7 @@ async function prepareBuilder(
     readonly site: string;
     readonly siteFolder: string;
     readonly hosted: boolean;
+    readonly siteUser: SiteUser | undefined;
     readonly stateFile: string;
   },
 ): Promise<StateStore> {
@@ -760,6 +792,7 @@ async function prepareBuilder(
     cmsDir: start.cmsDir,
     site: start.site,
     log: deps.logger,
+    ...(start.siteUser && { deleteFolder: start.siteUser.deleteFolder }),
   });
   deps.checkAstroResolves(start.siteFolder, start.hosted);
   const initial = await readState(start.stateFile, deps.logger);

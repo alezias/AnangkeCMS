@@ -126,11 +126,14 @@ function overridesOf(value: Value, report: Report): ConfigOverrides {
   }
   const remote = value('SITE_REPO');
   if (remote !== undefined) {
+    const signIn = signInProblem(remote, value('GIT_TOKEN') !== undefined);
     // `docker --env-file` keeps the quotes of a value, and git would take them as part of the address.
     if (remote !== remote.trim() || /["']/.test(remote))
       report('SITE_REPO', 'must have no quotes and no space around it');
-    else if (isRemote(remote)) overrides.remote = remote;
-    else report('SITE_REPO', 'is not a remote URL that git can use');
+    else if (!isRemote(remote))
+      report('SITE_REPO', 'is not a remote URL that git can use');
+    else if (signIn !== undefined) report('SITE_REPO', signIn);
+    else overrides.remote = remote;
   }
   const branch = value('SITE_BRANCH');
   if (branch !== undefined) {
@@ -215,6 +218,38 @@ function passes(assertion: () => void): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+// How the tokens of GitHub and GitLab start.
+const TOKEN_START = /^(?:gh[opusr]_|github_pat_|glpat-)/;
+
+/**
+ * What is wrong with the sign-in in the address of a remote, or undefined. The clone's config keeps the address, and
+ * the site's code can read it, so it must hold no secret. A user name over http(s) can be a token. It passes beside
+ * GIT_TOKEN, which is sent with it, unless it looks like a token itself. The text never holds the name.
+ */
+export function signInProblem(
+  remote: string,
+  hasToken: boolean,
+): string | undefined {
+  const url = URL.canParse(remote) ? new URL(remote) : undefined;
+  // An empty password counts: the name before it can be a token.
+  if (/^[^:/@]+:\/\/[^/@:]*:[^/]*@/.test(remote) || url?.password)
+    return 'must have no password in its address: set GIT_TOKEN instead';
+  if (!url?.username || !/^https?:$/.test(url.protocol)) return undefined;
+  if (TOKEN_START.test(decoded(url.username)))
+    return 'must have no token in its address: set GIT_TOKEN instead';
+  return hasToken
+    ? undefined
+    : 'must have no user name in its address when GIT_TOKEN is not set: a user name can be a token, so set GIT_TOKEN instead';
+}
+
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
   }
 }
 

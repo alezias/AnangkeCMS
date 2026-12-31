@@ -2,9 +2,10 @@
 // built, so code that imports a newer one fails to build until the install is deployed again. The build's
 // error names one import, and this names every package that is behind.
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { readInside } from '../fs/read-inside.ts';
 
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 const TABLES = ['dependencies', 'devDependencies'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,16 +26,25 @@ function isInstalled(folder: string, name: string): boolean {
 }
 
 /**
- * The names in the `dependencies` and `devDependencies` of `siteFolder`'s package.json that no node_modules
- * folder at or above it holds. Empty when the file is missing or cannot be read as JSON: the build's own error
- * says what is wrong then.
+ * The names in the `dependencies` and `devDependencies` of the package.json of `siteDir`, a folder in `worktree`, that
+ * no node_modules folder at or above it holds. The build that failed could write there, so no link is followed. Empty
+ * when the file is missing or cannot be read as JSON: the build's own error says what is wrong then.
  */
-export async function missingPackages(siteFolder: string): Promise<string[]> {
-  const folder = path.resolve(siteFolder);
+export async function missingPackages(
+  worktree: string,
+  siteDir: string,
+): Promise<string[]> {
+  const folder = path.resolve(worktree, siteDir);
   let manifest: unknown;
   try {
     manifest = JSON.parse(
-      await readFile(path.join(folder, 'package.json'), 'utf8'),
+      (
+        await readInside(
+          worktree,
+          path.join(siteDir, 'package.json'),
+          MAX_MANIFEST_BYTES,
+        )
+      ).toString('utf8'),
     );
   } catch {
     return [];

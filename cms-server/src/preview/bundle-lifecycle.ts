@@ -27,6 +27,7 @@ import {
 } from './build-runner.ts';
 import { removeBundle } from './bundles.ts';
 import { codeHashOf } from './code-hash.ts';
+import type { DeleteFolder } from './site-user.ts';
 import type { BundleEntry, StateStore } from './state.ts';
 import type { Status } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
@@ -96,6 +97,8 @@ export interface LifecycleOptions {
   readonly status: Status;
   /** `.cms/<site>/bundles`: each bundle is a folder under it, named by its bundleId. */
   readonly bundlesDir: string;
+  /** Deletes the folders of a candidate. Default: as the server's user. */
+  readonly deleteFolder?: DeleteFolder | undefined;
   readonly log: Logger;
   /** Reads the bundle.json of a manifest folder. Default: the directory source's `current`. */
   readonly readBundle?:
@@ -170,6 +173,7 @@ export function createBundleLifecycle(
     status,
     bundlesDir,
     log,
+    deleteFolder,
     readBundle = (manifestDir) => directoryBundleSource(manifestDir).current(),
     readFiles = readFilesOf,
     newBundleId,
@@ -736,7 +740,7 @@ export function createBundleLifecycle(
 
   /** Removes the folder of a candidate that is not adopted. A failure is logged: the publish that calls this has its answer. */
   async function discard(candidate: Candidate): Promise<void> {
-    await removeBundle(bundlesDir, candidate.bundleId).catch(
+    await removeBundle(bundlesDir, candidate.bundleId, deleteFolder).catch(
       (error: unknown) => {
         log.warn('Could not remove the candidate bundle', {
           bundleId: candidate.bundleId,

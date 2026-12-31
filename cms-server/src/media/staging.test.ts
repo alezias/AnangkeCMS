@@ -40,6 +40,14 @@ describe('stageImage', () => {
     ).toBe('abc');
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'keeps the folder to its own user',
+    async () => {
+      await stageImage(stagingDir, Buffer.from('abc'), 'png');
+      expect(fs.statSync(stagingDir).mode & 0o777).toBe(0o700);
+    },
+  );
+
   it('stores the same image once, under the same name', async () => {
     await stageImage(stagingDir, Buffer.from('abc'), 'jpg');
     await stageImage(stagingDir, Buffer.from('abc'), 'jpg');

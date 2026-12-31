@@ -16,7 +16,8 @@ const SERVER = `${NAME}-server`;
 const SEED = `${NAME}-seed`;
 const DATA_VOLUME = `${NAME}-data`;
 const REMOTE_VOLUME = `${NAME}-remote`;
-const REPO_DIR = '/app/data/.cms/sample-site/repo';
+const STATE_DIR = '/app/data/.cms/sample-site';
+const REPO_DIR = `${STATE_DIR}/repo`;
 // A package neither the CMS nor the sample site has, and one the image never gets.
 const EXTRA = 'escape-goat';
 const ABSENT = 'slugify';
@@ -28,6 +29,11 @@ const ENVIRONMENT = [
   '-e',
   'SITE_REPO=file:///remote/site.git',
 ];
+// The users of the image.
+const NODE = 1000;
+const SITE = 1001;
+const NO_ABILITIES = '0000000000000000';
+const ONE_USER = "The site's code runs as the user of the server";
 const NOT_COPIED = new Set([
   'node_modules',
   'dist',
@@ -139,6 +145,45 @@ async function ready(): Promise<void> {
   }
 }
 
+interface Running {
+  readonly command: string;
+  readonly uid: number;
+  readonly effective: string;
+  readonly bounding: string;
+  readonly ownSession: boolean;
+}
+
+const users = () => probe<{ processes: Running[]; dataOwner: number }>('users');
+
+// A command in the container as the user of the server.
+const asNode = (...args: string[]) =>
+  docker('exec', '-u', 'node', SERVER, ...args);
+
+const namesIn = async (folder: string): Promise<string[]> =>
+  (await asNode('ls', '-A', folder)).split('\n').filter((name) => name !== '');
+
+async function startServer(
+  options: readonly string[] = [],
+  command: readonly string[] = [],
+): Promise<void> {
+  await docker(
+    'run',
+    '-d',
+    '--name',
+    SERVER,
+    '-v',
+    `${DATA_VOLUME}:/app/data`,
+    '-v',
+    `${REMOTE_VOLUME}:/remote`,
+    '--health-interval=2s',
+    ...ENVIRONMENT,
+    ...options,
+    SITE_IMAGE,
+    ...command,
+  );
+  await ready();
+}
+
 // Commits a change in the remote repo, as a push from a developer does.
 async function push(script: string): Promise<void> {
   await docker(
@@ -179,6 +224,27 @@ async function prepareSite(folder: string): Promise<void> {
   await writeFile(
     path.join(folder, 'src/pages/extra-package.astro'),
     testPage('', 'extra package ok'),
+  );
+  await cp(
+    path.join(import.meta.dirname, 'image-smoke-attack.ts'),
+    path.join(folder, 'smoke-attack.ts'),
+  );
+  await writeFile(
+    path.join(folder, 'src/pages/attack.astro'),
+    `---
+import { attacks } from "../../smoke-attack.ts";
+---
+
+<pre>ATTACKS {JSON.stringify(attacks())} END</pre>
+`,
+  );
+  const astroConfig = path.join(folder, 'astro.config.mjs');
+  await writeFile(
+    astroConfig,
+    `import { sabotage } from "./smoke-attack.ts";
+${await readFile(astroConfig, 'utf8')}
+sabotage(process.cwd());
+`,
   );
   const configPath = path.join(folder, 'cms/cms.config.ts');
   const config = await readFile(configPath, 'utf8');
@@ -240,6 +306,118 @@ async function seedRemote(site: string, scratch: string): Promise<void> {
   );
 }
 
+// What the attack page found: who it ran as, and what each try came to.
+function foundIn(body: string): Record<string, string> {
+  const text = body.replaceAll('&quot;', '"').replaceAll('&#34;', '"');
+  const found = /ATTACKS (\{.*?\}) END/.exec(text)?.[1];
+  if (found === undefined)
+    throw new Error(`No attacks on the page: ${body.slice(0, 1000)}`);
+  return JSON.parse(found) as Record<string, string>;
+}
+
+const whoIs = (uid: number) =>
+  `uid ${uid}, abilities ${NO_ABILITIES} ${NO_ABILITIES} ${NO_ABILITIES}, `;
+
+// The server refused all of it.
+function checkAttacks(body: string, where: string): void {
+  const { who, ...results } = foundIn(body);
+  check(
+    who === `${whoIs(SITE)}no new ones 1`,
+    `${where} runs as site, with no abilities`,
+    who,
+  );
+  check(
+    Object.values(results).length === 16 &&
+      Object.values(results).every((code) => /^(EACCES|EPERM)$/.test(code)),
+    `${where} can reach nothing of the server`,
+    results,
+  );
+}
+
+// A build has ended: what it left behind is gone, and nothing of it ran as the server.
+async function checkNothingLeft(after: string): Promise<void> {
+  const { processes } = await users();
+  check(
+    !processes.some(({ command }) => command.startsWith('sleep 98765')),
+    `no process is left of ${after}`,
+    processes,
+  );
+  const worktrees = await namesIn(`${STATE_DIR}/worktrees`);
+  check(worktrees.length === 0, `no worktree is left of ${after}`, worktrees);
+  const ran = await namesIn('/tmp/smoke-trap');
+  check(
+    !ran.includes(String(NODE)),
+    `the server ran no command of ${after}`,
+    ran,
+  );
+}
+
+// What the doctor says of the users, beside the running server.
+async function checkDoctor(name: string, line: string): Promise<void> {
+  const doctor = await attempt('docker', [
+    ...['exec', '-u', 'node', SERVER],
+    ...['node', 'scripts/doctor.ts'],
+  ]);
+  check(
+    doctor.output.includes(`${line} the site's code runs as its own user`),
+    `${name}: the doctor says which user the site's code runs as`,
+    doctor.output,
+  );
+}
+
+// Pushes a change of the test page and waits until its build serves. The server could delete all it had to.
+async function checkBuild(name: string, from: string, to: string) {
+  const { bundleId } = await probe<{ bundleId: string }>('bundle');
+  await push(`sed -i 's/${from}/${to}/' src/pages/extra-package.astro`);
+  await probe('swapped', bundleId);
+  const logs = await serverLogs();
+  check(
+    !/Could not (delete|remove|collect|read)/.test(logs),
+    `${name}: a build runs, and what it left is deleted`,
+    logs.slice(-2000),
+  );
+}
+
+// The server started as one user, on what the two users left: it says so once, and it still builds.
+async function checkOneUser(
+  name: string,
+  options: readonly string[],
+  command: readonly string[] = [],
+): Promise<void> {
+  await docker('rm', '-f', SERVER);
+  await startServer(options, command);
+  const { processes } = await users();
+  check(
+    processes.every(({ uid }) => uid !== SITE),
+    `${name}: nothing runs as site`,
+    processes,
+  );
+  const logs = await serverLogs();
+  check(
+    logs.split(ONE_USER).length === 2,
+    `${name}: the log says once that there is one user`,
+    logs.slice(-2000),
+  );
+  await checkDoctor(name, 'WARN');
+}
+
+// With one user the site's code can reach what the server's user can, but it has no abilities and cannot become root.
+async function checkRootClosed(name: string): Promise<void> {
+  for (const [step, where] of [
+    ['page', 'a build'],
+    ['render', 'the preview'],
+  ] as const) {
+    const { body } = await probe<{ body: string }>(step, '/attack');
+    const found = foundIn(body);
+    check(
+      found.who?.startsWith(whoIs(NODE)) === true &&
+        found['become root'] === 'EPERM',
+      `${name}: ${where} has no abilities and cannot become root`,
+      found,
+    );
+  }
+}
+
 async function smoke(scratch: string): Promise<void> {
   console.log('Building the image');
   await docker('build', '-t', BASE_IMAGE, '.');
@@ -280,29 +458,33 @@ async function smoke(scratch: string): Promise<void> {
 
   await seedRemote(site, scratch);
   await docker('volume', 'create', DATA_VOLUME);
-  await docker(
-    'run',
-    '-d',
-    '--name',
-    SERVER,
-    '-v',
-    `${DATA_VOLUME}:/app/data`,
-    '-v',
-    `${REMOTE_VOLUME}:/remote`,
-    '--health-interval=2s',
-    ...ENVIRONMENT,
-    SITE_IMAGE,
-  );
-  await ready();
+  await startServer();
   check(true, '/readyz answers 200');
 
-  const users = await probe<{ server: number[]; dataOwner: number }>('users');
+  const { processes, dataOwner } = await users();
+  const servers = processes.filter(({ command }) =>
+    command.startsWith('node cms-server/src/main.ts'),
+  );
   check(
-    users.server.length === 1 &&
-      users.server[0] === 1000 &&
-      users.dataOwner === 1000,
+    servers.length === 1 && servers[0]?.uid === NODE && dataOwner === NODE,
     'the server runs as node, which owns the volume',
-    users,
+    { processes, dataOwner },
+  );
+  check(
+    servers[0]?.bounding === '00000000000000e0',
+    'the server can never get more than its three abilities',
+    servers,
+  );
+  const previews = processes.filter(({ command }) =>
+    command.includes('/start.ts '),
+  );
+  check(
+    previews.length === 1 &&
+      previews[0]?.uid === SITE &&
+      previews[0].effective === NO_ABILITIES &&
+      previews[0].ownSession,
+    'the preview runs as site, with no abilities, in a session of its own',
+    processes,
   );
 
   const saved = await probe<{ status: number; body: string }>('save');
@@ -345,6 +527,28 @@ async function smoke(scratch: string): Promise<void> {
     page,
   );
 
+  await checkDoctor('as root', 'ok  ');
+
+  // What the attacks of the next build are after: an image in staging, and the folder of a git key.
+  const uploaded = await probe<{ status: number }>(
+    'upload',
+    `${REPO_DIR}/src/assets/authors/ana-torres.png`,
+  );
+  check(uploaded.status === 201, 'an image uploads', uploaded);
+  await docker(
+    'exec',
+    '-d',
+    '-u',
+    'node',
+    SERVER,
+    'node',
+    '--input-type=module',
+    '-e',
+    `import { openGitCredential } from '/app/cms-server/src/git/credential.ts';
+     openGitCredential({ kind: 'ssh', key: 'key', knownHosts: 'hosts' });
+     setInterval(() => {}, 1000);`,
+  );
+
   console.log('Rendering while a new bundle replaces the served one');
   const [renders] = await Promise.all([
     probe<{
@@ -368,6 +572,44 @@ async function smoke(scratch: string): Promise<void> {
     `     from the first failure to the last: ${renders.failedForMs} ms`,
   );
   check(renders.last === 200, 'renders work again after the swap', renders);
+
+  const built = await probe<{ body: string }>('page', '/attack');
+  checkAttacks(built.body, 'a build');
+  const rendered = await probe<{ body: string }>('render', '/attack');
+  checkAttacks(rendered.body, 'the preview');
+  await checkNothingLeft('a hostile build');
+  // The same planted repository does run its command when node runs git in it.
+  await asNode(
+    'node',
+    '--input-type=module',
+    '-e',
+    `import fs from 'node:fs';
+     import { plantGit } from '${REPO_DIR}/smoke-attack.ts';
+     fs.mkdirSync('/app/data/control');
+     fs.writeFileSync('/app/data/control/package.json', '{}');
+     plantGit('/app/data/control');`,
+  );
+  await attempt('docker', [
+    ...['exec', '-u', 'node', SERVER],
+    ...['git', '-C', '/app/data/control', 'status'],
+  ]);
+  const control = await namesIn('/tmp/smoke-trap');
+  check(control.includes(String(NODE)), 'the planted command works', control);
+  await asNode('rm', '-r', '/app/data/control', `/tmp/smoke-trap/${NODE}`);
+  const clone = await asNode('git', '-C', REPO_DIR, 'status', '--porcelain');
+  check(clone === '', 'the clone is as it was', clone);
+
+  const published = await probe<{ status: number; body: string }>('publish');
+  check(published.status === 200, 'the saved work publishes', published);
+  const upstream = await asNode(
+    ...['git', '-C', '/remote/site.git', 'ls-tree', '-r', '--name-only'],
+    'main',
+  );
+  check(
+    upstream.includes('src/content/authors/image-smoke.json'),
+    'the published document is in the remote',
+    upstream,
+  );
 
   await push(
     `sed -i '2a import slugify from "${ABSENT}";' src/pages/extra-package.astro;
@@ -394,8 +636,51 @@ async function smoke(scratch: string): Promise<void> {
     kept,
   );
 
-  await docker('restart', SERVER);
+  await checkNothingLeft('a build that failed');
+
+  console.log('Ending the server in the middle of a build');
+  await asNode('touch', '/tmp/smoke-trap/hold');
+  await push(
+    'git checkout -q HEAD~1 -- src/pages/extra-package.astro package.json',
+  );
+  // The build says when it stands still, so the server ends while it runs however fast the machine is.
+  let holding = false;
+  for (let tries = 0; tries < 600 && !holding; tries += 1) {
+    holding = (await namesIn('/tmp/smoke-trap')).includes('holding');
+    if (!holding) await sleep(200);
+  }
+  const begun = await namesIn(`${STATE_DIR}/worktrees`);
+  check(
+    holding && begun.length === 1,
+    'a build runs when the server ends',
+    begun,
+  );
+  await docker('kill', SERVER);
+  const killedLog = await serverLogs();
+  const before = killedLog.length;
+  check(
+    !killedLog.includes(`{"bundleId":"${begun[0]?.replace('build-', '')}"`),
+    'that build had not ended',
+    killedLog.slice(-1000),
+  );
+  await docker('start', SERVER);
   await ready();
+  const swept = await namesIn(`${STATE_DIR}/worktrees`);
+  const bundles = await namesIn(`${STATE_DIR}/bundles`);
+  const [leftover = 'none'] = begun;
+  check(
+    leftover !== 'none' &&
+      !swept.includes(leftover) &&
+      !bundles.includes(leftover.replace('build-', '')),
+    'the next start removes what the build left',
+    { begun, swept, bundles },
+  );
+  const sweepLog = (await serverLogs()).slice(before);
+  check(
+    !/Could not (delete|remove|read)|could not forget/.test(sweepLog),
+    'the next start could delete all of it',
+    sweepLog.slice(0, 2000),
+  );
   const after = await docker(
     'exec',
     '-u',
@@ -408,6 +693,58 @@ async function smoke(scratch: string): Promise<void> {
     'cms/work:src/content/authors/image-smoke.json',
   );
   check(after.includes('Image Smoke'), 'the save is there after a restart');
+
+  console.log('Starting with fewer rights');
+  await checkOneUser('without KILL', ['--cap-drop=KILL']);
+  await checkBuild('without KILL', 'extra package again', 'one user');
+  await checkRootClosed('without KILL');
+  await checkOneUser('with --user', ['--user', 'node']);
+  await checkOneUser('with no name', ['-e', 'CMS_SITE_USER=']);
+  await checkBuild('with no name', 'one user', 'no name');
+  await checkRootClosed('with no name');
+  // Past the script of the image, which would not keep them: the server itself must not hand its abilities on.
+  const abilities = '+setuid,+setgid,+kill';
+  await checkOneUser(
+    'abilities and no name',
+    ['--init', '-e', 'CMS_SITE_USER=', '--entrypoint', '/usr/bin/setpriv'],
+    [
+      ...['--reuid=node', '--regid=node', '--init-groups'],
+      ...[`--inh-caps=${abilities}`, `--ambient-caps=${abilities}`],
+      ...['--', 'node', 'cms-server/src/main.ts', 'cms.config.ts'],
+    ],
+  );
+  const able = (await users()).processes.filter(
+    ({ effective }) => effective === '00000000000000e0',
+  );
+  check(
+    able.length === 1 &&
+      able[0]?.command.startsWith('node cms-server/src/main.ts') === true,
+    'abilities and no name: only the server has them',
+    able,
+  );
+  await checkBuild('abilities and no name', 'no name', 'kept abilities');
+  await checkRootClosed('abilities and no name');
+
+  console.log('Starting as two users on a volume that one user wrote');
+  await docker('rm', '-f', SERVER);
+  await startServer([
+    '--cap-drop=ALL',
+    '--cap-add=SETUID',
+    '--cap-add=SETGID',
+    '--cap-add=KILL',
+  ]);
+  check(
+    (await users()).processes.some(
+      ({ command, uid }) => command.includes('/start.ts ') && uid === SITE,
+    ),
+    'with only three capabilities: the preview runs as site',
+  );
+  await checkBuild(
+    'with only three capabilities',
+    'kept abilities',
+    'two users',
+  );
+  await checkNothingLeft('the last build');
 }
 
 // Only what this test names. A missing object is not an error.

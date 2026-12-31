@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -261,6 +268,16 @@ describe('createStateStore: the writes run in call order', () => {
 });
 
 describe('createStateStore', () => {
+  it.skipIf(process.platform === 'win32')(
+    'keeps the file to its own user',
+    async () => {
+      const file = path.join(dir, 'state.json');
+      const store = createStateStore(file, emptyState(), spyLog());
+      await store.set(emptyState());
+      expect((await stat(file)).mode & 0o777).toBe(0o600);
+    },
+  );
+
   it('writes the file on set, and get answers the state it was given', async () => {
     const file = path.join(dir, 'nested', 'state.json');
     const store = createStateStore(file, emptyState(), spyLog());

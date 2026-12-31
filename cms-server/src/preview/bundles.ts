@@ -5,9 +5,11 @@
 // that did not finish, and their region folders. The newest complete bundle is the last good build, so it is one
 // of the two. It runs inside the build runner, where no other build writes a folder. The start-up sweep
 // (sweep.ts) uses removeIncompleteBundles.
-import { readdir, rm, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { UnsafeFileError, writeTimeInside } from '../fs/read-inside.ts';
 import { type Logger, logger } from '../log.ts';
+import { type DeleteFolder, deleteAsServer } from './site-user.ts';
 
 /** How many complete bundles stay. */
 const KEPT_BUNDLES = 2;
@@ -19,9 +21,10 @@ const MANIFEST = path.join('manifest', 'bundle.json');
 export async function removeBundle(
   bundlesDir: string,
   bundleId: string,
+  deleteFolder: DeleteFolder = deleteAsServer,
 ): Promise<void> {
   for (const name of [bundleId, `${bundleId}${REGIONS_SUFFIX}`]) {
-    await rm(path.join(bundlesDir, name), { recursive: true, force: true });
+    await deleteFolder(path.join(bundlesDir, name));
   }
 }
 
@@ -34,6 +37,8 @@ export interface BundleReadOptions {
   readonly log?: Logger;
   /** Reads a bundle.json's write time. Default: `readManifestTime`. */
   readonly manifestTime?: ManifestTime;
+  /** Deletes a bundle's folders. Default: as the server's user. */
+  readonly deleteFolder?: DeleteFolder;
 }
 
 /**
@@ -48,7 +53,11 @@ export async function collectBundles(
   keep: ReadonlySet<string> = new Set<string>(),
   options: BundleReadOptions = {},
 ): Promise<void> {
-  const { log = logger, manifestTime = readManifestTime } = options;
+  const {
+    log = logger,
+    manifestTime = readManifestTime,
+    deleteFolder,
+  } = options;
   const ids = new Set((await readdir(bundlesDir)).map(bundleIdOf));
   const complete: { id: string; written: number }[] = [];
   const unreadable = new Set<string>();
@@ -63,7 +72,7 @@ export async function collectBundles(
   );
   for (const id of ids) {
     if (!kept.has(id) && !keep.has(id) && !unreadable.has(id))
-      await removeBundle(bundlesDir, id);
+      await removeBundle(bundlesDir, id, deleteFolder);
   }
 }
 
@@ -87,7 +96,8 @@ export async function removeIncompleteBundles(
   const {
     log = logger,
     manifestTime = readManifestTime,
-    remove = (bundleId) => removeBundle(bundlesDir, bundleId),
+    deleteFolder,
+    remove = (bundleId) => removeBundle(bundlesDir, bundleId, deleteFolder),
   } = options;
   const names = await readdir(bundlesDir).catch((error: unknown) =>
     isMissing(error) ? [] : Promise.reject(error),
@@ -127,13 +137,17 @@ function bundleIdOf(name: string): string {
 }
 
 /**
- * The write time of a bundle.json in ms, or undefined when the file does not exist. Any other stat error rejects, so a
- * file that cannot be read is never taken for a missing one. The default `manifestTime`.
+ * The write time of a bundle.json in ms, or undefined when the bundle has none: the file does not exist, or a build
+ * put something else in its place. Any other error rejects, so a file that cannot be read is never taken for a
+ * missing one. The default `manifestTime`.
  */
 export function readManifestTime(file: string): Promise<number | undefined> {
-  return stat(file).then(
-    (info) => info.mtimeMs,
-    (error: unknown) => (isMissing(error) ? undefined : Promise.reject(error)),
+  const bundle = path.dirname(path.dirname(file));
+  return writeTimeInside(bundle, path.relative(bundle, file)).catch(
+    (error: unknown) =>
+      isMissing(error) || error instanceof UnsafeFileError
+        ? undefined
+        : Promise.reject(error),
   );
 }
 

@@ -27,6 +27,11 @@ FROM ${NODE_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git openssh-client tini \
     && rm -rf /var/lib/apt/lists/*
+# The user that the site's code runs as: each build and the preview. The server hands it a folder by the folder's
+# group, so `node` is in that group too. Git refuses the clone of another user unless it is told that it is safe.
+RUN useradd --create-home --shell /usr/sbin/nologin site \
+    && usermod --append --groups site node \
+    && git config --system --add safe.directory '/app/data/*'
 # The workspace. A clone under DATA_DIR finds the packages in /app/node_modules, by the normal walk up.
 WORKDIR /app
 COPY package.json package-lock.json .npmrc LICENSE ./
@@ -59,6 +64,8 @@ ENV NPM_CONFIG_OMIT=dev
 # no VOLUME is declared, on purpose: with no volume mounted, the start stops instead of keeping the work in a
 # container that the next deploy replaces.
 ENV DATA_DIR=/app/data
+# Tells the server that this system has a second user, and its name.
+ENV CMS_SITE_USER=site
 
 # /healthz says the process answers. Not /readyz: it is not ready during a build or while the site does not
 # build, and that is when the editor must stay reachable, since it says why.

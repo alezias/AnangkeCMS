@@ -37,6 +37,7 @@ import type { BuildCommitOptions, Builder } from './preview/build-commit.ts';
 import type { BuildJob, BuildResult } from './preview/build-runner.ts';
 import { codeHashOf } from './preview/code-hash.ts';
 import { missingPackages } from './preview/missing-packages.ts';
+import type { SiteUserFound } from './preview/site-user.ts';
 import { encodeState } from './preview/state.ts';
 import type { Supervisor, SupervisorOptions } from './preview/supervisor.ts';
 import type { SweepOptions } from './preview/sweep.ts';
@@ -126,6 +127,8 @@ function harness(
     reloadPages?: string[];
     /** What the check of DATA_DIR answers (ok by default). */
     dataDirState?: DataDirState;
+    /** What the start finds of the image's second user (none by default). */
+    siteUser?: SiteUserFound;
   } = {},
 ) {
   const servers: Server[] = [];
@@ -144,6 +147,7 @@ function harness(
       failures: 0,
       error: null,
     })),
+    pid: vi.fn(() => 4242),
   };
   const deps: RunDeps = {
     loadConfig: vi.fn((_path: string) =>
@@ -152,6 +156,9 @@ function harness(
     checkDataDir: vi.fn((_path: string) => options.dataDirState ?? 'ok'),
     // No file: the hosted tests name data folders that are not there. server-lock.test.ts takes real locks.
     lockServer: vi.fn((_folder: string) => Promise.resolve(lock)),
+    openSiteUser: vi.fn(
+      (_env: Env) => options.siteUser ?? { user: undefined, refused: false },
+    ),
     loadSecrets: vi.fn((_dir: string, _env: Env) => Promise.resolve(SECRETS)),
     ensureRepo: vi.fn((_options: EnsureRepoOptions) =>
       options.repoError === undefined
@@ -506,6 +513,109 @@ describe('run with the deployment variables', () => {
         await removeTestRoot(root);
       }
     });
+  });
+
+  describe('and the second user of the image', () => {
+    const fakeSiteUser = () => ({
+      command: vi.fn(),
+      closeState: vi.fn(() => Promise.resolve()),
+      makeFolder: vi.fn(),
+      lendFolder: vi.fn(),
+      deleteFolder: vi.fn(),
+      stopLeftovers: vi.fn(),
+    });
+
+    it("closes the server's files to it first, then runs the node and the builds as it", async () => {
+      const user = fakeSiteUser();
+      const h = harness({ siteUser: { user, refused: false } });
+      const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+      await running.stop();
+      expect(h.deps.openSiteUser).toHaveBeenCalledExactlyOnceWith(HOSTED_ENV);
+      const dataDir = resolve('/data');
+      expect(user.closeState).toHaveBeenCalledExactlyOnceWith(
+        dataDir,
+        join(dataDir, '.cms', 'sample-site'),
+      );
+      expect(user.closeState).toHaveBeenCalledBefore(
+        vi.mocked(h.deps.loadSecrets),
+      );
+      expect(h.deps.lockServer).toHaveBeenCalledBefore(user.closeState);
+      expect(h.deps.createSupervisor).toHaveBeenCalledWith(
+        expect.objectContaining({ siteUser: user }),
+      );
+      expect(h.deps.sweepLeftovers).toHaveBeenCalledWith(
+        expect.objectContaining({ deleteFolder: user.deleteFolder }),
+      );
+      expect(h.deps.createBuilder).toHaveBeenCalledWith(
+        expect.objectContaining({ siteUser: user }),
+      );
+      const options = vi.mocked(h.deps.createBuilder).mock.calls[0]?.[0];
+      expect(options?.nodePid?.()).toBe(4242);
+      expect(h.log.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('runs as the user of the server'),
+      );
+    });
+
+    it('starts as one user when the container may not switch, and says so once', async () => {
+      const h = harness({ siteUser: { user: undefined, refused: true } });
+      const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+      await running.stop();
+      expect(
+        h.log.warn.mock.calls.filter(([line]) =>
+          String(line).includes('runs as the user of the server'),
+        ),
+      ).toEqual([
+        [
+          "The site's code runs as the user of the server, so it can read the git credential and the saved secrets: this container has no usable second user, or not the rights to switch to it",
+        ],
+      ]);
+      expect(h.deps.createSupervisor).toHaveBeenCalledWith(
+        expect.objectContaining({ siteUser: undefined }),
+      );
+    });
+
+    it('is not looked for outside hosted mode', async () => {
+      const h = harness();
+      const running = await run([], {}, h.deps);
+      await running.stop();
+      expect(h.deps.openSiteUser).not.toHaveBeenCalled();
+    });
+
+    it('is not found on a system that names none, by default', () => {
+      expect(realDeps.openSiteUser({})).toEqual({
+        user: undefined,
+        refused: false,
+      });
+    });
+  });
+
+  it('refuses a remote of the config file with a password, without quoting it', async () => {
+    const h = harness({
+      config: {
+        ...configOf(),
+        remote: 'https://u:hunter2@example.com/site.git',
+      },
+    });
+    expect(await failureOf(HOSTED_ENV, h.deps)).toBe(
+      'remote must have no password in its address: set GIT_TOKEN instead',
+    );
+    expectNothingTouched(h.deps);
+  });
+
+  it('refuses a user name in the remote of the config file only without GIT_TOKEN', async () => {
+    const h = harness({
+      config: { ...configOf(), remote: 'https://hunter2@example.com/site.git' },
+    });
+    expect(await failureOf(HOSTED_ENV, h.deps)).toBe(
+      'remote must have no user name in its address when GIT_TOKEN is not set: a user name can be a token, so set GIT_TOKEN instead',
+    );
+    expectNothingTouched(h.deps);
+    const running = await run(
+      ['cms.config.ts'],
+      { ...HOSTED_ENV, GIT_TOKEN: 'a-token-1' },
+      h.deps,
+    );
+    await running.stop();
   });
 
   it('has a failed build say which packages the image lacks', async () => {
@@ -1026,6 +1136,8 @@ describe('run', () => {
         ),
         keptBundles: expect.any(Function) as () => ReadonlySet<string>,
         log: h.log,
+        siteUser: undefined,
+        nodePid: expect.any(Function) as () => number | undefined,
       });
       // With no state yet, nothing is kept.
       const options = vi.mocked(h.deps.createBuilder).mock.calls[0]?.[0];

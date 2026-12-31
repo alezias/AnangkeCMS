@@ -128,7 +128,7 @@ export interface StateStore {
 /** Replaces the state file's text: its folder is made first, then the file is written atomically. The store's default writer. */
 async function writeSnapshot(file: string, text: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFileAtomic(file, text);
+  await writeFileAtomic(file, text, { mode: 0o600 });
 }
 
 /**
