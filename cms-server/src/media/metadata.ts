@@ -55,6 +55,7 @@ export function recordMedia(
     await writeFileAtomic(
       mediaFile,
       `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`,
+      { mode: 0o600 },
     );
   });
   queues.set(

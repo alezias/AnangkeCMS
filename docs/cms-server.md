@@ -65,7 +65,7 @@ cms-server/src/
 ├─ media/                upload measuring (sharp), removal of hidden data (strip/), staging, the metadata cache
 ├─ git/                  the git CLI wrapper, the repo lock, the repo operations, sync, push, the backup of the saves
 ├─ sync/                 publish, the publish gate, the build check, the poll loop
-├─ preview/              supervisor (the node), bundle lifecycle (builds, swap), status, preview URLs, child environment
+├─ preview/              supervisor (the node), bundle lifecycle (builds, swap), the user that site code runs as, status, preview URLs, child environment
 └─ schema/, fs/          schema helpers and atomic file writes
 cms-contract/src/        the wire shapes: request and answer schemas and the error table (leaf package, Zod only)
 ```
@@ -88,7 +88,7 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 - **Swap:** the preview origin never changes. A build writes to a new folder while the old node serves. When it passes, the old node stops and the new one starts on the same port (a cold start of about a quarter of a second, plus about a second for the first render). If the swap fails, the failed bundle stays out of `state.json`, the supervisor returns to the bundle it served before when it can, and `status.errors.swap` carries the error.
 - **Upgrade check:** each bundle entry of `state.json` records a hash of the CMS code that built it: the version in the root `package.json`, the source of `preview-render-server`, `preview-protocol`, `preview-contract` and `cms-contract` (without tests), and `package-lock.json`. Line endings and file times do not count. At start, a missing or different hash asks for one build with the reason `cms-upgrade` and logs why; the old bundle serves meanwhile, and stays if the build fails (a restart tries again). The start does not wait for the build.
 - **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id and pair of server versions (protocol and schema), so an upgrade rebuilds once again; the reason is `protocol-mismatch`, and if the new bundle still mismatches, `status.errors.protocolMismatch` shows it. When the upgrade check also fails at start, there is one build, with the reason `cms-upgrade`.
-- **Old bundles:** each build collects the folders it no longer needs. It keeps the two newest complete bundles, the served one and `lastGood`, and removes older ones, builds that did not finish, and their `-regions` folders. The start-up sweep removes what a crash leaves: build worktrees (`worktrees/build-<id>`), bundle folders with no `bundle.json`, and temporary index files.
+- **Old bundles:** each build collects the folders it no longer needs. It keeps the two newest complete bundles, the served one and `lastGood`, and removes older ones, builds that did not finish, and their `-regions` folders. The start-up sweep removes what a crash leaves: build worktrees (`worktrees/build-<id>`), bundle folders with no `bundle.json`, and temporary index files. A build worktree is deleted as a folder, and then git forgets it (`git worktree prune`): the site's code could write in it, so no git command runs there.
 
 ### The bundle
 
@@ -318,6 +318,8 @@ The event-order test (curated scenarios plus seeded random runs, with git, the b
 ## Builds and the build check
 
 The preview build is a full `astro build` plus the renderer's extras, run on a git worktree of one commit, never on the working copy that saves keep writing. One build runs at a time; a trigger that arrives during a build queues one more, and further triggers merge into it. The log of each build is `.cms/<site>/logs/<bundleId>.log`.
+
+What a build wrote is not trusted. The server reads only regular files that are inside the bundle or the worktree, up to a size limit, and follows no link there. In the container image the build and the preview node run as [a user of their own](docker.md#the-two-users) (`preview/site-user.ts`): the server makes the folders of the build before it starts, and stops every process the build left when it ends.
 
 | Reason | When |
 | --- | --- |

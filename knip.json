@@ -11,6 +11,7 @@
         "scripts/stryker-run.mjs",
         "scripts/pre-push.ts",
         "scripts/image-smoke-probe.ts",
+        "scripts/image-smoke-attack.ts",
         "cms.config.example.ts",
         "scripts/**/*.test.ts"
       ],

@@ -1,4 +1,5 @@
-import { mkdir, readdir, utimes, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
@@ -231,6 +232,38 @@ describe('a bundle.json that cannot be read', () => {
     await expect(
       readManifestTime(path.join(bundles, 'bad\0bundle.json')),
     ).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' });
+  });
+
+  it('takes a bundle with a folder in the place of its bundle.json for one that did not finish', async () => {
+    await mkdir(path.join(bundles, 'odd', 'manifest', 'bundle.json'), {
+      recursive: true,
+    });
+    expect(await removeIncompleteBundles(bundles)).toEqual(['odd']);
+  });
+
+  it('takes a bundle whose manifest is a link to another one for one that did not finish', async () => {
+    await makeBundle('real', true, 1_000_000);
+    await mkdir(path.join(bundles, 'fake'));
+    await symlink(
+      path.join(bundles, 'real', 'manifest'),
+      path.join(bundles, 'fake', 'manifest'),
+      'junction',
+    );
+    expect(await removeIncompleteBundles(bundles)).toEqual(['fake']);
+    expect(
+      existsSync(path.join(bundles, 'real', 'manifest', 'bundle.json')),
+    ).toBe(true);
+  });
+
+  it('deletes both folders of a bundle with the delete it is given', async () => {
+    await makeBundle('gone', false);
+    const deleted: string[] = [];
+    await removeIncompleteBundles(bundles, {
+      deleteFolder: async (folder) => {
+        deleted.push(path.basename(folder));
+      },
+    });
+    expect(deleted).toEqual(['gone', 'gone-regions']);
   });
 
   it('keeps a complete bundle whose bundle.json cannot be read, logs it, and still removes an incomplete one', async () => {

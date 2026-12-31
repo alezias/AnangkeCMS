@@ -22,6 +22,10 @@ import {
   settingsManifestSchema,
 } from 'preview-contract';
 import { visibilityOf } from '../cms-contract/src/visibility.ts';
+import {
+  canSwitchUser,
+  readProcessStatus,
+} from '../cms-server/src/abilities.ts';
 import { readOptionalFile } from '../cms-server/src/bundle/read.ts';
 import { checkDataDir } from '../cms-server/src/config/data-dir.ts';
 import {
@@ -29,6 +33,7 @@ import {
   type Deployment,
   PREVIEW_NODE_PORT,
   readDeployment,
+  signInProblem,
   unreportedError,
 } from '../cms-server/src/config/deployment.ts';
 import { describeError } from '../cms-server/src/config/describe-error.ts';
@@ -811,6 +816,41 @@ export function checkDeployment(
 }
 
 /**
+ * Whether the site's code runs as a user of its own. Only the container image has one: no result elsewhere. A doctor
+ * that runs beside the server (`docker exec`) does not have the server's rights, so the running server's are read.
+ */
+export function checkSiteUser(
+  env: Env,
+  statuses: () => readonly string[],
+): Array<[string, CheckResult]> {
+  if (env.CMS_SITE_USER === undefined) return [];
+  return [
+    [
+      "the site's code runs as its own user",
+      env.CMS_SITE_USER !== '' && statuses().some(canSwitchUser)
+        ? OK
+        : warn(
+            'it runs as the user of the server, so it can read the git credential and the saved secrets. Leave CMS_SITE_USER as the image sets it, start the container as root, without --user, and leave it the KILL, SETGID, SETPCAP and SETUID capabilities: the start then drops root by itself.',
+          ),
+    ],
+  ];
+}
+
+// The status of this process and of each server that runs on this system.
+function serverStatuses(): string[] {
+  const running = readdirSync('/proc').filter((name) => {
+    if (!/^\d+$/.test(name)) return false;
+    try {
+      const command = readFileSync(`/proc/${name}/cmdline`, 'utf8');
+      return command.split('\0')[1] === 'cms-server/src/main.ts';
+    } catch {
+      return false;
+    }
+  });
+  return ['self' as const, ...running.map(Number)].map(readProcessStatus);
+}
+
+/**
  * The clones that SITE_ID no longer names. A changed SITE_ID starts a new clone, and the old one keeps its
  * unpublished saves, so it must not go unnoticed.
  */
@@ -841,6 +881,8 @@ export interface DoctorEffects {
   resolveHost: (host: string) => Promise<string[]>;
   isPortFree: (port: number) => Promise<boolean>;
   checkDataDir: CheckDataDir;
+  /** The `/proc` status of this process and of each running server. */
+  serverStatuses: () => readonly string[];
 }
 
 function realEffects(): DoctorEffects {
@@ -850,6 +892,7 @@ function realEffects(): DoctorEffects {
     resolveHost: resolveLoopback,
     isPortFree: portIsFree,
     checkDataDir: (path) => checkDataDir(path),
+    serverStatuses,
   };
 }
 
@@ -870,6 +913,8 @@ export async function main(
   results.push(['main packages', checkMainPackagesFrom(root)]);
   const deployment = readDeployment(effects.env, effects.checkDataDir);
   results.push(...checkDeployment(deployment));
+  if (deployment.hosted)
+    results.push(...checkSiteUser(effects.env, effects.serverStatuses));
   const configPath = resolve(root, argv[0] ?? 'cms.config.ts');
   let config: CmsConfig | undefined;
   if (existsSync(configPath)) {
@@ -931,6 +976,14 @@ export async function main(
     const git = deployment.hosted
       ? readGitCredential(effects.env, config.remote)
       : undefined;
+    // A refused SITE_REPO leaves the file's remote in the config, which the server would not use.
+    const signIn =
+      deployment.hosted &&
+      !deployment.problems.some(({ variable }) => variable === 'SITE_REPO')
+        ? signInProblem(config.remote, Boolean(effects.env.GIT_TOKEN))
+        : undefined;
+    if (signIn !== undefined)
+      results.push(['deployment', fail(`remote ${signIn}`)]);
     for (const problem of git?.problems ?? []) {
       results.push(['deployment', fail(problem.message)]);
     }

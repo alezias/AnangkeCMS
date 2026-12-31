@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { missingPackages } from './missing-packages.ts';
 
 let root: string;
+let clone: string;
 let site: string;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'missing-packages-'));
-  site = path.join(root, 'clone', 'site');
+  clone = path.join(root, 'clone');
+  site = path.join(clone, 'site');
   await mkdir(site, { recursive: true });
 });
 
@@ -38,18 +40,34 @@ describe('missingPackages', () => {
     await install(site, 'here');
     await install(site, '@types/here');
     await install(root, 'above-it');
-    expect(await missingPackages(site)).toStrictEqual(['gone', '@types/gone']);
+    expect(await missingPackages(clone, 'site')).toStrictEqual([
+      'gone',
+      '@types/gone',
+    ]);
   });
 
   it.each(['not json', '[]', 'null', '{"dependencies":[]}'])(
     'is empty for a package.json that names no package: %s',
     async (content) => {
       await manifest(content);
-      expect(await missingPackages(site)).toStrictEqual([]);
+      expect(await missingPackages(clone, 'site')).toStrictEqual([]);
     },
   );
 
+  it('is empty when a folder stands in the place of the package.json', async () => {
+    await mkdir(path.join(site, 'package.json'));
+    expect(await missingPackages(clone, 'site')).toStrictEqual([]);
+  });
+
+  it('is empty for a package.json over 1 MiB', async () => {
+    const names = JSON.stringify({ dependencies: { gone: '1' } });
+    await manifest(names.padEnd(1024 * 1024));
+    expect(await missingPackages(clone, 'site')).toStrictEqual(['gone']);
+    await manifest(names.padEnd(1024 * 1024 + 1));
+    expect(await missingPackages(clone, 'site')).toStrictEqual([]);
+  });
+
   it('is empty when the site has no package.json', async () => {
-    expect(await missingPackages(site)).toStrictEqual([]);
+    expect(await missingPackages(clone, 'site')).toStrictEqual([]);
   });
 });
