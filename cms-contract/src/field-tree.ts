@@ -71,6 +71,8 @@ interface FieldBase {
   readonly default?: unknown;
   /** The node was inferred from the document's value, since the document has no schema entry. */
   readonly inferred?: true;
+  /** A list's item that the schema labels itself (a `ui.label` hint or a `title`): its label is not the list's own. */
+  readonly named?: true;
 }
 
 /** What the schema asks of a text: its length, its `format` (`uri`, `email`), and that it has a pattern, whose text is
@@ -167,6 +169,8 @@ interface FieldTreeInput {
   /** The value the form shows, when it is not the one the tree is inferred from: a document with no schema entry is typed by
    *  its saved `value`, and a field whose shown value is of another kind is edited as json, so the form shows what a save sends */
   readonly shown?: unknown;
+  /** The body's label when the site gives none, in the reader's language. `Body` when the caller passes none. */
+  readonly bodyLabel?: string;
 }
 
 type Obj = Readonly<Record<string, unknown>>;
@@ -182,7 +186,8 @@ interface Context {
   readonly multiline: ReadonlySet<string>;
 }
 
-/** The field tree of one document. Pure: the same input always gives the same tree. */
+/** The field tree of one document. Pure: the same input always gives the same tree. The body's label is the one the site
+ *  gives it, else `bodyLabel`. */
 export function fieldTree(input: FieldTreeInput): FieldTree {
   const { document: record, entry, value } = input;
   const schema = schemaOf(entry);
@@ -208,7 +213,11 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
     union === undefined || branch !== undefined
       ? undefined
       : { kind: 'union-root', discriminator: union.discriminator };
-  const body = bodyOf(record.format);
+  const siteLabel: unknown = schema?.cmsBodyLabel;
+  const body = bodyOf(
+    record.format,
+    typeof siteLabel === 'string' ? siteLabel : (input.bodyLabel ?? 'Body'),
+  );
   const bodyHint = body === undefined ? undefined : bodyHintOf(entry);
   const readOnly = readOnlyOf(record.editable, entry);
   const note = documentNote(
@@ -427,12 +436,15 @@ function readOnlyOf(
 }
 
 /** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
-function bodyOf(format: TreeRecord['format']): FieldNode | undefined {
+function bodyOf(
+  format: TreeRecord['format'],
+  label: string,
+): FieldNode | undefined {
   if (format !== 'md' && format !== 'mdx') return undefined;
   return {
     kind: 'markdown',
     path: 'body',
-    label: 'Body',
+    label,
     hidden: false,
     ...noteField(format === 'mdx' ? 'body-preview-after-save' : undefined),
   };
@@ -503,6 +515,16 @@ function nodeOf(
   );
 }
 
+/** A list's item node, marked when its own schema labels it: with none, it takes the list's label. */
+function namedBy(schema: unknown, root: Obj, item: FieldNode): FieldNode {
+  const target = isObject(schema) ? resolve(schema, root) : undefined;
+  if (target === undefined) return item;
+  const hint: unknown = uiOf(target, root).label;
+  const named =
+    typeof hint === 'string' || keywordOf(target, root, 'title') !== undefined;
+  return named ? { ...item, named: true } : item;
+}
+
 /** The node of a resolved schema node. A nullable schema is its non-null schema, with `nullable`. */
 function shape(
   target: Obj,
@@ -571,16 +593,20 @@ function shapeOfType(
               : {}),
             ...limitsOf(target, ['minItems', 'maxItems']),
             // The items are not checked one by one: a list's value is checked as an array, the items are not.
-            item: buildNode(
+            item: namedBy(
               target.items,
-              {
-                path: `${base.path}[]`,
-                label: base.label,
-                at: undefined,
-                required: false,
-              },
-              ctx,
-              refs,
+              ctx.root,
+              buildNode(
+                target.items,
+                {
+                  path: `${base.path}[]`,
+                  label: base.label,
+                  at: undefined,
+                  required: false,
+                },
+                ctx,
+                refs,
+              ),
             ),
           }
         : jsonOf(base, target);

@@ -7,7 +7,7 @@ It is built around four goals:
 - **Easy, visual editing.** Click what you want to change on the page, and see it change as you type.
 - **An editor in your language.** English and Spanish today. Another language is mostly one file to translate.
 - **Astro's own strengths.** Your content schemas make the forms, your components draw the preview, and the CMS adds nothing to your published site.
-- **Somewhat lightweight.** No database, and an editor of less than 150 KB compressed.
+- **Somewhat lightweight.** No database, and an editor of less than 175 KB compressed.
 
 > **Early release.** The latest release is `v0.1.0`, the first MVP. It runs, and it has [known limits](#known-limits). The `main` branch can be ahead of it.
 

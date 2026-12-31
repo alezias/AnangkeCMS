@@ -2259,3 +2259,85 @@ describe('the limits of a number', () => {
     });
   });
 });
+
+describe('fieldTree: the label of the body', () => {
+  const labelOf = (schema: unknown, bodyLabel?: string) =>
+    fieldTree({
+      document: { format: 'md' },
+      entry: { schema },
+      ...(bodyLabel === undefined ? {} : { bodyLabel }),
+    }).body?.label;
+
+  it('is Body when neither the site nor the caller names it', () => {
+    expect(labelOf(titleSchema())).toBe('Body');
+  });
+
+  it("is the caller's label when the site gives none", () => {
+    expect(labelOf(titleSchema(), 'Contenido')).toBe('Contenido');
+    expect(
+      labelOf({ ...(titleSchema() as Obj), cmsBodyLabel: 7 }, 'Contenido'),
+    ).toBe('Contenido');
+    expect(labelOf(undefined, 'Contenido')).toBe('Contenido');
+  });
+
+  it("is the site's label when it gives one", () => {
+    const schema = { ...(titleSchema() as Obj), cmsBodyLabel: 'Article' };
+    expect(labelOf(schema, 'Contenido')).toBe('Article');
+    expect(labelOf(schema)).toBe('Article');
+  });
+});
+
+describe('fieldTree: an item the schema labels itself', () => {
+  const itemOf = (items: unknown, $defs: Obj = {}) => {
+    const list = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { x: { type: 'array', title: 'Variants', items } },
+          $defs,
+        },
+      },
+    }).fields[0];
+    if (list?.kind !== 'list') throw new Error('x is no list');
+    return list.item;
+  };
+
+  it.each([
+    ['a title', { type: 'object', title: 'Variant' }, {}],
+    ['a ui label', { type: 'object', ui: { label: 'Variant' } }, {}],
+    [
+      'a title behind a $ref',
+      { $ref: '#/$defs/v' },
+      { v: { type: 'object', title: 'Variant' } },
+    ],
+    [
+      'a title inside a nullable',
+      { anyOf: [{ type: 'object', title: 'Variant' }, { type: 'null' }] },
+      {},
+    ],
+  ])('is named with %s', (_name, items, $defs) => {
+    expect(itemOf(items, $defs as Obj)).toMatchObject({
+      label: 'Variant',
+      named: true,
+    });
+  });
+
+  it.each([
+    ['no title', { type: 'object' }],
+    ['a blank title', { type: 'object', title: ' ' }],
+    ['a $ref to nothing', { $ref: '#/$defs/gone' }],
+    ['items that are no schema', 'nothing'],
+  ])("has the list's label and is not named with %s", (_name, items) => {
+    const list = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { x: { type: 'array', title: 'Variants', items } },
+        },
+      },
+    }).fields[0];
+    expect(JSON.stringify(list)).not.toContain('"named"');
+  });
+});
