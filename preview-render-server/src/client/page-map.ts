@@ -2,7 +2,7 @@
 // built from all the evidence at once and read in both directions: from a field to its element (`resolve`), and from an
 // element to what it shows (page-hits.ts). It asks the layout only through `hidden`, so it is a pure function of its input. It
 // holds elements, so it is out of date once the page changes. The rules are in docs/preview-render-server.md, "The page map".
-import type { FieldPath } from 'preview-protocol';
+import { type FieldPath, itemDepth } from 'preview-protocol';
 
 import {
   collectionOf,
@@ -29,7 +29,7 @@ export interface MapInput extends PageContent {
 /** What the page answers for a field:
  *  - `own`: an element shows it.
  *  - `later`: an element shows it, and nobody sees that element now.
- *  - `near`: no element shows it. The part it is in stands for it.
+ *  - `near`: no element shows it. The part it is in stands for it, no further out than the list item it is in.
  *  - `page`: the page reads its document and has no place for it.
  *  - `none`: the page has nothing of its document. */
 type Step = 'own' | 'later' | 'near' | 'page' | 'none';
@@ -622,7 +622,9 @@ export function buildPageMap(input: MapInput) {
       up = node.parent;
     }
     while (up && !standsIn(up)) up = up.parent;
-    return up ? answer('near', up) : { step: 'page', node };
+    return up && up.path.length >= itemDepth(path)
+      ? answer('near', up)
+      : { step: 'page', node };
   };
 
   /** The answers for all the fields of a document, also the ones it has no evidence of: the nodes that have a place, the
