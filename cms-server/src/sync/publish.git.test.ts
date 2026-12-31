@@ -1185,10 +1185,7 @@ describe('answering an open field', () => {
       );
       expect(res.status).toBe(200);
     }
-    // The save above wrote the blog's date as text, so only its answered parts are compared.
-    expect(await read(BLOG)).toContain('title: "Other title"');
-    expect(await read(BLOG)).toContain('---\nOther body.\n');
-    for (const path of [STATS, QUOTES])
+    for (const path of [BLOG, STATS, QUOTES])
       expect(await read(path)).toBe(await rig.remoteText(path));
     await expect(rig.repo.overwrittenSince()).resolves.toStrictEqual(new Map());
   });

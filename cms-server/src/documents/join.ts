@@ -1,7 +1,7 @@
 // The join of a saved document with the upstream version of it, against the version both started from. It is the shared
-// three-way join, with the saved side winning where both changed a field. A save writes a date as its ISO text, while an
-// unquoted date in a YAML file reads as a Date, so the three sides can hold one date in two forms: here they are equal
-// when they name the same time, and the joined value keeps the form upstream's file has. Pure.
+// three-way join, with the saved side winning where both changed a field. An unquoted date in a YAML file reads as a
+// Date, and a quoted one as text, so the three sides can hold one date in two forms: here they are equal when they name
+// the same time, and the joined value keeps the form upstream's file has. Pure.
 import { type FieldSegments, keptItems, mergeValues } from 'cms-contract';
 
 /** The three versions of a document. `base` is undefined when both sides made the document. */
@@ -104,27 +104,51 @@ export function valueAt(value: unknown, path: FieldSegments): unknown {
   }, value);
 }
 
-// The value with each part that upstream holds too in upstream's form, so writing it leaves those lines as they are.
-function inFormOf(value: unknown, upstream: unknown): unknown {
-  if (sameContent(value, upstream)) return upstream;
-  if (Array.isArray(value) && Array.isArray(upstream)) {
-    const theirs: readonly unknown[] = upstream;
+/** Gives the form of a changed part that is no list and no group. `held` is what the file has at its place. */
+type FormOfChanged = (
+  value: unknown,
+  held: unknown,
+  path: FieldSegments,
+) => unknown;
+
+/**
+ * The value with each part that the file holds too in the file's form, so writing it leaves those lines as they are.
+ * `formOfChanged` gives the form of the rest: as it is, unless given.
+ */
+export function inFormOf(
+  value: unknown,
+  file: unknown,
+  formOfChanged: FormOfChanged = (changed) => changed,
+  path: FieldSegments = [],
+): unknown {
+  if (sameContent(value, file)) return file;
+  if (Array.isArray(value)) {
+    const theirs: readonly unknown[] = Array.isArray(file) ? file : [];
     return value.map((item: unknown, at) => {
       // Its own place first: most items are there, and a search for each would be slow on a long list.
       if (at < theirs.length && sameContent(item, theirs[at]))
         return theirs[at];
       const equal = theirs.findIndex((other) => sameContent(item, other));
-      return equal === -1 ? inFormOf(item, theirs[at]) : theirs[equal];
+      // A text does not take the Date of another place over its own that holds none: that place may take text only.
+      const ownForm =
+        equal === -1 ||
+        (typeof item === 'string' &&
+          theirs[equal] instanceof Date &&
+          at < theirs.length &&
+          !(theirs[at] instanceof Date));
+      return ownForm
+        ? inFormOf(item, theirs[at], formOfChanged, [...path, at])
+        : theirs[equal];
     });
   }
-  if (isGroup(value) && isGroup(upstream))
+  if (isGroup(value))
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        inFormOf(item, own(upstream, key)),
+        inFormOf(item, own(file, key), formOfChanged, [...path, key]),
       ]),
     );
-  return value;
+  return formOfChanged(value, file, path);
 }
 
 /** Whether two parsed values hold the same: lists by position, groups by their keys in any order, dates by time. */
@@ -151,13 +175,16 @@ function sameContent(one: unknown, other: unknown): boolean {
 const ISO_DATE =
   /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
+/** The date that an ISO text names, or undefined for any other value. */
+export function dateOf(value: unknown): Date | undefined {
+  if (typeof value !== 'string' || !ISO_DATE.test(value)) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 function sameTime(date: Date, other: unknown): boolean {
   if (other instanceof Date) return Object.is(date.getTime(), other.getTime());
-  return (
-    typeof other === 'string' &&
-    ISO_DATE.test(other) &&
-    date.getTime() === Date.parse(other)
-  );
+  return date.getTime() === dateOf(other)?.getTime();
 }
 
 function own(value: unknown, key: string): unknown {

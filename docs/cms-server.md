@@ -161,13 +161,27 @@ One per format. A codec parses text into a value and writes a value back into th
 | Format | What a save keeps |
 | --- | --- |
 | JSON | key order, the file's indentation (2 spaces for a new file), the final newline. Only the changed value or the added or removed member is touched, so a one-line list or object stays on one line |
-| YAML | comments, key order and quoting, through the `yaml` Document API; dates stay as written unless the value changed. Parsed as Astro parses it (`schema: 'core'`, the timestamp tag, `merge: true`) |
+| YAML | comments, key order and quoting, through the `yaml` Document API; dates as [below](#dates). Parsed as Astro parses it (`schema: 'core'`, the timestamp tag, `merge: true`) |
 | Markdown, MDX | frontmatter through the YAML codec; the body exactly as given, byte for byte when only the frontmatter changed. A file gets frontmatter only if the data is not empty |
 | `file()` entries | only the entry found by `entryKey` is rewritten; the rest of the file stays |
 
 A save never converts a format. Read-only formats (`toml`, `other`) answer `422 read-only`.
 
 **Known limit of the YAML codec.** The guarantee is "only the edited lines differ", not byte for byte; an unchanged value returns the original text. A `[…]` or `{…}` that did not change is copied from the file, and the written text must read back as the given value, else the save is refused. Not kept: a changed `[…]` or `{…}` is written on one line with the library's separators; an unchanged one that starts on the line after its key moves up to it; and, anywhere in the file, the library rewrites extra spaces after a colon or before a comment, several blank lines in a row, and the line breaks of long text written over several lines (plain or `>`). The codec cannot write a 4-space indent with unindented sequences: it writes the sequences indented. The sample site has no such file. Editing through a YAML alias is a `CodecError`, and so is removing a merged key.
+
+### Dates
+
+The editor's value is JSON, so its dates are ISO text, while an unquoted date in a YAML file or in frontmatter is a date. A site's plain `z.date()` refuses text, so `planWrite` sets the form of each date before the codec writes it (`documents/dates.ts`). Saves and the re-apply of a sync both go through it.
+
+- A date that names the same time as the file's value keeps the file's form, quoted or not, whatever the schema says.
+- The codec writes a date that did not change with the text the file has, zone and all. A changed time is written with its `Z`, and a day without a time.
+- A new or changed value in a field that the schema marks `cms: 'date'`, or where the file holds an unquoted date, is written as a date, unquoted. The mark holds in a new document and inside lists and groups too.
+- A field inside a schema intersection (`allOf`) is not seen as a date field: a new value there, where the file holds no date, is written as text.
+- Any other text in a field without that mark stays text. So does a time without a zone, which names no one time, and a new text that another option of a union takes as it is.
+- What the file holds is read by place. A new or edited item of a list, put where another one holds an unquoted date under the same key, has its date text written as a date, also when its own type says text.
+- JSON has no dates: there a date stays text.
+
+An undo needs none of this: it copies published files, or takes values read from the file itself, where a date is a date already.
 
 ### Media (D5, D12)
 
@@ -219,7 +233,7 @@ The sync compares three values: the one at the merge base, the saved one and ups
 
 - A field that only upstream changed takes upstream's value, a field that only the CMS changed takes the saved one, and a field both changed takes the saved one. A list both sides changed is joined item by item only while neither added, removed or moved an item; else it is one field, as a body is.
 - The joined value is written into upstream's text, so only the lines of the CMS change differ from it. The new upstream commit is the base of the next join.
-- Dates are compared by their time: a save writes a date as text, and an unquoted date of a YAML file that nobody changed stays as upstream has it.
+- Dates are compared by their time, so a date as text and an unquoted date are the same value. One that nobody changed stays as upstream has it.
 - An entry of a `file()` file is joined by itself, and a JSON data file as one value.
 - A join with no field both changed leaves no mark. Else the commit gets two trailers: `CMS-Overwrote: <key> <sha>`, and `CMS-Asked: {"key":…,"fields":[…]}` with the path of each such field. The next syncs keep a field while its value still differs from upstream's, and both lines go once none is left. A position in a list becomes the whole list once either side added, removed or moved an item in it. A `CMS-Asked` line that cannot be read is ignored: the document then counts as overwritten whole. A person can answer for each of these fields (`POST /api/changes/settle`, above); a document that one side deleted has none. In the answer of `GET /api/changes`, a path ends early where the two sides no longer hold the same list, group or type of block there.
 - A document that one side deleted is not joined: the CMS side wins whole. So it does when the base cannot be read. An upstream file that cannot be read fails the sync, and the saves stay.

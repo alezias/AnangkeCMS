@@ -2,12 +2,17 @@
 // delete of a document by its key, or a create of `collection/id`. The planner reads the working copy only through
 // `ctx.readText` and returns one file operation per path. It writes nothing: joins the paths to the repo root.
 import { posix } from 'node:path';
-import { type CollectionSchemaJson, SETTINGS_FILE } from 'preview-contract';
+import {
+  type CollectionSchemaJson,
+  type DocumentRecord,
+  SETTINGS_FILE,
+} from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
 import { codecFor } from '../codecs/by-format.ts';
 import { changeEntry, type EntryChange } from '../codecs/file-entries.ts';
 import { CodecError } from '../codecs/types.ts';
 import type { CmsConfig } from '../config/schema.ts';
+import { withDates } from './dates.ts';
 import {
   collectionOf,
   fieldsOf,
@@ -177,13 +182,19 @@ async function planExisting(
     );
   if (entryKey !== undefined) {
     // An entry of a `file()` collection: only that entry changes inside the shared file.
+    const text = await editableText(file, key, ctx, running);
     const entry: EntryChange =
       change.op === 'delete'
         ? { op: 'remove', key: entryKey }
-        : { op: 'replace', key: entryKey, value: change.value };
-    const text = await editableText(file, key, ctx, running);
-    if (fixed !== undefined && change.op === 'update')
-      guardFixedUpdate(change.value, record, fixed, ctx, () =>
+        : {
+            op: 'replace',
+            key: entryKey,
+            value: writtenValue(change.value, key, record.format, ctx, () =>
+              entryOf(codec.parse(text), entryKey),
+            ),
+          };
+    if (fixed !== undefined && entry.op === 'replace')
+      guardFixedUpdate(entry.value, record, fixed, ctx, () =>
         codecStep(key, file, () => entryOf(codec.parse(text), entryKey)),
       );
     running.set(
@@ -201,8 +212,10 @@ async function planExisting(
     return;
   }
   // A document that is a file of its own: its value is written in place of the file's text.
-  const value = change.value;
   const text = await editableText(file, key, ctx, running);
+  const value = writtenValue(change.value, key, record.format, ctx, () =>
+    codec.parse(text),
+  );
   if (fixed !== undefined)
     guardFixedUpdate(value, record, fixed, ctx, () =>
       codecStep(key, file, () => codec.parse(text)),
@@ -211,6 +224,28 @@ async function planExisting(
     file,
     codecStep(key, file, () => codec.write(text, value)),
   );
+}
+
+/**
+ * The value of a document as its codec gets it, with its dates in the form the file has or takes (dates.ts). `current`
+ * reads what the file holds. Where it cannot be read there is no form to keep, and the write says what is wrong.
+ */
+function writtenValue(
+  value: unknown,
+  key: string,
+  format: DocumentRecord['format'],
+  ctx: Pick<PlanContext, 'collections'>,
+  current: () => unknown,
+): unknown {
+  const schema = ctx.collections.get(collectionOf(key) ?? '')?.schema;
+  return withDates(value, format, schema, () => {
+    try {
+      return current();
+    } catch (error) {
+      if (error instanceof CodecError) return undefined;
+      throw error;
+    }
+  });
 }
 
 /** The collection of `key` when the bundle marks it as a fixed set, else undefined. */
@@ -350,7 +385,7 @@ async function planCreate(
         changeEntry({ name: format, codec }, text, {
           op: 'add',
           key: id,
-          value,
+          value: writtenValue(value, key, format, ctx, () => undefined),
         }),
       ),
     );
@@ -405,7 +440,12 @@ async function planCreate(
     );
   running.set(
     path,
-    codecStep(key, path, () => codec.write('', value)),
+    codecStep(key, path, () =>
+      codec.write(
+        '',
+        writtenValue(value, key, format, ctx, () => undefined),
+      ),
+    ),
   );
 }
 
