@@ -668,7 +668,7 @@ describe('PublicImagePicker: only the images scroll', () => {
     ['a new search', (root: ParentNode) => search(root, 'img')],
   ])('starts at the top after %s', async (_name, act) => {
     const { root } = mount([okWith(filesOf(30))]);
-    await settled();
+    await vi.waitFor(() => button(root, 'Next page'));
     images(root).scrollTop = 200;
     act(root);
     expect(images(root).scrollTop).toBe(0);
@@ -676,9 +676,9 @@ describe('PublicImagePicker: only the images scroll', () => {
 
   it('starts at the top after the page before', async () => {
     const { root } = mount([okWith(filesOf(30))]);
-    await settled();
+    await vi.waitFor(() => button(root, 'Next page'));
     button(root, 'Next page').click();
-    await settled();
+    await vi.waitFor(() => button(root, 'Previous page'));
     images(root).scrollTop = 200;
     button(root, 'Previous page').click();
     expect(images(root).scrollTop).toBe(0);
