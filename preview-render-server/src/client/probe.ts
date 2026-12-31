@@ -225,6 +225,8 @@ export function startProbe(deps: {
   const invalidateAllDocuments = (): void => {
     invalidated = !!tokens;
     map = undefined;
+    // A change after the move: which items show is no longer known, and the next probe says it.
+    if (move?.applied) move.items = undefined;
   };
 
   const isProbeToken = (value: unknown): value is ProbeToken =>
@@ -709,7 +711,10 @@ export function startProbe(deps: {
       settle(true);
       place();
       // New positions put the tint right, and after them the move is done with.
-      if (move) move.probed = move.applied;
+      if (move?.applied) {
+        move.probed = true;
+        move.items = shownItems(move.document, move.path.slice(0, -1));
+      }
       tintMoved();
     };
     try {
@@ -1324,6 +1329,9 @@ export function startProbe(deps: {
     if (box && !isInView(box, win)) revealElement(box, win, true);
   };
 
+  /** By index in a list, in that order, the places of each item that the page shows. */
+  type ShownItems = Map<number, number[][]>;
+
   /** A list item the editor moved: its tint starts once a render with its draft, or a newer one, is applied. */
   let move:
     | (Extract<HighlightMessage, { kind: 'moved' }> & {
@@ -1332,9 +1340,9 @@ export function startProbe(deps: {
         probed?: boolean | undefined;
         /** The place the tint is on. */
         place?: string;
-        /** By index, the places of the list's items that the page map had before the render, for the ones with no field
-         *  of their own. Undefined when the positions were lost already: the tint then waits for the next probe. */
-        kept?: Map<number, number[][]> | undefined;
+        /** By index after the move, the places of the list's items that the page shows. Undefined when the positions
+         *  are lost: the tint then waits for the next probe. */
+        items?: ShownItems | undefined;
       })
     | undefined;
 
@@ -1369,44 +1377,75 @@ export function startProbe(deps: {
     return found.length || invalidated ? found : mapPlaces(document, item);
   };
 
-  /** The places of the items of a moved item's list, read before the move is applied. A move that follows another before
-   *  the positions are back keeps the ones read for that one: a place in the list stays where it is on the page. */
-  const keptPlaces = (
-    document: string,
-    list: FieldPath,
-  ): Map<number, number[][]> | undefined => {
-    if (invalidated)
-      return move?.document === document &&
-        samePath(move.path.slice(0, -1), list)
-        ? move.kept
-        : undefined;
+  /** The items of a list that the page shows now. One that renders nothing has no place, and is left out. */
+  const shownItems = (document: string, list: FieldPath): ShownItems => {
     const node = pageMap().nearest({ document, path: list });
-    const items = node?.path.length === list.length ? [...node.children] : [];
+    const rows = [
+      ...(node?.path.length === list.length ? node.children.keys() : []),
+      ...Object.values(tokens ?? {}).flatMap(({ document: key, path }) =>
+        key === document && samePath(path.slice(0, list.length), list)
+          ? [path[list.length]]
+          : [],
+      ),
+    ].map(Number);
     return new Map(
-      items.map(([key]) => [
-        Number(key),
-        mapPlaces(document, [...list, Number(key)]),
-      ]),
+      [...new Set(rows)]
+        .sort((a, b) => a - b)
+        .flatMap((row) => {
+          const places = placesOf(document, [...list, row]);
+          return places.length ? [[row, places]] : [];
+        }),
     );
   };
 
-  /** Puts the tint on the moved item, and brings the item into view. */
+  /** The items that the page shows of a moved item's list, as they are once the move is applied: the places stay, and the
+   *  items that show take them in their new order. A move that follows another before the positions are back starts from
+   *  what that one left. */
+  const itemsAfter = (
+    document: string,
+    path: FieldPath,
+    from: number,
+  ): ShownItems | undefined => {
+    const list = path.slice(0, -1);
+    const to = Number(path.at(-1));
+    const before =
+      move?.document === document && samePath(move.path.slice(0, -1), list)
+        ? move.items
+        : invalidated
+          ? undefined
+          : shownItems(document, list);
+    if (!before) return undefined;
+    const places = [...before.values()];
+    return new Map(
+      [...before.keys()]
+        .map((row) =>
+          row === from
+            ? to
+            : row - Number(row > from) + Number(row - Number(row > from) >= to),
+        )
+        .sort((a, b) => a - b)
+        .map((row, index) => [row, places[index] as number[][]]),
+    );
+  };
+
+  /** Puts the tint on the moved item, and brings the item into view. One that the page does not show has neither. */
   const tintMoved = (): void => {
     if (move?.applied !== true || outline === undefined) return;
-    const { document, path, from, probed, place: last, kept } = move;
+    const { path, from, probed, place: last, items } = move;
     // The outline can load after the new positions have answered: the move is kept until both are there.
     if (probed) move = undefined;
-    const at = (item: FieldPath): number[][] => {
-      const found = placesOf(document, item);
-      return found.length ? found : (kept?.get(Number(item.at(-1))) ?? []);
-    };
-    const place = outline.itemOf(at(path), at(from));
+    const [row, old] = [Number(path.at(-1)), Number(from.at(-1))];
+    const own = items?.get(row);
+    if (!items || !own) return;
+    // Beside it: the item where it was, or the nearest one when none shows there.
+    const rows = [...items.keys()];
+    const at = rows.indexOf(row);
+    const beside = items.get(old) ?? items.get(rows[at ? at - 1 : 1] as number);
+    const place = outline.itemOf(own, beside ?? []);
     if (place === undefined || String(place) === last) return;
     const element = outline.tint(
       place,
-      last === undefined
-        ? Number(path.at(-1)) < Number(from.at(-1))
-        : undefined,
+      last === undefined ? row < old : undefined,
     );
     if (element === undefined) return;
     if (move) move.place = String(place);
@@ -1555,7 +1594,11 @@ export function startProbe(deps: {
         if (data.kind === 'moved') {
           move = {
             ...data,
-            kept: keptPlaces(data.document, data.path.slice(0, -1)),
+            items: itemsAfter(
+              data.document,
+              data.path,
+              Number(data.from.at(-1)),
+            ),
           };
           void loadOutline();
           return;

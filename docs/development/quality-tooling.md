@@ -158,7 +158,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 148593 B, budget 148893 B), because the browser downloads the
+    budget (measured 149738 B, budget 150038 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -470,10 +470,17 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     gained New page: its row and form, the checks that the id and the address
     are free, the wait for the new page in the preview and the two lines shown in
     its place: 2272 B on top of the 145644 B of origin/main then.
-    It was set to 148893 B, the measured size plus 300 B, for the row names: the
+    It was set to 148924 B, the measured size plus 300 B, when Delete took the
+    document's name, a new document was named as its title is typed and its form
+    offered Save before Delete.
+    It was set to 149426 B, the measured size plus 300 B, for the upload of a
+    picture from a public image field: the file box in its dialog, the web
+    address behind a link there, the thumbnail from the CMS and the words for a
+    name already taken: 502 B on top of the 148624 B of origin/main then.
+    It was set to 150038 B, the measured size plus 300 B, for the row names: the
     title rules and the label an item has in its schema, the body's label in the
-    editor's language, and the header that wraps its tag and count: 580 B on top
-    of the 148013 B of origin/main then.
+    editor's language, and the header that wraps its tag and count: 612 B on top
+    of the 149126 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

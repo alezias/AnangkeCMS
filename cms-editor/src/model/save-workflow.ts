@@ -773,7 +773,8 @@ export function createSaveWorkflow(deps: {
             .map((issue) => ({
               key: issue.key,
               path: [...issue.path],
-              message: issue.message,
+              // The field says it in the editor's words, as the list of messages does.
+              message: issueText(issue, strings()),
             })),
         );
       await readReferrers(answer.failure);

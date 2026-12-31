@@ -7,6 +7,7 @@ import { recordMedia } from '../media/metadata.ts';
 import { publicUploadPath } from '../media/public-uploads.ts';
 import { readStaged, stagedFormat, stageImage } from '../media/staging.ts';
 import { stripMetadata } from '../media/strip/strip.ts';
+import type { FormValue } from '../references/public-form.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { errorResponse } from './errors.ts';
 import { rejectUnlessContentType } from './guard.ts';
@@ -32,6 +33,8 @@ interface PublicUploadTarget {
   readonly publicFolder: string;
   /** The site's `base` in the current build. */
   readonly base: () => Promise<string | undefined>;
+  /** The value whose form the path takes, from the value the field holds (`formValueOf`). Without it, that value. */
+  readonly formValue?: FormValue | undefined;
 }
 
 // The types an upload may declare. Only the bytes decide the file's extension.
@@ -115,13 +118,15 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
     };
     if (!forPublic || deps.publicUploads === undefined)
       return c.json(body, 201);
-    const { siteFolder, publicFolder, base } = deps.publicUploads;
+    const { siteFolder, publicFolder, base, formValue } = deps.publicUploads;
+    const prefix = await base();
+    const current = c.req.query('current');
     const path = await publicUploadPath({
       siteFolder,
       publicFolder,
-      base: await base(),
+      base: prefix,
       name: c.req.query('name') ?? '',
-      current: c.req.query('current'),
+      current: formValue ? await formValue(current, prefix) : current,
       id,
       format: measures.format,
     });

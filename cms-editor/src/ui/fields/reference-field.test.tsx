@@ -55,7 +55,6 @@ function propsOf(
     dateTime: false,
     collection: 'authors',
     thumbnail: undefined,
-    previewOrigin: undefined,
     strings: en,
     onChange: () => undefined,
     ...overrides,

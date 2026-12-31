@@ -3,7 +3,9 @@
 // first draw, so the form below never moves when a name arrives: the key is known when the document opens, and the name is
 // read from the document's own fields until the collection's names come, which only change its text. It is a component of its
 // own so that a name arriving (which changes what `nameOf` answers) draws the heading again and nothing else: the form below
-// it is not drawn again, so a field being typed in keeps its text.
+// it is not drawn again, so a field being typed in keeps its text. A document that was never saved is named as its title is
+// typed, by a signal that only this and the Delete button read.
+import type { ReadonlySignal } from '@preact/signals';
 import { documentName } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -19,6 +21,8 @@ export interface DocumentHeadingProps {
   /** The data of the document as it was opened, which names it until `nameOf` knows its name (its title, else its id made
    *  readable). Without it the id alone names the document. */
   readonly fields?: unknown;
+  /** The typed name of a document that was never saved, which is its name while there is one. */
+  readonly typed?: ReadonlySignal<string | undefined> | undefined;
   /** What stays at the top of the form once the heading has scrolled away, given the document's name. */
   readonly bar?: ((name: string) => ComponentChildren) | undefined;
   /** Takes the preview to the document's own page. With it, a link at the end of the line under the name offers it. */
@@ -30,17 +34,29 @@ export interface DocumentHeadingProps {
   readonly children?: ComponentChildren;
 }
 
+/** The name of the open document, for its heading and its Delete: the typed one while it was never saved, else its
+ *  listed one, else one from its fields. Reading it in a render draws that render again when the name changes. */
+export function headingName(
+  key: string,
+  nameOf: DocumentHeadingProps['nameOf'],
+  fields: unknown,
+  typed: DocumentHeadingProps['typed'],
+): string {
+  return typed?.value ?? nameOf?.(key) ?? documentName(key, fields);
+}
+
 export function DocumentHeading({
   documentKey,
   nameOf,
   fields,
+  typed,
   bar,
   onSeePage,
   shared = false,
   strings,
   children,
 }: DocumentHeadingProps) {
-  const name = nameOf?.(documentKey) ?? documentName(documentKey, fields);
+  const name = headingName(documentKey, nameOf, fields, typed);
   return (
     <>
       {bar?.(name)}

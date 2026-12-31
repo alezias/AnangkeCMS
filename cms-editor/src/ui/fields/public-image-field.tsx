@@ -1,13 +1,14 @@
-// The public image widget: the thumbnail of the value, the path as
-// read-only text with a copy button, and the ways to change it: choose an image of the site's `public/` folder, use a
-// web address (`https://` only), or clear it. A local path is never typed. An external address shows its host, a badge
-// and an Open link, and no thumbnail: the editor's CSP allows images from the preview only.
-import { useRef, useState } from 'preact/hooks';
+// The public image widget: the thumbnail of the value, the path as read-only text with a copy button, and the ways to
+// change it: choose an image of the site's `public/` folder (or, in the same dialog, a web address), upload one into it,
+// or clear it. A local path is never typed. An external address shows its host, a badge and an Open link, and no
+// thumbnail: the editor's CSP allows no image of another site.
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { canClearImage, clearedValueOf } from '../../model/field-values.ts';
-import { hostOf, kindOf, webAddressOf } from '../../model/public-images.ts';
+import { hostOf, kindOf } from '../../model/public-images.ts';
 import { Icon } from '../icons.tsx';
 import { describedByOf, FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
+import { ACCEPT, uploadFailureText } from './image-upload.ts';
 import { PublicImagePicker } from './public-image-picker.tsx';
 import { useThumbnailHint } from './thumbnail-hint.ts';
 
@@ -30,9 +31,11 @@ export function PublicImageField(props: FieldProps) {
   const thumbnail = kind === 'local' ? props.thumbnail : undefined;
   const thumbnailHint = useThumbnailHint(thumbnail);
   const [picking, setPicking] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const [address, setAddress] = useState('');
-  const [refused, setRefused] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  // A new value, by Clear, Undo or a save, ends a refusal: its message goes with the change, and does not come back.
+  useLayoutEffect(() => setFailure(undefined), [props.value]);
+  const fileBox = useRef<HTMLInputElement>(null);
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
   const choose = useRef<HTMLButtonElement>(null);
   // A list of single images draws the row's buttons at the end of the field, and its Remove is the one: the field has no
@@ -66,7 +69,7 @@ export function PublicImageField(props: FieldProps) {
       class="btn-icon-danger image-icon"
       aria-label={strings.clearImage}
       data-tip={strings.clearImage}
-      disabled={props.disabled}
+      disabled={props.disabled || uploading}
       onClick={clear}
     >
       <Icon name="trash" />
@@ -95,27 +98,23 @@ export function PublicImageField(props: FieldProps) {
       </p>
     );
 
-  const useAddress = () => {
-    const typed = webAddressOf(address);
-    if (!typed.ok) {
-      setRefused(true);
-      return;
-    }
-    props.onChange(typed.value);
-    setTyping(false);
-    setAddress('');
-    setRefused(false);
-  };
-  const closeAddress = () => {
-    setTyping(false);
-    setAddress('');
-    setRefused(false);
+  const upload = async (file: File) => {
+    setUploading(true);
+    setFailure(undefined);
+    setCopy('idle');
+    const answer = await props.services.uploadImage(file, {
+      name: file.name,
+      current: text,
+    });
+    setUploading(false);
+    if (!answer.ok) setFailure(uploadFailureText(answer.failure, strings));
+    else if (answer.body.path !== undefined) props.onChange(answer.body.path);
   };
 
   return (
     <FieldFrame
       {...props}
-      error={refused ? strings.webAddressRefused : props.error}
+      error={failure ?? props.error}
       hint={thumbnailHint.missing ? strings.imageFileMissing : undefined}
     >
       <div class="image-row">
@@ -147,7 +146,7 @@ export function PublicImageField(props: FieldProps) {
               type="button"
               aria-label={strings.chooseImage}
               aria-describedby={describedByOf(props)}
-              disabled={props.disabled}
+              disabled={props.disabled || uploading}
               aria-haspopup="dialog"
               onClick={() => setPicking(true)}
             >
@@ -155,45 +154,29 @@ export function PublicImageField(props: FieldProps) {
             </button>
             <button
               type="button"
-              disabled={props.disabled}
-              aria-expanded={typing}
-              onClick={() => (typing ? closeAddress() : setTyping(true))}
+              aria-label={strings.uploadImage}
+              disabled={props.disabled || uploading}
+              onClick={() => fileBox.current?.click()}
             >
-              {strings.webAddressLabel}
+              {strings.uploadImage}
             </button>
           </div>
         </div>
       </div>
-      {typing && (
-        <div class="address">
-          <label>
-            <span>{strings.webAddressLabel}</span>
-            <input
-              type="url"
-              value={address}
-              placeholder="https://"
-              aria-invalid={refused ? 'true' : undefined}
-              autofocus
-              onInput={(event) => {
-                setAddress(event.currentTarget.value);
-                setRefused(false);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  useAddress();
-                }
-              }}
-            />
-          </label>
-          <button type="button" onClick={useAddress}>
-            {strings.useAddress}
-          </button>
-          <button type="button" onClick={closeAddress}>
-            {strings.cancel}
-          </button>
-        </div>
-      )}
+      {/* After the buttons: a reveal focuses the first control of the field. */}
+      <input
+        ref={fileBox}
+        type="file"
+        hidden
+        accept={ACCEPT}
+        disabled={props.disabled}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void upload(file);
+        }}
+      />
+      {uploading && <p role="status">{strings.uploadingImage}</p>}
       {copy !== 'idle' && (
         <p class="note" role="status">
           {copy === 'done' ? strings.pathCopied : strings.pathCopyFailed}
@@ -202,11 +185,11 @@ export function PublicImageField(props: FieldProps) {
       {picking && (
         <PublicImagePicker
           current={text}
-          previewOrigin={props.previewOrigin}
           services={props.services}
           strings={strings}
           onChoose={(path) => {
             setCopy('idle');
+            setFailure(undefined);
             props.onChange(path);
           }}
           onClose={() => setPicking(false)}

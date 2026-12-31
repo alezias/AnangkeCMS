@@ -5,6 +5,7 @@ import {
   landedControlOf,
   landInBand,
   openedBlockOf,
+  revealAboveSaveBar,
   scrollerOf,
   targetOf,
 } from './reveal-target.ts';
@@ -738,4 +739,67 @@ describe('openedBlockOf', () => {
     roots.push(group);
     expect(openedBlockOf(el(root, 'x'), root)).toBeUndefined();
   });
+});
+
+describe('revealAboveSaveBar', () => {
+  /** A question in a scroller, and the save bar, at the places given. */
+  const placed = (bottom: number, barTop: number | undefined) => {
+    document.body.innerHTML = `<div id="scroller" style="overflow-y: auto"><div id="question"></div></div>${
+      barTop === undefined ? '' : '<section class="save-bar"></section>'
+    }`;
+    const scroller = document.querySelector('#scroller') as HTMLElement;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 900 });
+    Object.defineProperty(scroller, 'clientHeight', { value: 400 });
+    const question = document.querySelector('#question') as HTMLElement;
+    const calls: unknown[] = [];
+    question.scrollIntoView = (options) => void calls.push(options);
+    question.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+    const bar = document.querySelector('section.save-bar');
+    if (bar !== null)
+      bar.getBoundingClientRect = () => ({ top: barTop }) as DOMRect;
+    scroller.scrollTop = 100;
+    revealAboveSaveBar(question);
+    return { calls, scrolled: scroller.scrollTop };
+  };
+
+  it.each<[string, number, number | undefined, number]>([
+    ['the bar lies over its end', 500, 440, 160],
+    ['a part of a pixel is covered', 440.4, 440, 101],
+    ['it ends where the bar begins', 440, 440, 100],
+    ['it ends above the bar', 300, 440, 100],
+    ['there is no bar', 500, undefined, 100],
+  ])(
+    'brings the block into view when %s',
+    (_name, bottom, barTop, scrolled) => {
+      expect(placed(bottom, barTop)).toEqual({
+        calls: [{ block: 'nearest' }],
+        scrolled,
+      });
+    },
+  );
+});
+
+describe('revealAboveSaveBar: the room above the bar', () => {
+  it.each<[string, number, number]>([
+    ['ends under the bar', 500, 168],
+    ['ends at the bar', 440, 108],
+    ['ends with the room it keeps', 432, 100],
+  ])(
+    'keeps the margin the stylesheet gives when the block %s',
+    (_name, bottom, scrolled) => {
+      document.body.innerHTML =
+        '<div id="scroller" style="overflow-y: auto"><div id="question" style="scroll-margin-bottom: 8px"></div></div><section class="save-bar"></section>';
+      const scroller = document.querySelector('#scroller') as HTMLElement;
+      Object.defineProperty(scroller, 'scrollHeight', { value: 900 });
+      Object.defineProperty(scroller, 'clientHeight', { value: 400 });
+      const question = document.querySelector('#question') as HTMLElement;
+      question.scrollIntoView = () => undefined;
+      question.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+      const bar = document.querySelector('section.save-bar') as HTMLElement;
+      bar.getBoundingClientRect = () => ({ top: 440 }) as DOMRect;
+      scroller.scrollTop = 100;
+      revealAboveSaveBar(question);
+      expect(scroller.scrollTop).toBe(scrolled);
+    },
+  );
 });

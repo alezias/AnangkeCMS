@@ -10,8 +10,6 @@ import {
   type PublicImagePickerProps,
 } from './public-image-picker.tsx';
 
-const PREVIEW = 'http://preview.localhost:4401';
-
 type Answer = ApiResult<{
   files: readonly PublicMediaFile[];
   truncated: boolean;
@@ -44,7 +42,6 @@ function mount(
   render(
     <PublicImagePicker
       current=""
-      previewOrigin={PREVIEW}
       services={{
         uploadImage: () => Promise.reject(new Error('not used')),
         listCollection: () => Promise.reject(new Error('not used')),
@@ -143,7 +140,7 @@ describe('PublicImagePicker: the dialog', () => {
         root.querySelector('dialog')?.getAttribute('aria-describedby'),
       ).toBe('picker-help');
       expect(root.querySelector('#picker-help')?.textContent).toBe(
-        "To add a new picture, put it in the site's public folder.",
+        'To add a new one, use Upload image.',
       );
     },
   );
@@ -189,11 +186,11 @@ describe('PublicImagePicker: the listing', () => {
     );
   });
 
-  it('draws each image as a lazy thumbnail from the preview, with its name as the caption', async () => {
+  it('draws each image as a lazy thumbnail from the CMS, with its name as the caption', async () => {
     const { root } = mount([okWith([{ path: '/images/b%20c.png', size: 1 }])]);
     await settled();
     const image = root.querySelector('img');
-    expect(image?.getAttribute('src')).toBe(`${PREVIEW}/images/b%20c.png`);
+    expect(image?.getAttribute('src')).toBe('/media/public/images/b%20c.png');
     expect(image?.getAttribute('alt')).toBe('');
     expect(image?.getAttribute('loading')).toBe('lazy');
     expect(image?.getAttribute('decoding')).toBe('async');
@@ -203,11 +200,10 @@ describe('PublicImagePicker: the listing', () => {
     ).toBe('/images/b%20c.png');
   });
 
-  it('draws no thumbnail while the preview is not known', async () => {
-    const { root } = mount([okWith(filesOf(1))], { previewOrigin: undefined });
+  it('lists the images in the form of the value the field holds', async () => {
+    const { list } = mount([okWith([])], { current: '/docs/images/a.png' });
     await settled();
-    expect(root.querySelector('img')).toBeNull();
-    expect(names(root)).toStrictEqual(['img-001.png']);
+    expect(list).toHaveBeenCalledExactlyOnceWith('/docs/images/a.png');
   });
 
   it('says a listing the server refused with the text of its answer', async () => {
@@ -424,7 +420,6 @@ describe('PublicImagePicker: a search typed while the listing loads', () => {
     render(
       <PublicImagePicker
         current="/images/img-040.png"
-        previewOrigin={PREVIEW}
         services={{
           uploadImage: () => Promise.reject(new Error('not used')),
           listCollection: () => Promise.reject(new Error('not used')),
@@ -456,7 +451,6 @@ describe('PublicImagePicker: a search typed while the listing loads', () => {
     render(
       <PublicImagePicker
         current="/images/img-002.png"
-        previewOrigin={PREVIEW}
         services={{
           uploadImage: () => Promise.reject(new Error('not used')),
           listCollection: () => Promise.reject(new Error('not used')),
@@ -488,7 +482,6 @@ describe('PublicImagePicker: a search typed while the listing loads', () => {
     render(
       <PublicImagePicker
         current="/images/img-002.png"
-        previewOrigin={PREVIEW}
         services={{
           uploadImage: () => Promise.reject(new Error('not used')),
           listCollection: () => Promise.reject(new Error('not used')),
@@ -522,7 +515,6 @@ describe('PublicImagePicker: a search typed while the listing loads', () => {
     render(
       <PublicImagePicker
         current="/images/img-030.png"
-        previewOrigin={PREVIEW}
         services={{
           uploadImage: () => Promise.reject(new Error('not used')),
           listCollection: () => Promise.reject(new Error('not used')),
@@ -644,7 +636,12 @@ describe('PublicImagePicker: only the images scroll', () => {
       [...(root.querySelector('dialog')?.children ?? [])].map(
         (part) => part.className,
       ),
-    ).toStrictEqual(['picker-top', 'picker-images', 'picker-bottom']);
+    ).toStrictEqual([
+      'picker-top',
+      'picker-images',
+      'picker-address',
+      'picker-bottom',
+    ]);
     expect(root.querySelector('.picker-top .picker-search')).not.toBeNull();
     expect(root.querySelector('.picker-top .picker-count')).not.toBeNull();
     expect(images(root).querySelector('.picker-grid')).not.toBeNull();
@@ -671,7 +668,7 @@ describe('PublicImagePicker: only the images scroll', () => {
     ['a new search', (root: ParentNode) => search(root, 'img')],
   ])('starts at the top after %s', async (_name, act) => {
     const { root } = mount([okWith(filesOf(30))]);
-    await settled();
+    await vi.waitFor(() => button(root, 'Next page'));
     images(root).scrollTop = 200;
     act(root);
     expect(images(root).scrollTop).toBe(0);
@@ -679,9 +676,9 @@ describe('PublicImagePicker: only the images scroll', () => {
 
   it('starts at the top after the page before', async () => {
     const { root } = mount([okWith(filesOf(30))]);
-    await settled();
+    await vi.waitFor(() => button(root, 'Next page'));
     button(root, 'Next page').click();
-    await settled();
+    await vi.waitFor(() => button(root, 'Previous page'));
     images(root).scrollTop = 200;
     button(root, 'Previous page').click();
     expect(images(root).scrollTop).toBe(0);
@@ -710,5 +707,126 @@ describe('PublicImagePicker: only the images scroll', () => {
     mount([okWith(filesOf(30))], { current: '/images/gone.png' });
     await settled();
     expect(into).not.toHaveBeenCalled();
+  });
+});
+
+describe('PublicImagePicker: Use a web address', () => {
+  const REFUSED =
+    'Enter an address that starts with https://. Addresses that start with http:, javascript: or data: cannot be used.';
+
+  /** Opens the address box of a picker, and returns its input. */
+  async function open(root: HTMLElement): Promise<HTMLInputElement> {
+    button(root, 'Use a web address').click();
+    await settled();
+    const input = root.querySelector<HTMLInputElement>('input[type="url"]');
+    if (input === null) throw new Error('no address input');
+    return input;
+  }
+
+  async function type(input: HTMLInputElement, text: string): Promise<void> {
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settled();
+  }
+
+  function key(input: HTMLInputElement, name: string): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', {
+      key: name,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(event);
+    return event;
+  }
+
+  it('opens and closes the box with its button, marks it expanded and focuses the input', async () => {
+    const { root } = mount([okWith([])]);
+    await settled();
+    const toggle = button(root, 'Use a web address');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('input[type="url"]')).toBeNull();
+    const input = await open(root);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(input.getAttribute('placeholder')).toBe('https://');
+    expect(input.closest('label')?.textContent).toBe('Web address');
+    expect(document.activeElement).toBe(input);
+    toggle.click();
+    await settled();
+    expect(root.querySelector('input[type="url"]')).toBeNull();
+  });
+
+  it('offers the address also when the listing failed', async () => {
+    const { root } = mount([
+      { ok: false, failure: { kind: 'network', text: 'gone' } } as Answer,
+    ]);
+    await settled();
+    expect(await open(root)).not.toBeNull();
+  });
+
+  it.each([
+    ['  https://cdn.example.com/a.png ', 'https://cdn.example.com/a.png'],
+    ['HTTPS://CDN.Example.COM/A.png', 'https://cdn.example.com/A.png'],
+  ])('hands over %j in its normal form, and closes', async (typed, value) => {
+    const onChoose = vi.fn();
+    const onClose = vi.fn();
+    const { root } = mount([okWith([])], { onChoose, onClose });
+    await type(await open(root), typed);
+    button(root, 'Use this address').click();
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(value);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('takes Enter, without submitting, and no other key', async () => {
+    const onChoose = vi.fn();
+    const { root } = mount([okWith([])], { onChoose });
+    const input = await open(root);
+    await type(input, 'https://cdn.example.com/a.png');
+    expect(key(input, 'a').defaultPrevented).toBe(false);
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(key(input, 'Enter').defaultPrevented).toBe(true);
+    expect(onChoose).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    'http://cdn.example.com/a.png',
+    'javascript:alert(1)',
+    'data:image/png;base64,AAAA',
+    'cdn.example.com/a.png',
+    '/images/a.png',
+    'https://user:secret@example.com/a.png',
+    'https://example.com/a\u0000.png',
+    'https://example.com/a\u007f.png',
+    'https://exa mple.com/a.png',
+    'https://example.com/a\tb.png',
+    '',
+  ])('refuses %j with a plain message and hands over nothing', async (text) => {
+    const onChoose = vi.fn();
+    const { root } = mount([okWith([])], { onChoose });
+    const input = await open(root);
+    await type(input, text);
+    button(root, 'Use this address').click();
+    await settled();
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(REFUSED);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('drops the message when the user types again, and when the box closes', async () => {
+    const { root } = mount([okWith([])]);
+    await settled();
+    const input = await open(root);
+    await type(input, 'http://a');
+    button(root, 'Use this address').click();
+    await settled();
+    await type(input, 'https://a');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    await type(input, 'http://a');
+    button(root, 'Use this address').click();
+    await settled();
+    button(root, 'Use a web address').click();
+    await settled();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect((await open(root)).value).toBe('');
   });
 });

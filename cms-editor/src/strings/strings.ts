@@ -94,8 +94,10 @@ export interface Strings {
   /** Over the preview of a new page that it cannot show before a publish. */
   readonly newPageAfterPublish: string;
   /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
-  readonly deleteDocument: string;
+  readonly deleteDocument: (name: string) => string;
   readonly confirmDelete: (name: string) => string;
+  /** The question for a document that was never saved: it has no file to remove from the site. */
+  readonly confirmDeleteNew: (name: string) => string;
   readonly confirmDeleteAction: string;
   /** Above the places that name the document, in place of Delete: the document cannot be deleted until they are removed. Its name is the argument. */
   readonly deleteInUse: (name: string) => string;
@@ -476,6 +478,7 @@ export interface Strings {
   /** The web address form: its label, its buttons, and the one message for every address that is not `https://`. */
   readonly webAddressLabel: string;
   readonly useAddress: string;
+  readonly useWebAddress: string;
   readonly cancel: string;
   readonly webAddressRefused: string;
   /** The picker dialog: its title, search, states, grid and pages. */
@@ -485,8 +488,7 @@ export interface Strings {
   readonly imagesFailed: (text: string) => string;
   readonly tryAgain: string;
   readonly noPublicImages: string;
-  /** Under the dialog's title: it has no upload. */
-  readonly howToAddImage: string;
+  /** Under the dialog's title: where to add a new image. */
   readonly howToUploadImage: string;
   readonly noSiteImages: string;
   readonly noMatchingImages: (query: string) => string;

@@ -186,7 +186,8 @@ export interface PreviewController {
     path: readonly (string | number)[],
     name: string,
   ): void;
-  /** Tells the page, with the next draft, that the list item at `from` is at `path` now. */
+  /** Tells the page, with the next draft, that the list item at `from` is at `path` now. Each move of a pause is told: a
+   *  later one counts from where the earlier ones left the list. */
   moved(
     document: string,
     path: readonly (string | number)[],
@@ -228,8 +229,8 @@ export function createPreviewController(
   let marked: HighlightMessage | undefined;
   /** The document whose fields the page was last asked about. */
   let asked: string | undefined;
-  /** A move that the next draft carries. */
-  let move: { document: string; path: FieldPath; from: FieldPath } | undefined;
+  /** The moves that the next draft carries, in the order they were made. */
+  let moves: { document: string; path: FieldPath; from: FieldPath }[] = [];
   /** The documents of the newest draft sent. */
   let sent: Envelope['documents'] = {};
   /** The id of the newest scroll request; a counter for this editor session. */
@@ -255,10 +256,9 @@ export function createPreviewController(
       if (known !== undefined)
         post({ type: 'preview:probe-options', options: known });
     }
-    if (move !== undefined) {
+    for (const move of moves)
       post({ type: 'preview:highlight', kind: 'moved', ...move, draftId });
-      move = undefined;
-    }
+    moves = [];
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
@@ -407,7 +407,7 @@ export function createPreviewController(
       });
     },
     moved(document, path, from) {
-      move = { document, path: [...path], from: [...from] };
+      moves.push({ document, path: [...path], from: [...from] });
     },
     handle(data) {
       if (!isPageMessage(data)) return undefined;
@@ -437,7 +437,7 @@ export function createPreviewController(
         announced = true;
         optionsDue = true;
         // A page that loads again has nothing that moved.
-        move = undefined;
+        moves = [];
         pageBundle = options.bundleId?.();
         // The bridge starts with edit clicks off at each page load: send the editor's state again after every ready.
         post({ type: 'preview:edit-clicks', on: editClicks });

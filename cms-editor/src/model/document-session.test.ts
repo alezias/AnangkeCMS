@@ -1987,3 +1987,42 @@ describe('createDocumentSession: the label of the body', () => {
     expect(session.current.value?.tree.body?.label).toBe('Contenido');
   });
 });
+
+describe('createDocumentSession.typedName', () => {
+  it('is the typed name of a document that was never saved, kept when emptied, and forgotten with the document', async () => {
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed: () => undefined,
+    });
+    const draft = (title: string) =>
+      store.open(
+        'blog/new',
+        { revision: null, value: undefined },
+        { baseRevision: null, value: { title } },
+      );
+    draft('Spring');
+    const name = session.typedName('blog/new');
+    expect(name.value).toBe('Spring');
+    store.set('blog/new', ['title'], 'Summer');
+    expect(name.value).toBe('Summer');
+    store.set('blog/new', ['title'], '');
+    expect(name.value).toBe('Summer');
+    store.saved('blog/new', 'r1', { title: '' });
+    expect(name.value).toBeUndefined();
+    session.removed('blog/new');
+    store.forget('blog/new');
+    draft('');
+    expect(session.typedName('blog/new').value).toBe('New');
+  });
+
+  it('is undefined for a document that is not open', () => {
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: createDraftStore(),
+      changed: () => undefined,
+    });
+    expect(session.typedName('blog/none').value).toBeUndefined();
+  });
+});
