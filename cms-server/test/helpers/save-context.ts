@@ -81,7 +81,7 @@ export function fakeTx(overrides: Partial<RepoTx> = {}): RepoTx {
       throw new Error('isAncestor is not used by a save');
     }),
     worktreeAdd: vi.fn(async () => '/unused'),
-    worktreeRemove: vi.fn(async () => {}),
+    worktreePrune: vi.fn(async () => {}),
     fetch: vi.fn(async () => {
       throw new Error('fetch is not used by a save');
     }),

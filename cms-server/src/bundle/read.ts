@@ -1,8 +1,7 @@
 // Reads and parses the files of one bundle folder. Each file goes
 // through its contract schema at the trust boundary, so a missing key or a wrong type is refused with
 // the file and the field named. Nothing is cast.
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   type BuildTimeFields,
   type BundleJson,
@@ -17,6 +16,10 @@ import {
   settingsManifestSchema,
 } from 'preview-contract';
 import { z } from 'zod';
+import { readInside } from '../fs/read-inside.ts';
+
+// Far more than the largest site needs, and little enough to hold in memory.
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 /** build-time.json: every key the site configures, whether or not the bundle holds its document. */
 const buildTimeFieldsSchema = z.record(z.string(), z.array(z.string()));
@@ -131,7 +134,13 @@ export async function readBundle(
 
 async function readText(dir: string, file: BundleFile): Promise<string | null> {
   try {
-    return await readFile(join(dir, file), 'utf8');
+    // From the bundle's folder on: the build made the manifest folder too.
+    const bytes = await readInside(
+      dirname(dir),
+      join(basename(dir), file),
+      MAX_FILE_BYTES,
+    );
+    return bytes.toString('utf8');
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;

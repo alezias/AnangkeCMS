@@ -1,7 +1,7 @@
 // One server per data folder, in hosted mode. The lock is SQLite's own: an exclusive transaction on lock.db, which
 // the system frees when the process dies, so a crash leaves no lock behind. Nothing else in the process may open
 // lock.db: on POSIX, closing any handle on a file frees the lock.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -38,7 +38,12 @@ export async function lockServer(
   { waitMs = WAIT_MS, pause = sleep }: ServerLockOptions = {},
 ): Promise<ServerLock> {
   await mkdir(folder, { recursive: true });
-  const database = new DatabaseSync(join(folder, 'lock.db'));
+  const file = join(folder, 'lock.db');
+  // SQLite makes the file readable by every user of the system, and who can read it can hold up a start with a lock
+  // of its own. Made and closed before SQLite opens it, since a close frees the lock.
+  await (await open(file, 'a', 0o600)).close();
+  await chmod(file, 0o600);
+  const database = new DatabaseSync(file);
   const release = (): void => {
     held.delete(database);
     if (database.isOpen) database.close();

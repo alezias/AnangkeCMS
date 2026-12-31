@@ -13,6 +13,7 @@ import type { Secrets } from '../config/secrets.ts';
 import { type Logger, logger } from '../log.ts';
 // The shared allowlist of child environments: the node's set is the one without the build's extras.
 import { childEnvironment as inheritedEnvironment } from './child-env.ts';
+import { type SiteUser, siteCommand } from './site-user.ts';
 
 /** A built bundle folder the node can serve: `.cms/<site>/bundles/<bundleId>/`. */
 export interface BundleRef {
@@ -29,6 +30,8 @@ export interface ExitInfo {
 
 /** The part of a child process the supervisor uses. `exited` settles once. */
 export interface NodeChild {
+  /** Undefined when the process could not be started. */
+  readonly pid?: number | undefined;
   readonly exited: Promise<ExitInfo>;
   kill(signal: NodeJS.Signals): void;
 }
@@ -36,6 +39,8 @@ export interface NodeChild {
 export interface SpawnOptions {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
+  /** Starts the child in a session of its own. */
+  readonly detached: boolean;
   /** Gets each chunk of the child's stderr as it arrives. */
   readonly onStderr: (chunk: string) => void;
 }
@@ -50,6 +55,8 @@ export interface SupervisorOptions {
   /** The CMS origin, the only one allowed to frame the preview (PREVIEW_EDITOR_ORIGINS). */
   readonly editorOrigin: string;
   readonly secrets: Secrets;
+  /** The user the node runs as. Default: the server's. */
+  readonly siteUser?: SiteUser | undefined;
   /** The site config the build used. start.ts needs it to find the site folder. */
   readonly siteConfig: string;
   /** The pages that reload instead of patch, from the site config (PREVIEW_RELOAD_PATHS). Default: none. */
@@ -115,6 +122,8 @@ export interface Supervisor {
   swap(bundle: BundleRef): Promise<SwapResult>;
   stop(): Promise<void>;
   status(): SupervisorStatus;
+  /** The process of the latest launch, or undefined when the node is stopped. */
+  pid(): number | undefined;
 }
 
 /** One start of the node: it answered with its bundleId, or it failed. */
@@ -244,25 +253,25 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     // The clock and the free memory of the start phases are read only with the dev switch.
     const started = timed ? { since: now(), free: os.freemem() } : undefined;
     launches += 1;
-    const spawned = spawnNode(
-      process.execPath,
-      [startScript, siteConfig, '--out', bundle.dir],
-      {
-        cwd: siteFolder,
-        env: {
-          ...childEnvironment(parentEnv, {
-            port,
-            site,
-            editorOrigin,
-            secrets,
-            reloadPaths,
-          }),
-          // The node reads the same switch: its start writes a bundle line, and its render workers follow it.
-          ...(timed ? { PREVIEW_DEV: '1' } : {}),
-        },
-        onStderr: forwarder.write,
+    const args = [startScript, siteConfig, '--out', bundle.dir];
+    const node = siteCommand(options.siteUser, process.execPath, args);
+    const spawned = spawnNode(node.command, node.args, {
+      cwd: siteFolder,
+      // Another user in the server's session may still send it one signal, SIGCONT. In its own session it may send none.
+      detached: options.siteUser !== undefined,
+      env: {
+        ...childEnvironment(parentEnv, {
+          port,
+          site,
+          editorOrigin,
+          secrets,
+          reloadPaths,
+        }),
+        // The node reads the same switch: its start writes a bundle line, and its render workers follow it.
+        ...(timed ? { PREVIEW_DEV: '1' } : {}),
       },
-    );
+      onStderr: forwarder.write,
+    });
     if (started !== undefined) phaseTiming('spawn', started);
     child = spawned;
     // Set by a callback, so the loop reads it after each await.
@@ -464,6 +473,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     start,
     swap,
     stop: halt,
+    pid: () => child?.pid,
     status: () => ({
       state,
       port,
@@ -578,6 +588,7 @@ function defaultSpawn(
   const proc = spawn(command, args, {
     cwd: options.cwd,
     env: options.env,
+    detached: options.detached,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -595,6 +606,7 @@ function defaultSpawn(
     proc.once('close', (code, signal) => resolve({ code, signal, stderr }));
   });
   return {
+    pid: proc.pid,
     exited,
     kill: (signal) => {
       proc.kill(signal);

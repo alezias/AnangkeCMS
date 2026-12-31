@@ -162,8 +162,8 @@ export interface RepoTx {
   ): Promise<string | null>;
   /** Adds a detached worktree at `ref`. `dir` is a folder name directly inside the worktrees folder. Returns its path. */
   worktreeAdd(ref: string, dir: string): Promise<string>;
-  /** Removes a worktree made by `worktreeAdd`, forcibly, and prunes its record. */
-  worktreeRemove(dir: string): Promise<void>;
+  /** Forgets the worktrees whose folder is gone. A folder goes without git, which would read what a build left in it. */
+  worktreePrune(): Promise<void>;
   /**
    * Fetches `origin`, then classifies the change from the current bundle's commit (`siteCommit`) to `origin/<branch>`
    * Never throws: a failed fetch comes back as `{ ok: false, syncError }`. With no bundle, or an unreadable
@@ -781,22 +781,11 @@ export function openRepo({
     async worktreeAdd(ref, dir) {
       assertRef(ref);
       const target = worktreePath(worktreesDir, dir);
-      await mkdir(worktreesDir, { recursive: true });
+      await mkdir(worktreesDir, { recursive: true, mode: 0o755 });
       await git(['worktree', 'add', '--detach', target, ref]);
       return target;
     },
-    // Removes the worktree with `--force` (its folder may hold unsaved edits), then prunes what git left behind.
-    // `core.longpaths` lets Windows git delete deep paths, such as astro's cache inside a built worktree.
-    async worktreeRemove(dir) {
-      const target = worktreePath(worktreesDir, dir);
-      await git([
-        '-c',
-        'core.longpaths=true',
-        'worktree',
-        'remove',
-        '--force',
-        target,
-      ]);
+    async worktreePrune() {
       await git(['worktree', 'prune']);
     },
   };

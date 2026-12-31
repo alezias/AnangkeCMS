@@ -4,6 +4,7 @@
 // validators before anything is spawned.
 import { execFile } from 'node:child_process';
 import { posix, win32 } from 'node:path';
+import { withoutAbilities } from '../abilities.ts';
 
 /** What a finished `git` process produced. Its stdout is a Buffer only for a call made with `binary`. */
 export interface ExecResult {
@@ -62,9 +63,11 @@ export class GitError extends Error {
 /** The real `execFile`, promisified. Its rejections carry Node's error shape. */
 export const realExec: ExecFn = (file, args, options) =>
   new Promise<ExecResult>((resolve, reject) => {
+    // What git starts (ssh, a credential helper) gets none of the server's abilities either.
+    const call = withoutAbilities({ command: file, args });
     execFile(
-      file,
-      args,
+      call.command,
+      call.args,
       {
         cwd: options.cwd,
         env: options.env,

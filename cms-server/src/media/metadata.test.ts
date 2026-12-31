@@ -76,6 +76,14 @@ describe('readMedia', () => {
 });
 
 describe('recordMedia', () => {
+  it.skipIf(process.platform === 'win32')(
+    'keeps the file to its own user',
+    async () => {
+      await recordMedia(mediaFile, 'abc', jpg);
+      expect(fs.statSync(mediaFile).mode & 0o777).toBe(0o600);
+    },
+  );
+
   it('creates the folder and writes the entry as JSON with a trailing newline', async () => {
     await recordMedia(mediaFile, 'abc', jpg);
     expect(fs.readFileSync(mediaFile, 'utf8')).toBe(
