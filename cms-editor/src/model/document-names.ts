@@ -54,6 +54,11 @@ export function shownName(
   draft: unknown,
 ): string {
   if (listed !== undefined) return listed;
+  return documentName(key, fieldsOf(draft));
+}
+
+/** The fields a draft names its document with: a Markdown draft holds them in `data`. */
+function fieldsOf(draft: unknown): unknown {
   const markdown =
     typeof draft === 'object' &&
     draft !== null &&
@@ -61,7 +66,61 @@ export function shownName(
     'body' in draft &&
     typeof draft.body === 'string' &&
     Object.keys(draft).length === 2;
-  return documentName(key, markdown ? draft.data : draft);
+  return markdown ? draft.data : draft;
+}
+
+/** The name a typed document has now, and the field of its draft that gave it (none when its id did). */
+export interface TypedName {
+  readonly name: string;
+  readonly field?: string | undefined;
+}
+
+/** The fields that name a document before any other, the strongest first. */
+const NAMING = ['title', 'name'];
+
+/** The name of a document as its draft is typed, after `last`, the one it had before. When the field that named it is
+ *  emptied or taken away, the last name stays: it never gives way to a weaker text of the document. A document with a
+ *  `title` or a `name` that is blank before any name was seen takes its id's name, for the same reason. */
+export function typedName(
+  key: string,
+  draft: unknown,
+  last?: TypedName,
+): TypedName {
+  const fields = fieldsOf(draft);
+  const own = typeof fields === 'object' && fields !== null ? fields : {};
+  const textOf = (field: string): unknown =>
+    Object.hasOwn(own, field)
+      ? (own as Record<string, unknown>)[field]
+      : undefined;
+  const named = (field: string): boolean => {
+    const text = textOf(field);
+    return typeof text === 'string' && text.trim() !== '';
+  };
+  const name = documentName(key, fields);
+  const field = [...NAMING, ...Object.keys(own)].find(
+    (candidate) => textOf(candidate) === name,
+  );
+  if (last === undefined) {
+    const blank = NAMING.find(
+      (candidate) => typeof textOf(candidate) === 'string',
+    );
+    return blank === undefined || named(blank)
+      ? { name, field }
+      : { name: documentName(key, undefined), field: blank };
+  }
+  if (
+    last.field !== undefined &&
+    !named(last.field) &&
+    rankOf(field) >= rankOf(last.field)
+  )
+    return last;
+  return { name, field };
+}
+
+/** How strongly a field names a document: a lower number is stronger. */
+function rankOf(field: string | undefined): number {
+  const at = field === undefined ? -1 : NAMING.indexOf(field);
+  return at === -1 ? NAMING.length : at;
 }
 
 export function createDocumentNames(read: CollectionReader): DocumentNames {

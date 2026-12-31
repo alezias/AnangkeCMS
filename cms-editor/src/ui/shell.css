@@ -2099,15 +2099,46 @@ footer select:hover {
   resize: none;
 }
 
-/* Delete is the last thing in the form, under a rule. Its confirmation puts the question on a line, and the choices under it. */
+/* Delete is the last thing in the form, a field's gap under it. Its confirmation puts the question on a line, and the
+   choices under it. */
 .form-delete {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+
+/* The line of a document that was never saved: the draft's dot and its words, with Save at the other end. */
+.first-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.first-save > span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The button's fill reaches past the fields' edge, so its bin starts where they do. A long name is cut, on one line. */
+.form-delete > .btn-danger-text {
+  max-width: calc(100% + 1.25rem + 2px);
+  min-width: 0;
+  margin-inline: calc(-0.625rem - 1px);
+  white-space: nowrap;
+}
+
+.form-delete > .btn-danger-text > svg {
+  flex: none;
+}
+
+.form-delete > .btn-danger-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .form-delete > p,

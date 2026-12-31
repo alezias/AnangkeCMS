@@ -341,7 +341,7 @@ describe('the top of the form', () => {
         .waitFor();
       await page
         .locator('.form-delete')
-        .getByRole('button', { name: 'Delete', exact: true })
+        .getByRole('button', { name: /^Delete “/ })
         .click();
       const place = page.locator('.form-delete .delete-place').first();
       await place.click();

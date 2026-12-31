@@ -270,6 +270,7 @@ function sessionStub(open?: OpenDocument) {
     heldText: () => undefined,
     holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
+    typedName: () => signal<string | undefined>(undefined),
   };
   return session;
 }

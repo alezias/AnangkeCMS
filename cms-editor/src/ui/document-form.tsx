@@ -117,6 +117,7 @@ import { WIDGETS, widgetOf } from './fields/registry.ts';
 import { hasRequiredField } from './fields/required-check.ts';
 import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import { firstEmptyRequiredOf } from './fields/union.ts';
+import { FirstSave, type FormSave } from './first-save.tsx';
 import { FormBar } from './form-bar.tsx';
 import { Icon } from './icons.tsx';
 import { InlineRow, ListRow, RowButtons, type RowSource } from './list-row.tsx';
@@ -191,6 +192,8 @@ export interface DocumentFormProps {
   readonly otherTab?: OtherTabEdits | undefined;
   /** A Save is running: it ends the offer of a Redo. */
   readonly saving?: boolean;
+  /** The editor's Save, offered again at the end of a document that was never saved. Without it the form has no such line. */
+  readonly save?: FormSave | undefined;
   /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
 }
@@ -273,6 +276,7 @@ export function DocumentForm({
   shared,
   goToPage,
   saving = false,
+  save,
 }: DocumentFormProps) {
   const open = session.current.value;
   const failure = session.failure.value;
@@ -356,13 +360,20 @@ export function DocumentForm({
   }, [requested, expand]);
   // The data of the document as it opened: it names the heading until the names arrive. It is read once per open, so typing
   // in a title does not rename the heading, and a name that arrives later replaces the text without moving the form.
-  const openedData = useRef<{ generation: number; data: unknown } | undefined>(
-    undefined,
+  const openedData = useRef<
+    { generation: number; data: unknown; unsaved: boolean } | undefined
+  >(undefined);
+  // The name of a document that was never saved follows its title as it is typed. The form does not read it, so a new
+  // name draws the heading and Delete only.
+  const typed = useMemo(
+    () => (openKey === undefined ? undefined : session.typedName(openKey)),
+    [session, openKey, open?.generation],
   );
   if (open !== undefined && openedData.current?.generation !== open.generation)
     openedData.current = {
       generation: open.generation,
       data: dataOf(isMarkdown(open.format), session.value.peek()),
+      unsaved: typed?.peek() !== undefined,
     };
   // The scroll answers of this open document, by preview path key. A new open keeps no answer of the old one.
   const [scrollState, setScrollState] = useState<ScrollState>({
@@ -711,6 +722,13 @@ export function DocumentForm({
   // a save changes no value the form shows, and the form is drawn again as the save ends.
   const savedData = dataOf(markdown, fieldMap.saved.peek());
 
+  // What names the document while the list does not. One opened before its first Save takes its saved fields once it has
+  // them: the ones it opened with are older than what was saved.
+  const namedBy =
+    openedData.current?.unsaved === true
+      ? (savedData ?? openedData.current.data)
+      : openedData.current?.data;
+
   const form = (
     <section
       class="form"
@@ -738,7 +756,8 @@ export function DocumentForm({
       <DocumentHeading
         documentKey={open.key}
         nameOf={nameOf}
-        fields={openedData.current?.data}
+        fields={namedBy}
+        typed={typed}
         bar={
           back === undefined
             ? undefined
@@ -925,11 +944,21 @@ export function DocumentForm({
       </div>
       {/* At the end, where Delete is for the other documents. */}
       {open.fixed === true && <p role="note">{strings.fixedDocumentNote}</p>}
+      {typed !== undefined && save !== undefined && (
+        <FirstSave
+          typed={typed}
+          save={save}
+          saving={saving}
+          strings={strings}
+        />
+      )}
       {open.removable === true && onRemove !== undefined && (
         <DocumentDelete
           key={open.key}
           documentKey={open.key}
           nameOf={nameOf}
+          fields={namedBy}
+          typed={typed}
           onRemove={onRemove}
           onOpen={onOpenPlace}
           usersOf={(key) =>

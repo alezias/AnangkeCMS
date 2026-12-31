@@ -65,7 +65,7 @@ function placeButtons(page: Page) {
 /** Presses Delete in the open form, and waits for the places or the question. */
 async function pressDelete(page: Page): Promise<void> {
   await deleteArea(page)
-    .getByRole('button', { name: 'Delete', exact: true })
+    .getByRole('button', { name: /^Delete “/ })
     .click();
 }
 
@@ -86,6 +86,55 @@ async function secondSectionOf(siteFolder: string): Promise<void> {
 }
 
 describe('deleting a document that a field names, on the sample site', () => {
+  // A post's form is longer than the view. With Delete at the view's very end, what it opens would be under the bar.
+  it.each([
+    ['side by side', { width: 1280, height: 720 }],
+    ['in one column', { width: 800, height: 720 }],
+  ])(
+    'opens the question with its buttons above the save bar, %s',
+    async (_name, viewport) => {
+      await withRig(BUNDLE, async ({ cmsOrigin }) => {
+        const context: BrowserContext = await browserOf().newContext({
+          viewport,
+        });
+        try {
+          const page = await context.newPage();
+          await page.goto(`${cmsOrigin}/editor/`);
+          await renderedAt(page, '/').waitFor({ state: 'attached' });
+          await openFromTree(page, 'blog/blog-2');
+          const remove = deleteArea(page).getByRole('button', {
+            name: /^Delete “/,
+          });
+          const bar = page.locator('section.save-bar');
+          await remove.evaluate((node) => {
+            node.scrollIntoView({ block: 'end' });
+            const barTop = document
+              .querySelector('section.save-bar')
+              ?.getBoundingClientRect().top;
+            window.scrollBy(
+              0,
+              Math.max(0, node.getBoundingClientRect().bottom - (barTop ?? 0)),
+            );
+          });
+          await remove.click();
+          const last = deleteArea(page).getByRole('button').last();
+          await browserExpect(last).toHaveText('Cancel');
+          await browserExpect(last).toBeInViewport({ ratio: 1 });
+          await browserExpect
+            .poll(async () => {
+              const button = await last.boundingBox();
+              const under = await bar.boundingBox();
+              return (button?.y ?? 0) + (button?.height ?? 0) - (under?.y ?? 0);
+            })
+            .toBeLessThanOrEqual(0);
+        } finally {
+          await context.close();
+        }
+      });
+    },
+    180_000,
+  );
+
   it('lists the places of a document several fields name, in place of Delete, and opens the first of them', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
@@ -162,7 +211,7 @@ describe('deleting a document that a field names, on the sample site', () => {
           .click();
 
         await browserExpect(
-          deleteArea(page).getByRole('button', { name: 'Delete', exact: true }),
+          deleteArea(page).getByRole('button', { name: /^Delete “/ }),
         ).toBeVisible();
         await browserExpect(placeButtons(page)).toHaveCount(0);
         await browserExpect(
