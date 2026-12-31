@@ -865,7 +865,7 @@ describe('the chosen document of a mark', () => {
 
 describe('the answer for a field', () => {
   const shown = {
-    body: [['title'], ['lost'], ['blocks', 3, 'title']],
+    body: [['title'], ['lost'], ['blocks', 4, 'lost']],
     head: [
       ['seo', 'title'],
       ['data', 'description'],
@@ -880,10 +880,11 @@ describe('the answer for a field', () => {
       ['blocks', 0, 'icon'],
       ['blocks', 1, 'icon'],
       ['blocks', 2, 'title'],
-      ['blocks', 3, 'title'],
+      ['blocks', 4, 'title'],
+      ['blocks', 4, 'lost'],
       ['code'],
     ],
-    own: [['title'], ['blocks'], ['blocks', 0]],
+    own: [['title'], ['blocks'], ['blocks', 0], ['blocks', 4, 'name']],
     parts: [['blocks'], ['blocks', 0]],
     unsure: [['blocks', 1]],
   };
@@ -894,16 +895,20 @@ describe('the answer for a field', () => {
     ['its item stands for it', ['blocks', 0, 'icon'], 'near'],
     ['the list stands for an item it does not show', ['blocks', 2], 'near'],
     [
-      'only the list is around the item it is in, which the page does not show',
+      'it has a token, in an item of which the page shows nothing',
       ['blocks', 2, 'title'],
+      undefined,
+    ],
+    [
+      'it has a token, in an item that shows and does not stand for it',
+      ['blocks', 4, 'title'],
       'absent',
     ],
     [
-      'the same, and the page has a position of it',
-      ['blocks', 3, 'title'],
+      'its position no longer holds, in an item that shows and does not stand for it',
+      ['blocks', 4, 'lost'],
       undefined,
     ],
-    ['the same, and it has no token', ['blocks', 2, 'switch'], undefined],
     [
       'it is an item of a list in an item that shows',
       ['blocks', 0, 'links', 3],

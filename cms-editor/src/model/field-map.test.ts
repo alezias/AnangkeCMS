@@ -329,9 +329,8 @@ describe('the field mark', () => {
     expect(hasPlace(answer, 'blog/a', icon(1))).toBe(false);
     expect(hasPlace(answer, 'blog/b', icon(0))).toBe(false);
     expect(markOf(answer, 'blog/a', icon(0), nodeOf('string'))).toBeUndefined();
-    expect(markOf(answer, 'blog/a', icon(1), nodeOf('string'))).toBe(
-      'not-shown',
-    );
+    // Nothing is said of a field in an item that the page does not show.
+    expect(markOf(answer, 'blog/a', icon(1), nodeOf('string'))).toBeUndefined();
     const kept = withoutNegativeClaims(answer);
     expect(hasPlace(kept, 'blog/a', icon(0))).toBe(true);
   });
@@ -525,6 +524,12 @@ describe('the mark of each state of a field', () => {
     [
       'allocated, with nothing of its list item located',
       { body: [['items', 0, 'g']], head: [], allocated: [['items', 1, 'f']] },
+      undefined,
+      ['items', 1, 'f'],
+    ],
+    [
+      'allocated, with another field of its list item located',
+      { body: [['items', 1, 'g']], head: [], allocated: [['items', 1, 'f']] },
       'not-shown',
       ['items', 1, 'f'],
     ],
