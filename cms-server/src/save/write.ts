@@ -47,7 +47,7 @@ export async function writeChanges(
   try {
     await copyImages(ctx);
     for (const op of ctx.plan) await applyOp(ctx, op);
-    await ctx.tx.commitSave(paths, commitMessageOf(ctx.changes), ctx.author);
+    await commit(ctx, paths);
   } catch (error) {
     let message = `The save was not written: ${messageOf(error)}`;
     try {
@@ -64,15 +64,7 @@ export async function writeChanges(
     }
     return apiError('save-failed', { message });
   }
-  for (const hook of ctx.afterCommit) {
-    try {
-      await hook(ctx);
-    } catch (error) {
-      ctx.log.error('an after-commit hook of the save failed', {
-        reason: messageOf(error),
-      });
-    }
-  }
+  await runAfterCommit(ctx);
   try {
     ctx.revisions = await revisionsAfter(ctx);
   } catch (error) {
@@ -86,6 +78,32 @@ export async function writeChanges(
     });
   }
   return undefined;
+}
+
+/** Runs the after-commit hooks. A hook that throws is logged: the commit stands. */
+export async function runAfterCommit(ctx: SaveContext): Promise<void> {
+  for (const hook of ctx.afterCommit) {
+    try {
+      await hook(ctx);
+    } catch (error) {
+      ctx.log.error('an after-commit hook of the save failed', {
+        reason: messageOf(error),
+      });
+    }
+  }
+}
+
+// The commit of the written files.
+async function commit(
+  ctx: SaveContext,
+  paths: readonly string[],
+): Promise<void> {
+  if (ctx.commitMessage === undefined)
+    await ctx.tx.commitSave(paths, commitMessageOf(ctx.changes), ctx.author);
+  else
+    await ctx.tx.commitSave(paths, ctx.commitMessage, ctx.author, {
+      allowEmpty: true,
+    });
 }
 
 /** The commit message: a subject with the count, then one `<status> <key>` line per document. */

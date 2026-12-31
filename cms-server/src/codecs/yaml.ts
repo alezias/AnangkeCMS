@@ -4,7 +4,7 @@
 // changes only the nodes that differ, through the yaml Document API, so comments, key order and
 // quoting survive. The library re-serialises the whole document, so to keep the other lines as they
 // are, the layout (indent, indentSeq, line ending, final newline) is read back from the original, and
-// each `[…]` or `{…}` that did not change is copied from it. The result is returned only if it reads
+// each `[…]` or `{…}` that did not change is copied from it, as is the text of a date. The result is returned only if it reads
 // back as the new value.
 import {
   Document,
@@ -15,6 +15,8 @@ import {
   isScalar,
   isSeq,
   parseDocument,
+  type Scalar,
+  type ScalarTag,
   visit,
   type YAMLMap,
   type YAMLSeq,
@@ -24,6 +26,36 @@ import { type Codec, CodecError } from './types.ts';
 const FORMAT = 'yaml';
 
 export const yamlCodec: Codec = { parse: parseYaml, write: writeYaml };
+
+// The library writes a date in UTC without saying so, and drops a midnight, so that saving a file
+// would rewrite every date in it.
+const libraryDate = new Document(null, {
+  customTags: ['timestamp'],
+  schema: 'core',
+}).schema.tags.find(
+  (tag) => tag.tag === 'tag:yaml.org,2002:timestamp',
+) as ScalarTag;
+
+const dateTag: ScalarTag = { ...libraryDate, stringify: writeDate };
+
+// A date that still is the time its text says is written as that text. Another one is a day, or a
+// time with its `Z`.
+function writeDate(node: Scalar): string {
+  const { source, value } = node;
+  if (source !== undefined && sameTime(source, value as Date)) return source;
+  return (value as Date)
+    .toISOString()
+    .replace(/T00:00:00\.000Z$/, '')
+    .replace('.000Z', 'Z');
+}
+
+function sameTime(source: string, value: Date): boolean {
+  const read = parseDocument(source, {
+    customTags: [dateTag],
+    schema: 'core',
+  }).toJS();
+  return sameValue(read, value);
+}
 
 /** How the original is laid out. `indent` and `indentSeq` are the library's serialising options. */
 interface Layout {
@@ -43,7 +75,7 @@ function writeYaml(original: string, value: unknown): string {
   if (!isContainer(value)) throw notContainer();
   if (original.trim() === '') {
     const doc = new Document(value, {
-      customTags: ['timestamp'],
+      customTags: [dateTag],
       schema: 'core',
     });
     return serialize(doc, {
@@ -194,7 +226,7 @@ function keepFlows(
 // Parses with Astro's options. Any parse error (duplicate keys included) is a CodecError at its line.
 function readDocument(text: string): Document.Parsed {
   const doc = parseDocument(text, {
-    customTags: ['timestamp'],
+    customTags: [dateTag],
     merge: true,
     schema: 'core',
   });

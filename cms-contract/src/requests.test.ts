@@ -4,6 +4,7 @@ import {
   mediaFileQuerySchema,
   previewUrlQuerySchema,
   saveRequestSchema,
+  settleRequestSchema,
   undoRequestSchema,
 } from './requests.ts';
 
@@ -166,6 +167,39 @@ describe('undoRequestSchema', () => {
   ])('refuses %s', (_name, body, message) => {
     const issue = undoRequestSchema.safeParse(body).error?.issues[0];
     expect(`${issue?.path.join('.')}: ${issue?.message}`).toBe(message);
+  });
+});
+
+describe('settleRequestSchema', () => {
+  const body = {
+    document: 'pages/home',
+    revision: 'r1',
+    baseRevision: 'b1',
+    keep: 'saved',
+    paths: [['title']],
+  };
+
+  it('takes an answer for either side', () => {
+    expect(settleRequestSchema.safeParse(body).data).toStrictEqual(body);
+    const other = { ...body, keep: 'other' };
+    expect(settleRequestSchema.safeParse(other).success).toBe(true);
+  });
+
+  it.each([
+    [{ revision: 1 }, 'revision', 'must be a string'],
+    [{ baseRevision: undefined }, 'baseRevision', 'must be a string'],
+    [{ keep: 'both' }, 'keep', 'must be "saved" or "other"'],
+    [{ paths: 'title' }, 'paths', 'must be a list of paths'],
+    [{ paths: [] }, 'paths', 'must not be empty'],
+  ])('refuses %o', (part, field, message) => {
+    const result = settleRequestSchema.safeParse({ ...body, ...part });
+    expect(result.error?.issues).toMatchObject([{ path: [field], message }]);
+  });
+
+  it('refuses a body that is not an object', () => {
+    expect(settleRequestSchema.safeParse(null).error?.issues[0]?.message).toBe(
+      'Body must be a JSON object with "document" and "paths"',
+    );
   });
 });
 

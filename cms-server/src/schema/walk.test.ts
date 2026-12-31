@@ -1,5 +1,5 @@
 import type { BundleJson } from 'preview-contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FIXTURE_BUNDLE } from '../../test/helpers/bundle.ts';
 import { readBundle } from '../bundle/read.ts';
 import { type MarkerHit, type SchemaNode, walkMarkers } from './walk.ts';
@@ -691,4 +691,41 @@ describe('walkMarkers on synthetic schemas', () => {
       ).toThrow(`unresolved $ref "${ref}"`);
     },
   );
+});
+
+describe('dates', () => {
+  const DATE = { type: 'string', cms: 'date' };
+
+  /** The markers reported for a text under a union of `branches`. */
+  function markersOf(value: string, branches: SchemaNode[]): string[] {
+    const found: string[] = [];
+    walkMarkers({ anyOf: branches }, value, (hit) => found.push(hit.marker));
+    return found;
+  }
+
+  it('reports a marked date with its path and value', () => {
+    const visit = vi.fn();
+    walkMarkers({ properties: { on: DATE } }, { on: '2025-05-05' }, visit);
+    expect(visit.mock.calls).toStrictEqual([
+      [{ path: ['on'], marker: 'date', value: '2025-05-05' }],
+    ]);
+  });
+
+  it.each<[string, SchemaNode]>([
+    ['null', { type: 'null' }],
+    ['a number', { type: 'number' }],
+    ['another constant', { type: 'string', const: '' }],
+    ['an enum without the text', { type: 'string', enum: ['soon'] }],
+  ])('reports the date of a union with %s', (_, other) => {
+    expect(markersOf('2025-05-05', [other, DATE])).toStrictEqual(['date']);
+  });
+
+  it.each<[string, SchemaNode]>([
+    ['any text', { type: 'string' }],
+    ['any value', {}],
+    ['that constant', { type: 'string', const: '2025-05-05' }],
+    ['an enum with the text', { type: 'string', enum: ['2025-05-05'] }],
+  ])('reports no date of a union with %s', (_, other) => {
+    expect(markersOf('2025-05-05', [DATE, other])).toStrictEqual([]);
+  });
 });

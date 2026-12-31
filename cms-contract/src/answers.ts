@@ -7,6 +7,7 @@ import {
   documentFormatSchema,
   mediaFormatSchema,
   mediaInfoSchema,
+  openFieldSchema,
   pathSegmentSchema,
   renamedDocumentSchema,
   visibilitySchema,
@@ -261,6 +262,8 @@ export const changedDocumentSchema = z.object({
   revision: z.string().nullable(),
   value: z.unknown().optional(),
   overwritten: z.string().optional(),
+  // The fields of an overwritten document that a person can still answer; additive.
+  open: z.array(openFieldSchema).readonly().optional(),
   error: documentErrorSchema.optional(),
 });
 
