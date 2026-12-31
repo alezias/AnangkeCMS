@@ -34,7 +34,7 @@ The choices that shape AnangkeCMS, each with the reason. [How it works](how-it-w
 22. **YAML dates are revived.** YAML turns an unquoted date into a `Date`, JSON cannot carry one, so it arrives as an ISO string. When parsing reports "expected date" at a path holding an ISO string, the shim converts it and parses again.
 23. **A site can mark collections read-only.** Their documents are `editable: false`, whatever their format.
 24. **Collections without a loader stay as they are.** They get a schema entry and contribute no documents.
-25. **Plain-string image fields are text fields.** Uploads go only into `image()` fields. A string that holds a `public/` path can be edited as text, and a save warns, without blocking, when the file is missing.
+25. **A plain string is a text field unless the site marks it as a public image.** Uploads go into `image()` fields and into fields marked `public-image`, which put the file in `public/`. An unmarked string that holds a `public/` path is edited as text, and a save warns, without blocking, when the file is missing.
 26. **Deleting a referenced document is blocked, and the block is resolvable.** The server keeps a reference index built from the schema. A delete answers `409 referenced-by` unless the same save changes or deletes every referrer. A read-only referrer needs a developer.
 
 ## Server, git and builds

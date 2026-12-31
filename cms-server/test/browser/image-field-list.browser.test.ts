@@ -1,9 +1,9 @@
 // Browser. Chromium opens the editor at /editor/ on cms.localhost, opens the first item of the services block of
 // landing/long, and checks the images of its list, which are single images: each image is its picture beside a row of its
-// name with the row's buttons, and a row of its buttons; the web address box of a row is in its text column, and the tips of
-// a path and a web address and the focus ring of the web link are drawn. In a list the copy icon is not drawn, and a web
+// name with the row's buttons, and a row of its buttons; the tips of a path and a web address and the focus ring of the web
+// link are drawn. In a list the copy icon is not drawn, and a web
 // image is its host alone, as a link. With IMAGE_FIELD_CAPTURES set to a folder, it also saves screenshots of the list with
-// a web image in it, in both themes, in English and Spanish, and of the list with a web address box open. The texts are the
+// a web image in it, in both themes, in English and Spanish. The texts are the
 // English ones of cms-editor/src/strings/en.ts, and the Spanish button names are those of cms-editor/src/strings/es.ts; this
 // test does not import cms-editor (a cms-server test never does).
 import {
@@ -17,7 +17,7 @@ import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { testFontEnabled } from '../helpers/browser-test-font.ts';
 import { ROW_WORDS } from './block-words.ts';
-import { chooseImage } from './public-image.ts';
+import { chooseImage, useWebAddress } from './public-image.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -109,45 +109,6 @@ function listOf(item: Locator): Locator {
     );
 }
 
-/**
- * Checks the open web address box of a list row: it sits in the row's text column, from the name's left edge to the row
- * end's right edge, and clear of the picture when the row has one.
- */
-async function expectBoxInColumn(
-  row: Locator,
-  withPicture: boolean,
-): Promise<void> {
-  const measured = await row.evaluate((element) => {
-    const box = element.querySelector('.address');
-    const input = element.querySelector('.address input');
-    const name = element.querySelector('.image-line');
-    const end = element.querySelector('.row-end');
-    const picture = element.querySelector('.thumbnail');
-    if (box === null || input === null || name === null || end === null) {
-      throw new Error('the row has no open box');
-    }
-    const at = box.getBoundingClientRect();
-    return {
-      left: at.left,
-      right: at.right,
-      inputWidth: input.getBoundingClientRect().width,
-      nameLeft: name.getBoundingClientRect().left,
-      endRight: end.getBoundingClientRect().right,
-      pictureRight:
-        picture === null ? undefined : picture.getBoundingClientRect().right,
-    };
-  });
-  expect(Math.abs(measured.left - measured.nameLeft)).toBeLessThanOrEqual(1);
-  expect(Math.abs(measured.right - measured.endRight)).toBeLessThanOrEqual(1);
-  expect(measured.inputWidth).toBeGreaterThanOrEqual(120);
-  if (withPicture) {
-    expect(measured.pictureRight).toBeDefined();
-    expect(measured.left).toBeGreaterThanOrEqual(measured.pictureRight ?? 0);
-  } else {
-    expect(measured.pictureRight).toBeUndefined();
-  }
-}
-
 /** Chooses a picture into the second row of the images, and a web address into the third. */
 async function changeImages(item: Locator): Promise<void> {
   await chooseImage(
@@ -155,9 +116,7 @@ async function changeImages(item: Locator): Promise<void> {
     SLIDE,
   );
   const web = imageRowsOf(item).nth(2);
-  await web.getByRole('button', { name: 'Web address' }).click();
-  await web.locator('input[type="url"]').fill(WEB);
-  await web.getByRole('button', { name: 'Use this address' }).click();
+  await useWebAddress(web.getByRole('button', { name: 'Choose image' }), WEB);
 }
 
 describe('The images of a list of single images, at /editor/ on the CMS origin', () => {
@@ -229,9 +188,10 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
             (element) => getComputedStyle(element, '::after').direction,
           ),
         ).toBe('ltr');
-        await image.getByRole('button', { name: 'Web address' }).click();
-        await image.locator('input[type="url"]').fill(WEB);
-        await image.getByRole('button', { name: 'Use this address' }).click();
+        await useWebAddress(
+          image.getByRole('button', { name: 'Choose image' }),
+          WEB,
+        );
         const external = image.locator('.image-line > .external');
         await browserExpect(external).toBeVisible();
         // In a list the web image is its host alone, as the link, with no badge; its whole address is in the tip.
@@ -280,29 +240,6 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
     });
   }, 180_000);
 
-  it('opens the web address box of a list row in its text column, with a picture and without one', async () => {
-    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
-      const context = await browserOf().newContext();
-      try {
-        const page = await context.newPage();
-        const item = await openFirstService(page, cmsOrigin, previewOrigin);
-        const withPicture = imageRowsOf(item).nth(0);
-        await withPicture.getByRole('button', { name: 'Web address' }).click();
-        await expectBoxInColumn(withPicture, true);
-        await withPicture.getByRole('button', { name: 'Cancel' }).click();
-        // A web image has no picture, so the box of its row is in the text column with no picture beside it.
-        const web = imageRowsOf(item).nth(2);
-        await web.getByRole('button', { name: 'Web address' }).click();
-        await web.locator('input[type="url"]').fill(WEB);
-        await web.getByRole('button', { name: 'Use this address' }).click();
-        await web.getByRole('button', { name: 'Web address' }).click();
-        await expectBoxInColumn(web, false);
-      } finally {
-        await context.close();
-      }
-    });
-  }, 180_000);
-
   it('keeps the two buttons of an image on one line in Spanish at the default width, with the system fonts', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
@@ -319,7 +256,7 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
           image.getByRole('button', { name: 'Elegir imagen' }),
         ).toBeVisible();
         await browserExpect(
-          image.getByRole('button', { name: 'Dirección web' }),
+          image.getByRole('button', { name: 'Subir imagen' }),
         ).toBeVisible();
         // The test font is wider, so the buttons may take a line each there.
         if (!testFontEnabled()) {
@@ -356,17 +293,6 @@ describe('The images of a list of single images, at /editor/ on the CMS origin',
           await list.screenshot({
             path: `${CAPTURE_DIR}/services-list-light.png`,
           });
-          await imageRowsOf(item)
-            .nth(0)
-            .getByRole('button', { name: 'Web address' })
-            .click();
-          await list.screenshot({
-            path: `${CAPTURE_DIR}/services-list-box-light.png`,
-          });
-          await imageRowsOf(item)
-            .nth(0)
-            .getByRole('button', { name: 'Cancel' })
-            .click();
           await lightPage.locator('footer select').selectOption('es');
           await list.screenshot({
             path: `${CAPTURE_DIR}/services-list-es-light.png`,

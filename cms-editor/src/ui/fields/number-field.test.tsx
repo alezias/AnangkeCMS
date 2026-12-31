@@ -23,7 +23,6 @@ function propsOf(overrides: Partial<FieldProps> = {}): FieldProps {
     dateTime: false,
     collection: undefined,
     thumbnail: undefined,
-    previewOrigin: undefined,
     services: {} as FieldProps['services'],
     strings: en,
     onChange: vi.fn(),

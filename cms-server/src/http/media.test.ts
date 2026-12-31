@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { pngWithHeader } from '../../test/helpers/png.ts';
 import { readMedia } from '../media/metadata.ts';
+import type { FormValue } from '../references/public-form.ts';
 import { MAX_BYTES, mediaRoutes } from './media.ts';
 
 const ORIGIN = 'http://cms.localhost:4400';
@@ -482,7 +483,7 @@ describe('GET /media/staging/<name>', () => {
 
 describe('POST /api/media?for=public', () => {
   const site = () => path.join(root, 'site');
-  const publicApp = (base?: string) =>
+  const publicApp = (base?: string, formValue?: FormValue) =>
     mediaRoutes({
       stagingDir,
       mediaFile,
@@ -491,6 +492,7 @@ describe('POST /api/media?for=public', () => {
         siteFolder: site(),
         publicFolder: 'images',
         base: async () => base,
+        formValue,
       },
     });
   const post = (on: Hono, query: string, bytes: Buffer = PNG) =>
@@ -502,6 +504,16 @@ describe('POST /api/media?for=public', () => {
   const pathOf = async (response: Response) =>
     ((await response.json()) as { path?: string }).path;
   const HASH = PNG_HASH.slice(0, 8);
+
+  it('takes the form of the path from the value and the base it is given', async () => {
+    const formValue = vi.fn<FormValue>(async () => '/docs');
+    const response = await post(
+      publicApp('/docs', formValue),
+      '?for=public&name=a.png',
+    );
+    expect(await pathOf(response)).toBe(`/docs/images/a-${HASH}.png`);
+    expect(formValue).toHaveBeenCalledExactlyOnceWith(undefined, '/docs');
+  });
 
   it('answers the public path beside the staged image, the same for the same upload', async () => {
     const on = publicApp();

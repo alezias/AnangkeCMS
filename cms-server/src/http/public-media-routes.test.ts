@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publicMediaAnswerSchema } from 'cms-contract';
 import { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
+import type { FormValue } from '../references/public-form.ts';
 import { registerPublicMediaRoutes } from './public-media-routes.ts';
 
 let site: string;
@@ -87,4 +88,21 @@ describe('GET /api/media/public under a base', () => {
       });
     },
   );
+});
+
+describe('GET /api/media/public with a form of its own', () => {
+  it('lists the paths in the form of the value it is given for the current one', async () => {
+    await put('public/a.png');
+    const formValue = vi.fn<FormValue>(async () => '/docs');
+    const based = new Hono();
+    registerPublicMediaRoutes(based, site, async () => '/docs', formValue);
+
+    const response = await based.request('/api/media/public');
+
+    expect(await response.json()).toStrictEqual({
+      files: [{ path: '/docs/a.png', size: 3 }],
+      truncated: false,
+    });
+    expect(formValue).toHaveBeenCalledExactlyOnceWith(undefined, '/docs');
+  });
 });

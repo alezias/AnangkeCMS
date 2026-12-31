@@ -1,7 +1,7 @@
 // Browser. Chromium opens the editor at /editor/ on cms.localhost and edits the banner block of
 // landing/product, whose image is a public-image field. It chooses a sample public image in the picker, saves, and the
 // preview shows the image; a keyboard walk (Tab, the arrow keys, Space, Enter) chooses an image and never submits the
-// document; the page does not widen at 320 px for a 200-character host; Escape closes the picker and puts focus back on its button; an https address saves with no
+// document; the page does not widen at 320 px for a 200-character host; Escape closes the picker and puts focus back on its button; an https address, typed in the picker, saves with no
 // thumbnail and an external badge; http:, javascript: and data: are refused with a plain message. The texts are the
 // English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
 import {
@@ -15,6 +15,7 @@ import {
 import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { ROW_WORDS } from './block-words.ts';
+import { useWebAddress } from './public-image.ts';
 import { renderedAt } from './rendered-at.ts';
 import { withRig } from './rig.ts';
 
@@ -309,7 +310,7 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         await browserExpect(image.locator('input[type="text"]')).toHaveCount(0);
         await browserExpect(image.locator('img.thumbnail')).toHaveAttribute(
           'src',
-          `${previewOrigin}/images/banner-art.png`,
+          '/media/public/images/banner-art.png',
           { timeout: 30_000 },
         );
         await browserExpect(
@@ -408,9 +409,10 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
         const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.example.com`;
         expect(host.length).toBeGreaterThanOrEqual(200);
-        await image.getByRole('button', { name: 'Web address' }).click();
-        await image.getByLabel('Web address').fill(`https://${host}/a.png`);
-        await image.getByRole('button', { name: 'Use this address' }).click();
+        await useWebAddress(
+          image.getByRole('button', { name: 'Choose image' }),
+          `https://${host}/a.png`,
+        );
         await browserExpect(image.locator('.host')).toHaveText(host);
         const widths = () =>
           page.evaluate(() => ({
@@ -466,9 +468,10 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
         page.on('pageerror', (error) => pageErrors.push(error.message));
         const image = await openBannerImage(page, cmsOrigin, previewOrigin);
 
-        await image.getByRole('button', { name: 'Web address' }).click();
-        await image.getByLabel('Web address').fill(EXTERNAL);
-        await image.getByRole('button', { name: 'Use this address' }).click();
+        await useWebAddress(
+          image.getByRole('button', { name: 'Choose image' }),
+          EXTERNAL,
+        );
 
         await browserExpect(image.locator('.external')).toHaveAttribute(
           'data-tip',
@@ -513,13 +516,17 @@ describe('the public image chooser at /editor/ on the CMS origin', () => {
           try {
             const page = await context.newPage();
             const image = await openBannerImage(page, cmsOrigin, previewOrigin);
-            await image.getByRole('button', { name: 'Web address' }).click();
-            await image.getByLabel('Web address').fill(address);
-            await image
-              .getByRole('button', { name: 'Use this address' })
-              .click();
-            await browserExpect(image.getByRole('alert')).toHaveText(REFUSED);
-            await browserExpect(image.locator('.value')).toHaveCount(0);
+            const choose = image.getByRole('button', { name: 'Choose image' });
+            await useWebAddress(choose, address);
+            // The refusal stays in the dialog, which stays open.
+            const picker = page.getByRole('dialog', {
+              name: 'Choose an image',
+            });
+            await browserExpect(picker.getByRole('alert')).toHaveText(REFUSED);
+            await page.keyboard.press('Escape');
+            await picker.waitFor({ state: 'hidden' });
+            await browserExpect(choose).toBeFocused();
+            await browserExpect(image.locator('.path')).toHaveCount(0);
           } finally {
             await context.close();
           }

@@ -9,7 +9,7 @@ import type {
   SourceMediaFile,
 } from 'cms-contract';
 import type { ComponentChildren } from 'preact';
-import type { ApiResult } from '../../api/api.ts';
+import type { ApiResult, PublicUploadTarget } from '../../api/api.ts';
 import type { FieldMark } from '../../model/field-map.ts';
 import type { TextShape } from '../../model/long-text.ts';
 import type { NumberLimits } from '../../model/number-text.ts';
@@ -32,10 +32,17 @@ export interface SourceImages {
 
 /** The requests a widget makes to the CMS. The page passes the real ones; the tests pass fakes. */
 export interface FieldServices {
-  /** Uploads an image (`POST /api/media`). The answer's URL is what the field holds. */
-  readonly uploadImage: (file: Blob) => Promise<ApiResult<MediaBody>>;
-  /** The image files of the site's `public/` folder (`GET /api/media/public`), for the public image chooser. */
-  readonly listPublicImages: () => Promise<ApiResult<PublicMediaBody>>;
+  /** Uploads an image (`POST /api/media`). The answer's URL is what an image() field holds; for a public image field
+   *  (`forPublic`) its path is. */
+  readonly uploadImage: (
+    file: Blob,
+    forPublic?: PublicUploadTarget,
+  ) => Promise<ApiResult<MediaBody>>;
+  /** The image files of the site's `public/` folder (`GET /api/media/public`), for the public image chooser. `current`
+   *  is the value the field holds, whose form the paths keep. */
+  readonly listPublicImages: (
+    current?: string,
+  ) => Promise<ApiResult<PublicMediaBody>>;
   /** The images of the site's `src/` folder, for an image() field's chooser; without it the field offers no choice. */
   readonly sourceImages?: SourceImages | undefined;
   /** The documents of a collection (`GET /api/documents?collection=`), for a reference's choices. */
@@ -130,8 +137,6 @@ export interface FieldProps {
   readonly collection: string | undefined;
   /** The address of an image field's thumbnail, when its value has one (see `thumbnailAddressOf`). */
   readonly thumbnail: string | undefined;
-  /** The origin of the preview, where the chooser's thumbnails are read from; undefined until the preview is known. */
-  readonly previewOrigin: string | undefined;
   readonly services: FieldServices;
   readonly strings: Strings;
   readonly onChange: (value: unknown) => void;

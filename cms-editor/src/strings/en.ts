@@ -395,6 +395,7 @@ export const en: Strings = {
   openExternalNamed: (host) => `Open the image on ${host} in a new tab`,
   webAddressLabel: 'Web address',
   useAddress: 'Use this address',
+  useWebAddress: 'Use a web address',
   cancel: 'Cancel',
   webAddressRefused:
     'Enter an address that starts with https://. Addresses that start with http:, javascript: or data: cannot be used.',
@@ -404,7 +405,6 @@ export const en: Strings = {
   imagesFailed: (text) => `The images could not be loaded: ${text}`,
   tryAgain: 'Try again',
   noPublicImages: 'There are no images in the public folder.',
-  howToAddImage: "To add a new picture, put it in the site's public folder.",
   howToUploadImage: 'To add a new one, use Upload image.',
   noSiteImages: 'There are no images to choose.',
   noMatchingImages: (query) => `No images match "${query}".`,

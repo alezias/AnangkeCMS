@@ -159,7 +159,7 @@ describe('the missing-file hint of an image field at /editor/ on the CMS origin'
         );
         await browserExpect(image.locator('img.thumbnail')).toHaveAttribute(
           'src',
-          `${previewOrigin}${VALID}`,
+          `/media/public${VALID}`,
           { timeout: 30_000 },
         );
         await browserExpect(image.locator('p.hint')).toHaveCount(0);

@@ -1,6 +1,7 @@
 // The picker of the image widgets: a native modal dialog with a search box and a paged grid of images. The grid is a
 // radio group, so the arrow keys move through it with no script; the choice is made with "Use this image". The dialog's
 // own behaviour gives the rest: focus moves in, Escape closes it and focus returns to the button that opened it.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ApiResult } from '../../api/api.ts';
 import { type FailureWording, failureSentenceOf } from '../../api/messages.ts';
@@ -56,6 +57,8 @@ export interface ImagePickerProps {
   readonly onChoose: (id: string) => void;
   /** The dialog closed, by any way. */
   readonly onClose: () => void;
+  /** Another way to pick, under the images. `close` closes the dialog. */
+  readonly other?: (close: () => void) => ComponentChildren;
 }
 
 export function ImagePicker({
@@ -67,6 +70,7 @@ export function ImagePicker({
   strings,
   onChoose,
   onClose,
+  other,
 }: ImagePickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   // The part between the search and the buttons: the only one that scrolls.
@@ -233,6 +237,7 @@ export function ImagePicker({
           <p class="note">{strings.listTruncated(files.length)}</p>
         )}
       </div>
+      {other?.(() => dialog.current?.close())}
       <div class="picker-bottom">
         {found.length > 0 && (
           <nav class="picker-pages">
