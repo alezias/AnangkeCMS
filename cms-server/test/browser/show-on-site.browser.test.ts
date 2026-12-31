@@ -40,7 +40,10 @@ async function save(page: Page): Promise<number> {
       response.request().method() === 'PUT' &&
       response.url().endsWith('/api/changes'),
   );
-  await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+  await page
+    .locator('.save-bar')
+    .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+    .click();
   return (await saved).status();
 }
 

@@ -220,7 +220,7 @@ describe('the line under the buttons after a publish (Chromium)', () => {
           .waitFor();
         await page
           .locator('.form-delete')
-          .getByRole('button', { name: 'Delete', exact: true })
+          .getByRole('button', { name: /^Delete “/ })
           .click();
         await page
           .locator('.form-delete')

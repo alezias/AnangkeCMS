@@ -87,8 +87,9 @@ export const en: Strings = {
   newPageMenuHint: 'To put this page in a menu, add a link to it there.',
   newPageFillIn: (fields) => `To see this page, fill in: ${fields}`,
   newPageAfterPublish: 'You will see this page here after you publish it.',
-  deleteDocument: 'Delete',
+  deleteDocument: (name) => `Delete “${name}”`,
   confirmDelete: (name) => `Delete ${name}? Its file is removed from the site.`,
+  confirmDeleteNew: (name) => `Delete ${name}?`,
   confirmDeleteAction: 'Delete it',
   deleteInUse: (name) =>
     `${name} is in use. Before you delete, remove its reference from here and save:`,
