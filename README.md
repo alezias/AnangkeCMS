@@ -26,14 +26,16 @@ Content for a static Astro site lives in Markdown, MDX, JSON or YAML files in gi
 
 You need **Node 26**, **git 2.29** or newer, a Chromium-based browser (Chrome, Edge or Brave) and ports 4400 and 4401 free.
 
-Check out `main`: this README describes it, and a release tag such as `v0.1.1` is a copy of `main` from the time of that release.
+This gets the latest release, `v0.1.1`:
 
 ```sh
-git clone https://github.com/alezias/AnangkeCMS.git
+git clone --branch v0.1.1 https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
 npm ci
 npm run demo
 ```
+
+For the newest work instead, leave out `--branch v0.1.1`. This README describes `main`, which can be ahead of the release.
 
 `npm run demo` checks your machine, makes a local git remote from the bundled sample site, builds the editor and prints its address. Open it exactly as printed (`http://cms.localhost:4400/`). The first start also builds the preview of the sample site, which can take a few minutes.
 
