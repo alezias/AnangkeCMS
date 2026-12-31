@@ -25,7 +25,7 @@ import type { ClickTarget } from './click-also.ts';
 import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import { type FieldPath, getPath } from './paths.ts';
 import { referenceIdOf } from './reference-choices.ts';
-import { rowNameOf } from './row-title.ts';
+import { rowCountOf, rowNameOf } from './row-title.ts';
 
 /** A document of the page's list, with its draft value and its field tree. */
 export interface ListedDocument {
@@ -262,6 +262,7 @@ function whereOf(
         node as FieldNode,
         getPath(data, path.slice(0, step + 1)),
         segment + 1,
+        rowCountOf(getPath(data, path.slice(0, step))),
         strings.itemTitle,
       );
       return numbered ? `${name} (${segment + 1})` : name;

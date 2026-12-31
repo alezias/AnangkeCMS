@@ -11,7 +11,7 @@ import type { SearchableDocument } from './field-text-match.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { getPath } from './paths.ts';
 import { referenceIdOf } from './reference-choices.ts';
-import { rowNameOf } from './row-title.ts';
+import { rowCountOf, rowNameOf } from './row-title.ts';
 
 /** One place that names a document, as the server answers it: the other document, its name and the field's path. */
 export interface UsagePlace {
@@ -57,6 +57,7 @@ function stepOf(
           node.item,
           getPath(value, [segment]),
           segment + 1,
+          rowCountOf(value),
           labels.item,
         ),
         scope: path.slice(0, hidden + at + 1),

@@ -323,6 +323,7 @@ export const en: Strings = {
   requiredLegend: '* Required',
   invalidJson: (text) => `Not valid JSON: ${text}`,
   otherFields: 'Other fields',
+  bodyLabel: 'Content',
   editContent: 'Edit its content',
   changesEverywhere: 'It will change everywhere it appears.',
   changeWhichShown: 'Change which one is shown',

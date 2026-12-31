@@ -376,6 +376,8 @@ export interface Strings {
   readonly requiredLegend: string;
   readonly invalidJson: (text: string) => string;
   readonly otherFields: string;
+  /** The label of a Markdown or MDX document's body, when the site gives it none. */
+  readonly bodyLabel: string;
   /** The two choices of a click on a chosen item, and the text under each. */
   readonly editContent: string;
   readonly changesEverywhere: string;

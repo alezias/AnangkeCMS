@@ -84,7 +84,11 @@ if (root) {
     initial,
     storage,
     setLang,
-    relabel: () => shell.relabel(),
+    relabel: () => {
+      // The open form's tree holds the body's label in the language it was built in.
+      session.rebuildTree?.();
+      shell.relabel();
+    },
     failed: () => shell.report('error', (texts) => texts.languageLoadFailed),
   });
   // Every text is read through this when it is made, so a change of language applies to the next one.
@@ -191,6 +195,7 @@ if (root) {
   });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),
+    bodyLabel: () => strings().bodyLabel,
     store: drafts,
     changed: () => {
       shell.draftsChanged();

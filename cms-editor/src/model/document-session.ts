@@ -181,6 +181,8 @@ export interface DocumentSessionDeps {
   /** Called after a write to the open document, with its key. */
   readonly edited?: (key: string) => void;
   readonly storedDraft?: (key: string) => StoredDraft | undefined;
+  /** The body's label when the site gives none, in the editor's language; read each time a tree is built. */
+  readonly bodyLabel?: () => string;
   /** The key whose delete is waiting for its answer, from the save workflow. */
   readonly removing?: ReadonlySignal<string | undefined>;
   readonly persistDraft?: (key: string) => void;
@@ -334,7 +336,7 @@ export function createDocumentSession(
       }
       const root = rootUnionOf(schema.entries.get(doc.key.split('/')[0] ?? ''));
       return {
-        tree: treeFrom(doc, schema.entries, draft),
+        tree: treeFrom(doc, schema.entries, draft, deps.bodyLabel?.()),
         format: doc.format,
         unreadable: doc.error !== undefined,
         ...(root && { rootDiscriminator: root.discriminator }),
@@ -385,7 +387,7 @@ export function createDocumentSession(
         key: doc.key,
         format: doc.format,
         value,
-        tree: treeFrom(doc, schema.entries, value),
+        tree: treeFrom(doc, schema.entries, value, deps.bodyLabel?.()),
       };
     },
 
@@ -430,7 +432,7 @@ export function createDocumentSession(
       // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote.
       const shown = store.entry(doc.key)?.peek().value;
       records.set(doc.key, doc);
-      const tree = treeFrom(doc, schema.entries, shown);
+      const tree = treeFrom(doc, schema.entries, shown, deps.bodyLabel?.());
       failure.value = undefined;
       const entry = schema.entries.get(doc.key.split('/')[0] ?? '');
       // A saved document of a fixed collection is never deleted; a draft that is not saved yet can still be discarded.
@@ -509,7 +511,7 @@ export function createDocumentSession(
       records.set(key, doc);
       failure.value = undefined;
       if (current.peek()?.key !== key) expand.reset();
-      const tree = treeFrom(doc, schema.entries, shown);
+      const tree = treeFrom(doc, schema.entries, shown, deps.bodyLabel?.());
       current.value = {
         key,
         generation: ++openCount,
@@ -539,7 +541,13 @@ export function createDocumentSession(
       const doc = records.get(open.key);
       if (doc === undefined || collections === undefined) return false;
       const shown = store.entry(open.key)?.peek().value;
-      current.value = redrawn(open, doc, collections, shown);
+      current.value = redrawn(
+        open,
+        doc,
+        collections,
+        shown,
+        deps.bodyLabel?.(),
+      );
       return true;
     },
 
@@ -580,7 +588,7 @@ export function createDocumentSession(
         current.value = {
           ...(doc === undefined || collections === undefined
             ? open
-            : redrawn(open, doc, collections, entry.value)),
+            : redrawn(open, doc, collections, entry.value, deps.bodyLabel?.())),
           generation: ++openCount,
         };
         return;
@@ -616,9 +624,10 @@ function redrawn(
   doc: DocumentBody,
   entries: ReadonlyMap<string, SchemaEntry>,
   shown: unknown,
+  bodyLabel: string | undefined,
 ): OpenDocument {
   const { visibility: _previous, ...rest } = open;
-  const tree = treeFrom(doc, entries, shown);
+  const tree = treeFrom(doc, entries, shown, bodyLabel);
   const entry = entries.get(doc.key.split('/')[0] ?? '');
   return { ...rest, tree, ...visibilityFor(doc, entry, tree, shown) };
 }
@@ -629,8 +638,10 @@ function treeFrom(
   doc: DocumentBody,
   entries: ReadonlyMap<string, unknown>,
   shown: unknown,
+  bodyLabel: string | undefined,
 ): FieldTree {
   return fieldTree({
+    ...(bodyLabel === undefined ? {} : { bodyLabel }),
     document: recordOf(doc),
     entry: entries.get(doc.key.split('/')[0] ?? ''),
     // A document with no schema entry gets its tree from its saved value, not the draft: an edit must not change a type. A

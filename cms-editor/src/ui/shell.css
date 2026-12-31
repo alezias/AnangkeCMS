@@ -1733,7 +1733,21 @@ footer .language {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* The name and, after it, the tag and the count. The name keeps 6rem: when the tag and the count do not fit beside that,
+   they go together to a second line, the count under the tag where that line is too short for both, and only a tag longer
+   than the line is cut. */
+.row-text {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
 .row-title {
+  flex: 1 1 6rem;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1759,9 +1773,21 @@ footer .language {
   color: var(--ink-muted);
 }
 
+.row-extras {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
 /* The block's tag after the title: quiet, and it keeps its width while the title folds. */
 .row-block {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0 0.5rem;
   font-size: 0.75rem;
   font-weight: 500;
@@ -1807,6 +1833,22 @@ footer .language {
   > .row-actions
   > .row-down {
   visibility: hidden;
+}
+
+/* A list of one row has no arrows, and they take no room. */
+.list-rows
+  > .list-row:only-child
+  > .row-head
+  > .row-actions
+  > :is(.row-up, .row-down),
+.list-rows > .list-row:only-child > .row-actions > :is(.row-up, .row-down),
+.list-rows
+  > .list-row:only-child
+  > .row-field
+  > .row-end
+  > .row-actions
+  > :is(.row-up, .row-down) {
+  display: none;
 }
 
 /* The remove button is muted at rest, so the most destructive action is not the loudest one on the page. It turns red under the

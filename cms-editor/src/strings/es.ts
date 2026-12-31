@@ -334,6 +334,7 @@ export const es: Strings = {
   requiredLegend: '* Obligatorio',
   invalidJson: (text) => `JSON no válido: ${text}`,
   otherFields: 'Otros campos',
+  bodyLabel: 'Contenido',
   editContent: 'Editar su contenido',
   changesEverywhere: 'Cambiará en todas partes donde aparece.',
   changeWhichShown: 'Cambiar cuál se muestra',
