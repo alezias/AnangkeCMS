@@ -5,19 +5,22 @@
 import { collectionOf, formatOfExtension } from '../documents/paths.ts';
 import type { SaveContext } from './context.ts';
 
-/** What the format helpers read from a save: the documents it sees, the bundle's collections, and the config's formats. */
-type MarkdownInput = Pick<SaveContext, 'bundle' | 'documents' | 'config'>;
+/** What the format helpers read from a save: the documents it sees and the removed ones, the bundle's collections, and the config's formats. */
+type MarkdownInput = Pick<
+  SaveContext,
+  'bundle' | 'documents' | 'former' | 'config'
+>;
 
 /** The formats whose value is `{ data, body }`. */
 const MARKDOWN: ReadonlySet<string> = new Set(['md', 'mdx']);
 
 /**
- * Whether the document `key` holds Markdown values (`{ data, body }`). A document the bundle or an earlier save holds has
- * its format, unless it is one entry of a shared file (a raw value). A create has the format its new file gets (see
+ * Whether the document `key` holds Markdown values (`{ data, body }`). A document the bundle or an earlier save holds, or one
+ * removed and now made again, has its format, unless it is one entry of a shared file (a raw value). A create has the format its new file gets (see
  * `createdFormatOf`).
  */
 export function isMarkdownDocument(key: string, ctx: MarkdownInput): boolean {
-  const known = ctx.documents.get(key);
+  const known = ctx.documents.get(key) ?? ctx.former.get(key);
   if (known !== undefined)
     return MARKDOWN.has(known.format) && known.entryKey === undefined;
   const format = createdFormatOf(key, ctx);

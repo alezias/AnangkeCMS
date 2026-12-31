@@ -199,6 +199,8 @@ async function planUndo(saved: Saved): Promise<UndoPlan | SaveStop> {
         siteFolder: input.siteFolder,
         reads: saved.reads,
         documents: saved.known,
+        // The known documents hold the removed ones too.
+        former: new Map(),
         config: input.config,
         log: input.log,
         undone,

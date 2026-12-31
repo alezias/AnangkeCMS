@@ -55,7 +55,7 @@ export type AfterCommitHook = (ctx: SaveContext) => Promise<void>;
 /** What the guard reads to build its index: the documents it sees, their files, and the collections' config. */
 export type GuardInput = Pick<
   SaveContext,
-  'bundle' | 'siteFolder' | 'reads' | 'documents' | 'config' | 'log'
+  'bundle' | 'siteFolder' | 'reads' | 'documents' | 'former' | 'config' | 'log'
 >;
 
 /** What a recheck after a sync reads: the bundle the working copy is built on, and the repo to read its changeset. */
