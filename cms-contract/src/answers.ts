@@ -475,3 +475,27 @@ export const documentPageAnswerSchema = z.union([
 ]);
 
 export type DocumentPageBody = z.infer<typeof documentPageAnswerSchema>;
+
+// GET /api/documents/page-kinds: the collections with an entry that has a page of its own, as far as the preview knows.
+// `pending`: it is still finding out, so a later request may name more.
+export const pageKindsAnswerSchema = z.object({
+  collections: z.array(z.string()),
+  pending: z.literal(true).optional(),
+});
+
+export type PageKindsBody = z.infer<typeof pageKindsAnswerSchema>;
+
+// POST /api/documents/page-address: where the site would show a document that is not saved yet.
+export const draftPageRequestSchema = z.object({
+  key: z.string().min(1),
+  value: z.record(z.string(), z.unknown()),
+});
+
+// `path`: without the site's base, as a permalink is. `errors`: the fields that keep the site from reading the draft.
+// Neither: no page shows it.
+export const draftPageAnswerSchema = z.object({
+  path: z.string().optional(),
+  errors: z.array(z.array(pathSegmentSchema)).optional(),
+});
+
+export type DraftPageBody = z.infer<typeof draftPageAnswerSchema>;

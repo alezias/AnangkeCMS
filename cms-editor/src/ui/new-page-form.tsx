@@ -13,8 +13,8 @@ interface NewPage {
   readonly key: string;
   readonly title: string;
   readonly type?: string | undefined;
-  /** The address the page will have, with the site's base. */
-  readonly path: string;
+  /** The address the page will have, with the site's base, when the kind has a permalink. */
+  readonly path: string | undefined;
 }
 
 export interface NewPageFormProps {
@@ -40,7 +40,8 @@ export function NewPageForm({
   onCreate,
   onCancel,
 }: NewPageFormProps) {
-  const [collection, setCollection] = useState<string | undefined>(undefined);
+  // The kind shown first stays the choice: a kind that arrives before it in the list must not take its place.
+  const [collection, setCollection] = useState(() => kinds[0]?.collection);
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   /** What the address box holds once Change opens it. */
@@ -54,7 +55,8 @@ export function NewPageForm({
   const titleBox = useRef<HTMLInputElement>(null);
   const addressBox = useRef<HTMLInputElement>(null);
   const kind = kinds.find((item) => item.collection === collection) ?? kinds[0];
-  const changing = typed !== undefined;
+  // Only a kind with a permalink has an address to change.
+  const changing = typed !== undefined && kind?.permalink !== undefined;
   useLayoutEffect(() => {
     form.current?.querySelector<HTMLElement>('select, input')?.focus();
   }, []);
@@ -68,7 +70,8 @@ export function NewPageForm({
   const type =
     chosen !== undefined && types.includes(chosen) ? chosen : types[0];
   // An emptied box gives the id back to the title.
-  const id = idOfTitle(typed ?? '') || idOfTitle(title);
+  const id = idOfTitle(changing ? typed : '') || idOfTitle(title);
+  const address = id === '' ? undefined : newPageAddress(kind, id, base);
 
   async function submit(event: Event): Promise<void> {
     event.preventDefault();
@@ -77,7 +80,7 @@ export function NewPageForm({
     if (key === undefined) return;
     const path = newPageAddress(kind, id, base);
     // Another page at the same address would be shown in place of the new one.
-    if (isTaken(path)) {
+    if (path !== undefined && isTaken(path)) {
       refuse(existsText(path, strings));
       return;
     }
@@ -137,9 +140,9 @@ export function NewPageForm({
           }}
         />
       </label>
-      {id !== '' && (
+      {address !== undefined && (
         <p class="new-page-address">
-          <span>{strings.newPageAddress(newPageAddress(kind, id, base))}</span>{' '}
+          <span>{strings.newPageAddress(address)}</span>{' '}
           {!changing && (
             <button
               type="button"

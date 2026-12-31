@@ -2,18 +2,42 @@
 // and what is known when there is none. It only reads: the address books of the preview node (preview/address-book.ts), and
 // the bundle and the changes of the saves, as the list reads them. Nothing of it is logged. Hono only routes: the rules are
 // in preview/document-page.ts.
-import { apiError, type DocumentPageBody } from 'cms-contract';
+//
+// New page asks two things more: GET /api/documents/page-kinds, the collections whose entries have pages, from the same
+// books; and POST /api/documents/page-address, where the site would show a draft, which the preview node answers from the
+// site's own code.
+import {
+  apiError,
+  type DocumentPageBody,
+  type DraftPageBody,
+  draftPageRequestSchema,
+  type PageKindsBody,
+  withoutBase,
+} from 'cms-contract';
 import type { Hono } from 'hono';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
+import { collectionOf } from '../documents/paths.ts';
+import { holdingFileOfCreate } from '../documents/plan-write.ts';
 import { GitError } from '../git/exec.ts';
+import type { Logger } from '../log.ts';
+import { sourceMediaOf } from '../media/source-images.ts';
 import type { AddressBooks } from '../preview/address-book.ts';
+import {
+  type createPreviewClient,
+  PreviewUnavailableError,
+} from '../preview/client.ts';
 import { pageOfDocument } from '../preview/document-page.ts';
 import { placesNaming } from '../references/document-usage.ts';
+import type { MediaFiles } from '../save/context.ts';
+import { mediaMapOf } from '../save/validate.ts';
 import { collectionsWithSettings } from '../site/settings.ts';
 import { listedDocumentsOf, withBundle } from './bundle-routes.ts';
+import { writeBody } from './changes-routes.ts';
 import { errorJson } from './errors.ts';
+
+type PreviewNodeShownAt = ReturnType<typeof createPreviewClient>['shownAt'];
 
 export interface DocumentPageRouteDeps {
   readonly store: BundleStore;
@@ -24,13 +48,126 @@ export interface DocumentPageRouteDeps {
   readonly collections?: CmsConfig['collections'] | undefined;
   /** Counts the documents a save created and leaves out the ones it deleted. */
   readonly repo?: ChangesetRepo | undefined;
+  /** What a draft's address is asked with. Without it no address is told. */
+  readonly drafts?:
+    | {
+        readonly shownAt: PreviewNodeShownAt;
+        readonly media: MediaFiles;
+        /** config.media.folder. */
+        readonly mediaFolder: string;
+        readonly log: Logger;
+      }
+    | undefined;
 }
 
-/** Registers GET /api/documents/page on `app`. */
+/** Registers GET /api/documents/page, and the two routes of New page, on `app`. */
 export function registerDocumentPageRoutes(
   app: Hono,
-  { store, books, siteFolder, collections = {}, repo }: DocumentPageRouteDeps,
+  {
+    store,
+    books,
+    siteFolder,
+    collections = {},
+    repo,
+    drafts,
+  }: DocumentPageRouteDeps,
 ): void {
+  app.get('/api/documents/page-kinds', (c) =>
+    withBundle(c, store, async () => {
+      const { now, complete } = await books.read();
+      const book = complete ?? now?.book;
+      const named = (book?.addresses ?? []).flatMap(({ own }) => {
+        // A document the settings file only names for one address says nothing of where a new one would be.
+        const name =
+          own === undefined || own.rule === 'pages'
+            ? undefined
+            : collectionOf(own.document);
+        return name === undefined ? [] : [name];
+      });
+      // While the node builds a book, the one before it may lack a kind.
+      const pending = now === undefined || now.book.state === 'building';
+      return c.json({
+        collections: [...new Set(named)],
+        ...(pending ? { pending: true } : {}),
+      } satisfies PageKindsBody);
+    }),
+  );
+
+  if (drafts !== undefined)
+    app.post('/api/documents/page-address', async (c) => {
+      const body = await writeBody(c);
+      if (typeof body !== 'string') return body;
+      const asked = draftPageRequestSchema.safeParse(jsonOf(body));
+      if (!asked.success)
+        return errorJson(
+          c,
+          apiError('invalid-body', {
+            message: 'Give a document key and its value.',
+          }),
+        );
+      const { key, value } = asked.data;
+      return withBundle(c, store, async (bundle) => {
+        const documents = Object.fromEntries([[key, value]]);
+        // A relative image is named from the file the document has, or will have once it is saved.
+        const collection = collectionOf(key);
+        const file =
+          bundle.documents.get(key)?.file ??
+          (collection === undefined
+            ? undefined
+            : holdingFileOfCreate(
+                collection,
+                key.slice(collection.length + 1),
+                {
+                  collections: bundle.collections,
+                  config: { collections },
+                },
+              ));
+        // The staged and the source images the draft names: without them the site cannot read it.
+        const media = {
+          ...(await sourceMediaOf({
+            siteFolder,
+            cmsOrigin: drafts.media.cmsOrigin,
+            bundle,
+            documents: [
+              {
+                key,
+                value,
+                file,
+                markdown: file !== undefined && /\.mdx?$/.test(file),
+              },
+            ],
+          })),
+          ...(await mediaMapOf(drafts.media, drafts.mediaFolder, drafts.log)),
+        };
+        try {
+          const answer = await drafts.shownAt(documents, media);
+          if ('errors' in answer)
+            return c.json({
+              errors: answer.errors
+                .filter((error) => error.key === key)
+                .map((error) => error.path),
+            } satisfies DraftPageBody);
+          const found = answer.addresses.find(
+            ({ own }) => own.document === key,
+          );
+          return c.json(
+            (found === undefined
+              ? {}
+              : {
+                  path: withoutBase(bundle.identity.base, found.path),
+                }) satisfies DraftPageBody,
+          );
+        } catch (error: unknown) {
+          if (!(error instanceof PreviewUnavailableError)) throw error;
+          // Not an answer for the draft: the editor asks again.
+          return errorJson(
+            c,
+            apiError('preview-unavailable', { message: error.message }),
+          );
+        }
+      });
+    });
+
   app.get('/api/documents/page', (c) =>
     withBundle(c, store, async (bundle) => {
       const key = c.req.query('key');
@@ -93,4 +230,12 @@ export function registerDocumentPageRoutes(
       }
     }),
   );
+}
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }

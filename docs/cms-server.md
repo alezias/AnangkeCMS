@@ -368,6 +368,8 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX), and `placeholders` for the codes of its help texts that the settings file declares (each with its `from` and the text its saved value draws as) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/documents/usage?key=` | The places that name one document, asked before the editor offers a delete: `{ places: [{ document, title, path }] }`, one per field of another listed document that points at the key (the delete check's reference markers, read from the same documents). `title` is the document's name as the list shows it; `path` is the field's path as the editor opens it, under `data` for a Markdown or MDX document. The document's own fields are not places, and a document that cannot be read is left out, as the delete check leaves it out. Read from the bundle's documents and the changes of the saves, per request (no cache), like the list | 200, 400 `missing-query`, 500 `changes-unavailable`, plus the bundle errors |
 | `GET /api/documents/page?key=` | The page to open for one document, as `{ state }`: `page` with its `path` (without the site's `base`) and `own: true` when it is the document's own page, `none` (every route is in the book, every sampled page was looked at and none shows it), `pending` (still finding out; ask again later) or `unknown` (this build cannot tell). Only `none` means that no page was found. See [the page of a document](#the-page-of-a-document) | 200, 400 `missing-query`, 404 `unknown-document`, 500 `changes-unavailable`, plus the bundle errors |
+| `GET /api/documents/page-kinds` | `{ collections }`: the collections with an entry that has a page of its own in the preview node's address book (not one the settings file's `pages` alone names), for the kinds **New page** offers beside those with a permalink; `pending: true` while the node is still building its book (or does not answer), when a later request may name more. |
+| `POST /api/documents/page-address` | With `{ key, value }`, a document that is not saved: `{ path }` (without the site's `base`) where the site shows it, from the node's `POST /__preview/addresses` with the draft and the images it names; `{ errors }`, the field paths that keep the site from reading it; or `{}` when no page lists it. 503 `preview-unavailable` while the node cannot be asked. |
 | `GET /api/changes` | The saved changeset: the documents that differ, each with its `revision` (`null` when deleted) and its `open` fields, the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
 | `POST /api/changes/undo` | Takes saved changes back to the published version (see above) | 200, 400, 409, 413, 422, 500, 503 |
@@ -451,12 +453,12 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `document-missing` | 404 | `message` | The document is in the bundle but its file or entry is gone from the working copy |
 | `invalid-path` | 400 | `message` | `GET /api/preview-url` with a path that is not a single-slash site path |
 | `body-too-large` | 413 | `message` | A save or undo body over 4 MiB |
-| `invalid-body` | 400 | `message` | A save or undo body that fails the request schema (the message names the field) |
+| `invalid-body` | 400 | `message` | A save, undo or page-address body that fails the request schema (the message names what is wrong) |
 | `no-bundle` | 503 | | The site has no bundle yet |
 | `bundle-invalid` | 500 | `message` | A bundle file does not parse (the message names the file and field) |
 | `changes-unavailable` | 500 | `message` | Git failed while the changes were read |
 | `busy` | 503 | `message` | The repo lock stayed busy for 30 s; nothing started |
-| `preview-unavailable` | 503 | `message` | The preview node did not answer a validate; nothing was written |
+| `preview-unavailable` | 503 | `message` | The preview node did not answer a validate (nothing was written), or the address of a draft |
 | `reference-index-failed` | 500 | `message` | The delete guard could not build its index |
 | `save-failed` | 500 | `message` | The write or the commit of a save or an undo failed; the working copy is restored, and the message says if that failed too. When git cannot write its index, nothing is written at all |
 | `save-committed` | 500 | `message` | A save committed, but its revisions could not be read back |

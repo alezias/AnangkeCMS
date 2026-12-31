@@ -12,6 +12,8 @@ import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
+import { ASK_AGAIN_MS } from './use-document-page.ts';
+import { ADDRESS_PAUSE_MS, type NewPageRequests } from './use-new-page.ts';
 
 const NEW = '/club/walks/long-way';
 
@@ -68,6 +70,7 @@ function mount({
   permalink = '/walks/{id}' as string | null,
   required = ['title', 'place'],
   fixedPages = [] as string[],
+  requests = undefined as NewPageRequests | undefined,
 } = {}) {
   const entries = collections(permalink ?? undefined, required);
   const fetchImpl: FetchLike = async () =>
@@ -84,7 +87,11 @@ function mount({
     navigations += 1;
   });
   const showPage = vi.fn();
+  const documentGone = vi.fn();
   const shell = {
+    documentGone,
+    draftDiscarded: vi.fn(),
+    draftsChanged: vi.fn(),
     view,
     imageState: signal(NO_IMAGE_STATE),
     shown: signal(undefined),
@@ -125,6 +132,7 @@ function mount({
         listCollection: vi.fn(),
       }}
       strings={en}
+      {...(requests === undefined ? {} : { newPages: requests })}
       siteName={signal('Acme')}
       base={signal('/club')}
       fixedPages={signal(fixedPages)}
@@ -178,6 +186,7 @@ function mount({
     create,
     openPage,
     showPage,
+    documentGone,
     store,
     session,
     navigate: () => {
@@ -374,5 +383,155 @@ describe('New page in the App', () => {
     await app.press('.see-page-end button');
     expect(app.openPage.mock.calls).toEqual([[NEW], [NEW]]);
     expect(app.showPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('New page for a kind with no permalink', () => {
+  const PAGE = '/club/routes/long-way';
+  const pause = () =>
+    act(async () => {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ADDRESS_PAUSE_MS + 50),
+      );
+    });
+
+  function requestsOf(
+    address: NewPageRequests['address'] = async () => ({
+      ok: true,
+      body: { path: '/routes/long-way' },
+    }),
+    collections = ['walks'],
+  ) {
+    return {
+      kinds: vi.fn<NewPageRequests['kinds']>(async () => ({
+        ok: true,
+        body: { collections },
+      })),
+      address: vi.fn<NewPageRequests['address']>(address),
+    };
+  }
+
+  it('has no row when none of its entries has a page', async () => {
+    const app = mount({ permalink: null, requests: requestsOf(undefined, []) });
+    await settle();
+    await app.press('.page-button');
+    expect(app.root.querySelector('.page-action')).toBeNull();
+  });
+
+  it('asks where the filled draft shows, and takes the preview there', async () => {
+    const requests = requestsOf();
+    const app = mount({ permalink: null, requests });
+    await app.create();
+    expect(app.cover()).toBe(en.newPageFillIn('Place'));
+    await pause();
+    expect(requests.address).not.toHaveBeenCalled();
+    await app.write('#field-place', 'Gate');
+    await pause();
+    expect(requests.address.mock.calls).toEqual([
+      [
+        'walks/long-way',
+        expect.objectContaining({ title: 'Long way', place: 'Gate' }),
+      ],
+    ]);
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
+    await app.patch({ frameLoads: 2, path: PAGE, renderedPath: PAGE });
+    expect(app.cover()).toBeUndefined();
+  });
+
+  it('says that a publish comes first while no address is told, and asks again after a change', async () => {
+    let path: string | undefined;
+    const requests = requestsOf(async () => ({
+      ok: true,
+      body: path === undefined ? {} : { path },
+    }));
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    expect(app.cover()).toBe(en.newPageAfterPublish);
+    expect(app.openPage).not.toHaveBeenCalled();
+    // The address above the preview stays that of the page on screen.
+    expect(app.root.querySelector('.page-trail')?.getAttribute('title')).toBe(
+      '/club/',
+    );
+    path = '/routes/long-way';
+    await app.write('#field-place', 'Gate');
+    await pause();
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
+  });
+
+  it('names the fields that keep the site from reading the draft', async () => {
+    const requests = requestsOf(async () => ({
+      ok: true,
+      body: { errors: [['place']] },
+    }));
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    expect(app.cover()).toBe(en.newPageFillIn('Place'));
+  });
+
+  it('forgets the page of a new document that is discarded', async () => {
+    const app = mount({ required: ['title'] });
+    await app.create();
+    app.navigate();
+    await app.patch({ path: NEW, pageReads: ['walks/long-way'] });
+    await app.patch({ pageMissing: true });
+    await app.press('.preview-cover-actions button');
+    expect(app.documentGone).toHaveBeenCalledWith(
+      'walks/long-way',
+      '/walks/long-way',
+    );
+  });
+
+  const told = { ok: true, body: { path: '/routes/long-way' } } as const;
+
+  it('asks again by itself after a request that failed, with no line meanwhile', async () => {
+    let failed = false;
+    const requests = requestsOf(async () => {
+      if (failed) return told;
+      failed = true;
+      return {
+        ok: false,
+        failure: { kind: 'network', status: 0, text: 'down' },
+      };
+    });
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    expect(app.cover()).toBeUndefined();
+    expect(app.openPage).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS + 50));
+    });
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
+  }, 15_000);
+
+  it('asks once at a time, and then for the newest draft', async () => {
+    const answers: ((
+      answer: Awaited<ReturnType<NewPageRequests['address']>>,
+    ) => void)[] = [];
+    const requests = requestsOf(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    await app.write('#field-place', 'Gate');
+    await pause();
+    await app.write('#field-place', 'Gatehouse');
+    await pause();
+    expect(requests.address).toHaveBeenCalledTimes(1);
+    // The first answer is of a draft that has changed since.
+    await act(async () => answers[0]?.(told));
+    await settle();
+    expect(app.openPage).not.toHaveBeenCalled();
+    expect(requests.address.mock.calls[1]).toEqual([
+      'walks/long-way',
+      expect.objectContaining({ place: 'Gatehouse' }),
+    ]);
+    await act(async () => answers[1]?.(told));
+    await settle();
+    expect(requests.address).toHaveBeenCalledTimes(2);
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
   });
 });
