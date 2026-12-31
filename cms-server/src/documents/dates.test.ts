@@ -34,6 +34,14 @@ describe('withDates: a value the file holds too', () => {
     expect(writtenOf(value, DATE, '2025-04-04')).toBe('2025-04-04');
   });
 
+  it('keeps a text a text where another item of the list holds the Date of that time', () => {
+    const file = { pair: ['label', new Date('2025-04-04')] };
+    const value = { pair: ['2025-04-04', '2025-04-04T00:00:00.000Z'] };
+    expect(withDates(value, 'yaml', undefined, () => file)).toStrictEqual({
+      pair: ['2025-04-04', new Date('2025-04-04')],
+    });
+  });
+
   it('keeps the text of a quoted date in a list item that moved', () => {
     const schema = {
       type: 'object',
@@ -73,6 +81,21 @@ describe('withDates: a new or changed value', () => {
     [20250505, 'a number'],
   ])('stays as it is in a marked field: %j (%s)', (value, _) => {
     expect(writtenOf(value, DATE)).toBe(value);
+  });
+
+  it('is a Date where the file holds one, with no schema too', () => {
+    const file = { on: new Date('2025-04-04') };
+    expect(
+      withDates({ on: '2025-05-05' }, 'yaml', undefined, () => file),
+    ).toStrictEqual({ on: new Date('2025-05-05') });
+  });
+
+  it('is a Date where the file holds one and the schema takes text too', () => {
+    const either = { anyOf: [TEXT, DATE] };
+    expect(
+      writtenOf('2025-05-05', either, new Date('2025-04-04')),
+    ).toStrictEqual(new Date('2025-05-05'));
+    expect(writtenOf('soon', either, new Date('2025-04-04'))).toBe('soon');
   });
 
   it('stays text in a field with no mark', () => {

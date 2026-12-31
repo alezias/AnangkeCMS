@@ -129,7 +129,14 @@ export function inFormOf(
       if (at < theirs.length && sameContent(item, theirs[at]))
         return theirs[at];
       const equal = theirs.findIndex((other) => sameContent(item, other));
-      return equal === -1
+      // A text does not take the Date of another place over its own that holds none: that place may take text only.
+      const ownForm =
+        equal === -1 ||
+        (typeof item === 'string' &&
+          theirs[equal] instanceof Date &&
+          at < theirs.length &&
+          !(theirs[at] instanceof Date));
+      return ownForm
         ? inFormOf(item, theirs[at], formOfChanged, [...path, at])
         : theirs[equal];
     });

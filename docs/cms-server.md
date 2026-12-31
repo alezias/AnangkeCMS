@@ -169,8 +169,9 @@ A save never converts a format. Read-only formats (`toml`, `other`) answer `422 
 The editor's value is JSON, so its dates are ISO text, while an unquoted date in a YAML file or in frontmatter is a date. A site's plain `z.date()` refuses text, so `planWrite` sets the form of each date before the codec writes it (`documents/dates.ts`). Saves and the re-apply of a sync both go through it.
 
 - A date that names the same time as the file's value keeps the file's form, quoted or not, whatever the schema says.
-- A new or changed value in a field that the schema marks `cms: 'date'` is written as a date, unquoted. This holds in a new document and inside lists and groups too.
-- Text in a field without that mark stays text. So does a time without a zone, which names no one time, and a text that another option of a union takes as it is.
+- A new or changed value in a field that the schema marks `cms: 'date'`, or where the file holds an unquoted date, is written as a date, unquoted. The mark holds in a new document and inside lists and groups too.
+- A field inside a schema intersection (`allOf`) is not seen as a date field: a new value there, where the file holds no date, is written as text.
+- Any other text in a field without that mark stays text. So does a time without a zone, which names no one time, and a text that another option of a union takes as it is.
 - JSON has no dates: there a date stays text.
 
 An undo needs none of this: it copies published files, or takes values read from the file itself, where a date is a date already.

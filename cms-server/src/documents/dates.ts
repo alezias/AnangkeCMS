@@ -8,8 +8,8 @@ import { fieldsOf } from './paths.ts';
 
 /**
  * The value with its dates as the file is to hold them. A part that the file holds too keeps the file's form, whatever
- * the schema says. A new or changed text in a field that `schema` marks as a date becomes a Date, which the codec writes
- * unquoted. Any other text stays text. `current` reads the file's value, and gives undefined for a new document.
+ * the schema says. A new or changed date text becomes a Date, which the codec writes unquoted, in a field that `schema`
+ * marks as a date or where the file holds a Date. Any other text stays text. `current` reads the file's value, and gives undefined for a new document.
  */
 export function withDates(
   value: unknown,
@@ -22,7 +22,8 @@ export function withDates(
   const prefix = format === 'yaml' ? [] : ['data'];
   const dates = new Set(marked.map((path) => nameOf([...prefix, ...path])));
   return inFormOf(value, current(), (changed, held, path) => {
-    if (!dates.has(nameOf(path))) return changed;
+    // A file that holds a date there accepts one, whether or not the schema can be seen to say so.
+    if (!(held instanceof Date) && !dates.has(nameOf(path))) return changed;
     const date = dateOf(changed);
     if (date === undefined) return changed;
     return date.getTime() === dateOf(held)?.getTime() ? held : date;
