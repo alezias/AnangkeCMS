@@ -66,7 +66,7 @@ async function createNewDocument(page: Page): Promise<void> {
 async function deleteOpenDocument(page: Page): Promise<void> {
   await page
     .locator('.form-delete')
-    .getByRole('button', { name: 'Delete', exact: true })
+    .getByRole('button', { name: /^Delete “/ })
     .click();
   await page
     .locator('.form-delete')
@@ -162,7 +162,10 @@ describe('creating and deleting a document in the content tree, on the sample si
 
         await fillNewDocument(page, 'blog', 'Spring Notes');
         await createNewDocument(page);
-        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page
+          .locator('.save-bar')
+          .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+          .click();
         await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
           page
@@ -246,7 +249,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         // Delete asks who uses the author: the places are listed, each a button, and no Delete is offered for them.
         await page
           .locator('.form-delete')
-          .getByRole('button', { name: 'Delete', exact: true })
+          .getByRole('button', { name: /^Delete “/ })
           .click();
         await browserExpect(
           page.getByRole('alert').filter({ hasText: 'is in use.' }),
@@ -269,7 +272,7 @@ describe('creating and deleting a document in the content tree, on the sample si
         await browserExpect(
           page
             .locator('.form-delete')
-            .getByRole('button', { name: 'Delete', exact: true }),
+            .getByRole('button', { name: /^Delete “/ }),
         ).toBeVisible();
 
         // When the places cannot be asked for, Delete asks as before, and the server refuses the delete with the places.
@@ -352,7 +355,10 @@ describe('creating and deleting a document in the content tree, on the sample si
         await newForm(page).locator('select').first().selectOption('blog');
         await newForm(page).locator('input[type="text"]').fill('Spring Notes');
         await createNewDocument(page);
-        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page
+          .locator('.save-bar')
+          .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+          .click();
         await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
           page

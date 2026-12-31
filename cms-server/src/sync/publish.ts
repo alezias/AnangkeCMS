@@ -20,7 +20,7 @@ import {
   type ChangesetRepo,
   changesetOf,
 } from '../documents/changeset.ts';
-import { joinSides } from '../documents/join.ts';
+import { openFieldsOf } from '../documents/open.ts';
 import { redact } from '../git/exec.ts';
 import type { Repo, RepoTx } from '../git/ops.ts';
 import { type Identity, WORK_REF } from '../git/repo.ts';
@@ -336,42 +336,27 @@ export function createPublish({
     });
   }
 
-  // The fields each marked document overwrote, in words, as the saves have them now: a save after the sync can have put a
-  // field back, or moved the items of its list. A document whose mark names no fields is left out.
-  async function openFieldsOf({
+  // The fields each marked document overwrote, in words. A document whose mark names no fields is left out.
+  async function openWordsOf({
     bundle,
     changeset,
     reader,
   }: Prepared): Promise<ReadonlyMap<string, readonly string[]>> {
-    const found = new Map<string, readonly string[]>();
-    if (!changeset.documents.some(({ overwritten }) => overwritten))
-      return found;
-    const asked = await repo.askedSince();
-    const documents = changeset.documents.filter(
-      ({ key, value }) => value !== undefined && asked.has(key),
-    );
-    const before = await beforeOf({
+    const open = await openFieldsOf({
       bundle,
+      changeset,
       repo: reader,
-      changeset: { ...changeset, documents },
+      askedSince: () => repo.askedSince(),
     });
     const created = new Map(
       changeset.createdRecords.map((record) => [record.key, record]),
     );
-    for (const { key, value } of documents) {
-      if (!before.has(key)) continue;
-      const upstream = before.get(key);
-      const { open } = joinSides(
-        { base: upstream, saved: value, upstream },
-        asked.get(key),
-      );
-      const { format } = bundle.documents.get(key) ?? created.get(key) ?? {};
-      found.set(
-        key,
-        open.map((path) => fieldInWords(path, format)),
-      );
-    }
-    return found;
+    return new Map(
+      [...open].map(([key, fields]) => {
+        const { format } = bundle.documents.get(key) ?? created.get(key) ?? {};
+        return [key, fields.map(({ path }) => fieldInWords(path, format))];
+      }),
+    );
   }
 
   // The build path, under the lock: `S` is `cms/work` as it is now, and `C` is its squash. `cms/work` does not move, so `S`
@@ -383,7 +368,7 @@ export function createPublish({
   ): Promise<Decided> {
     const { message, overwritten } = publishMessage(
       prepared.changeset,
-      await openFieldsOf(prepared),
+      await openWordsOf(prepared),
     );
     const base = await tx.revParse(WORK_REF);
     const commit = await tx.squash(message, author);
@@ -445,7 +430,7 @@ export function createPublish({
       }
       const { message, overwritten } = publishMessage(
         prepared.changeset,
-        await openFieldsOf(prepared),
+        await openWordsOf(prepared),
       );
       // The snapshot `S` of this attempt: the gate keeps saves out, so `cms/work` stays at `base` until the push.
       const base = await tx.revParse(WORK_REF);

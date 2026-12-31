@@ -1477,6 +1477,12 @@ export function App({
                 }
                 errors={view.draftErrors}
                 saving={workflow?.saveState.value === 'running'}
+                save={
+                  workflow && {
+                    canSave: workflow.canSave,
+                    save: () => void workflow.save(),
+                  }
+                }
                 hasPage={namedPage !== undefined}
                 back={backButton('bar-back')}
                 onSeePage={seeItsPage}

@@ -34,6 +34,7 @@ import {
   isFixedCollection,
   newValueOf,
 } from './document-actions.ts';
+import { type TypedName, typedName } from './document-names.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
 import { sameFieldPath } from './field-map.ts';
@@ -135,6 +136,9 @@ export interface DocumentSession {
   holdText(key: string, path: FieldPath, text: string | undefined): void;
   /** The whole saved value of an open document, as a signal that follows a save (see `DraftStore.savedValue`). */
   savedValue(key: string): ReadonlySignal<unknown>;
+  /** The name of a document that was never saved, as its draft is typed (see `typedName`); undefined from its first Save
+   *  on, and for a document that was saved. It changes only when the name does, so typing elsewhere draws nothing. */
+  typedName(key: string): ReadonlySignal<string | undefined>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string, options?: OpenOptions): Promise<void>;
   /** How many opens (of a document, or of a new one) have started. It moves at the start of each, before any read, so a
@@ -205,6 +209,8 @@ export function createDocumentSession(
   /** Whether the open still waiting for its answer was opened from the content tree. */
   let pendingPinned = false;
   const closedByPage = signal(0);
+  /** The last name of each document that was never saved: it stays when the field that gave it is emptied. */
+  const typedNames = new Map<string, TypedName>();
   const dirty = computed(() => {
     const open = current.value;
     return open !== undefined && store.entry(open.key)?.value.dirty === true;
@@ -301,6 +307,16 @@ export function createDocumentSession(
       store.heldTexts(key).find((held) => sameFieldPath(held.path, path))?.text,
     holdText: (key, path, text) => store.holdText(key, path, text),
     savedValue: (key) => store.savedValue(key),
+    typedName(key) {
+      const entry = store.entry(key);
+      return computed(() => {
+        const draft = entry?.value;
+        if (draft?.baseRevision !== null) return undefined;
+        const next = typedName(key, draft.value, typedNames.get(key));
+        typedNames.set(key, next);
+        return next.name;
+      });
+    },
     openCount() {
       return openStarts;
     },
@@ -523,6 +539,7 @@ export function createDocumentSession(
 
     removed(key) {
       records.delete(key);
+      typedNames.delete(key);
       // Only an open of this document is cancelled: an open of another document still in flight is not superseded.
       if (pendingKey === key) {
         openSeq++;

@@ -2627,11 +2627,11 @@ describe('DocumentForm: delete', () => {
   it('asks before it deletes a document whose collection keeps a file per entry', async () => {
     const onRemove = vi.fn();
     const root = mountWith(await sessionOf({ kind: 'glob' }), onRemove);
-    buttonNamed(root, en.deleteDocument)?.click();
+    buttonNamed(root, en.deleteDocument('A'))?.click();
     await settled();
     expect(onRemove).not.toHaveBeenCalled();
     expect(root.querySelector('.form-delete p')?.textContent).toBe(
-      en.confirmDelete('blog/a'),
+      en.confirmDelete('A'),
     );
     buttonNamed(root, en.confirmDeleteAction)?.click();
     expect(onRemove).toHaveBeenCalledWith('blog/a');
@@ -2640,7 +2640,7 @@ describe('DocumentForm: delete', () => {
   it('offers no delete for a document whose collection shares one file', async () => {
     const root = mountWith(await sessionOf({ kind: 'file' }), vi.fn());
     await settled();
-    expect(buttonNamed(root, en.deleteDocument)).toBeUndefined();
+    expect(buttonNamed(root, en.deleteDocument('A'))).toBeUndefined();
   });
 });
 

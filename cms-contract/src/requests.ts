@@ -1,5 +1,6 @@
 // The request side of the CMS API. A route parses what it reads with these schemas; nothing is cast.
 import { z } from 'zod';
+import { pathSegmentSchema } from './shapes.ts';
 
 // A key with a control character (a line break, a tab) would break its line of the commit message (save/write.ts).
 function hasControl(text: string): boolean {
@@ -76,6 +77,27 @@ export const undoRequestSchema = z
 
 /** The body of POST /api/changes/undo, as the schema parses it. */
 export type UndoRequest = z.infer<typeof undoRequestSchema>;
+
+/**
+ * The body of POST /api/changes/settle: a person's answer for open fields of one document. `revision` and `baseRevision`
+ * are those GET /api/changes gave beside the values the person saw, and `paths` are paths of its `open` list. `keep` says
+ * which value stays.
+ */
+export const settleRequestSchema = z.object(
+  {
+    document: documentKeySchema,
+    revision: z.string({ error: 'must be a string' }),
+    baseRevision: z.string({ error: 'must be a string' }),
+    keep: z.enum(['saved', 'other'], { error: 'must be "saved" or "other"' }),
+    paths: z
+      .array(z.array(pathSegmentSchema), { error: 'must be a list of paths' })
+      .min(1, { error: 'must not be empty' }),
+  },
+  { error: 'Body must be a JSON object with "document" and "paths"' },
+);
+
+/** The body of POST /api/changes/settle, as the schema parses it. */
+export type SettleRequest = z.infer<typeof settleRequestSchema>;
 
 /** The query of GET /api/documents: `key` (one document) wins over `collection` (a list). Which one is given is checked by the route. */
 export const documentsQuerySchema = z.object({

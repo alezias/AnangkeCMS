@@ -403,12 +403,12 @@ describe('Delete', () => {
     expect(onRemove).toHaveBeenCalledWith('blog/a');
   });
 
-  it('names the document by its key while no name is known', async () => {
+  it('names the document as its heading does while no list has its name', async () => {
     const { root } = await formOf({ removable: true });
     root.querySelector<HTMLButtonElement>('.form-delete button')?.click();
     await settled();
     expect(root.querySelector('.form-delete p')?.textContent).toBe(
-      en.confirmDelete('blog/a'),
+      en.confirmDelete('Short'),
     );
   });
 });

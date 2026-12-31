@@ -137,17 +137,22 @@ describe('the form polish at /editor/ on the CMS origin', () => {
           '* Required',
         );
 
-        // Delete is the last element of the form, under a rule, in red text.
+        // Delete is the last element of the form, with no rule, in red text, its bin where the fields start.
         const last = page.locator('section.form').locator('> :last-child');
         await browserExpect(last).toHaveClass('form-delete');
         const style = await last.evaluate((node) => {
           const button = node.querySelector('button');
+          const field = node.parentElement?.querySelector('.field');
           return {
+            offset:
+              (button?.querySelector('svg')?.getBoundingClientRect().left ??
+                0) - (field?.getBoundingClientRect().left ?? 0),
             ruleWidth: getComputedStyle(node).borderTopWidth,
             color: button === null ? '' : getComputedStyle(button).color,
           };
         });
-        expect(style.ruleWidth).toBe('1px');
+        expect(style.ruleWidth).toBe('0px');
+        expect(Math.abs(style.offset)).toBeLessThan(0.5);
         expect(style.color).not.toBe(
           await page.evaluate(() => getComputedStyle(document.body).color),
         );

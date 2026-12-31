@@ -124,7 +124,10 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         const field = formOf(page, HOME).locator('input[type="text"]').first();
         await browserExpect(field).toBeEnabled();
         await field.fill('A new heading');
-        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page
+          .locator('.save-bar')
+          .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+          .click();
         await page.locator('.save-bar .drawer-saved .drawer-toggle').click();
         await browserExpect(
           page.locator('.save-bar .drawer-saved li'),
@@ -207,7 +210,10 @@ describe('a fixed collection at /editor/ on the CMS origin', () => {
         );
         await page.reload();
         await page.locator(`#list-panel-page li[data-key="${HOME}"]`).waitFor();
-        await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+        await page
+          .locator('.save-bar')
+          .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+          .click();
         // The whole line: the sentence names the document, so its name is not in front of it too.
         await browserExpect(
           page

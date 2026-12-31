@@ -94,8 +94,10 @@ export interface Strings {
   /** Over the preview of a new page that it cannot show before a publish. */
   readonly newPageAfterPublish: string;
   /** The form's delete action, its confirmation (which names the document), and the confirmation's button. */
-  readonly deleteDocument: string;
+  readonly deleteDocument: (name: string) => string;
   readonly confirmDelete: (name: string) => string;
+  /** The question for a document that was never saved: it has no file to remove from the site. */
+  readonly confirmDeleteNew: (name: string) => string;
   readonly confirmDeleteAction: string;
   /** Above the places that name the document, in place of Delete: the document cannot be deleted until they are removed. Its name is the argument. */
   readonly deleteInUse: (name: string) => string;

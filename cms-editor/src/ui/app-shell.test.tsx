@@ -112,6 +112,7 @@ function sessionStub(): DocumentSession {
     heldText: () => undefined,
     holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
+    typedName: () => signal<string | undefined>(undefined),
   };
 }
 

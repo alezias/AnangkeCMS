@@ -106,6 +106,11 @@ export interface SaveContext {
   /** Copies one file's bytes to a new path, atomically. The copy loop of the write stage calls it. A test passes a fake. */
   readonly copyFile: (from: string, to: string) => Promise<void>;
   readonly afterCommit: readonly AfterCommitHook[];
+  /**
+   * A commit message of its own, set by a stage whose message carries marks: the commit is then made even when no file
+   * changed. Without it the message lists the changes.
+   */
+  commitMessage?: string;
   /** The delete guard: the stage reads the index from it, and the after-commit hook updates it. */
   readonly guard: DeleteGuard;
   /** The file reads of the save before its writes. Shared by the revision check and the planning. */

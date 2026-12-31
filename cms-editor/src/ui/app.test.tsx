@@ -270,6 +270,7 @@ function sessionStub(open?: OpenDocument) {
     heldText: () => undefined,
     holdText: () => undefined,
     savedValue: () => signal<unknown>(undefined),
+    typedName: () => signal<string | undefined>(undefined),
   };
   return session;
 }
@@ -2956,6 +2957,48 @@ describe('a new document superseded by another open, through the App', () => {
     await settle();
     expect(editingOf(app.root)).toBe('Hello');
     expect(app.session.current.value?.key).toBe('blog/a');
+  });
+});
+
+describe('the name of a new document while its first Save ends', () => {
+  it('is the saved one as soon as the draft is saved, before the lists are read again', async () => {
+    const held = heldAnswer<Response>();
+    let saved = false;
+    const base = serverOf(serverDocs(), () => {
+      saved = true;
+      return Response.json({
+        revisions: { 'blog/new-post': 'r1' },
+        warnings: [],
+        rebuild: false,
+      });
+    });
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) =>
+      saved && init === undefined && url === '/api/changes'
+        ? held.answer
+        : base(url, init),
+    );
+    const app = mountedApp(fetchImpl);
+    await openBlogInTree(app.root);
+    await typeNewDocument(app.root, 'New post');
+    submitNewDocument(app.root);
+    await settle();
+    app.session.write(['data', 'title'], 'Summer');
+    await settle();
+    must(
+      app.root.querySelector<HTMLButtonElement>('.save-actions > button'),
+    ).click();
+    await settle();
+    expect(app.root.querySelector('.first-save')).toBeNull();
+    expect(app.root.querySelector('[data-document-heading]')?.textContent).toBe(
+      'Summer',
+    );
+    expect(app.root.querySelector('.form-delete button')?.textContent).toBe(
+      en.deleteDocument('Summer'),
+    );
+    held.resolve(
+      Response.json({ documents: [], createdRecords: [], fileErrors: [] }),
+    );
+    await settle();
   });
 });
 

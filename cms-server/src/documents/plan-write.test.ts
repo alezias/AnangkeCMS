@@ -1460,3 +1460,128 @@ describe('planWrite: the settings file of the site', () => {
     expect(ops.map((op) => op.path)).toEqual(['src/data/anangke.json']);
   });
 });
+
+describe('planWrite: dates', () => {
+  const NOTES = 'src/content/notes';
+  const DATED: CollectionSchemaJson = {
+    ...globLoader('**/*.{yaml,md}', NOTES),
+    schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        date: { type: 'string', cms: 'date' },
+      },
+    },
+  };
+
+  /** The text that one change of the collection `notes` writes. */
+  async function textOf(
+    change: WriteChange,
+    files: Record<string, string>,
+    documents: readonly DocumentEntry[],
+    collection: CollectionSchemaJson = DATED,
+  ): Promise<string | undefined> {
+    const ops = await planWrite(
+      [change],
+      ctxOf(files, documents, { notes: collection }),
+    );
+    expect(ops).toHaveLength(1);
+    return ops[0]?.op === 'write' ? ops[0].text : undefined;
+  }
+
+  it('leaves the line of an untouched date, and writes a changed one unquoted, in YAML', async () => {
+    const file = `${NOTES}/a.yaml`;
+    const files = { [file]: 'title: Old\ndate:   2025-04-04 # first day\n' };
+    const documents = [docOf({ key: 'notes/a', format: 'yaml', file })];
+    const update = (title: string, date: string): WriteChange => ({
+      op: 'update',
+      key: 'notes/a',
+      value: { title, date },
+    });
+    expect(
+      await textOf(update('Old', '2025-04-04T00:00:00.000Z'), files, documents),
+    ).toBe(files[file]);
+    expect(
+      await textOf(update('Old', '2025-05-05T00:00:00.000Z'), files, documents),
+    ).toBe('title: Old\ndate: 2025-05-05 # first day\n');
+  });
+
+  it('leaves the line of an untouched date in Markdown', async () => {
+    const file = `${NOTES}/a.md`;
+    expect(
+      await textOf(
+        {
+          op: 'update',
+          key: 'notes/a',
+          value: {
+            data: { title: 'New', date: '2025-04-04T00:00:00.000Z' },
+            body: 'Text\n',
+          },
+        },
+        { [file]: '---\ntitle: Old\ndate: 2025-04-04\n---\nText\n' },
+        [docOf({ key: 'notes/a', format: 'md', file })],
+      ),
+    ).toBe('---\ntitle: New\ndate: 2025-04-04\n---\nText\n');
+  });
+
+  it('writes the date of a new document unquoted, and a text that looks like one quoted', async () => {
+    expect(
+      await textOf(
+        {
+          op: 'create',
+          collection: 'notes',
+          id: 'b',
+          value: { title: '2025-05-05', date: '2025-05-05' },
+        },
+        {},
+        [],
+      ),
+    ).toBe('title: "2025-05-05"\ndate: 2025-05-05\n');
+  });
+
+  it('writes the dates of a replaced and of a new entry of a shared file unquoted', async () => {
+    const file = 'src/content/notes.yaml';
+    const text = '- id: a\n  title: Old\n  date: 2025-04-04\n';
+    const collection = { ...DATED, ...fileLoader(file) };
+    expect(
+      await textOf(
+        {
+          op: 'update',
+          key: 'notes/a',
+          value: { id: 'a', title: 'New', date: '2025-04-04T00:00:00.000Z' },
+        },
+        { [file]: text },
+        [docOf({ key: 'notes/a', format: 'yaml', file, entryKey: 'a' })],
+        collection,
+      ),
+    ).toBe('- id: a\n  title: New\n  date: 2025-04-04\n');
+    expect(
+      await textOf(
+        {
+          op: 'create',
+          collection: 'notes',
+          id: 'b',
+          value: { title: 'B', date: '2025-05-05' },
+        },
+        { [file]: text },
+        [],
+        collection,
+      ),
+    ).toBe(`${text}- id: b\n  title: B\n  date: 2025-05-05\n`);
+  });
+
+  it('writes an update into an empty text, as a sync does for a file upstream removed', async () => {
+    const file = `${NOTES}/a.yaml`;
+    expect(
+      await textOf(
+        {
+          op: 'update',
+          key: 'notes/a',
+          value: { title: 'A', date: new Date('2025-04-04') },
+        },
+        { [file]: '' },
+        [docOf({ key: 'notes/a', format: 'yaml', file })],
+      ),
+    ).toBe('title: A\ndate: 2025-04-04\n');
+  });
+});

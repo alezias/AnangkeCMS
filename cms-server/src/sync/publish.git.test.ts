@@ -1,9 +1,13 @@
 // Publish against a real bare remote and a second clone, the repo harness of
 // the other git tests. The preview node is a fake that accepts every value; everything else is real: the repo, the lock, the
 // sync, the changeset, the squash and the push.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { mergeValues, type PublishAnswer } from 'cms-contract';
+import {
+  changesAnswerSchema,
+  mergeValues,
+  type PublishAnswer,
+} from 'cms-contract';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
@@ -64,6 +68,7 @@ interface Rig {
     readonly email: string;
   }) => Promise<PublishAnswer>;
   readonly put: (body: unknown) => Promise<Response>;
+  readonly app: ReturnType<typeof createTestApp>;
   /** One tick of the poll loop's sync. */
   readonly syncNow: () => Promise<unknown>;
   /** Undoes the saved change of Ana. */
@@ -298,6 +303,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
+    app,
     pushes: () => pushCount,
     trigger,
     status,
@@ -741,6 +747,471 @@ describe('publish after both sides changed other fields of a document', () => {
     expect(
       JSON.parse(await readFile(join(rig.siteFolder, ANA), 'utf8')),
     ).toStrictEqual({ ...saved, bio: 'Unsaved' });
+  });
+});
+
+// A person's answer for a field both sides changed: GET /api/changes names it with both values, and
+// POST /api/changes/settle records which one stays.
+describe('answering an open field', () => {
+  const KEY = 'authors/ana-torres';
+
+  const post = async (
+    rig: Rig,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<Response> =>
+    rig.app.request('/api/changes/settle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  const changeOf = async (rig: Rig, key = KEY) => {
+    const res = await rig.app.request('/api/changes');
+    const { documents } = changesAnswerSchema.parse(await res.json());
+    return documents.find((document) => document.key === key);
+  };
+
+  // The request a client would send from what the changes answer shows now.
+  const answerFrom = async (
+    rig: Rig,
+    keep: 'saved' | 'other',
+    paths: (string | number)[][],
+    key = KEY,
+  ) => {
+    const shown = await changeOf(rig, key);
+    return {
+      document: key,
+      revision: shown?.revision,
+      baseRevision: shown?.baseRevision,
+      keep,
+      paths,
+    };
+  };
+
+  const workHead = async (rig: Rig): Promise<string> =>
+    (await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim();
+
+  const anaNow = async (rig: Rig): Promise<string> =>
+    readFile(join(rig.siteFolder, ANA), 'utf8');
+
+  async function devFields(rig: Rig, fields: object): Promise<void> {
+    await rig.dev(
+      {
+        [ANA]: `${JSON.stringify({ ...JSON.parse(await rig.remoteText(ANA)), ...fields }, null, 2)}\n`,
+      },
+      'dev: edit Ana',
+    );
+    await rig.syncNow();
+  }
+
+  // Both sides changed the name and the role, and the sync joined them.
+  async function twoOpen(options: RigOptions = {}): Promise<Rig> {
+    const rig = await rigOf(options);
+    const before = JSON.parse(await anaNow(rig));
+    const res = await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          data: { ...before, name: 'Saved name', role: 'Saved role' },
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    await devFields(rig, { name: 'Other name', role: 'Other role' });
+    return rig;
+  }
+
+  it('names each open field with its saved and its other value', async () => {
+    const rig = await twoOpen();
+    expect(await changeOf(rig)).toMatchObject({
+      overwritten: expect.any(String),
+      open: [
+        { path: ['name'], saved: 'Saved name', other: 'Other name' },
+        { path: ['role'], saved: 'Saved role', other: 'Other role' },
+      ],
+    });
+  });
+
+  it('keeping the saved value is one commit that changes no file, and the field is named no more', async () => {
+    const rig = await twoOpen();
+    const before = await workHead(rig);
+    const text = await anaNow(rig);
+    const first = await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toStrictEqual({
+      revisions: { [KEY]: revisionOf(text) },
+      warnings: [],
+      rebuild: false,
+    });
+    expect((await git(rig.repoDir, ['rev-parse', 'cms/work^'])).trim()).toBe(
+      before,
+    );
+    expect(await anaNow(rig)).toBe(text);
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path: ['role'], saved: 'Saved role', other: 'Other role' },
+    ]);
+    // A later push to another field of the document, and the sync after it, keep the answer.
+    await devFields(rig, { bio: 'Other bio' });
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path: ['role'], saved: 'Saved role', other: 'Other role' },
+    ]);
+    await post(rig, await answerFrom(rig, 'saved', [['role']]));
+    const answered = await changeOf(rig);
+    expect(answered?.open).toBeUndefined();
+    expect(answered?.overwritten).toBeUndefined();
+    await expect(rig.repo.overwrittenSince()).resolves.toStrictEqual(new Map());
+    expect(await rig.publish()).toMatchObject({
+      status: 200,
+      body: { overwritten: [] },
+    });
+    expect(await git(rig.remote, ['log', '-1', '--format=%B', 'main'])).toBe(
+      'cms: publish 1 documents\n\n',
+    );
+    expect(JSON.parse(await rig.remoteText(ANA))).toMatchObject({
+      name: 'Saved name',
+      role: 'Saved role',
+    });
+  });
+
+  it('taking the other value writes it, and the publish names only the field left unanswered', async () => {
+    const rig = await twoOpen();
+    const before = await workHead(rig);
+    const res = await post(rig, await answerFrom(rig, 'other', [['name']]));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({
+      revisions: { [KEY]: revisionOf(await anaNow(rig)) },
+      warnings: [],
+      rebuild: false,
+    });
+    expect((await git(rig.repoDir, ['rev-parse', 'cms/work^'])).trim()).toBe(
+      before,
+    );
+    expect(JSON.parse(await anaNow(rig))).toMatchObject({
+      name: 'Other name',
+      role: 'Saved role',
+    });
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path: ['role'], saved: 'Saved role', other: 'Other role' },
+    ]);
+    // Publish is not held by the open field: the saved value replaces the other one.
+    expect((await rig.publish()).status).toBe(200);
+    expect(
+      await git(rig.remote, ['log', '-1', '--format=%s', 'main']),
+    ).toContain('(overwrote role of authors/ana-torres from ');
+    expect(JSON.parse(await rig.remoteText(ANA))).toMatchObject({
+      name: 'Other name',
+      role: 'Saved role',
+    });
+  });
+
+  it('taking every other value leaves nothing to publish and nothing named', async () => {
+    const rig = await twoOpen();
+    await post(rig, await answerFrom(rig, 'other', [['name'], ['role']]));
+    await expect(rig.repo.overwrittenSince()).resolves.toStrictEqual(new Map());
+    expect(await anaNow(rig)).toBe(await rig.remoteText(ANA));
+    expect(await rig.publish()).toMatchObject({
+      status: 200,
+      body: { commit: null },
+    });
+  });
+
+  it('gives an empty list once a save has put every open field back', async () => {
+    const rig = await twoOpen();
+    const before = JSON.parse(await anaNow(rig));
+    await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          // One more field, so that the document still differs from upstream's.
+          data: {
+            ...before,
+            name: 'Other name',
+            role: 'Other role',
+            bio: 'Saved bio',
+          },
+        },
+      ],
+    });
+    expect((await changeOf(rig))?.open).toStrictEqual([]);
+    // The refusal of a late answer says the same as the changes.
+    const res = await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ documents: [{ open: [] }] });
+  });
+
+  it('takes one field of a list item and leaves its neighbours', async () => {
+    const rig = await rigOf();
+    const first = { label: 'First', url: '/first' };
+    const second = (label: string) => ({ label, url: '/second' });
+    await devFields(rig, { links: [first, second('Second')] });
+    const before = JSON.parse(await anaNow(rig));
+    await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          data: { ...before, links: [first, second('Saved second')] },
+        },
+      ],
+    });
+    await devFields(rig, { links: [first, second('Other second')] });
+    // A list item is one field: both sides changed the second one.
+    const path = ['links', 1];
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path, saved: second('Saved second'), other: second('Other second') },
+    ]);
+    const res = await post(rig, await answerFrom(rig, 'other', [path]));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(await anaNow(rig)).links).toStrictEqual([
+      first,
+      second('Other second'),
+    ]);
+  });
+
+  it('records each answer in its commit, with the fields still open or the cancelled mark', async () => {
+    const rig = await twoOpen();
+    const lastMessage = async () =>
+      (await git(rig.repoDir, ['log', '-1', '--format=%B', 'cms/work'])).trim();
+    await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    await expect(lastMessage()).resolves.toBe(
+      `CMS settle: 1 document(s)\n\nkept saved ${KEY}\n\nCMS-Asked: {"key":"${KEY}","fields":[["role"]]}`,
+    );
+    await post(rig, await answerFrom(rig, 'other', [['role']]));
+    const message = await lastMessage();
+    expect(message).toContain(
+      `CMS settle: 1 document(s)\n\ntook other ${KEY}\n\n`,
+    );
+    expect(message).not.toContain('CMS-Asked');
+  });
+
+  it('answers only the key for a document that has no saved change', async () => {
+    const rig = await twoOpen();
+    const res = await post(rig, {
+      document: 'authors/nobody',
+      revision: 'none',
+      baseRevision: 'none',
+      keep: 'saved',
+      paths: [['name']],
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toStrictEqual({
+      error: 'conflict',
+      documents: [{ key: 'authors/nobody', revision: null }],
+    });
+  });
+
+  it('answers save-failed when the answer cannot be committed, and keeps the question', async () => {
+    const rig = await twoOpen();
+    const answer = await answerFrom(rig, 'saved', [['name']]);
+    await writeFile(join(rig.repoDir, '.git', 'index.lock'), '');
+    const res = await post(rig, answer);
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toMatchObject({
+      error: 'save-failed',
+      message: expect.stringMatching(/^Nothing was saved: ./),
+    });
+    await rm(join(rig.repoDir, '.git', 'index.lock'));
+    expect((await changeOf(rig))?.open).toHaveLength(2);
+  });
+
+  it('takes a field the other side removed by removing it', async () => {
+    const rig = await rigOf();
+    const before = JSON.parse(await anaNow(rig));
+    await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          data: { ...before, bio: 'Saved bio' },
+        },
+      ],
+    });
+    await devFields(rig, { bio: undefined });
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path: ['bio'], saved: 'Saved bio' },
+    ]);
+    const res = await post(rig, await answerFrom(rig, 'other', [['bio']]));
+    expect(res.status).toBe(200);
+    expect(await anaNow(rig)).toBe(await rig.remoteText(ANA));
+  });
+
+  it('refuses a value the schema refuses with the errors of a save, and changes nothing', async () => {
+    const error = { key: KEY, path: ['name'], message: 'Too long' };
+    const rig = await twoOpen({
+      validate: async (documents) =>
+        Object.values(documents).some(
+          (value) => (value as { name: string }).name === 'Other name',
+        )
+          ? [error]
+          : [],
+    });
+    const before = await workHead(rig);
+    const text = await anaNow(rig);
+    const res = await post(rig, await answerFrom(rig, 'other', [['name']]));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toStrictEqual({
+      error: 'invalid',
+      errors: [error],
+    });
+    expect(await workHead(rig)).toBe(before);
+    expect(await anaNow(rig)).toBe(text);
+    expect((await changeOf(rig))?.open).toHaveLength(2);
+  });
+
+  it('refuses an answer to values a later sync replaced, with the ones there are now', async () => {
+    const rig = await twoOpen();
+    const stale = await answerFrom(rig, 'other', [['name']]);
+    // Only the other side of an open field changes: the saved file stays byte for byte.
+    await devFields(rig, { name: 'Newer name' });
+    const before = await workHead(rig);
+    const res = await post(rig, stale);
+    expect(res.status).toBe(409);
+    const shown = await changeOf(rig);
+    expect(shown?.revision).toBe(stale.revision);
+    expect(await res.json()).toStrictEqual({
+      error: 'conflict',
+      documents: [
+        {
+          key: KEY,
+          revision: shown?.revision,
+          value: shown?.value,
+          baseRevision: shown?.baseRevision,
+          open: shown?.open,
+        },
+      ],
+    });
+    expect(shown?.open?.[0]).toMatchObject({ other: 'Newer name' });
+    expect(await workHead(rig)).toBe(before);
+  });
+
+  it('refuses an answer after a save of the document, and one for a path that is not open', async () => {
+    const rig = await twoOpen();
+    const stale = await answerFrom(rig, 'saved', [['name']]);
+    await saveAna(rig, 'Typed since');
+    const before = await workHead(rig);
+    expect((await post(rig, stale)).status).toBe(409);
+    for (const path of [['bio'], ['__proto__', 'x'], []]) {
+      const res = await post(rig, await answerFrom(rig, 'other', [path]));
+      expect(res.status).toBe(409);
+    }
+    expect(await workHead(rig)).toBe(before);
+  });
+
+  it('asks nothing about a document one side deleted', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Saved name');
+    await git(rig.devClone, ['rm', `site/${ANA}`]);
+    await git(rig.devClone, ['commit', '--message', 'dev: delete Ana']);
+    await git(rig.devClone, ['push', 'origin', 'HEAD:main']);
+    await rig.syncNow();
+    const shown = await changeOf(rig);
+    expect(shown?.overwritten).toEqual(expect.any(String));
+    expect(shown?.open).toBeUndefined();
+  });
+
+  it('takes the other values of a Markdown file and of file() entries, a date among them', async () => {
+    const rig = await rigOf();
+    const BLOG = 'src/content/blog/blog-1.md';
+    const STATS = 'src/content/stats.yaml';
+    const QUOTES = 'src/content/testimonials.json';
+    const read = (path: string) => readFile(join(rig.siteFolder, path), 'utf8');
+    const get = async (key: string) =>
+      (await (await rig.app.request(`/api/documents?key=${key}`)).json()) as {
+        value: Record<string, unknown>;
+        revision: string;
+      };
+    const blog = await get('blog/blog-1');
+    const stat = await get('stats/sites');
+    const quote = await get('testimonials/t-marco');
+    const put = await rig.put({
+      changes: [
+        {
+          document: 'blog/blog-1',
+          baseRevision: blog.revision,
+          data: {
+            data: { ...(blog.value.data as object), title: 'Saved title' },
+            body: 'Saved body.\n',
+          },
+        },
+        {
+          document: 'stats/sites',
+          baseRevision: stat.revision,
+          data: { ...stat.value, updated: '2026-09-20T00:00:00.000Z' },
+        },
+        {
+          document: 'testimonials/t-marco',
+          baseRevision: quote.revision,
+          data: { ...quote.value, quote: 'Saved quote' },
+        },
+      ],
+    });
+    expect(put.status).toBe(200);
+    const blogText = await rig.remoteText(BLOG);
+    await rig.dev(
+      {
+        [BLOG]: `${blogText
+          .split('---\n')
+          .slice(0, 2)
+          .join('---\n')
+          .replace(/^title: .*$/m, 'title: "Other title"')}---\nOther body.\n`,
+        [STATS]: (await rig.remoteText(STATS)).replace(
+          '2026-09-01',
+          '2026-09-05',
+        ),
+        [QUOTES]: (await rig.remoteText(QUOTES)).replace(
+          'Fast pages, clean markup and a support team that actually answers.',
+          'Other quote',
+        ),
+      },
+      'dev: edit',
+    );
+    await rig.syncNow();
+    for (const [key, paths] of [
+      ['blog/blog-1', [['data', 'title'], ['body']]],
+      ['stats/sites', [['updated']]],
+      ['testimonials/t-marco', [['quote']]],
+    ] as const) {
+      const res = await post(
+        rig,
+        await answerFrom(
+          rig,
+          'other',
+          paths.map((path) => [...path]),
+          key,
+        ),
+      );
+      expect(res.status).toBe(200);
+    }
+    for (const path of [BLOG, STATS, QUOTES])
+      expect(await read(path)).toBe(await rig.remoteText(path));
+    await expect(rig.repo.overwrittenSince()).resolves.toStrictEqual(new Map());
+  });
+
+  it('refuses another origin, a body that is not JSON, a bad shape and an answer while a publish runs', async () => {
+    let during: Response | undefined;
+    let answer: unknown;
+    const rig = await twoOpen({
+      onWait: async () => {
+        during = await post(rig, answer);
+      },
+    });
+    answer = await answerFrom(rig, 'saved', [['name']]);
+    const foreign = await post(rig, answer, {
+      origin: 'https://elsewhere.example.test',
+    });
+    expect(foreign.status).toBe(403);
+    const plain = await post(rig, answer, { 'content-type': 'text/plain' });
+    expect(plain.status).toBe(404);
+    const empty = await post(rig, { ...(answer as object), paths: [] });
+    expect(empty.status).toBe(400);
+    expect((await rig.publish()).status).toBe(200);
+    expect(during?.status).toBe(409);
+    await expect(during?.json()).resolves.toMatchObject({
+      error: 'publish-in-progress',
+    });
   });
 });
 

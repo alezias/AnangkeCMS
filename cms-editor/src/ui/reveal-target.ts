@@ -208,3 +208,19 @@ export function landInBand(
   const shift = landingShift(landed.getBoundingClientRect(), view, cover);
   if (shift !== 0) scroller.scrollTop += shift;
 }
+
+/** Scrolls so that all of a question at the end of the form shows, its buttons last: above the save bar, which lies over
+ *  the end of the page where the layout is one column. The stylesheet says how much room it keeps from the bar. */
+export function revealAboveSaveBar(block: HTMLElement): void {
+  block.scrollIntoView({ block: 'nearest' });
+  const bar = block.ownerDocument.querySelector('section.save-bar');
+  if (bar === null) return;
+  const gap =
+    Number.parseFloat(getComputedStyle(block).scrollMarginBottom) || 0;
+  const covered =
+    block.getBoundingClientRect().bottom +
+    gap -
+    bar.getBoundingClientRect().top;
+  // Rounded up: a scroll may drop a part of a pixel, which would leave that much of a button covered.
+  if (covered > 0) scrollerOf(block).scrollTop += Math.ceil(covered);
+}

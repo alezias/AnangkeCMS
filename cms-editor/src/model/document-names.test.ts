@@ -1,7 +1,12 @@
 import { type DocumentListBody, documentName } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../api/api.ts';
-import { createDocumentNames, shownName } from './document-names.ts';
+import {
+  createDocumentNames,
+  shownName,
+  type TypedName,
+  typedName,
+} from './document-names.ts';
 
 function listOf(...titles: [string, string][]): ApiResult<DocumentListBody> {
   return {
@@ -405,5 +410,92 @@ describe('shownName', () => {
     ['its id, with a draft that is not an object', null, 'A b'],
   ])('is %s', (_what, draft, name) => {
     expect(shownName('notes/a-b', undefined, draft)).toBe(name);
+  });
+});
+
+describe('typedName', () => {
+  /** The names a draft takes, one after the other. */
+  const namesOf = (...drafts: unknown[]): string[] => {
+    let last: TypedName | undefined;
+    return drafts.map((draft) => {
+      last = typedName('notes/a-b', draft, last);
+      return last.name;
+    });
+  };
+
+  it.each<[string, unknown[], string[]]>([
+    ['follows the title', [{ title: 'A' }, { title: 'B' }], ['A', 'B']],
+    [
+      'keeps the last title when it is emptied, over a name and another text',
+      [
+        { title: 'A', name: 'N', note: 'T' },
+        { title: '', name: 'N', note: 'T' },
+        { title: '  ', name: 'N', note: 'T' },
+      ],
+      ['A', 'A', 'A'],
+    ],
+    [
+      'keeps the last title when the field is taken away',
+      [{ title: 'A', note: 'T' }, { note: 'T' }],
+      ['A', 'A'],
+    ],
+    [
+      'keeps the last name of a document named by `name`',
+      [
+        { name: 'N', note: 'T' },
+        { name: '', note: 'T' },
+      ],
+      ['N', 'N'],
+    ],
+    [
+      'gives way to a title typed after its name was emptied',
+      [
+        { name: 'N', title: undefined },
+        { name: '', title: 'A' },
+      ],
+      ['N', 'A'],
+    ],
+    [
+      'keeps the last text of a document named by another field',
+      [
+        { note: 'T', more: 'M' },
+        { note: '', more: 'M' },
+      ],
+      ['T', 'T'],
+    ],
+    [
+      'takes a title over the text that named it before',
+      [{ note: 'T' }, { note: '', title: 'A' }],
+      ['T', 'A'],
+    ],
+    [
+      'takes the id for a title that was empty before any name, and the title once typed',
+      [
+        { title: '', note: 'T' },
+        { title: '', note: 'U' },
+        { title: 'A', note: 'U' },
+      ],
+      ['A b', 'A b', 'A'],
+    ],
+    [
+      'reads the fields of a Markdown draft in `data`',
+      [
+        { data: { title: 'A' }, body: '' },
+        { data: { title: '' }, body: 'Text' },
+      ],
+      ['A', 'A'],
+    ],
+    [
+      'takes the id for a draft with no fields',
+      [undefined, null],
+      ['A b', 'A b'],
+    ],
+  ])('%s', (_name, drafts, expected) => {
+    expect(namesOf(...drafts)).toEqual(expected);
+  });
+
+  it('reads only the own fields of a draft', () => {
+    const inherited = Object.create({ title: 'Inherited' }) as object;
+    expect(typedName('notes/a-b', inherited).name).toBe('A b');
   });
 });

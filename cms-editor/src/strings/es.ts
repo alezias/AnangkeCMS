@@ -89,8 +89,9 @@ export const es: Strings = {
   newPageMenuHint: 'Para ponerla en un menú, añade allí un enlace.',
   newPageFillIn: (fields) => `Para ver esta página, completa: ${fields}`,
   newPageAfterPublish: 'Verás esta página aquí después de publicarla.',
-  deleteDocument: 'Borrar',
+  deleteDocument: (name) => `Borrar “${name}”`,
   confirmDelete: (name) => `¿Borrar ${name}? Su archivo se quitará del sitio.`,
+  confirmDeleteNew: (name) => `¿Borrar ${name}?`,
   confirmDeleteAction: 'Sí, borrar',
   deleteInUse: (name) =>
     `${name} está en uso. Antes de borrar, quita su referencia de aquí y guarda:`,
