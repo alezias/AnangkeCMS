@@ -664,10 +664,10 @@ describe('DocumentForm: the widgets of a document', () => {
     });
   });
 
-  it('gives a public image a thumbnail on the preview', async () => {
+  it('gives a public image a thumbnail from the CMS', async () => {
     const { root } = await formOf('blog/a');
     const thumbnail = root.querySelector<HTMLImageElement>('img.thumbnail');
-    expect(thumbnail?.getAttribute('src')).toBe(`${PREVIEW}/images/a.png`);
+    expect(thumbnail?.getAttribute('src')).toBe('/media/public/images/a.png');
     expect(thumbnail?.getAttribute('alt')).toBe('Thumbnail of /images/a.png');
   });
 
@@ -1491,9 +1491,11 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(session.value.value).toMatchObject({ count: 2 });
   });
 
-  it('gives no thumbnail without a preview origin, nor to a path that is not on the site', async () => {
+  it('gives a public image its thumbnail without a preview origin, and none to a path that is not on the site', async () => {
     const { root } = await formOf('blog/a', [], null);
-    expect(root.querySelector('img.thumbnail')).toBeNull();
+    expect(root.querySelector('img.thumbnail')?.getAttribute('src')).toBe(
+      '/media/public/images/a.png',
+    );
     const relative = await formOf('blog/paths');
     expect(relative.root.querySelector('img.thumbnail')).toBeNull();
   });

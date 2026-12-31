@@ -169,6 +169,7 @@ export function PublicImageField(props: FieldProps) {
         type="file"
         hidden
         accept={ACCEPT}
+        disabled={props.disabled}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
