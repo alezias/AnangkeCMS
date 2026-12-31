@@ -1,17 +1,17 @@
-// Walks a document value against its collection's JSON Schema and reports each field marked `cms: 'reference'`
-// or `cms: 'image'`. Read-only: the value is never changed and no site code runs. The schema is
+// Walks a document value against its collection's JSON Schema and reports each field marked `cms: 'reference'`,
+// `cms: 'image'` or `cms: 'date'`. Read-only: the value is never changed and no site code runs. The schema is
 // plain JSON, so each keyword is type-checked before it is used, and keys from the document are looked up with
 // Object.hasOwn, never with a plain object lookup.
 
 /** The markers a schema puts on a field (the `cms` keyword). */
-type CmsMarker = 'reference' | 'image';
+type CmsMarker = 'reference' | 'image' | 'date';
 
 /** One segment of a path from the document root: an object key or an array index. */
 type PathSegment = string | number;
 
 /**
  * One marked field of a value: where it is, its marker, and the value there, passed untouched. A reference hit
- * also carries the `collection` its schema names, when it names one. Image hits never carry it.
+ * also carries the `collection` its schema names, when it names one. The other hits never carry it.
  */
 export interface MarkerHit {
   readonly path: PathSegment[];
@@ -36,7 +36,7 @@ interface WalkState {
 const DEFS_PREFIX = '#/$defs/';
 
 /**
- * Calls `visit` for each field of `value` that the schema marks `cms: 'reference'` or `cms: 'image'`.
+ * Calls `visit` for each field of `value` that the schema marks `cms: 'reference'`, `cms: 'image'` or `cms: 'date'`.
  * An absent or null value is not reported. A marked array reports each of its items at the item's path.
  * A `$ref` into `$defs` is followed; a cycle that does not consume a value stops there. Union keywords
  * (`oneOf`, `anyOf`) use a `const` discriminator when there is one, and otherwise the branches whose type fits.
@@ -139,7 +139,7 @@ function walkArray(
 /**
  * Walks the branches of one union keyword against the value. With a `const` discriminator only the branch
  * whose `const` equals the value's field is walked, and no match walks nothing. Without one, every branch
- * whose type fits the value is walked.
+ * whose type fits the value is walked, but not a date's branch when another one takes the text as it is.
  */
 function walkUnion(
   branches: readonly SchemaNode[],
@@ -158,12 +158,27 @@ function walkUnion(
     }
     return;
   }
+  const isText = branches.some((branch) =>
+    takesText(resolved(branch, state.root), value),
+  );
   for (const branch of branches) {
     const target = resolved(branch, state.root);
-    if (target !== undefined && typeFits(target.type, value)) {
-      walkNode(branch, value, path, refs, state);
-    }
+    if (target === undefined || !typeFits(target.type, value)) continue;
+    if (isText && target.cms === 'date') continue;
+    walkNode(branch, value, path, refs, state);
   }
+}
+
+/** Whether a schema that is not a date takes this text: a `const` or an `enum` takes only its own. */
+function takesText(node: SchemaNode | undefined, value: unknown): boolean {
+  return (
+    node !== undefined &&
+    typeof value === 'string' &&
+    node.cms !== 'date' &&
+    typeFits(node.type, value) &&
+    (node.const === undefined || node.const === value) &&
+    (!Array.isArray(node.enum) || node.enum.includes(value))
+  );
 }
 
 /**
@@ -190,7 +205,7 @@ function reportMarked(
   reportOne(marker, collection, value, path, state);
 }
 
-/** Reports one value once per path and marker. A null or undefined value is not a reference or an image. */
+/** Reports one value once per path and marker. A null or undefined value is not a reference, an image or a date. */
 function reportOne(
   marker: CmsMarker,
   collection: string | undefined,
@@ -302,6 +317,7 @@ function matchesType(name: unknown, value: unknown): boolean {
 function markerOf(value: unknown): CmsMarker | undefined {
   if (value === 'reference') return 'reference';
   if (value === 'image') return 'image';
+  if (value === 'date') return 'date';
   return undefined;
 }
 
