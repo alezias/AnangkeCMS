@@ -112,12 +112,18 @@ async function formOf(open: 'new' | 'saved', canSave = true) {
     await act(() => undefined);
     return root.querySelector('.form-delete p')?.textContent;
   };
+  /** The draft becomes the saved value while the Save still runs, and nothing above the form draws it again. */
+  const accept = async () => {
+    await draw(true);
+    await act(() => store.saved(key, 'r2', store.entry(key)?.peek().value));
+  };
   return {
     root,
     session,
     control,
     type,
     save: succeed,
+    accept,
     names,
     ask,
     draw,
@@ -167,6 +173,14 @@ describe('DocumentForm: the name of a document that was never saved', () => {
     await save();
     expect(names()).toEqual(named('Winter'));
     expect(await ask()).toBe(en.confirmDelete('Winter'));
+  });
+
+  it('has the saved name as soon as the draft is saved, while the Save still runs', async () => {
+    const { type, accept, names, ask } = await formOf('new');
+    await type('Summer');
+    await accept();
+    expect(names()).toEqual(named('Summer'));
+    expect(await ask()).toBe(en.confirmDelete('Summer'));
   });
 
   it('does not follow the title of a saved document', async () => {

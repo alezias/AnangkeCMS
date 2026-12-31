@@ -1,9 +1,9 @@
-// Delete, at the end of the form: a red text button with a bin, that names the document as the heading does. Pressing it asks the server who uses the document first. A
-// document that a field names is not deleted from here: its places are listed, each a button that opens that field, with a
-// Cancel, and no Delete is offered. Otherwise, or when the server cannot answer, its confirmation names it the same way
-// and has the one filled, red button of the decision. A document that was never saved has no file to speak of. It is a
-// component of its own so that a name arriving, or typed, draws this and nothing else: the form above it is not drawn again, so a field being typed in
-// keeps its text.
+// Delete, at the end of the form: a red text button with a bin, that names the document as the heading does. Pressing it
+// asks the server who uses the document first. A document that a field names is not deleted from here: its places are
+// listed, each a button that opens that field, with a Cancel, and no Delete is offered. Otherwise, or when the server cannot
+// answer, its confirmation names it the same way and has the one filled, red button of the decision. A document that was
+// never saved has no file to speak of. It is a component of its own so that a name arriving, or typed, draws this and
+// nothing else: the form above it is not drawn again, so a field being typed in keeps its text.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ClickTarget } from '../model/click-also.ts';
 import type { UsageButtons } from '../model/usage-places.ts';

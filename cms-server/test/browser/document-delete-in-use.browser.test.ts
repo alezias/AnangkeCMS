@@ -86,13 +86,23 @@ async function secondSectionOf(siteFolder: string): Promise<void> {
 }
 
 describe('deleting a document that a field names, on the sample site', () => {
-  // A post's form is longer than the view. With Delete at the view's very end, what it opens would be under the bar.
+  // The forms are longer than the view. With Delete at the view's very end, what it opens would be under the bar.
   it.each([
-    ['side by side', { width: 1280, height: 720 }],
-    ['in one column', { width: 800, height: 720 }],
+    ['the question side by side', 'blog/blog-2', { width: 1280, height: 720 }],
+    ['the question in one column', 'blog/blog-2', { width: 800, height: 720 }],
+    [
+      'the places side by side',
+      'authors/ana-torres',
+      { width: 1280, height: 480 },
+    ],
+    [
+      'the places in one column',
+      'authors/ana-torres',
+      { width: 800, height: 480 },
+    ],
   ])(
-    'opens the question with its buttons above the save bar, %s',
-    async (_name, viewport) => {
+    'opens with its buttons clear of the save bar: %s',
+    async (_name, key, viewport) => {
       await withRig(BUNDLE, async ({ cmsOrigin }) => {
         const context: BrowserContext = await browserOf().newContext({
           viewport,
@@ -101,7 +111,7 @@ describe('deleting a document that a field names, on the sample site', () => {
           const page = await context.newPage();
           await page.goto(`${cmsOrigin}/editor/`);
           await renderedAt(page, '/').waitFor({ state: 'attached' });
-          await openFromTree(page, 'blog/blog-2');
+          await openFromTree(page, key);
           const remove = deleteArea(page).getByRole('button', {
             name: /^Delete “/,
           });
@@ -124,9 +134,9 @@ describe('deleting a document that a field names, on the sample site', () => {
             .poll(async () => {
               const button = await last.boundingBox();
               const under = await bar.boundingBox();
-              return (button?.y ?? 0) + (button?.height ?? 0) - (under?.y ?? 0);
+              return (under?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0);
             })
-            .toBeLessThanOrEqual(0);
+            .toBeGreaterThanOrEqual(7.5);
         } finally {
           await context.close();
         }

@@ -369,6 +369,11 @@ export function DocumentForm({
     () => (openKey === undefined ? undefined : session.typedName(openKey)),
     [session, openKey, open?.generation],
   );
+  // Whether it is still unsaved: the form reads this, which changes once, so it takes the saved fields at the Save itself.
+  const unsaved = useMemo(
+    () => typed && computed(() => typed.value !== undefined),
+    [typed],
+  );
   if (open !== undefined && openedData.current?.generation !== open.generation)
     openedData.current = {
       generation: open.generation,
@@ -722,11 +727,11 @@ export function DocumentForm({
   // a save changes no value the form shows, and the form is drawn again as the save ends.
   const savedData = dataOf(markdown, fieldMap.saved.peek());
 
-  // What names the document while the list does not. One opened before its first Save takes its saved fields once it has
-  // them: the ones it opened with are older than what was saved.
+  // What names the document while the list does not. One opened before its first Save takes its saved fields from that
+  // Save on: the ones it opened with are older than what was saved.
   const namedBy =
-    openedData.current?.unsaved === true
-      ? (savedData ?? openedData.current.data)
+    openedData.current?.unsaved === true && unsaved?.value === false
+      ? savedData
       : openedData.current?.data;
 
   const form = (

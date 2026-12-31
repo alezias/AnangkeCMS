@@ -2107,6 +2107,8 @@ footer select:hover {
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+  /* The room its question keeps above the save bar when it is brought into view. */
+  scroll-margin-bottom: 0.5rem;
 }
 
 /* The line of a document that was never saved: the draft's dot and its words, with Save at the other end. */
