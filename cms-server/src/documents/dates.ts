@@ -9,7 +9,8 @@ import { fieldsOf } from './paths.ts';
 /**
  * The value with its dates as the file is to hold them. A part that the file holds too keeps the file's form, whatever
  * the schema says. A new or changed date text becomes a Date, which the codec writes unquoted, in a field that `schema`
- * marks as a date or where the file holds a Date. Any other text stays text. `current` reads the file's value, and gives undefined for a new document.
+ * marks as a date or where the file holds a Date. Any other text stays text. `current` reads the file's value, and
+ * gives undefined for a new document.
  */
 export function withDates(
   value: unknown,

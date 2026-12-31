@@ -62,11 +62,25 @@ export const validationIssueSchema = z.object({
   code: z.string().optional(),
 });
 
+/**
+ * A field where the saved value stands over a different upstream one, and a person has not said which to keep. A side
+ * that does not have the field has no value here.
+ */
+export const openFieldSchema = z.object({
+  path: z.array(pathSegmentSchema).readonly(),
+  saved: z.unknown().optional(),
+  other: z.unknown().optional(),
+});
+export type OpenField = z.infer<typeof openFieldSchema>;
+
 /** One document of a 409 `conflict`: its revision in the working copy now, and its value when it can be read. */
 export const conflictingDocumentSchema = z.object({
   key: z.string(),
   revision: z.string().nullable(),
   value: z.unknown().optional(),
+  // Set by POST /api/changes/settle for a document with a saved change; additive.
+  baseRevision: z.string().nullable().optional(),
+  open: z.array(openFieldSchema).readonly().optional(),
 });
 
 /** One document of a 409 `conflict` (see conflictingDocumentSchema). */

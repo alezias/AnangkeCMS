@@ -159,6 +159,33 @@ describe('yamlCodec.write: mutation survivors', () => {
     );
   });
 
+  it.each([
+    '2025-04-04T05:00:00Z',
+    '2025-05-05T10:30:00+02:00',
+    '2025-05-05 10:30:00 -5',
+    '2025-04-04T00:00:00Z',
+    '2025-4-4',
+  ])('keeps the text of the date %s when another value changes', (date) => {
+    const text = `title: Old\nat: ${date} # when\nlist:\n  - ${date}\n`;
+    const value = yamlCodec.parse(text) as Record<string, unknown>;
+    expect(yamlCodec.write(text, { ...value, title: 'New' })).toBe(
+      text.replace('Old', 'New'),
+    );
+  });
+
+  it('writes a changed time with its Z, and a changed day without a time', () => {
+    const text = 'at: 2025-04-04T05:00:00+02:00\n';
+    expect(
+      yamlCodec.write(text, { at: new Date('2025-05-05T10:30:00Z') }),
+    ).toBe('at: 2025-05-05T10:30:00Z\n');
+    expect(
+      yamlCodec.write(text, { at: new Date('2025-05-05T10:30:00.250Z') }),
+    ).toBe('at: 2025-05-05T10:30:00.250Z\n');
+    expect(
+      yamlCodec.write(text, { at: new Date('2025-05-05T00:00:00Z') }),
+    ).toBe('at: 2025-05-05\n');
+  });
+
   it('keeps the comment of the item that is matched, when an equal item is removed', () => {
     expect(yamlCodec.write('- 1 # one-a\n- 2\n- 1 # one-b\n', [2, 1])).toBe(
       '- 2\n- 1 # one-b\n',

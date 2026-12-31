@@ -1,6 +1,6 @@
 # AnangkeCMS
 
-A visual editor for Astro sites that keep their content in files. Edit a document in a form, watch the page change in a live preview, then publish your changes as one git commit to your site's repository.
+A git-based visual editor for Astro sites that keep their content in files. Edit a document in a form, watch the page change in a live preview, then publish your changes as one git commit to your site's repository.
 
 It is built around four goals:
 

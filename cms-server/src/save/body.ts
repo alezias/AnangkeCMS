@@ -2,7 +2,9 @@
 // data?, deleted? }] }`. `baseRevision` is null for a new document. `data` is the whole value of an update or a create,
 // and only a delete may leave it out. The shape is checked here, before the lock; the stages check the values.
 import {
+  type SettleRequest,
   saveRequestSchema,
+  settleRequestSchema,
   type UndoRequest,
   undoRequestSchema,
 } from 'cms-contract';
@@ -29,6 +31,11 @@ export type UndoBodyResult =
   | { readonly ok: true; readonly request: UndoRequest }
   | { readonly ok: false; readonly message: string };
 
+/** The result of reading the body of an answer: the request, or the message that names what is wrong with it. */
+export type SettleBodyResult =
+  | { readonly ok: true; readonly request: SettleRequest }
+  | { readonly ok: false; readonly message: string };
+
 /** Reads the text of a body against `schema`. */
 function parseBody<T>(
   text: string,
@@ -53,6 +60,12 @@ function parseBody<T>(
 /** Reads the text of an undo body, as `parseSaveBody` reads a save's. */
 export function parseUndoBody(text: string): UndoBodyResult {
   const parsed = parseBody(text, undoRequestSchema);
+  return parsed.ok ? { ok: true, request: parsed.data } : parsed;
+}
+
+/** Reads the text of the body of an answer, as `parseSaveBody` reads a save's. */
+export function parseSettleBody(text: string): SettleBodyResult {
+  const parsed = parseBody(text, settleRequestSchema);
   return parsed.ok ? { ok: true, request: parsed.data } : parsed;
 }
 
