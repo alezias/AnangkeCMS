@@ -24,7 +24,7 @@ export async function stageImage(
 ): Promise<{ id: string; name: string }> {
   const id = crypto.createHash('sha256').update(bytes).digest('hex');
   const name = `${id}.${format}`;
-  await fs.mkdir(stagingDir, { recursive: true });
+  await fs.mkdir(stagingDir, { recursive: true, mode: 0o700 });
   await writeFileAtomic(path.join(stagingDir, name), bytes);
   return { id, name };
 }

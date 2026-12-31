@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BundleJson } from 'preview-contract';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -97,6 +97,15 @@ describe('readBundle', () => {
       'src/assets/partners/loop.png',
       'src/assets/partners/northwind.png',
     ]);
+  });
+
+  it('refuses a manifest folder that is a link, as a build could plant one', async () => {
+    const dir = await bundleFolder({});
+    const link = join(dir, 'link');
+    await symlink(dir, link, 'junction');
+    await expect(readBundle(link, identityOf())).rejects.toThrow(
+      /cannot be read: .* is reached through a link/,
+    );
   });
 
   it('refuses a file that cannot be read, and names the file', async () => {

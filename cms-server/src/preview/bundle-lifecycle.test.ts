@@ -144,6 +144,7 @@ function fakeSupervisor(answers: {
       failures: 0,
       error: null,
     })),
+    pid: vi.fn(() => undefined),
   };
 }
 

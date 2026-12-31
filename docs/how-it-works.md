@@ -34,7 +34,7 @@ A short tour of the design. The two reference pages go deeper: [CMS server](cms-
 - The CMS works on **its own clone** of your site, under `.cms/`. It never touches your working folder.
 - The editor and the preview run on **two origins** (for example `cms.localhost:4400` and `preview.localhost:4401`). The previewed page runs the site's own scripts, and on the editor's origin those scripts could call the CMS API with the editor's cookies.
 - The preview opens with a short-lived signed token that the CMS puts in the iframe URL. The preview turns it into its own cookie. There is no login form on the preview.
-- Site code never runs in the CMS process: the preview renders in a separate process, and builds run in a git worktree with a scrubbed environment.
+- Site code never runs in the CMS process: the preview renders in a separate process, and builds run in a git worktree with a scrubbed environment. In the [container image](docker.md#the-two-users) both run as a system user of their own.
 
 ## Preview rendering
 

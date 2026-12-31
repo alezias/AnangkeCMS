@@ -63,6 +63,16 @@ describe('writeFileAtomic', () => {
     expect(fs.readFileSync(file)).toEqual(Buffer.from([1, 2, 3]));
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'gives the file the rights of `mode`, also when it replaces one with other rights',
+    async () => {
+      const file = path.join(root, 'media.json');
+      fs.writeFileSync(file, 'old', { mode: 0o644 });
+      await writeFileAtomic(file, 'new', { mode: 0o600 });
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    },
+  );
+
   it('retries a rename that fails with EPERM or EBUSY, then succeeds', async () => {
     const file = path.join(root, 'media.json');
     const { rename, calls } = failingRename(['EPERM', 'EBUSY']);
