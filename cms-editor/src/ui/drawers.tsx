@@ -32,8 +32,12 @@ export interface DrawersProps {
   readonly onOpen: (key: string) => void;
   /** Discards the drafts of these documents. True when each is gone. */
   readonly onDiscard: (keys: readonly string[]) => Promise<boolean>;
-  /** Undoes the saved changes of these documents, or of all of them. True when they are undone. */
-  readonly onUndo: (scope: readonly string[] | 'all') => Promise<boolean>;
+  /** Undoes the saved changes of these documents, or of all of them. True when they are undone. `accepted` is called as
+   *  soon as they have left the list, which can be before the answer. */
+  readonly onUndo: (
+    scope: readonly string[] | 'all',
+    accepted: () => void,
+  ) => Promise<boolean>;
 }
 
 /** What is asked, in which drawer: about one document, or about all. */
@@ -43,6 +47,8 @@ interface Asking {
   /** For a question about all: the documents it was asked for. */
   readonly documents: string;
   readonly height: number;
+  /** The words of the question once it was confirmed: it then stays as it was asked until what it confirmed is done. */
+  readonly sent?: string;
 }
 
 /** What the live line under the drawers says: a count of each announcement, so the same line twice is read out again. */
@@ -81,13 +87,15 @@ export function Drawers({
   );
   /** Where the focus goes after a draw: the first of these that exists. */
   const [focus, setFocus] = useState<readonly string[] | undefined>(undefined);
-  const blocked = busy.value || restoring;
+  /** True from a confirm until its question goes: set at once, since the work it starts makes the editor busy. */
+  const running = useRef(false);
+  const blocked = busy.value || restoring || asking?.sent !== undefined;
 
   // A save or a publish takes the question away, even one that ends before the next draw.
   useEffect(
     () =>
       effect(() => {
-        if (busy.value) setAsking(undefined);
+        if (busy.value && !running.current) setAsking(undefined);
       }),
     [busy],
   );
@@ -136,10 +144,11 @@ export function Drawers({
   // of the documents it was asked for: the red button never does more, or other, than what was asked.
   const asked =
     asking !== undefined &&
-    noteOf(asking.drawer) === undefined &&
-    (asking.key === undefined
-      ? asking.documents === documentsOf(asking.drawer)
-      : keysOf(asking.drawer).includes(asking.key))
+    (asking.sent !== undefined ||
+      (noteOf(asking.drawer) === undefined &&
+        (asking.key === undefined
+          ? asking.documents === documentsOf(asking.drawer)
+          : keysOf(asking.drawer).includes(asking.key))))
       ? asking
       : undefined;
   // Read before the draw takes the question away: only a focus that is inside it goes back to the link about all.
@@ -186,45 +195,74 @@ export function Drawers({
     });
   };
   const cancel = (): void => {
-    if (asked === undefined) return;
+    if (asked === undefined || running.current) return;
     setAsking(undefined);
     setFocus([linkOf(asked.drawer, asked.key)]);
   };
   const confirm = async (): Promise<void> => {
-    if (asked === undefined || blocked) return;
+    if (asked === undefined || blocked || running.current) return;
     const { drawer, key } = asked;
     const list = keysOf(drawer);
     const at = key === undefined ? -1 : list.indexOf(key);
-    const near = at === -1 ? [] : [list[at + 1], list[at - 1]];
-    setAsking(undefined);
-    if (drawer === 'unsaved') {
-      if (await onDiscard(key === undefined ? list : [key]))
+    const near = (at === -1 ? [] : [list[at + 1], list[at - 1]])
+      .filter((next) => next !== undefined)
+      .map((next) => linkOf(drawer, next));
+    running.current = true;
+    setAsking({ ...asked, sent: questionOf(drawer)?.text ?? '' });
+    let over = false;
+    /** Takes the question away, once: the line of what was done is read out, and the focus moves on. */
+    const finish = (done: boolean): void => {
+      if (over) return;
+      over = true;
+      running.current = false;
+      setAsking(undefined);
+      if (done)
         setAnnounced((last) => ({
-          text: strings.discardedLine,
+          text:
+            drawer === 'unsaved' ? strings.discardedLine : strings.undoneLine,
           id: (last?.id ?? 0) + 1,
         }));
-    } else if (await onUndo(key === undefined ? 'all' : [key])) {
-      setAnnounced((last) => ({
-        text: strings.undoneLine,
-        id: (last?.id ?? 0) + 1,
-      }));
+      // A discard or an undo that failed keeps its row, and the focus goes back to its link; else to the next row's, the
+      // previous one's, and at last to the drawer's line.
+      setFocus([
+        ...(done ? [] : [linkOf(drawer, key)]),
+        ...near,
+        `.drawer-${drawer} .drawer-toggle`,
+        `.drawer-${drawer} .drawer-note`,
+      ]);
+    };
+    let done = false;
+    try {
+      done =
+        drawer === 'unsaved'
+          ? await onDiscard(key === undefined ? list : [key])
+          : await onUndo(key === undefined ? 'all' : [key], () => finish(true));
+    } finally {
+      finish(done);
     }
-    // A discard or an undo that failed keeps its row, and the focus goes back to its link; else to the next row's, the
-    // previous one's, and at last to the drawer's line.
-    setFocus([
-      linkOf(drawer, key),
-      ...near
-        .filter((next) => next !== undefined)
-        .map((next) => linkOf(drawer, next)),
-      `.drawer-${drawer} .drawer-toggle`,
-      `.drawer-${drawer} .drawer-note`,
-    ]);
   };
   /** The question of a drawer, when one is asked of it: the drawer's own words and button. */
   const questionOf = (drawer: DrawerId): Question | undefined => {
     if (asked === undefined || asked.drawer !== drawer) return undefined;
-    const { key, height } = asked;
+    const { key, height, sent } = asked;
     const confirmAsked = () => void confirm();
+    if (sent !== undefined)
+      return {
+        text: sent,
+        confirmLabel:
+          drawer === 'saved'
+            ? strings.undoing
+            : key === undefined
+              ? strings.discardAll
+              : strings.discardDraft,
+        cancelLabel: strings.cancel,
+        widestLink: drawer === 'saved' ? strings.undoAll : strings.discardAll,
+        height,
+        running: true,
+        ring: drawer === 'saved',
+        confirm: confirmAsked,
+        cancel,
+      };
     if (drawer === 'unsaved')
       return {
         text:
@@ -264,10 +302,15 @@ export function Drawers({
     };
   };
 
-  useEscape(asked, wrap, cancel, () => setAsking(undefined));
+  // Escape does not stop what was confirmed.
+  useEscape(asked?.sent === undefined ? asked : undefined, wrap, cancel, () =>
+    setAsking(undefined),
+  );
 
   const toggle = (id: DrawerId): void => {
-    if (open[id] && asking?.drawer === id) setAsking(undefined);
+    // A drawer closed while its answer is waited for keeps the question.
+    if (open[id] && asking?.drawer === id && asking.sent === undefined)
+      setAsking(undefined);
     setOpen((current) => ({ ...current, [id]: !current[id] }));
   };
 

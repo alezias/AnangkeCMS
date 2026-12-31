@@ -631,7 +631,7 @@ describe('Drawers: the undo of saved changes', () => {
     );
     expect(find(root, RED).textContent).toBe('Undo all');
     await press(root, RED);
-    expect(onUndo).toHaveBeenCalledExactlyOnceWith('all');
+    expect(onUndo).toHaveBeenCalledExactlyOnceWith('all', expect.any(Function));
   });
 
   it('undoes the one document when confirmed, announces it, and focuses the next row', async () => {
@@ -645,7 +645,10 @@ describe('Drawers: the undo of saved changes', () => {
     await openSaved(app.root);
     await press(app.root, savedLinkOf('blog/m'));
     await press(app.root, RED);
-    expect(onUndo).toHaveBeenCalledExactlyOnceWith(['blog/m']);
+    expect(onUndo).toHaveBeenCalledExactlyOnceWith(
+      ['blog/m'],
+      expect.any(Function),
+    );
     expect(find(app.root, '[role="status"]').textContent).toBe(
       'Saved changes undone.',
     );
@@ -825,4 +828,171 @@ describe('Drawers: a question about all belongs to the documents it was asked fo
       expect(questionOf(root)).toBeDefined();
     },
   );
+});
+
+describe('Drawers: the wait for what was confirmed', () => {
+  const openSaved = (root: HTMLElement) =>
+    press(root, '.drawer-saved .drawer-toggle');
+  const savedLinkOf = (key: string) =>
+    `.drawer-saved li[data-key="${key}"] .drawer-link`;
+  const pressEscape = () =>
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+  /** An undo whose yes and end the test gives. */
+  function heldUndo() {
+    let accept: () => void = () => undefined;
+    let end: (done: boolean) => void = () => undefined;
+    const onUndo = vi.fn(
+      (_scope: readonly string[] | 'all', accepted: () => void) => {
+        accept = accepted;
+        return new Promise<boolean>((resolve) => {
+          end = resolve;
+        });
+      },
+    );
+    return {
+      onUndo,
+      accept: () => act(() => accept()),
+      end: (done: boolean) =>
+        act(async () => {
+          end(done);
+        }),
+    };
+  }
+  const status = (root: HTMLElement) =>
+    find(root, '.drawers [role="status"]').textContent;
+  const buttonOf = (root: HTMLElement, selector: string) => {
+    const button = find(root, selector);
+    return [
+      button.textContent,
+      button.getAttribute('aria-disabled'),
+      button.getAttribute('aria-busy'),
+      button.querySelector('.progress-mark') !== null,
+    ];
+  };
+
+  it('keeps the question with its words until the yes, and takes no press and no Escape', async () => {
+    const undo = heldUndo();
+    const { root, busy, update } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    const words = questionOf(root);
+    await press(root, RED);
+    await act(() => {
+      busy.value = true;
+    });
+    // Typing meanwhile gives the document unsaved changes, which the words do not take up.
+    await update({ unsaved: ['blog/m'] });
+    await press(root, RED);
+    await press(root, CANCEL);
+    await pressEscape();
+    expect(undo.onUndo).toHaveBeenCalledOnce();
+    expect(questionOf(root)).toBe(words);
+    expect(buttonOf(root, RED)).toStrictEqual([
+      'Undoing…',
+      'true',
+      'true',
+      true,
+    ]);
+    expect(find(root, CANCEL).getAttribute('aria-disabled')).toBe('true');
+    expect(status(root)).toBe('');
+  });
+
+  it('moves the focus and reads the line out at the yes, with rows left', async () => {
+    const undo = heldUndo();
+    const { root, update } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await press(root, RED);
+    await update({ saved: SAVED.slice(1) });
+    await undo.accept();
+    expect(questionOf(root)).toBeUndefined();
+    expect(status(root)).toBe('Saved changes undone.');
+    expect(document.activeElement).toBe(find(root, savedLinkOf('blog/new')));
+    // The end of the reads says and moves nothing more.
+    const line = find(root, '.drawers [role="status"] span');
+    find(root, '.drawer-saved .drawer-toggle').focus();
+    await undo.end(true);
+    expect(find(root, '.drawers [role="status"] span')).toBe(line);
+    expect(document.activeElement).toBe(
+      find(root, '.drawer-saved .drawer-toggle'),
+    );
+  });
+
+  it('closes the drawer at the yes when no row is left', async () => {
+    const undo = heldUndo();
+    const { root, update } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await press(root, '.drawer-saved .drawer-all');
+    await press(root, RED);
+    await update({ saved: [] });
+    await undo.accept();
+    expect(linesOf(root)[1]).toBe('Nothing waiting to publish');
+    expect(root.querySelector('.drawer-ask')).toBeNull();
+    expect(document.activeElement).toBe(
+      find(root, '.drawer-saved .drawer-note'),
+    );
+  });
+
+  it('brings the list back after a refusal, with nothing read out', async () => {
+    const undo = heldUndo();
+    const { root } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await press(root, RED);
+    await undo.end(false);
+    expect(root.querySelector('.drawer-ask')).toBeNull();
+    expect(root.querySelectorAll('.drawer-saved li')).toHaveLength(3);
+    expect(status(root)).toBe('');
+    expect(document.activeElement).toBe(find(root, savedLinkOf('blog/m')));
+  });
+
+  it('keeps the question of a drawer closed and opened again while it waits, and asks no other', async () => {
+    const undo = heldUndo();
+    const { root } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await openUnsaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await press(root, RED);
+    await press(root, linkOf('blog/a'));
+    await openSaved(root);
+    await openSaved(root);
+    expect(root.querySelectorAll('.drawer-ask')).toHaveLength(1);
+    expect(buttonOf(root, RED)[0]).toBe('Undoing…');
+  });
+
+  it('keeps a discard question until it is done, with its own label and no ring', async () => {
+    let end: (done: boolean) => void = () => undefined;
+    const onDiscard = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          end = resolve;
+        }),
+    );
+    const { root, busy, update } = await mount({ onDiscard });
+    await openUnsaved(root);
+    await press(root, '.drawer-unsaved .drawer-all');
+    await press(root, RED);
+    // A conflicted draft is discarded by the save workflow, which is busy for it.
+    await act(() => {
+      busy.value = true;
+    });
+    await update({ unsaved: ['blog/c'] });
+    expect(questionOf(root)).toBe(en.askDiscardAll(3));
+    expect(buttonOf(root, RED)).toStrictEqual([
+      'Discard all',
+      'true',
+      'true',
+      false,
+    ]);
+    await act(async () => {
+      busy.value = false;
+      end(true);
+    });
+    expect(root.querySelector('.drawer-ask')).toBeNull();
+    expect(status(root)).toBe('Changes discarded.');
+  });
 });

@@ -584,6 +584,51 @@ describe('the two drawers, on the sample site', () => {
     });
   }, 180_000);
 
+  it('shows that an undo runs until the answer, and takes its rows away at the yes, before the reads', async () => {
+    await withEditor({}, async (page) => {
+      await changePosts(page, POSTS.slice(0, 2));
+      await saveButton(page).click();
+      await browserExpect(saved(page)).toContainText(
+        'Saved, not published (2)',
+        { timeout: 30_000 },
+      );
+      const answer = Promise.withResolvers<void>();
+      const reads = Promise.withResolvers<void>();
+      await page.route('**/api/changes/undo', async (route) => {
+        await answer.promise;
+        await route.continue();
+      });
+      await page.route('**/api/documents?key=*', async (route) => {
+        await reads.promise;
+        await route.continue();
+      });
+      await toggleOf(page, 'saved').click();
+      const first = POSTS[0] as string;
+      const second = POSTS[1] as string;
+      await saved(page).locator(`li[data-key="${first}"] .drawer-link`).click();
+      await red(page).click();
+      await browserExpect(red(page)).toHaveText('Undoing…');
+      await page.keyboard.press('Escape');
+      await browserExpect(cancel(page)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      answer.resolve();
+      await browserExpect(page.locator('.drawer-ask')).toHaveCount(0);
+      expect(await rowsOf(page, 'saved')).toStrictEqual([second]);
+      await browserExpect(page.locator('.drawers [role="status"]')).toHaveText(
+        'Saved changes undone.',
+      );
+      await browserExpect(
+        saved(page).locator(`li[data-key="${second}"] .drawer-link`),
+      ).toBeFocused();
+      reads.resolve();
+      await browserExpect(
+        saved(page).locator(`li[data-key="${second}"] .drawer-link`),
+      ).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  }, 240_000);
+
   it('shows in one tab what was saved in another, without a reload', async () => {
     await withEditor({}, async (page) => {
       const other = await page.context().newPage();
