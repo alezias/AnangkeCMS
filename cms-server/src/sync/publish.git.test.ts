@@ -1,7 +1,7 @@
 // Publish against a real bare remote and a second clone, the repo harness of
 // the other git tests. The preview node is a fake that accepts every value; everything else is real: the repo, the lock, the
 // sync, the changeset, the squash and the push.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   changesAnswerSchema,
@@ -915,6 +915,106 @@ describe('answering an open field', () => {
       status: 200,
       body: { commit: null },
     });
+  });
+
+  it('gives an empty list once a save has put every open field back', async () => {
+    const rig = await twoOpen();
+    const before = JSON.parse(await anaNow(rig));
+    await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          // One more field, so that the document still differs from upstream's.
+          data: {
+            ...before,
+            name: 'Other name',
+            role: 'Other role',
+            bio: 'Saved bio',
+          },
+        },
+      ],
+    });
+    expect((await changeOf(rig))?.open).toStrictEqual([]);
+    // The refusal of a late answer says the same as the changes.
+    const res = await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ documents: [{ open: [] }] });
+  });
+
+  it('takes one field of a list item and leaves its neighbours', async () => {
+    const rig = await rigOf();
+    const first = { label: 'First', url: '/first' };
+    const second = (label: string) => ({ label, url: '/second' });
+    await devFields(rig, { links: [first, second('Second')] });
+    const before = JSON.parse(await anaNow(rig));
+    await rig.put({
+      changes: [
+        {
+          document: KEY,
+          baseRevision: revisionOf(await anaNow(rig)),
+          data: { ...before, links: [first, second('Saved second')] },
+        },
+      ],
+    });
+    await devFields(rig, { links: [first, second('Other second')] });
+    // A list item is one field: both sides changed the second one.
+    const path = ['links', 1];
+    expect((await changeOf(rig))?.open).toStrictEqual([
+      { path, saved: second('Saved second'), other: second('Other second') },
+    ]);
+    const res = await post(rig, await answerFrom(rig, 'other', [path]));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(await anaNow(rig)).links).toStrictEqual([
+      first,
+      second('Other second'),
+    ]);
+  });
+
+  it('records each answer in its commit, with the fields still open or the cancelled mark', async () => {
+    const rig = await twoOpen();
+    const lastMessage = async () =>
+      (await git(rig.repoDir, ['log', '-1', '--format=%B', 'cms/work'])).trim();
+    await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    await expect(lastMessage()).resolves.toBe(
+      `CMS settle: 1 document(s)\n\nkept saved ${KEY}\n\nCMS-Asked: {"key":"${KEY}","fields":[["role"]]}`,
+    );
+    await post(rig, await answerFrom(rig, 'other', [['role']]));
+    const message = await lastMessage();
+    expect(message).toContain(
+      `CMS settle: 1 document(s)\n\ntook other ${KEY}\n\n`,
+    );
+    expect(message).not.toContain('CMS-Asked');
+  });
+
+  it('answers only the key for a document that has no saved change', async () => {
+    const rig = await twoOpen();
+    const res = await post(rig, {
+      document: 'authors/nobody',
+      revision: 'none',
+      baseRevision: 'none',
+      keep: 'saved',
+      paths: [['name']],
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toStrictEqual({
+      error: 'conflict',
+      documents: [{ key: 'authors/nobody', revision: null }],
+    });
+  });
+
+  it('answers save-failed when the answer cannot be committed, and keeps the question', async () => {
+    const rig = await twoOpen();
+    const answer = await answerFrom(rig, 'saved', [['name']]);
+    await writeFile(join(rig.repoDir, '.git', 'index.lock'), '');
+    const res = await post(rig, answer);
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toMatchObject({
+      error: 'save-failed',
+      message: expect.stringMatching(/^Nothing was saved: ./),
+    });
+    await rm(join(rig.repoDir, '.git', 'index.lock'));
+    expect((await changeOf(rig))?.open).toHaveLength(2);
   });
 
   it('takes a field the other side removed by removing it', async () => {

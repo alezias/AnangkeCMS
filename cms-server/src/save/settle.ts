@@ -63,15 +63,14 @@ function checkAnswer(
     });
     const key = request.document;
     const document = changeset.documents.find((found) => found.key === key);
-    const open =
-      (
-        await openFieldsOf({
-          bundle: ctx.bundle,
-          changeset,
-          repo: ctx.repo,
-          askedSince,
-        })
-      ).get(key) ?? [];
+    const open = (
+      await openFieldsOf({
+        bundle: ctx.bundle,
+        changeset,
+        repo: ctx.repo,
+        askedSince,
+      })
+    ).get(key);
     const { facts, conflict } = await revisionConflict(
       { siteFolder: ctx.siteFolder, reads },
       {
@@ -81,7 +80,9 @@ function checkAnswer(
       },
     );
     const answered = new Set(request.paths.map(nameOf));
-    const fields = open.filter(({ path }) => answered.has(nameOf(path)));
+    const fields = (open ?? []).filter(({ path }) =>
+      answered.has(nameOf(path)),
+    );
     if (
       conflict !== undefined ||
       document === undefined ||
@@ -89,7 +90,7 @@ function checkAnswer(
       fields.length !== answered.size
     )
       return presentState(key, facts, document, open);
-    const left = open
+    const left = (open ?? [])
       .filter(({ path }) => !answered.has(nameOf(path)))
       .map(({ path }) => path);
     ctx.commitMessage = messageOf(request, left);
@@ -107,14 +108,14 @@ function presentState(
   key: string,
   facts: { readonly revision: string | null; readonly value?: unknown } | null,
   document: ChangedDocument | undefined,
-  open: readonly OpenField[],
+  open: readonly OpenField[] | undefined,
 ): SaveStop {
   const state: ConflictingDocument = {
     key,
     revision: facts?.revision ?? null,
     ...(facts?.value === undefined ? {} : { value: facts.value }),
     ...(document === undefined ? {} : { baseRevision: document.baseRevision }),
-    ...(open.length === 0 ? {} : { open }),
+    ...(open === undefined ? {} : { open }),
   };
   return apiError('conflict', { documents: [state] });
 }

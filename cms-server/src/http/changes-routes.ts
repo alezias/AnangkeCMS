@@ -101,7 +101,8 @@ async function changesBodyOf(
     documents.push({
       ...document,
       revision: facts?.revision ?? null,
-      ...(fields === undefined || fields.length === 0 ? {} : { open: fields }),
+      // An empty list is sent: it says that nothing is left to ask, where no list says the whole document stands.
+      ...(fields === undefined ? {} : { open: fields }),
     });
   }
   return {
