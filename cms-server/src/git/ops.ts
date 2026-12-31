@@ -151,12 +151,14 @@ export interface RepoTx {
   /**
    * Stages `paths` and commits those paths alone with `message`, unchanged. Returns the new commit's sha,
    * or `null` when the paths did not change. Refuses an empty list, so nothing else gets staged. The author is
-   * `author`; the committer stays the clone's identity.
+   * `author`; the committer stays the clone's identity. With `allowEmpty` the commit is made even when nothing changed,
+   * and the list may be empty: the message then records something by itself.
    */
   commitSave(
     paths: readonly string[],
     message: string,
     author: Identity,
+    options?: { readonly allowEmpty?: boolean },
   ): Promise<string | null>;
   /** Adds a detached worktree at `ref`. `dir` is a folder name directly inside the worktrees folder. Returns its path. */
   worktreeAdd(ref: string, dir: string): Promise<string>;
@@ -747,8 +749,8 @@ export function openRepo({
       }
     },
     // Refuses a save off `cms/work`: committing there would put the save on another branch.
-    async commitSave(paths, message, author) {
-      if (paths.length === 0)
+    async commitSave(paths, message, author, { allowEmpty = false } = {}) {
+      if (paths.length === 0 && !allowEmpty)
         throw new Error('commitSave needs at least one path');
       const head = (await git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
       if (head !== WORK)
@@ -757,13 +759,19 @@ export function openRepo({
         );
       const full = paths.map((path) => repoPath(scope, path));
       await withPaths(full, (from) => git(['add', '-A', ...from]));
-      if (!(await isStaged(full))) return null;
+      if (!allowEmpty && !(await isStaged(full))) return null;
       const messageFile = join(state.repoDir, MESSAGE_FILE);
       await writeFile(messageFile, message);
-      try {
-        await withPaths(full, (from) =>
-          git(['commit', `--file=${MESSAGE_FILE}`, ...from], authorEnv(author)),
+      // `--only` with no paths commits HEAD's tree, so nothing that is staged goes in.
+      const empty = allowEmpty ? ['--allow-empty', '--only'] : [];
+      const commit = (from: readonly string[]): Promise<string> =>
+        git(
+          ['commit', ...empty, `--file=${MESSAGE_FILE}`, ...from],
+          authorEnv(author),
         );
+      try {
+        if (full.length === 0) await commit([]);
+        else await withPaths(full, commit);
       } finally {
         await rm(messageFile, { force: true });
       }
