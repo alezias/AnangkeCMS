@@ -98,7 +98,13 @@ export const SHAPES: Shape[] = [
   {
     name: 'a switch that hides a block',
     html: `<main><div id="m"><section id="s1"><h2>{p/a#blocks.0.title}</h2></section><section id="s2"><h2>{p/a#blocks.2.title}</h2></section></div></main>`,
-    expect: { 'p/a#blocks.1.title': 'near m', 'p/a#blocks.1.show': 'near m' },
+    expect: {
+      'p/a#blocks.1.title': 'page',
+      'p/a#blocks.1.show': 'page',
+      'p/a#blocks.1.links.0': 'page',
+      'p/a#blocks.1': 'near m',
+      'p/a#blocks.0.show': 'near s1',
+    },
   },
   {
     name: 'an image and its alt',
@@ -774,7 +780,7 @@ export const SHAPES: Shape[] = [
     name: 'a mark on a list that shows one item',
     own: 'q/x',
     html: `<main><h1>{q/x#title}</h1><div id="m" data-cms="q/x#days"><p id="a">{q/x#days.0.title}</p>and more</div></main>`,
-    expect: { 'q/x#days': 'own m', 'q/x#days.4.title': 'near m' },
+    expect: { 'q/x#days': 'own m', 'q/x#days.4.title': 'page' },
     clicks: { m: 'q/x#days' },
   },
   {
@@ -852,7 +858,7 @@ export const SHAPES: Shape[] = [
   {
     name: 'an item of which the page only carries an id',
     html: `<main><h1>{q/x#title}</h1><ul id="u"><li id="a">{q/x#days.0.title}</li><li id="b">{q/x#days.1.title}</li><li id="c" data-id="{q/x#days.2.id}">more</li></ul></main>`,
-    expect: { 'q/x#days.2': 'near u', 'q/x#days.2.icon': 'near u' },
+    expect: { 'q/x#days.2': 'near u', 'q/x#days.2.icon': 'page' },
   },
   {
     name: 'a list of which one item is only in the head',

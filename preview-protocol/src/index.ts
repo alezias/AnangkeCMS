@@ -609,6 +609,11 @@ export function isFieldsMessage(data: unknown): data is FieldsMessage {
   );
 }
 
+/** How many keys lead to the innermost list item that a field is in: nothing further out stands for the field. 0 for a field
+ *  in no list item. An item is not in itself, and neither is a value of a list of single values. */
+export const itemDepth = (path: readonly (string | number)[]): number =>
+  path.slice(0, -1).findLastIndex((key) => typeof key === 'number') + 1;
+
 /** What the page answers for a field, from the lists of `preview:shown`: an element shows it (`own`, also one that nobody
  *  sees now), the part around it stands for it (`near`), the page has it in its head only (`head`), it has a token that the
  *  page shows nowhere (`absent`), or nothing is known. It gives what the page's own resolver gives. `root` is the length of the
@@ -631,7 +636,7 @@ export function stepOf(
   if (has(head)) return 'head';
   const nearest = (paths: FieldPath[]): number =>
     Math.max(-1, ...paths.filter(starts).map(({ length }) => length));
-  const part = nearest(parts);
+  const part = nearest(parts.filter(({ length }) => length >= itemDepth(path)));
   const doubt = nearest(unsure);
   if (part !== doubt) return part > doubt ? 'near' : undefined;
   const group = path.slice(0, -1);
