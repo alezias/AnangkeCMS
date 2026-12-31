@@ -7117,9 +7117,10 @@ describe('startProbe: the highlight', () => {
     vi.restoreAllMocks();
   });
 
-  /** A page whose probe has answered, with the answer `answer` gives (the page's own by default). */
+  /** A page whose probe has answered, with the answer `answer` gives (the page's own by default) for `page`. */
   async function probed(
     answer: () => Response = () => answerWith(PROBED, tokens),
+    page = BODY,
   ): Promise<Harness> {
     outlined.made = 0;
     outlined.calls.length = 0;
@@ -7127,7 +7128,7 @@ describe('startProbe: the highlight', () => {
     outlined.cornerShown = undefined;
     const h = setup();
     h.fetch.mockResolvedValue(answer());
-    document.body.innerHTML = BODY;
+    document.body.innerHTML = page;
     h.probe.rendered('/blog/a', ['blog/a'], { documents: {}, media: {} });
     h.idle();
     await vi.waitFor(() =>
@@ -7536,6 +7537,60 @@ describe('startProbe: the highlight', () => {
     });
     expect(outlined.texts.at(-1)).toBe('Ancla: por-que');
     expect(outlined.corners.at(-1)).toBeUndefined();
+  });
+
+  describe.each([
+    ['first', 0],
+    ['between', 1],
+    ['last', 2],
+  ])('a list item that its switch hides, %s in its list', (_, index) => {
+    const item = (n: number, marker: string) =>
+      `<li><b>${marker}Bird ${n}</b></li>`;
+    const list = (marked: boolean) =>
+      `<h1>${marked ? 'xcms1x ' : ''}Hello</h1><section><ul>${[0, 1, 2]
+        .filter((n) => n !== index)
+        .map((n) => item(n, marked ? `xcms${n + 2}x ` : ''))
+        .join('')}</ul></section>`;
+
+    it.each(['hidden', 'name', 'anchor'])(
+      'gives its field %s no box, only the tag on the corner, and nothing to scroll to',
+      async (name) => {
+        const h = await probed(
+          () =>
+            answerWith(list(true), {
+              xcms1x: titleToken(['title']),
+              ...Object.fromEntries(
+                [0, 1, 2].map((n) => [
+                  `xcms${n + 2}x`,
+                  titleToken(['birds', n, 'name']),
+                ]),
+              ),
+            }),
+          list(false),
+        );
+        const path = ['birds', index, name];
+        expect(
+          await highlight(h, { ...editing(path), tag: 'Tag' }),
+        ).toStrictEqual([undefined, 'field']);
+        expect(outlined.corners.at(-1)).toBe('Tag');
+        h.probe.handle({
+          type: 'preview:scroll-to',
+          requestId: 7,
+          document: 'blog/a',
+          path,
+        });
+        await vi.waitFor(() => {
+          h.idle();
+          expect(h.sent).toContainEqual(
+            expect.objectContaining({
+              type: 'preview:scroll-result',
+              requestId: 7,
+              found: 'no',
+            }),
+          );
+        });
+      },
+    );
   });
 
   it('follows the typing of a field with no place on the corner, and goes when the focus leaves it or the page resets', async () => {

@@ -217,10 +217,10 @@ describe('a list whose items show only their link', () => {
     expect(revealed).toEqual([at('first')]);
   });
 
-  it('goes to the list for an item that is not shown, never to another item', async () => {
+  it('goes nowhere for a field of an item that is not shown, neither to another item nor to the list', async () => {
     await open(social);
-    expect(scrollTo(SOCIAL, ['main', 2, 'icon'])).toEqual(answered('yes'));
-    expect(revealed).toEqual([document.querySelector('footer')]);
+    expect(scrollTo(SOCIAL, ['main', 2, 'icon'])).toEqual(answered('no'));
+    expect(revealed).toEqual([]);
   });
 
   it('goes nowhere for a field that shares only the document', async () => {
