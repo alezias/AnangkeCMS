@@ -9,7 +9,7 @@ It is built around four goals:
 - **Astro's own strengths.** Your content schemas make the forms, your components draw the preview, and the CMS adds nothing to your published site.
 - **Somewhat lightweight.** No database, and an editor of less than 175 KB compressed.
 
-> **Early release.** The latest release is `v0.1.1`, an early release. It runs, and it has [known limits](#known-limits). The `main` branch can be ahead of it.
+> **Early release.** The latest release is `v0.1.1`. It runs, and it has [known limits](#known-limits). The `main` branch can be ahead of it.
 
 ![The AnangkeCMS editor: the form of the homepage on the left, with an edited title, and the page showing that title on the right](.github/assets/editor.png)
 
