@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PublishAnswer } from 'cms-contract';
 import { revisionOf } from 'preview-contract';
@@ -14,6 +14,7 @@ import { previewSays } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import type { Repo } from '../git/ops.ts';
+import type { AddressBooks } from '../preview/address-book.ts';
 import { createWarmUp } from '../preview/preview-url.ts';
 import { createStatus } from '../preview/status.ts';
 import { createApp } from './app.ts';
@@ -533,5 +534,114 @@ describe('createApp: the media, publish and overlay routes', () => {
     }).request('/api/overlay');
     expect(response.status).toBe(404);
     expect(await response.json()).toStrictEqual({ error: 'not_found' });
+  });
+});
+
+describe('createApp: what it gives the public image routes', () => {
+  // A 1×1 PNG.
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  let root: string | undefined;
+  afterEach(async () => {
+    if (root !== undefined) await removeTestRoot(root);
+  });
+
+  /** A site under `/docs` whose one document writes its picture with that base. */
+  async function basedSite() {
+    root = await makeTestRoot();
+    await mkdir(join(root, 'content'), { recursive: true });
+    await mkdir(join(root, 'public/images'), { recursive: true });
+    await writeFile(
+      join(root, 'content/d.json'),
+      JSON.stringify({ image: '/docs/images/a.png' }),
+    );
+    await writeFile(join(root, 'public/images/a.png'), PNG);
+    const document = {
+      key: 'pages/d',
+      file: 'content/d.json',
+      format: 'json',
+    };
+    const bundle = {
+      current: async () => ({
+        identity: { base: '/docs' },
+        documents: new Map([[document.key, document]]),
+      }),
+    } as unknown as BundleStore;
+    const deps = fakeAppDeps();
+    return {
+      ...deps,
+      media: {
+        ...deps.media,
+        stagingDir: join(root, 'staging'),
+        mediaFile: join(root, 'media.json'),
+      },
+      workingCopy: root,
+      bundle,
+    };
+  }
+
+  const upload = {
+    method: 'POST',
+    headers: { 'content-type': 'image/png' },
+    body: new Uint8Array(PNG),
+  };
+
+  it('lists and uploads in the form of the documents, for a field with no path', async () => {
+    const app = createTestApp(await basedSite());
+    const listing = await app.request('/api/media/public');
+    expect(await listing.json()).toStrictEqual({
+      files: [{ path: '/docs/images/a.png', size: PNG.length }],
+      truncated: false,
+    });
+    const response = await app.request(
+      '/api/media?for=public&name=b.png',
+      upload,
+    );
+    expect(response.status).toBe(201);
+    expect(((await response.json()) as { path: string }).path).toMatch(
+      /^\/docs\/images\/b-[0-9a-f]{8}\.png$/,
+    );
+  });
+
+  it('takes no public upload without a working copy', async () => {
+    const { workingCopy: _none, ...deps } = await basedSite();
+    const response = await createTestApp(deps).request(
+      '/api/media?for=public&name=b.png',
+      upload,
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toStrictEqual({ error: 'not_found' });
+  });
+});
+
+describe('createApp: without both a bundle and a working copy', () => {
+  it.each([
+    ['only a bundle', { bundle: noBundle }],
+    ['only a working copy', { workingCopy: WORKING_COPY }],
+    ['neither', {}],
+  ])('registers no route that reads both, with %s', async (_name, given) => {
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      ...given,
+      repo,
+      addressBooks: {} as AddressBooks,
+      overlay: { mediaFolder: 'src/assets/uploads' },
+    });
+    for (const path of [
+      '/healthz',
+      '/api/schema',
+      '/api/media/source',
+      '/media/source/0',
+      '/api/media/usage',
+      '/api/documents/usage',
+      '/api/documents/page',
+      '/api/changes',
+      '/api/overlay',
+    ]) {
+      const response = await app.request(path);
+      expect([path, response.status]).toStrictEqual([path, 404]);
+    }
   });
 });

@@ -1,6 +1,6 @@
 // The address of a field's thumbnail. A public image's path is a file of the site's `public/` folder or an upload that
-// no save has written yet, and the CMS serves both (GET /media/public/<path>). An image field also shows a staged upload, which the CMS serves at `<cms origin>/media/staging/<name>` (cms-server
-// media.ts), and the file a relative path names, which the CMS serves from the working copy (GET /api/media/file).
+// no save has written yet, and the CMS serves both (GET /media/public/<path>). An image field also shows a staged
+// upload, which the CMS serves at `<cms origin>/media/staging/<name>` (cms-server media.ts), and the file a relative path names, which the CMS serves from the working copy (GET /api/media/file).
 // Any other value has no thumbnail.
 import type { FieldNode } from 'cms-contract';
 import { kindOf } from './public-images.ts';

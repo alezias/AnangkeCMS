@@ -259,6 +259,7 @@ From then on, any change that adds an editor string adds its text in every langu
 - Date-times are shown in the local time zone of the browser.
 - A JSON field whose object schema has required properties starts as `{}`.
 - On a site with a `base`, a public image field that holds no path takes the base only when the site's documents already hold public image paths and every one has it. While they hold none, the path is written without it ([uploads into `public/`](cms-server.md#uploads-into-public)).
+- A public image path that the site serves from code, with no file in `public/`, shows "file not found" at the field, though the page draws it.
 - An unsaved draft that names a picture the last build left out (an SVG that no content names, say) shows the preview's placeholder after the editor is reloaded, and in a second tab, until it is saved.
 - A picture whose path is in a data file is clicked and outlined only where the page shows the path as it is: not where the site builds or hashes it, or draws it as a CSS background ([pictures by their address](preview-render-server.md#pictures-by-their-address)).
 - A path in `buildTimeFields` is split at each `.`, so it cannot name a field whose key holds a dot.

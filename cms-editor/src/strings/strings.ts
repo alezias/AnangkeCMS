@@ -484,7 +484,7 @@ export interface Strings {
   readonly imagesFailed: (text: string) => string;
   readonly tryAgain: string;
   readonly noPublicImages: string;
-  /** Under the dialog's title: it has no upload. */
+  /** Under the dialog's title: where to add a new image. */
   readonly howToUploadImage: string;
   readonly noSiteImages: string;
   readonly noMatchingImages: (query: string) => string;

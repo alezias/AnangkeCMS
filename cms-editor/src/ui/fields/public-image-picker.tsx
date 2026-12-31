@@ -1,6 +1,6 @@
 // The chooser of the public image widget: the images of the site's `public/` folder, in the image picker, and under them
 // a web address to use instead (`https://` only). The CMS serves the thumbnails from the working copy.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { fileNameOf, webAddressOf } from '../../model/public-images.ts';
 import { publicImageOf } from '../../model/thumbnail.ts';
 import type { FieldProps } from './field-props.ts';
@@ -65,6 +65,7 @@ function WebAddress({
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState('');
   const [refused, setRefused] = useState(false);
+  const errorId = useId();
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => box.current?.focus(), [open]);
 
@@ -98,6 +99,7 @@ function WebAddress({
               value={address}
               placeholder="https://"
               aria-invalid={refused ? 'true' : undefined}
+              aria-describedby={refused ? errorId : undefined}
               onInput={(event) => {
                 setAddress(event.currentTarget.value);
                 setRefused(false);
@@ -116,7 +118,7 @@ function WebAddress({
         </div>
       )}
       {refused && (
-        <p class="error" role="alert">
+        <p class="error" role="alert" id={errorId}>
           {strings.webAddressRefused}
         </p>
       )}

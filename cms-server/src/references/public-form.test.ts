@@ -60,6 +60,37 @@ describe('formValueOf under a base, with no path in the field', () => {
     expect(await formOf([])).toBeUndefined();
   });
 
+  it('reads no public path in a source path or a relative one', async () => {
+    const documents = await documentsOf({
+      image: '/docs/a.png',
+      source: '/src/assets/a.png',
+      beside: 'a.png',
+    });
+    expect(await formOf(documents)).toBe('/docs');
+  });
+
+  it('reads the entry of a shared file', async () => {
+    await mkdir(join(site, 'content'), { recursive: true });
+    await writeFile(
+      join(site, 'content/all.json'),
+      JSON.stringify({ one: { image: '/docs/a.png' } }),
+    );
+    const entry = {
+      key: 'people/one',
+      file: 'content/all.json',
+      format: 'json',
+      entryKey: 'one',
+    } as DocumentEntry;
+    expect(await formOf([entry])).toBe('/docs');
+  });
+
+  it('reads more documents than one batch holds', async () => {
+    const based = Array.from({ length: 20 }, () => ({ image: '/docs/a.png' }));
+    expect(await formOf(await documentsOf(...based))).toBe('/docs');
+    const later = await documentsOf(...based, { image: '/images/b.png' });
+    expect(await formOf(later)).toBeUndefined();
+  });
+
   it('passes over a document that does not read', async () => {
     const documents = await documentsOf({ image: '/docs/a.png' });
     await writeFile(join(site, 'content/bad.json'), '{');
