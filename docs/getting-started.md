@@ -22,14 +22,18 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and the auto
 
 ## 3. The one command
 
-Check out `main`: these pages describe it, and a release tag such as `v0.1.1` is a copy of `main` from the time of that release.
+This gets the latest release, `v0.1.1`:
 
 ```sh
-git clone https://github.com/alezias/AnangkeCMS.git
+git clone --branch v0.1.1 https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
 npm ci
 npm run demo
 ```
+
+Git shows a note about a "detached HEAD". That is normal: the folder stays on the release. `git describe --tags` answers with its version.
+
+For the newest work instead, leave out `--branch v0.1.1`. These pages describe `main`, which can be ahead of the release; the `docs` folder of your copy matches the version you have.
 
 `npm run demo` does, in order:
 
