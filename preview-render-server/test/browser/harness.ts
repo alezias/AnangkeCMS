@@ -50,6 +50,13 @@ export interface Preview {
     media?: Record<string, MediaInfo>,
     added?: readonly AddedItem[],
   ): void;
+  /** Tells of the list items that moved, each as where it was and where it is, then sends the overlay that has the moves,
+   *  as the editor does. */
+  move(
+    documents: Record<string, unknown>,
+    document: string,
+    moves: readonly { from: FieldPath; path: FieldPath }[],
+  ): void;
   /** Turns edit-clicks on or off in the preview bridge. */
   editClicks(on: boolean): void;
   /** Marks a field as the one being edited, or with no field clears the mark. */
@@ -93,6 +100,7 @@ export async function openPreview(
   const isAnswer = (m: PageMessage) =>
     m.type !== 'preview:ready' && m.type !== 'preview:shown';
 
+  let draftId = 0;
   const preview: Preview = {
     messages,
     origin,
@@ -108,6 +116,28 @@ export async function openPreview(
         documents,
         media,
         ...(added && { added }),
+      };
+      iframe.contentWindow?.postMessage(message, origin);
+    },
+    move(documents, document, moves) {
+      draftId += 1;
+      for (const { from, path } of moves) {
+        const message: HighlightMessage = {
+          type: 'preview:highlight',
+          kind: 'moved',
+          document,
+          path,
+          from,
+          draftId,
+        };
+        iframe.contentWindow?.postMessage(message, origin);
+      }
+      const message: DraftMessage = {
+        type: 'preview:draft',
+        protocol: PROTOCOL_VERSION,
+        documents,
+        media: {},
+        draftId,
       };
       iframe.contentWindow?.postMessage(message, origin);
     },
