@@ -865,7 +865,7 @@ describe('the chosen document of a mark', () => {
 
 describe('the answer for a field', () => {
   const shown = {
-    body: [['title'], ['lost']],
+    body: [['title'], ['lost'], ['blocks', 3, 'title']],
     head: [
       ['seo', 'title'],
       ['data', 'description'],
@@ -880,6 +880,7 @@ describe('the answer for a field', () => {
       ['blocks', 0, 'icon'],
       ['blocks', 1, 'icon'],
       ['blocks', 2, 'title'],
+      ['blocks', 3, 'title'],
       ['code'],
     ],
     own: [['title'], ['blocks'], ['blocks', 0]],
@@ -896,6 +897,11 @@ describe('the answer for a field', () => {
       'only the list is around the item it is in, which the page does not show',
       ['blocks', 2, 'title'],
       'absent',
+    ],
+    [
+      'the same, and the page has a position of it',
+      ['blocks', 3, 'title'],
+      undefined,
     ],
     ['the same, and it has no token', ['blocks', 2, 'switch'], undefined],
     [
