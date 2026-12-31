@@ -2312,3 +2312,60 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
     expect(body).not.toHaveProperty('placeholders');
   });
 });
+
+describe('the documents, hidden collections and decimal sign of the settings file', () => {
+  const settings = () => ({
+    'settings.json': JSON.stringify({
+      settings: {
+        collections: { authors: { hidden: true } },
+        documents: {
+          'homepage/b': { label: 'Second' },
+          'homepage/a': { hidden: true },
+        },
+        pages: { '/': { label: 'Start' }, '/about': 'homepage/a' },
+        decimalSign: ',',
+      },
+      warnings: [],
+    }),
+    'documents.json': JSON.stringify([
+      record({ key: 'homepage/a', file: 'a.md', format: 'md' }),
+      record({ key: 'homepage/b', file: 'b.md', format: 'md' }),
+    ]),
+  });
+
+  it('carries them to the editor, the documents in their order', async () => {
+    const app = appOver(await bundleFolder(settings()));
+    const body = schemaAnswerSchema.parse(
+      await (await app.request('/api/schema')).json(),
+    );
+    expect(Object.entries(body.documents ?? {})).toStrictEqual([
+      ['homepage/b', { label: 'Second' }],
+      ['homepage/a', { hidden: true }],
+    ]);
+    expect(body.hiddenCollections).toStrictEqual(['authors']);
+    expect(body.decimalSign).toBe(',');
+    expect(body.pages).toStrictEqual({ '/about': 'homepage/a' });
+    expect(body.pageLabels).toStrictEqual({ '/': 'Start' });
+  });
+
+  it('names a listed document by its label, and gives the written title only when marks were left out', async () => {
+    const dir = await bundleFolder(settings());
+    const root = await tempWorkingCopy({
+      'a.md': '---\ntitle: "**Big** news"\n---\n',
+      'b.md': '---\ntitle: Own\n---\n',
+    });
+    const body = (await (
+      await appOver(dir, root).request('/api/documents?collection=homepage')
+    ).json()) as { documents: Array<Record<string, unknown>> };
+    expect(
+      body.documents.map(({ key, title, writtenTitle }) => ({
+        key,
+        title,
+        writtenTitle,
+      })),
+    ).toStrictEqual([
+      { key: 'homepage/a', title: 'Big news', writtenTitle: '**Big** news' },
+      { key: 'homepage/b', title: 'Second', writtenTitle: undefined },
+    ]);
+  });
+});

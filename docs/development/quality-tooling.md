@@ -486,6 +486,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     contract, the wait for a draft's address, asked one at a time and again after
     a failure, and the forgetting of a removed document's page: 642 B on top of
     the 149738 B of origin/main then.
+    It was set to 151490 B, the measured size plus 300 B, when a document took
+    the name people use: the rule that only a text a person writes names a
+    document and the removal of Markdown emphasis in the shared contract, the
+    settings file's labels, the order of a fixed set, and the new fields of the
+    schema answer: 810 B on top of the 150380 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

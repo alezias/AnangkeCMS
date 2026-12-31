@@ -511,7 +511,7 @@ export function App({
       near,
       others: beside,
       nameOf: ({ key, format, value }) =>
-        nameOf?.(key) ?? documentName(key, dataOf(isMarkdown(format), value)),
+        nameOf?.(key) ?? nameFrom(key, dataOf(isMarkdown(format), value)),
     });
     if (choices.kind === 'open') return false;
     const clickedItem = await session.searchable(item);
@@ -530,7 +530,7 @@ export function App({
       id: noteCount.current,
       title:
         nameOf?.(item) ??
-        documentName(
+        nameFrom(
           item,
           dataOf(isMarkdown(clickedItem.format), clickedItem.value),
         ),
@@ -564,8 +564,7 @@ export function App({
             const collection = collectionOfKey(key) ?? '';
             const entry = schemaEntries?.get(collection);
             const name =
-              nameOf?.(key) ??
-              documentName(key, dataOf(isMarkdown(format), value));
+              nameOf?.(key) ?? nameFrom(key, dataOf(isMarkdown(format), value));
             return `${entry?.singular ?? collectionName(collection, entry?.label)}: ${name}`;
           },
         })
@@ -767,6 +766,8 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  /** Names a document that no list has named, from its fields. */
+  const nameFrom = names?.nameFrom ?? documentName;
   /** The page the frame is on, without the site's base: as the fixed pages and the permalinks name pages. */
   const sitePath =
     view.path === undefined ? undefined : withoutBase(base?.value, view.path);
@@ -783,7 +784,7 @@ export function App({
     const texts = alsoNamesOf(
       others,
       opened,
-      (key) => nameOf?.(key) ?? documentName(key, undefined),
+      (key) => nameOf?.(key) ?? nameFrom(key, undefined),
       strings.fieldPathLabel,
     );
     return {
@@ -1522,6 +1523,7 @@ export function App({
                 strings={strings}
                 otherTab={otherTab}
                 nameOf={nameOf}
+                nameFrom={names?.nameFrom}
               />
             </AlsoContext.Provider>
           )}

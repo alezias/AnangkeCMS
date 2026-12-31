@@ -6,6 +6,7 @@ function reportOf(part: Partial<SiteReport> = {}): SiteReport {
   return {
     bundle: { id: 'b1', commit: null },
     settings: 'none',
+    hiddenFiles: 0,
     collections: [],
     unmatched: [],
     warnings: [],
@@ -171,5 +172,14 @@ describe('formatReport', () => {
       '  /[id] (2 pages): own 6, near 0, unsure 0, page 0, none 0',
       '  Not counted: /tags/x.',
     ]);
+  });
+});
+
+describe('formatReport: hidden files', () => {
+  it.each<[number, string]>([
+    [1, 'Hidden from the editor (hidden in anangke.json): 1 file.'],
+    [2, 'Hidden from the editor (hidden in anangke.json): 2 files.'],
+  ])('says %i in one line under the settings file', (hiddenFiles, line) => {
+    expect(formatReport(reportOf({ hiddenFiles }))[2]).toBe(line);
   });
 });

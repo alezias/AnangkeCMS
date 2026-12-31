@@ -3,7 +3,11 @@
 // permalinks of its collections, the site's fixed pages, the documents its settings file's pages name, its base and the origin of
 // its live address are in signals, empty until a read succeeds.
 import { effect, type ReadonlySignal, signal } from '@preact/signals';
-import type { SchemaBody } from 'cms-contract';
+import {
+  collectionOfKey,
+  type NameContext,
+  type SchemaBody,
+} from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
 export interface SiteSchema {
@@ -21,6 +25,9 @@ export interface SiteSchema {
   readonly liveOrigin: ReadonlySignal<string | undefined>;
   /** The schema's collections by name: a document's switch reads its collection's entry. Empty until a read succeeds. */
   readonly entries: ReadonlySignal<ReadonlyMap<string, CollectionEntry>>;
+  /** What names a document beside its own values: the settings file's label and its collection's entry. Reading it in a
+   *  render or a computed signal subscribes to the schema. */
+  contextOf(key: string): NameContext;
 }
 
 type CollectionEntry = SchemaBody['collections'][number];
@@ -64,6 +71,7 @@ export function createSiteSchema(
   const base = signal<string | undefined>(undefined);
   const liveOrigin = signal<string | undefined>(undefined);
   const entries = signal<ReadonlyMap<string, CollectionEntry>>(new Map());
+  const documentLabels = signal<ReadonlyMap<string, string>>(new Map());
   let kept: Promise<ApiResult<SchemaBody>> | undefined;
 
   function onAnswer(answer: ApiResult<SchemaBody>): ApiResult<SchemaBody> {
@@ -74,6 +82,12 @@ export function createSiteSchema(
       permalinks.value = permalinksOf(answer.body);
       fixedPages.value = answer.body.fixedPages ?? [];
       pageDocuments.value = new Map(Object.entries(answer.body.pages ?? {}));
+      documentLabels.value = new Map(
+        Object.entries(answer.body.documents ?? {}).flatMap(
+          ([key, { label }]) =>
+            label === undefined ? [] : [[key, label] as const],
+        ),
+      );
       base.value = answer.body.base;
       liveOrigin.value = originOfAddress(answer.body.siteUrl);
     } else kept = undefined;
@@ -95,5 +109,15 @@ export function createSiteSchema(
     base,
     liveOrigin,
     entries,
+    contextOf(key) {
+      const collection = collectionOfKey(key);
+      const entry =
+        collection === undefined ? undefined : entries.value.get(collection);
+      return {
+        label: documentLabels.value.get(key),
+        collectionLabel: entry?.label,
+        entry,
+      };
+    },
   };
 }

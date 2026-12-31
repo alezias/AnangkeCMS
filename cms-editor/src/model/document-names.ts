@@ -9,6 +9,8 @@ import {
   type DocumentListBody,
   type DocumentListItem,
   documentName,
+  type NameContext,
+  writtenName,
 } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
@@ -17,10 +19,17 @@ export type CollectionReader = (
   collection: string,
 ) => Promise<ApiResult<DocumentListBody>>;
 
+/** What names a document beside its own values (the site schema's `contextOf`). */
+export type NameContextOf = (key: string) => NameContext;
+
+const NO_CONTEXT: NameContextOf = () => ({});
+
 export interface DocumentNames {
   /** The readable name of a document, or undefined while it is not known: the view then shows the key. A data document
    *  (`data:`) is always known, because its name comes from its file name. Reading it inside a render subscribes the render. */
   nameOf(key: string): string | undefined;
+  /** The name of a document from its fields, for one no list has named. */
+  nameFrom?(key: string, fields: unknown): string;
   /** The list item of a document, as its collection's list gave it (its title, its format, and whether the site hides it), or
    *  undefined while no list has given it. Reading it inside a render subscribes the render. */
   itemOf(key: string): DocumentListItem | undefined;
@@ -52,9 +61,10 @@ export function shownName(
   key: string,
   listed: string | undefined,
   draft: unknown,
+  context?: NameContext,
 ): string {
   if (listed !== undefined) return listed;
-  return documentName(key, fieldsOf(draft));
+  return documentName(key, fieldsOf(draft), context);
 }
 
 /** The fields a draft names its document with: a Markdown draft holds them in `data`. */
@@ -85,6 +95,7 @@ export function typedName(
   key: string,
   draft: unknown,
   last?: TypedName,
+  context?: NameContext,
 ): TypedName {
   const fields = fieldsOf(draft);
   const own = typeof fields === 'object' && fields !== null ? fields : {};
@@ -96,17 +107,22 @@ export function typedName(
     const text = textOf(field);
     return typeof text === 'string' && text.trim() !== '';
   };
-  const name = documentName(key, fields);
-  const field = [...NAMING, ...Object.keys(own)].find(
-    (candidate) => textOf(candidate) === name,
-  );
+  const name = documentName(key, fields, context);
+  const written = writtenName(key, fields, context);
+  // A label is no field's text.
+  const field =
+    context?.label === undefined
+      ? [...NAMING, ...Object.keys(own)].find(
+          (candidate) => textOf(candidate) === written,
+        )
+      : undefined;
   if (last === undefined) {
     const blank = NAMING.find(
       (candidate) => typeof textOf(candidate) === 'string',
     );
     return blank === undefined || named(blank)
       ? { name, field }
-      : { name: documentName(key, undefined), field: blank };
+      : { name: documentName(key, undefined, context), field: blank };
   }
   if (
     last.field !== undefined &&
@@ -123,7 +139,10 @@ function rankOf(field: string | undefined): number {
   return at === -1 ? NAMING.length : at;
 }
 
-export function createDocumentNames(read: CollectionReader): DocumentNames {
+export function createDocumentNames(
+  read: CollectionReader,
+  contextOf: NameContextOf = NO_CONTEXT,
+): DocumentNames {
   const names = signal<NamesByCollection>(new Map());
   const itemOf = (key: string): DocumentListItem | undefined => {
     const collection = collectionOfKey(key);
@@ -176,8 +195,11 @@ export function createDocumentNames(read: CollectionReader): DocumentNames {
     nameOf: (key) => {
       const listed = itemOf(key)?.title;
       if (listed !== undefined) return listed;
-      return key.startsWith('data:') ? documentName(key, undefined) : undefined;
+      return key.startsWith('data:')
+        ? documentName(key, undefined, contextOf(key))
+        : undefined;
     },
+    nameFrom: (key, fields) => documentName(key, fields, contextOf(key)),
     itemOf,
     ensure: (keys) => {
       for (const key of keys) {
