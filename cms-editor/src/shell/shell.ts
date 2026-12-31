@@ -589,8 +589,8 @@ export function createShell(deps: ShellDeps): Shell {
       let tag: string | undefined;
       let mark: AddedItem['mark'];
       if (out) {
-        const { item, value, position } = row;
-        const name = rowNameOf(item, value, position, texts.itemTitle);
+        const { item, value, position, count } = row;
+        const name = rowNameOf(item, value, position, count, texts.itemTitle);
         tag = texts.newLine(name, missing);
         mark = 'line';
       } else if (!plain) {

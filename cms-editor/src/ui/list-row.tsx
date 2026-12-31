@@ -11,7 +11,7 @@ import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
 import { idOfRowBody } from '../model/field-ids.ts';
 import type { FieldPath } from '../model/paths.ts';
-import { sameNameOf } from '../model/row-title.ts';
+import { positionNameOf, sameNameOf } from '../model/row-title.ts';
 import type { Strings } from '../strings/strings.ts';
 import { type MarkSource, useChangedMark } from './draft-mark.tsx';
 import { Icon } from './icons.tsx';
@@ -29,25 +29,36 @@ export interface RowSource extends MarkSource {
 
 interface RowTitleProps {
   readonly title: ReadonlySignal<string>;
+  readonly item: FieldNode;
   readonly position: number;
+  readonly count: number;
   /** The words of the row's block, when it holds one. */
   readonly tag: string | undefined;
+  readonly chip: string | undefined;
   readonly strings: Pick<Strings, 'itemTitle'>;
 }
 
-/** The name and the tag of a row. It reads the signal itself, so a change of the title draws this text only. A row with no
- *  text is named by its block's words, or by its position when it holds no block. The tag is left out when it reads as the
- *  name. */
-function RowTitle({ title, position, tag, strings }: RowTitleProps) {
+/** The name of a row, then its tag and its chip, which wrap together under a name that leaves them no room. It reads the
+ *  signal itself, so a change of the title draws this text only. A row with no text is named by its block's words, or when it
+ *  holds no block, after its item or by its position. The tag is left out when it reads as the name. */
+function RowTitle(props: RowTitleProps) {
+  const { title, item, position, count, tag, chip, strings } = props;
   const text = title.value;
-  const name = text === '' ? (tag ?? strings.itemTitle(position)) : text;
+  const name =
+    text === ''
+      ? (tag ?? positionNameOf(item, position, count, strings.itemTitle))
+      : text;
+  const block = tag !== undefined && !sameNameOf(name, tag) ? tag : undefined;
   return (
-    <>
+    <span class="row-text">
       <span class="row-title">{name}</span>
-      {tag !== undefined && !sameNameOf(name, tag) && (
-        <span class="row-block">{tag}</span>
+      {(block !== undefined || chip !== undefined) && (
+        <span class="row-extras">
+          {block !== undefined && <span class="row-block">{block}</span>}
+          {chip !== undefined && <span class="row-chip">{chip}</span>}
+        </span>
       )}
-    </>
+    </span>
   );
 }
 
@@ -181,6 +192,7 @@ export function InlineRow(props: ListRowProps) {
 export function ListRow(props: ListRowProps) {
   const { source, expand, strings, item, path, id, index, blockTag, disabled } =
     props;
+  const { count, chip } = props;
   const pathKey = pathKeyOf(path);
   const { documentKey, generation } = source;
   // The row starts closed. Only the first read decides, so a request to open that came first is kept.
@@ -191,12 +203,25 @@ export function ListRow(props: ListRowProps) {
     () => (
       <RowTitle
         title={source.titleAt(path, item)}
+        item={item}
         position={index + 1}
+        count={count}
         tag={blockTag}
+        chip={chip}
         strings={strings}
       />
     ),
-    [documentKey, generation, pathKey, item, index, blockTag, strings],
+    [
+      documentKey,
+      generation,
+      pathKey,
+      item,
+      index,
+      count,
+      blockTag,
+      chip,
+      strings,
+    ],
   );
   const bodyId = idOfRowBody(id);
   const refusal = open ? undefined : props.refusal;
@@ -220,9 +245,6 @@ export function ListRow(props: ListRowProps) {
         >
           <Icon name="chevron" class="chevron" />
           {title}
-          {props.chip !== undefined && (
-            <span class="row-chip">{props.chip}</span>
-          )}
           {mark}
         </button>
         <RowButtons {...props} />

@@ -8,7 +8,7 @@ import type { ErrorTree } from './field-errors.ts';
 import { isMissingRequired } from './field-values.ts';
 import { asItem } from './missing.ts';
 import { type FieldPath, getPath } from './paths.ts';
-import { rowNameOf } from './row-title.ts';
+import { rowCountOf, rowNameOf } from './row-title.ts';
 
 /** The starts of the schema library's own messages: a message of the site's own starts another way. */
 const LIBRARY_TEXT =
@@ -157,7 +157,13 @@ export function refusalLine(
       ).at(-1);
       return item === undefined
         ? strings.itemTitle(step + 1)
-        : rowNameOf(item, getPath(value, row), step + 1, strings.itemTitle);
+        : rowNameOf(
+            item,
+            getPath(value, row),
+            step + 1,
+            rowCountOf(getPath(value, row.slice(0, -1))),
+            strings.itemTitle,
+          );
     }),
   );
   return { name, text: name === '' ? words : `${name}: ${words}` };

@@ -1965,6 +1965,29 @@ describe('createDocumentSession.usersOf', () => {
   });
 });
 
+describe('createDocumentSession: the label of the body', () => {
+  it('builds every tree with the label read then, and a rebuild reads it again', async () => {
+    let label = 'Content';
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+      bodyLabel: () => label,
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.tree.body?.label).toBe('Content');
+    label = 'Contenido';
+    expect((await session.treeOf('blog/a', {}))?.tree.body?.label).toBe(
+      'Contenido',
+    );
+    expect((await session.searchable('blog/a'))?.tree.body?.label).toBe(
+      'Contenido',
+    );
+    expect(session.rebuildTree?.()).toBe(true);
+    expect(session.current.value?.tree.body?.label).toBe('Contenido');
+  });
+});
+
 describe('createDocumentSession.typedName', () => {
   it('is the typed name of a document that was never saved, kept when emptied, and forgotten with the document', async () => {
     const store = createDraftStore();

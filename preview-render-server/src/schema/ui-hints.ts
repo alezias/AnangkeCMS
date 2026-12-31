@@ -18,7 +18,8 @@ type Step =
  * Copies each hint onto the schema node of the field it names. A key is `<collection>.<path>`: the path is dot separated,
  * and `[]` after a name steps into that array's items (`landing.blocks[].title`). A path goes into a union only where the
  * field tree reads its branches: a `oneOf` with a `cmsDiscriminator`, or a nullable schema. A path through any other
- * union applies to nothing there. A key that names no such field is passed to `warn` and not applied, so the build goes
+ * union applies to nothing there. `<collection>.body` with a `label`, where the schema has no such field, labels the
+ * Markdown body. A key that names no such field is passed to `warn` and not applied, so the build goes
  * on. The collections are not changed; the result is new.
  * @throws {Error} when a collection's schema did not export, so its hints cannot be checked at all.
  */
@@ -42,7 +43,8 @@ export function applyUiHints(
       );
     }
     const applied = isNode(entry.schema)
-      ? applyAt(entry.schema, parsed.steps, hint)
+      ? (applyAt(entry.schema, parsed.steps, hint) ??
+        labelBody(entry.schema, parsed.steps, hint))
       : undefined;
     if (applied === undefined) {
       warn(unmatched(key));
@@ -75,6 +77,21 @@ function parseKey(
     if (items) steps.push({ kind: 'items' });
   }
   return { collection: key.slice(0, dot), steps };
+}
+
+/** The schema with the label of a hint for the Markdown body, which is no field of it, as `cmsBodyLabel`; undefined for
+ *  any other hint. */
+function labelBody(
+  schema: SchemaNode,
+  steps: readonly Step[],
+  hint: UiHint,
+): SchemaNode | undefined {
+  const [step, ...rest] = steps;
+  const body =
+    step?.kind === 'property' && step.name === 'body' && rest.length === 0;
+  return body && hint.label !== undefined
+    ? { ...schema, cmsBodyLabel: hint.label }
+    : undefined;
 }
 
 /**

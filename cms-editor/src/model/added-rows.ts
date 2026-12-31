@@ -13,10 +13,11 @@ import { hasRowBody } from './row-title.ts';
 export interface AddedRow {
   /** Its path in the draft. */
   readonly at: readonly FieldSegment[];
-  /** The list's item node, the row's value and its place (the first is 1): what names it. */
+  /** The list's item node, the row's value, its place (the first is 1) and the list's length: what names it. */
   readonly item: FieldNode;
   readonly value: unknown;
   readonly position: number;
+  readonly count: number;
   /** The number of fields to fill in. */
   readonly missing: number;
   /** It has no tag: it is inside something added, whose tag covers it, or it is one value, which has no chip. */
@@ -81,7 +82,15 @@ function inNode(
     const missing = missingIn(asItem(item), row, [], true).length;
     const plain = nested || !hasRowBody(item);
     return [
-      { at, item, value: row, position: index + 1, missing, plain },
+      {
+        at,
+        item,
+        value: row,
+        position: index + 1,
+        count: value.length,
+        missing,
+        plain,
+      },
       ...inside,
     ];
   });

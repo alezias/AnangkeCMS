@@ -4,6 +4,8 @@ import {
   blockTagOf,
   hasFieldFrame,
   hasRowBody,
+  positionNameOf,
+  rowCountOf,
   rowNameOf,
   rowTitleOf,
   sameNameOf,
@@ -130,12 +132,88 @@ describe('rowTitleOf of a group item', () => {
     ).toBe(name);
   });
 
-  it('takes an image that comes first in the schema before a later title', () => {
-    const item = group([field('image', 'image'), field('title', 'string')]);
-    expect(rowTitleOf(item, { image: '/a/pic.png', title: 'Later' })).toBe(
-      'pic.png',
+  it('takes a text before an image that comes first in the schema', () => {
+    const item = group([field('image', 'image'), field('alt', 'string')]);
+    expect(rowTitleOf(item, { image: '/a/pic.png', alt: 'A red door' })).toBe(
+      'A red door',
     );
-    expect(rowTitleOf(item, { image: '', title: 'Later' })).toBe('Later');
+    expect(rowTitleOf(item, { image: '/a/pic.png', alt: '' })).toBe('pic.png');
+  });
+
+  it.each(['title', 'headline', 'heading', 'name'])(
+    'takes the field %s before a text that comes first',
+    (key) => {
+      const item = group([field('kicker', 'string'), field(key, 'string')]);
+      expect(rowTitleOf(item, { kicker: 'Small line', [key]: 'Named' })).toBe(
+        'Named',
+      );
+      expect(rowTitleOf(item, { kicker: 'Small line', [key]: ' ' })).toBe(
+        'Small line',
+      );
+    },
+  );
+
+  it('takes title, then headline, then heading, then name', () => {
+    const item = group(
+      ['name', 'heading', 'headline', 'title'].map((key) =>
+        field(key, 'string'),
+      ),
+    );
+    const all = { name: 'N', heading: 'G', headline: 'L', title: 'T' };
+    expect(rowTitleOf(item, all)).toBe('T');
+    expect(rowTitleOf(item, { ...all, title: '' })).toBe('L');
+    expect(rowTitleOf(item, { ...all, title: '', headline: 7 })).toBe('G');
+    expect(rowTitleOf(item, { name: 'N' })).toBe('N');
+  });
+
+  it('takes no hidden, keyless or non-text field for the naming one', () => {
+    const item = group([
+      field('kicker', 'string'),
+      field('title', 'string', { hidden: true }),
+      field('headline', 'number'),
+      field('heading', 'image'),
+      field('name', 'string', { publicImage: true }),
+    ]);
+    expect(
+      rowTitleOf(item, {
+        kicker: 'Small line',
+        title: 'Hidden',
+        headline: 'Not a text field',
+        heading: '/a/one.png',
+        name: '/a/two.png',
+      }),
+    ).toBe('Small line');
+  });
+
+  it.each([
+    '0123456789abcdef.png',
+    '3f9a2b1c.jpg',
+    '9E107D9D372BB6826BD81D3542A419D6',
+    '123e4567-e89b-12d3-a456-426614174000.webp',
+  ])('takes no file name that is only a hash (%s)', (name) => {
+    expect(rowTitleOf(group([field('image', 'image')]), { image: name })).toBe(
+      '',
+    );
+  });
+
+  it.each([
+    'door-3f9a2b1c.jpg',
+    '3f9a2b1.jpg',
+    '20240101.jpg',
+    'deadbeef.png',
+    'x0123456789abcdef.png',
+    '0123456789abcdefx.png',
+  ])('takes the file name %s', (name) => {
+    expect(rowTitleOf(group([field('image', 'image')]), { image: name })).toBe(
+      name,
+    );
+  });
+
+  it('takes the next image after one whose name is a hash', () => {
+    const item = group([field('image', 'image'), field('other', 'image')]);
+    expect(
+      rowTitleOf(item, { image: '/a/3f9a2b1c.jpg', other: '/a/door.jpg' }),
+    ).toBe('door.jpg');
   });
 
   it('skips hidden fields, fields with no key and values that are not text', () => {
@@ -283,6 +361,39 @@ describe('sameNameOf', () => {
   });
 });
 
+describe('rowCountOf', () => {
+  it('is the length of the list', () => {
+    expect(rowCountOf([1, 2, 3])).toBe(3);
+  });
+
+  it('is one for a value that is no list', () => {
+    expect(rowCountOf({ length: 3 })).toBe(1);
+    expect(rowCountOf(undefined)).toBe(1);
+  });
+});
+
+describe('positionNameOf', () => {
+  const itemTitle = (position: number) => `Item ${position}`;
+  const named = () => ({
+    ...group([]),
+    label: 'Variant',
+    named: true as const,
+  });
+
+  it('is the label of the item when it is alone', () => {
+    expect(positionNameOf(named(), 1, 1, itemTitle)).toBe('Variant');
+  });
+
+  it('numbers the label when there are several', () => {
+    expect(positionNameOf(named(), 1, 2, itemTitle)).toBe('Variant 1');
+    expect(positionNameOf(named(), 2, 2, itemTitle)).toBe('Variant 2');
+  });
+
+  it('is the position when the schema gives the item no label', () => {
+    expect(positionNameOf(group([]), 1, 1, itemTitle)).toBe('Item 1');
+  });
+});
+
 describe('rowNameOf', () => {
   const itemTitle = (position: number) => `Item ${position}`;
 
@@ -292,18 +403,25 @@ describe('rowNameOf', () => {
         group([field('heading', 'string')]),
         { heading: 'Hi' },
         2,
+        3,
         itemTitle,
       ),
     ).toBe('Hi');
   });
 
   it('names a block row by the words of its block when its title is empty', () => {
+    const item = { ...union(), named: true as const };
     expect(
-      rowNameOf(union(), { type: 'hero', heading: '' }, 1, itemTitle),
+      rowNameOf(item, { type: 'hero', heading: '' }, 1, 1, itemTitle),
     ).toBe('Hero');
   });
 
-  it('names a row with no text and no block by its position', () => {
-    expect(rowNameOf(group([]), {}, 3, itemTitle)).toBe('Item 3');
+  it('names a row with no text and no block after its item', () => {
+    const item = { ...group([]), label: 'Variant', named: true as const };
+    expect(rowNameOf(item, {}, 3, 4, itemTitle)).toBe('Variant 3');
+  });
+
+  it('names a row with no text, block or label by its position', () => {
+    expect(rowNameOf(group([]), {}, 3, 4, itemTitle)).toBe('Item 3');
   });
 });
