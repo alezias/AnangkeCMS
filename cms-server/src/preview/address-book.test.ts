@@ -53,7 +53,7 @@ describe('addressBookSchema', () => {
     ).toStrictEqual({
       state: 'complete',
       addresses: [
-        { path: '/a', route: '/a', own },
+        { path: '/a', route: '/a', own: { ...own, rule: 'props' } },
         { path: '/b', route: '/b' },
       ],
       routes: [{ route: '/a', pages: 1, samples: [sample] }],

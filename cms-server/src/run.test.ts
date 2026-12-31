@@ -924,6 +924,7 @@ describe('run', () => {
           },
           activity: { touch: expect.any(Function) as () => void },
           addressBooks: { read: expect.any(Function) as never },
+          shownAt: expect.any(Function) as never,
           overlay: { mediaFolder: 'src/assets/uploads', log: h.log },
           previewUrl: {
             cmsOrigin: CMS_ORIGIN,
@@ -1527,6 +1528,12 @@ describe('run: the preview client', () => {
         });
         const bearer = `Bearer ${SECRETS.previewInternalSecret}`;
         expect(node.bearers).toStrictEqual([bearer, bearer]);
+        // The address of a draft is asked of the same node.
+        node.answer = '{"addresses":[]}';
+        expect(await appDeps?.shownAt?.({}, {})).toStrictEqual({
+          addresses: [],
+        });
+        expect(node.bearers).toStrictEqual([bearer, bearer, bearer]);
       } finally {
         await running.stop();
       }

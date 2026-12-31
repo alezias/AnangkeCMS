@@ -12,6 +12,7 @@ import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
+import { ASK_AGAIN_MS } from './use-document-page.ts';
 import { ADDRESS_PAUSE_MS, type NewPageRequests } from './use-new-page.ts';
 
 const NEW = '/club/walks/long-way';
@@ -480,5 +481,57 @@ describe('New page for a kind with no permalink', () => {
       'walks/long-way',
       '/walks/long-way',
     );
+  });
+
+  const told = { ok: true, body: { path: '/routes/long-way' } } as const;
+
+  it('asks again by itself after a request that failed, with no line meanwhile', async () => {
+    let failed = false;
+    const requests = requestsOf(async () => {
+      if (failed) return told;
+      failed = true;
+      return {
+        ok: false,
+        failure: { kind: 'network', status: 0, text: 'down' },
+      };
+    });
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    expect(app.cover()).toBeUndefined();
+    expect(app.openPage).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS + 50));
+    });
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
+  }, 15_000);
+
+  it('asks once at a time, and then for the newest draft', async () => {
+    const answers: ((
+      answer: Awaited<ReturnType<NewPageRequests['address']>>,
+    ) => void)[] = [];
+    const requests = requestsOf(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const app = mount({ permalink: null, required: ['title'], requests });
+    await app.create();
+    await pause();
+    await app.write('#field-place', 'Gate');
+    await pause();
+    await app.write('#field-place', 'Gatehouse');
+    await pause();
+    expect(requests.address).toHaveBeenCalledTimes(1);
+    // The first answer is of a draft that has changed since.
+    await act(async () => answers[0]?.(told));
+    await settle();
+    expect(app.openPage).not.toHaveBeenCalled();
+    expect(requests.address.mock.calls[1]).toEqual([
+      'walks/long-way',
+      expect.objectContaining({ place: 'Gatehouse' }),
+    ]);
+    await act(async () => answers[1]?.(told));
+    await settle();
+    expect(requests.address).toHaveBeenCalledTimes(2);
+    expect(app.openPage.mock.calls).toEqual([[PAGE]]);
   });
 });

@@ -19,6 +19,7 @@ import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { collectionOf } from '../documents/paths.ts';
+import { holdingFileOfCreate } from '../documents/plan-write.ts';
 import { GitError } from '../git/exec.ts';
 import type { Logger } from '../log.ts';
 import { sourceMediaOf } from '../media/source-images.ts';
@@ -76,7 +77,11 @@ export function registerDocumentPageRoutes(
       const { now, complete } = await books.read();
       const book = complete ?? now?.book;
       const named = (book?.addresses ?? []).flatMap(({ own }) => {
-        const name = own === undefined ? undefined : collectionOf(own.document);
+        // A document the settings file only names for one address says nothing of where a new one would be.
+        const name =
+          own === undefined || own.rule === 'pages'
+            ? undefined
+            : collectionOf(own.document);
         return name === undefined ? [] : [name];
       });
       // While the node builds a book, the one before it may lack a kind.
@@ -103,6 +108,20 @@ export function registerDocumentPageRoutes(
       const { key, value } = asked.data;
       return withBundle(c, store, async (bundle) => {
         const documents = Object.fromEntries([[key, value]]);
+        // A relative image is named from the file the document has, or will have once it is saved.
+        const collection = collectionOf(key);
+        const file =
+          bundle.documents.get(key)?.file ??
+          (collection === undefined
+            ? undefined
+            : holdingFileOfCreate(
+                collection,
+                key.slice(collection.length + 1),
+                {
+                  collections: bundle.collections,
+                  config: { collections },
+                },
+              ));
         // The staged and the source images the draft names: without them the site cannot read it.
         const media = {
           ...(await sourceMediaOf({
@@ -110,7 +129,12 @@ export function registerDocumentPageRoutes(
             cmsOrigin: drafts.media.cmsOrigin,
             bundle,
             documents: [
-              { key, value, file: undefined, markdown: 'data' in value },
+              {
+                key,
+                value,
+                file,
+                markdown: file !== undefined && /\.mdx?$/.test(file),
+              },
             ],
           })),
           ...(await mediaMapOf(drafts.media, drafts.mediaFolder, drafts.log)),
@@ -135,7 +159,11 @@ export function registerDocumentPageRoutes(
           );
         } catch (error: unknown) {
           if (!(error instanceof PreviewUnavailableError)) throw error;
-          return c.json({} satisfies DraftPageBody);
+          // Not an answer for the draft: the editor asks again.
+          return errorJson(
+            c,
+            apiError('preview-unavailable', { message: error.message }),
+          );
         }
       });
     });

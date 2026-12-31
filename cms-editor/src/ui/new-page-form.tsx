@@ -40,7 +40,8 @@ export function NewPageForm({
   onCreate,
   onCancel,
 }: NewPageFormProps) {
-  const [collection, setCollection] = useState<string | undefined>(undefined);
+  // The kind shown first stays the choice: a kind that arrives before it in the list must not take its place.
+  const [collection, setCollection] = useState(() => kinds[0]?.collection);
   const [title, setTitle] = useState('');
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   /** What the address box holds once Change opens it. */

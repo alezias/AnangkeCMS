@@ -8,6 +8,7 @@ import {
   removeBundleFolders,
 } from '../../test/helpers/bundle.ts';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
+import { pngWithHeader } from '../../test/helpers/png.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
@@ -57,7 +58,9 @@ const clubBundle = ({ withSettings = true, onDemand = true } = {}) =>
       notes: collection('notes', {
         by: { type: 'string', cms: 'reference', collection: 'people' },
       }),
-      people: collection('people'),
+      people: collection('people', {
+        photo: { type: 'string', cms: 'image' },
+      }),
       events: collection('events'),
       boats: collection('boats'),
       docks: collection('docks'),
@@ -326,15 +329,19 @@ describe('GET /api/documents/page-kinds', () => {
   }
 
   it('names once each collection with an entry that has its own page', async () => {
-    const own = (path: string, document: string) => ({
+    const own = (path: string, document: string, rule = 'props') => ({
       path,
       route: '/x/[id]',
-      own: { document },
+      own: { document, rule },
     });
     const listed = book({
       addresses: [
         { path: '/club', route: '/' },
         own('/club/n/one', 'notes/one'),
+        // The settings file also names one of them; the other rule counts.
+        own('/club/our-n', 'notes/one', 'pages'),
+        // Only the settings file names this one.
+        own('/club/about', 'pages/about', 'pages'),
         own('/club/n/two', 'notes/two'),
         own('/club/crew/bo', 'people/bo'),
       ],
@@ -456,11 +463,44 @@ describe('POST /api/documents/page-address', () => {
     expect(await answerOf(async () => ({ addresses: [] }))).toStrictEqual({});
   });
 
-  it('answers nothing while the node cannot be asked', async () => {
+  it('fails with 503 while the node cannot be asked, so that the editor asks again', async () => {
     const down = async () => {
       throw new PreviewUnavailableError('down');
     };
-    expect(await answerOf(down)).toStrictEqual({});
+    const response = await ask(
+      down,
+      JSON.stringify({ key: 'people/ana', value }),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toStrictEqual({
+      error: 'preview-unavailable',
+      message: 'down',
+    });
+  });
+
+  it('sends the node the source image a new draft names from the file it will have', async () => {
+    await mkdir(join(site, 'src/assets'), { recursive: true });
+    await writeFile(join(site, 'src/assets/ana.png'), pngWithHeader(4, 3));
+    const shownAt = vi.fn<ShownAt>(async () => ({ addresses: [] }));
+    const draft = { data: { photo: '../../assets/ana.png' }, body: '' };
+    const response = await ask(
+      shownAt,
+      JSON.stringify({ key: 'people/ana', value: draft }),
+    );
+    expect(response.status).toBe(200);
+    expect(shownAt).toHaveBeenCalledWith(
+      { 'people/ana': draft },
+      {
+        'src/assets/ana.png': {
+          url: expect.stringMatching(
+            /^http:\/\/cms\.localhost:4400\/media\/source\/[0-9a-f]+\?path=src%2Fassets%2Fana\.png$/,
+          ) as string,
+          width: 4,
+          height: 3,
+          format: 'png',
+        },
+      },
+    );
   });
 
   it.each(['{', '{"key":"","value":{}}', '{"key":"people/ana","value":1}'])(

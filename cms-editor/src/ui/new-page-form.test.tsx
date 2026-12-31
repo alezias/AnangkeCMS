@@ -43,21 +43,24 @@ function mount(props: Partial<NewPageFormProps> = {}) {
   );
   const root = document.createElement('div');
   document.body.append(root);
-  void act(() => {
-    render(
-      <NewPageForm
-        strings={en}
-        kinds={[walk]}
-        base="/club"
-        isTaken={() => false}
-        listCollection={listCollection}
-        onCreate={onCreate}
-        onCancel={onCancel}
-        {...props}
-      />,
-      root,
-    );
-  });
+  const rerender = (kinds: readonly PageKind[]): void => {
+    void act(() => {
+      render(
+        <NewPageForm
+          strings={en}
+          base="/club"
+          isTaken={() => false}
+          listCollection={listCollection}
+          onCreate={onCreate}
+          onCancel={onCancel}
+          {...props}
+          kinds={kinds}
+        />,
+        root,
+      );
+    });
+  };
+  rerender(props.kinds ?? [walk]);
   const find = <T extends Element>(selector: string): T => {
     const element = root.querySelector<T>(selector);
     if (element === null) throw new Error(`no ${selector}`);
@@ -90,6 +93,7 @@ function mount(props: Partial<NewPageFormProps> = {}) {
     void act(() => find<HTMLButtonElement>('.btn-text').click());
   };
   return {
+    rerender,
     root,
     find,
     write,
@@ -257,6 +261,20 @@ describe('NewPageForm for a kind with no permalink', () => {
     await act(async () => {});
     expect(form.onCreate).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'people/ana' }),
+    );
+  });
+});
+
+describe('NewPageForm when the kinds grow while it is open', () => {
+  it('keeps the kind it showed, and creates a page of it', async () => {
+    const form = mount({ kinds: [walk, event] });
+    form.write(form.titleBox, 'Coast');
+    form.rerender([person, walk, event]);
+    expect(form.root.querySelector('select')?.value).toBe('walks');
+    await form.submit();
+    await act(async () => {});
+    expect(form.onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'walks/coast' }),
     );
   });
 });

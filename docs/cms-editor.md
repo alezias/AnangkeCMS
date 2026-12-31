@@ -39,7 +39,7 @@ An address the site has no page for is answered by the preview node's 404 page, 
 
 The kinds offered are the collections **New document** offers that have a permalink, or entries with a page of their own as the preview node's address book knows them ([the address book](preview-render-server.md#the-address-book-srcbook)). With none to offer the row is not shown. The node builds its book while it has nothing else to do, so just after it starts such a kind can be missing for a while; a kind with no built page yet and no permalink is not offered.
 
-A kind with no permalink has no address line and no **Change** in the form: where a page will be is not known before it exists, and it is not guessed from the other entries. Once no required field is empty and the draft has rested, the editor asks where the site shows it, which the preview node answers from the site's own `getStaticPaths`; it asks again after each change until there is an answer.
+A kind with no permalink has no address line and no **Change** in the form: where a page will be is not known before it exists, and it is not guessed from the other entries. Once no required field is empty and the draft has rested, the editor asks where the site shows it, which the preview node answers from the site's own `getStaticPaths`; it asks one at a time, again after each change until there is an address, and again by itself after a request that failed.
 
 A document that goes takes its page from the pages the preview has shown: a new one discarded or deleted, a saved one deleted, or a new one whose save is undone. So the same page can be made again, and its address is no longer a link.
 

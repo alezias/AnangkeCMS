@@ -180,36 +180,62 @@ export function useNewPage({
     waiting && page.path === undefined && unfilled?.fields === ''
       ? page.key
       : undefined;
+  /** The request for an address that is under way: the site lists its pages for each, so there is only one at a time. */
+  const asking = useRef<Promise<unknown> | undefined>(undefined);
   useEffect(() => {
     if (unaddressed === undefined || requests === undefined) return;
     let live = true;
+    let busy = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = effect(() => {
-      const value = session.value.value;
+    const rest = (ms: number): void => {
       clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const answer = await requests.address(unaddressed, value);
-        // An answer for a draft that has changed since is dropped.
-        if (!live || session.value.peek() !== value) return;
-        const body = answer.ok ? answer.body : undefined;
-        const path = body?.path;
-        if (path !== undefined) {
-          setPage((now) =>
-            now?.key === unaddressed
-              ? { ...now, path: withBase(base, path) }
-              : now,
-          );
-          return;
-        }
-        const now = session.current.peek();
-        setUntold({
-          key: unaddressed,
-          fields:
-            now === undefined
-              ? ''
-              : namesOf({ ...now, value }, body?.errors ?? []),
-        });
-      }, ADDRESS_PAUSE_MS);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void ask();
+      }, ms);
+    };
+    const ask = async (): Promise<void> => {
+      // The one under way asks for the newest value when it answers.
+      if (busy) return;
+      busy = true;
+      await asking.current;
+      if (!live) return;
+      const value = session.value.peek();
+      const request = requests.address(unaddressed, value);
+      asking.current = request;
+      const answer = await request;
+      busy = false;
+      if (!live) return;
+      // An answer for a draft that has changed since is dropped. While it still changes, the pause asks.
+      if (session.value.peek() !== value) {
+        if (timer === undefined) void ask();
+        return;
+      }
+      // A request that failed says nothing of the draft: it is made again, with no line meanwhile.
+      if (!answer.ok) {
+        setUntold(undefined);
+        rest(ASK_AGAIN_MS);
+        return;
+      }
+      const { path, errors = [] } = answer.body;
+      if (path !== undefined) {
+        setPage((now) =>
+          now?.key === unaddressed
+            ? { ...now, path: withBase(base, path) }
+            : now,
+        );
+        return;
+      }
+      const now = session.current.peek();
+      setUntold({
+        key: unaddressed,
+        fields: now === undefined ? '' : namesOf({ ...now, value }, errors),
+      });
+    };
+    const stop = effect(() => {
+      // Read so that each change of the draft starts the pause again.
+      session.value.value;
+      rest(ADDRESS_PAUSE_MS);
     });
     return () => {
       live = false;

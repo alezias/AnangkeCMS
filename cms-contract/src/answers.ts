@@ -492,7 +492,7 @@ export const draftPageRequestSchema = z.object({
 });
 
 // `path`: without the site's base, as a permalink is. `errors`: the fields that keep the site from reading the draft.
-// Neither: it cannot be told.
+// Neither: no page shows it.
 export const draftPageAnswerSchema = z.object({
   path: z.string().optional(),
   errors: z.array(z.array(pathSegmentSchema)).optional(),
