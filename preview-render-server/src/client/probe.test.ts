@@ -347,13 +347,19 @@ describe('startProbe: the picker pointer', () => {
     document.adoptedStyleSheets = [];
   });
 
-  it('adds one crosshair sheet on edit-clicks, however often it is turned on', () => {
+  it('adds a crosshair sheet and a frame sheet on edit-clicks, however often it is turned on', () => {
     harness = setup();
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
-    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets).toHaveLength(2);
     expect(document.adoptedStyleSheets[0]?.cssRules[0]?.cssText).toContain(
       'cursor: crosshair',
+    );
+    const frames = document.adoptedStyleSheets[1]?.cssRules[0] as CSSStyleRule;
+    expect(frames.selectorText).toBe('iframe, object, embed');
+    expect(frames.style.getPropertyValue('pointer-events')).toBe('none');
+    expect(frames.style.getPropertyPriority('pointer-events')).toBe(
+      'important',
     );
   });
 
@@ -365,13 +371,13 @@ describe('startProbe: the picker pointer', () => {
     expect(rule).toContain('cursor: crosshair !important');
   });
 
-  it('removes its sheet on Browse and adds it again on the next Edit', () => {
+  it('removes its sheets on Browse and adds it again on the next Edit', () => {
     harness = setup();
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
     harness.probe.handle({ type: 'preview:edit-clicks', on: false });
     expect(document.adoptedStyleSheets).toHaveLength(0);
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
-    expect(document.adoptedStyleSheets).toHaveLength(1);
+    expect(document.adoptedStyleSheets).toHaveLength(2);
   });
 
   it('keeps a sheet the site adopted itself, on and off', () => {
@@ -379,7 +385,7 @@ describe('startProbe: the picker pointer', () => {
     const site = new harness.win.CSSStyleSheet();
     document.adoptedStyleSheets = [site];
     harness.probe.handle({ type: 'preview:edit-clicks', on: true });
-    expect(document.adoptedStyleSheets).toHaveLength(2);
+    expect(document.adoptedStyleSheets).toHaveLength(3);
     expect(document.adoptedStyleSheets[0]).toBe(site);
     harness.probe.handle({ type: 'preview:edit-clicks', on: false });
     expect(document.adoptedStyleSheets).toHaveLength(1);
@@ -9794,5 +9800,115 @@ describe('startProbe: pictures of data files', () => {
     expect(h.sent).toContainEqual(
       expect.objectContaining({ type: 'preview:shown', complete: false }),
     );
+  });
+});
+
+describe('startProbe: embedded frames', () => {
+  const PAGE =
+    '<p id="behind">Hidden words</p><iframe id="frame">No frames here</iframe>' +
+    '<object id="object"><b id="fallback">No plugin here</b></object><embed id="plugin">' +
+    '<button id="over">Larger</button>';
+  const at = (id: string) => document.getElementById(id) as HTMLElement;
+  /** Whether the frames were without the pointer at each question of what is on top. */
+  let asked: boolean[] = [];
+
+  afterEach(() => {
+    document.adoptedStyleSheets = [];
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  const framesGiveUp = (): boolean =>
+    document.adoptedStyleSheets[1]?.disabled !== true;
+
+  /** The page in Edit, with every frame in the box from 10,20 to 110,80, and `top` on top of a point. */
+  async function framed(top: () => Element | null): Promise<Harness> {
+    const h = setup();
+    document.body.innerHTML = PAGE;
+    for (const frame of document.querySelectorAll('iframe, object, embed'))
+      frame.getBoundingClientRect = () => new DOMRect(10, 20, 100, 60);
+    asked = [];
+    document.elementFromPoint = () => {
+      asked.push(framesGiveUp());
+      return top();
+    };
+    h.probe.handle({ type: 'preview:edit-clicks', on: true });
+    // The click module is loaded by then.
+    await Promise.resolve();
+    return h;
+  }
+
+  const click = (clientX: number, clientY: number, detail = 1): void => {
+    at('behind').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX, clientY, detail }),
+    );
+  };
+
+  it.each([
+    ['frame', 'IFRAME'],
+    ['object', 'OBJECT'],
+    ['plugin', 'EMBED'],
+    ['fallback', 'OBJECT'],
+  ])(
+    'aims a click at the frame on top, as a picture with no text: %s',
+    async (id, tag) => {
+      const h = await framed(() => at(id));
+      click(50, 50);
+      expect(h.sent).toEqual([
+        { type: 'preview:click', text: '', tag, x: 50, y: 50, target: 'image' },
+      ]);
+      expect(asked).toEqual([false]);
+      expect(framesGiveUp()).toBe(true);
+    },
+  );
+
+  it.each([
+    [10, 20],
+    [110, 80],
+  ])('asks on the edge of a frame box, at %i,%i', async (x, y) => {
+    const h = await framed(() => at('frame'));
+    click(x, y);
+    expect(h.sent).toEqual([expect.objectContaining({ tag: 'IFRAME' })]);
+  });
+
+  it.each([
+    [9, 50],
+    [111, 50],
+    [50, 19],
+    [50, 81],
+  ])('asks nothing outside every frame box, at %i,%i', async (x, y) => {
+    const h = await framed(() => at('frame'));
+    click(x, y);
+    expect(asked).toEqual([]);
+    expect(h.sent).toEqual([expect.objectContaining({ tag: 'P' })]);
+  });
+
+  it('asks nothing for a click made with the keyboard, which has no point', async () => {
+    const h = await framed(() => at('frame'));
+    click(50, 50, 0);
+    expect(asked).toEqual([]);
+    expect(h.sent).toEqual([expect.objectContaining({ tag: 'P' })]);
+  });
+
+  it.each([['over'], [undefined]])(
+    'keeps the clicked element where no frame is on top: %s',
+    async (id) => {
+      const h = await framed(() => (id ? at(id) : null));
+      click(50, 50);
+      expect(h.sent).toEqual([
+        expect.objectContaining({ tag: 'P', text: 'Hidden words' }),
+      ]);
+    },
+  );
+
+  it('reads no caret for a click in a frame', async () => {
+    const caret = vi.fn(() => null);
+    document.caretPositionFromPoint = caret;
+    await framed(() => at('frame'));
+    click(50, 50);
+    expect(caret).not.toHaveBeenCalled();
+    click(200, 50);
+    expect(caret).toHaveBeenCalledWith(200, 50);
+    delete (document as { caretPositionFromPoint?: unknown })
+      .caretPositionFromPoint;
   });
 });

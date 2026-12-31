@@ -121,7 +121,8 @@ function aimInLink(
   x: number,
   y: number,
 ): Element {
-  const picture = target.closest('img, picture, svg, video') !== null;
+  const picture =
+    target.closest('img, picture, svg, video, iframe, object, embed') !== null;
   const boxes = link.getClientRects();
   // Past the link's own box, where nothing of the link is shown.
   const past =
@@ -144,6 +145,8 @@ function aimInLink(
 /** Whether the element's text is all the text of the link or button it is in, so that the words are the site's own: a
  *  card's link has more text than any one of its parts. */
 function isWholeControl(element: Element): boolean {
+  // What a frame holds in the page is not shown.
+  if (element.closest('iframe, object, embed')) return false;
   const words = fold(element.textContent);
   return (
     words !== '' &&

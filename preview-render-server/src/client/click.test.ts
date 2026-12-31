@@ -456,6 +456,28 @@ describe('the mark at a click', () => {
   });
 
   it.each([
+    ['<object id="w">No plugin here</object>'],
+    ['<object><b id="w">No plugin here</b></object>'],
+    ['<iframe id="w">No frames here</iframe>'],
+    ['<embed id="w">'],
+  ])(
+    'keeps a click on a frame in a link at the frame, with no words of its own: %s',
+    (frame) => {
+      document.body.innerHTML = `<a href="/x">${frame}</a><p id="under">Below</p>`;
+      const link = document.querySelector('a') as HTMLElement;
+      link.getClientRects = () =>
+        [new DOMRect(0, 0, 100, 100)] as unknown as DOMRectList;
+      document.elementsFromPoint = () => [at('w'), link, at('under')];
+      expect(aimClick(at('w'), 5, 5)).toEqual({
+        element: at('w'),
+        href: '/x',
+        onText: expect.any(Boolean),
+      });
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    },
+  );
+
+  it.each([
     [
       'a link whose text is all its text',
       '<a id="a" href="/x"><span id="w">Read more</span></a>',
