@@ -323,6 +323,29 @@ describe('the wait for a site that needs time', () => {
     expect(heard).toEqual([title, { path: '' }]);
   });
 
+  it.each<[string, (at: ReturnType<typeof revealing>) => void]>([
+    ['marked again and asked for', ({ reveal }) => reveal.mark(TITLE)],
+    ['asked for', () => undefined],
+  ])(
+    'says and waits for a field again that is %s right after its mark went during a wait',
+    async (_how, back) => {
+      const at = revealing();
+      const ends = waits();
+      const go = vi.fn();
+      at.reveal.mark(TITLE);
+      at.reveal.mark(undefined);
+      back(at);
+      at.reveal.ask(TITLE, go);
+      ends[0]?.done();
+      await pass();
+      expect(go).not.toHaveBeenCalled();
+      ends[1]?.done();
+      await pass(MOMENT_MS);
+      expect(go).toHaveBeenCalledOnce();
+      expect(at.heard).toEqual([title, title]);
+    },
+  );
+
   it('keeps only the newest of two requests', async () => {
     const { reveal } = revealing();
     const ends = waits();

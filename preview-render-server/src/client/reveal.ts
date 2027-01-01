@@ -154,7 +154,9 @@ export function createRevealer({
       const key = keyOf(field);
       if (key === said) return;
       if (!field) {
-        // What waited for the field is over at once: the person went on.
+        // What waited for the field is over at once: the person went on. The same field, marked or asked for again, is
+        // then said again and waited for.
+        if (waiting) said = 'dropped';
         drop();
         // The next field can be on its way, and no empty event goes between the two.
         emptyTimer = win.setTimeout(
