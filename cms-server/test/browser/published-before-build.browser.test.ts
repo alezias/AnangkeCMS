@@ -57,7 +57,10 @@ async function save(page: Page): Promise<void> {
       response.url().endsWith('/api/changes') &&
       response.request().method() === 'PUT',
   );
-  await page.getByRole('button', { name: /^Save( \(\d+\))?$/ }).click();
+  await page
+    .locator('.save-bar')
+    .getByRole('button', { name: /^Save( \(\d+\))?$/ })
+    .click();
   expect((await saved).status()).toBe(200);
   await browserExpect(drawer(page, 'saved')).toContainText('1');
 }
@@ -90,6 +93,7 @@ describe('a new page that is published, before a build holds it', () => {
           await create.locator('input[type="text"]').fill('Spring Notes');
           await create.getByRole('button', { name: 'Create' }).click();
           await form(page).waitFor();
+          await page.getByRole('button', { name: 'Add body text' }).click();
           await page.locator('#body-field').fill('Text of the notes.');
           await save(page);
           await publish(page);
