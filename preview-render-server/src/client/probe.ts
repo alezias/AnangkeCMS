@@ -74,6 +74,7 @@ import {
 import { fieldOfMark } from './page-marks.ts';
 import type { Field } from './page-nodes.ts';
 import { isProbePictures } from './page-pictures.ts';
+import { createRevealer, markPath } from './reveal.ts';
 import { blockSignature, structuralChange, valuePairs } from './structure.ts';
 
 /** How long the bridge waits on idle before a probe. Short: in the editor's frame the browser reports no idle time after
@@ -934,6 +935,7 @@ export function startProbe(deps: {
     };
     // A click overtakes a scroll request. Now, so one that comes after this click still stands.
     release('scroll', true);
+    reveal.drop();
     if (clicks) {
       answer();
       return;
@@ -973,6 +975,7 @@ export function startProbe(deps: {
       editClicks = true;
       setPickerPointer(true);
       void loadClick();
+      if (marked) reveal.mark(marked);
       // Edit is on from the start of every page, before its first render, and that render schedules the page's probe:
       // a probe here too would render the page twice on the server.
       if (currentKey !== undefined) schedule();
@@ -983,6 +986,7 @@ export function startProbe(deps: {
       clickEpoch += 1;
       release('click', true);
       setPickerPointer(false);
+      reveal.end();
     }
   };
 
@@ -1214,6 +1218,33 @@ export function startProbe(deps: {
       ? drawn
       : next;
   };
+
+  /** Tells the site's own scripts which field is being edited. */
+  const reveal = createRevealer({
+    win,
+    detailOf: ({ document, path }) => {
+      const place =
+        (marked?.document === document &&
+          samePath(marked.path, path) &&
+          placeOfMarked()) ||
+        placeOf(document, path);
+      const shows = isExact(place) && place.element !== doc.body;
+      return {
+        document,
+        path: markPath({ document, path }, tokens),
+        ...(shows && place.element && { element: place.element }),
+      };
+    },
+    ready: () => {
+      map = undefined;
+      if (marked) mark('positions');
+    },
+  });
+  // A patch can have closed what a script of the site opened. This comes after the site's own listeners, which were there
+  // before this module.
+  doc.addEventListener('cms:updated', () => {
+    if (editClicks && marked) reveal.again(marked, placeOfMarked()?.element);
+  });
 
   /** Brings a field into view and answers how it was found. With `wait`, a request that the next probe may answer better is
    *  held for it. */
@@ -1610,7 +1641,7 @@ export function startProbe(deps: {
         return;
       }
       if (isScrollToMessage(data)) {
-        // One request waits at a time, and each gets its answer: the editor waits for every one.
+        // One request waits for a probe at a time, and each gets its answer: the editor waits for every one.
         release('scroll', true);
         // Whether any block of a body is in view is the click module's to say, so the request waits for it. After a load
         // that fails it is answered without.
@@ -1624,7 +1655,9 @@ export function startProbe(deps: {
           void loadClick().then(() => {
             if (held.get('scroll') === own) release('scroll');
           });
-        } else scrollTo(data, true);
+        } else if (editClicks && !data.ifAway)
+          reveal.ask(data, () => scrollTo(data, true));
+        else scrollTo(data, true);
         return;
       }
       if (isHighlightMessage(data)) {
@@ -1673,6 +1706,8 @@ export function startProbe(deps: {
                       : undefined,
               }
             : undefined;
+        // Before the box is put, so that it goes round what the site has opened.
+        if (editClicks) reveal.mark(marked, waiting);
         // Clearing a mark that was never drawn loads nothing.
         if (marked !== undefined) {
           void loadOutline().then(() => mark(again ? undefined : 'field'));
@@ -1717,6 +1752,7 @@ export function startProbe(deps: {
     reset() {
       added = [];
       move = undefined;
+      reveal.reset();
       outline?.end();
       marked = undefined;
       pendingClick = undefined;

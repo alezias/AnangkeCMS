@@ -9967,3 +9967,145 @@ describe('startProbe: embedded frames', () => {
       .caretPositionFromPoint;
   });
 });
+
+describe('startProbe: the cms:reveal event', () => {
+  interface Said {
+    document?: string;
+    path: string;
+    element?: Element;
+  }
+
+  let stops: (() => void)[] = [];
+  afterEach(() => {
+    for (const stop of stops) stop();
+    stops = [];
+  });
+
+  /** A probe of a page with the title, its positions answered, and what a listener of the site hears. With `wait` the
+   *  listener asks for that promise. */
+  async function revealing(wait?: () => Promise<unknown>) {
+    const said: Said[] = [];
+    const listener = (event: Event) => {
+      const { waitUntil, ...detail } = (
+        event as CustomEvent<Said & { waitUntil: (p: unknown) => void }>
+      ).detail;
+      said.push(detail);
+      if (wait) waitUntil(wait());
+    };
+    document.addEventListener('cms:reveal', listener);
+    stops.push(() => document.removeEventListener('cms:reveal', listener));
+    const h = setup();
+    harness = h;
+    document.body.innerHTML = '<h1>Hello</h1>';
+    h.fetch.mockResolvedValue(probeAnswer());
+    h.probe.rendered('/blog/a', ['blog/a'], {
+      documents: { 'blog/a': {} },
+      media: {},
+    });
+    h.idle();
+    await vi.waitFor(() =>
+      expect(h.sent.some((m) => m.type === 'preview:shown')).toBe(true),
+    );
+    const results = () =>
+      h.sent.filter((m) => m.type === 'preview:scroll-result');
+    const edit = (on: boolean) =>
+      h.probe.handle({ type: 'preview:edit-clicks', on });
+    const mark = (path: string[] = ['title']) =>
+      h.probe.handle({
+        type: 'preview:highlight',
+        kind: 'editing',
+        document: 'blog/a',
+        path,
+      });
+    const ask = (requestId: number, ifAway?: true) =>
+      h.probe.handle({
+        type: 'preview:scroll-to',
+        requestId,
+        document: 'blog/a',
+        path: ['title'],
+        ...(ifAway && { ifAway }),
+      });
+    return { h, said, results, edit, mark, ask };
+  }
+
+  const title = () => ({
+    document: 'blog/a',
+    path: 'title',
+    element: document.querySelector('h1'),
+  });
+
+  it('says the marked field with the element that shows it, and a field with no element without one', async () => {
+    const { said, edit, mark } = await revealing();
+    edit(true);
+    mark();
+    mark(['empty', 'title']);
+    expect(said).toEqual([
+      title(),
+      { document: 'blog/a', path: 'empty.title' },
+    ]);
+  });
+
+  it('says nothing in Browse, then the marked field in Edit, and no field as Browse comes back', async () => {
+    const { said, results, edit, mark, ask } = await revealing();
+    mark();
+    ask(1);
+    expect(said).toEqual([]);
+    expect(results()).toHaveLength(1);
+    edit(true);
+    edit(false);
+    expect(said).toEqual([title(), { path: '' }]);
+  });
+
+  it('holds the answer for the site, and answers a request that only comes back to the field at once', async () => {
+    let done: () => void = () => undefined;
+    const { said, results, edit, ask } = await revealing(
+      () =>
+        new Promise<void>((resolve) => {
+          done = resolve;
+        }),
+    );
+    edit(true);
+    ask(1, true);
+    expect(said).toEqual([]);
+    expect(results()).toHaveLength(1);
+    ask(2);
+    expect(said).toEqual([title()]);
+    expect(results()).toHaveLength(1);
+    done();
+    await vi.waitFor(() =>
+      expect(results()[1]).toMatchObject({ requestId: 2 }),
+    );
+  });
+
+  it('drops the wait at a click in the page', async () => {
+    let done: () => void = () => undefined;
+    const { results, edit, ask } = await revealing(
+      () =>
+        new Promise<void>((resolve) => {
+          done = resolve;
+        }),
+    );
+    edit(true);
+    ask(1);
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    done();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(results()).toEqual([]);
+  });
+
+  it('says the marked field again after a patch, only in Edit and only with a field marked', async () => {
+    const { h, said, edit, mark } = await revealing();
+    const patched = () => document.dispatchEvent(new Event('cms:updated'));
+    patched();
+    mark();
+    patched();
+    edit(true);
+    expect(said).toEqual([title()]);
+    patched();
+    expect(said).toEqual([title(), title()]);
+    // Another page: nothing is marked there, and nothing is said of it.
+    h.probe.reset();
+    patched();
+    expect(said).toEqual([title(), title()]);
+  });
+});
