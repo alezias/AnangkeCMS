@@ -237,7 +237,8 @@ export async function recordsBundleLacks(
   // Two changed files can name one key (the same frontmatter slug): the first one has it.
   const add = (records: readonly DocumentEntry[]): void => {
     for (const record of records)
-      if (!found.has(record.key)) found.set(record.key, record);
+      if (!found.has(record.key))
+        found.set(record.key, asABuildMarks(record, bundle.collections));
   };
   add(createdRecords);
   const base = bundle.identity.siteCommit;
@@ -263,6 +264,21 @@ export async function recordsBundleLacks(
     if (unit !== undefined) add(await addedRecords(unit, env));
   }
   return [...found.values()];
+}
+
+/**
+ * A build marks the documents of a read-only collection. A record for a document it does not hold yet says the same, so
+ * that a save of it is refused until then too.
+ */
+function asABuildMarks(
+  record: DocumentEntry,
+  collections: ReadonlyMap<string, CollectionSchemaJson>,
+): DocumentEntry {
+  const collection = collectionOf(record.key);
+  return collection !== undefined &&
+    collections.get(collection)?.readOnly === true
+    ? { ...record, editable: false }
+    : record;
 }
 
 /** The records of the documents of a file that the bundle lacks. Git is asked only for a shared file with such an entry. */

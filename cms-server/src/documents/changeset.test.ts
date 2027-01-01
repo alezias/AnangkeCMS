@@ -1227,14 +1227,22 @@ describe('recordsBundleLacks', () => {
     old = {},
     created = [],
     siteCommit = 'built',
+    readOnly,
   }: {
     files?: Record<string, string>;
     since?: ChangedPath[] | Error;
     old?: Record<string, string>;
     created?: DocumentEntry[];
     siteCommit?: string | null;
+    readOnly?: string;
   }) {
-    const { documents, collections } = bundleOf();
+    const { documents, collections: built } = bundleOf();
+    const collections = new Map(
+      [...built].map(([name, schema]) => [
+        name,
+        name === readOnly ? { ...schema, readOnly: true } : schema,
+      ]),
+    );
     const changedPaths = vi.fn(async () => {
       if (since instanceof Error) throw since;
       return since;
@@ -1272,6 +1280,15 @@ describe('recordsBundleLacks', () => {
     expect(showAtBytes).not.toHaveBeenCalled();
   });
 
+  it('marks a record of a read-only collection as read-only', async () => {
+    const marked = await recordsOf({
+      files: { [NEW]: POST_A },
+      since: [{ path: NEW, status: 'created' }],
+      readOnly: 'blog',
+    });
+    expect(marked.records).toStrictEqual([{ ...NEW_RECORD, editable: false }]);
+  });
+
   it('keeps the first record of a key', async () => {
     const saved = { ...NEW_RECORD, revision: 'saved' };
     const { records } = await recordsOf({
@@ -1285,7 +1302,7 @@ describe('recordsBundleLacks', () => {
   it('gives the new entry of a shared file, and not one that the bundle left out of the same file', async () => {
     const old = '[{"id":"ana"},{"id":"kofi"},{"id":"left-out"}]';
     const { records } = await recordsOf({
-      files: { [PEOPLE]: old.replace(']', ',{"id":"new","name":"New"}]') },
+      files: { [PEOPLE]: `${old.slice(0, -1)},{"id":"new","name":"New"}]` },
       since: [{ path: PEOPLE, status: 'modified' }],
       old: { [PEOPLE]: old },
     });

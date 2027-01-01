@@ -205,6 +205,12 @@ async function rigOf(seed: Record<string, string> = {}) {
         'error',
       );
     },
+    /** Lists `collection` as read-only, from the next build on. */
+    async readOnly(collection: string): Promise<void> {
+      const schema = await fixture('schema.json');
+      schema[collection].readOnly = true;
+      await writeFile(join(bundleDir, 'schema.json'), JSON.stringify(schema));
+    },
     /** A new bundle that holds the fixture's documents and `added`. Git does not have its commit. */
     rebuild,
     /** The same, built from the commit that cms/work has now. */
@@ -426,6 +432,22 @@ describe('a published document that no build holds yet', () => {
       revision: revisionOf(UPSTREAM.text),
     });
     expect(Object.keys(await rig.overlay())).toEqual([UPSTREAM.key]);
+    expect(await rig.changes()).toEqual([]);
+  });
+
+  it('keeps a page that upstream added to a read-only collection read-only', async () => {
+    const rig = await rigOf();
+    await rig.readOnly('blog');
+    await rig.buildHere();
+    await rig.sync(UPSTREAM.file, UPSTREAM.text);
+    const revision = revisionOf(UPSTREAM.text);
+    expect(await rig.row(UPSTREAM.key)).toMatchObject({ editable: false });
+    expect(await rig.document(UPSTREAM.key)).toMatchObject({
+      body: { editable: false },
+    });
+    expect(
+      await rig.change(UPSTREAM.key, revision, { deleted: true }),
+    ).toMatchObject({ error: 'read-only' });
     expect(await rig.changes()).toEqual([]);
   });
 
