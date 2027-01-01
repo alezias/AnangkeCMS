@@ -27,7 +27,12 @@ export function markPath(
   const frontmatter =
     path[0] === 'data' &&
     (mine.length
-      ? mine.some((token) => token.frontmatter || String(token.path) === 'body')
+      ? // A data document can have a string field named body of its own.
+        mine.some(
+          (token) =>
+            token.frontmatter ||
+            (token.kind === 'markdown' && String(token.path) === 'body'),
+        )
       : path.length > 1);
   return path
     .slice(frontmatter ? 1 : 0)
@@ -149,6 +154,8 @@ export function createRevealer({
       const key = keyOf(field);
       if (key === said) return;
       if (!field) {
+        // What waited for the field is over at once: the person went on.
+        drop();
         // The next field can be on its way, and no empty event goes between the two.
         emptyTimer = win.setTimeout(
           () => {

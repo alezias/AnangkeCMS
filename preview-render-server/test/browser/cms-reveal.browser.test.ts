@@ -33,9 +33,16 @@ afterEach(() => {
 
 const content = () => sampleContent<Blocks>('fixtures-sections/blocks.json');
 
-/** The site's part: a panel that is the list of blocks, slid out of the window while it is closed. With `wait` the script
- *  takes that many ms and says so; with 'never' it never answers; with 'throws' it fails. */
-const script = (wait: number | 'never' | 'throws' | 'none') => `(() => {
+/** What the site's script does after it has opened its panel: takes 400 ms and says so, never answers, or fails. */
+const ENDINGS = {
+  none: '',
+  slow: 'waitUntil(new Promise((resolve) => setTimeout(resolve, 400)));',
+  never: 'waitUntil(new Promise(() => {}));',
+  throws: "throw new Error('the site script failed');",
+} as const;
+
+/** The site's part: a panel that is the list of blocks, slid out of the window while it is closed. */
+const script = (ending: keyof typeof ENDINGS) => `(() => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync('#blocks { transform: translateX(150vw); transition: transform 0.3s } #blocks.open { transform: none }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
@@ -48,9 +55,7 @@ const script = (wait: number | 'never' | 'throws' | 'none') => `(() => {
     window.said.push({ document: key, path, shows: element ? element.textContent.trim() : null, at: performance.now() });
     const panel = document.getElementById('blocks');
     panel.classList.toggle('open', path.startsWith('sections[1]'));
-    if (${JSON.stringify(wait)} === 'throws') throw new Error('the site script failed');
-    if (${JSON.stringify(wait)} === 'never') waitUntil(new Promise(() => {}));
-    else if (typeof ${JSON.stringify(wait)} === 'number') waitUntil(new Promise((resolve) => setTimeout(resolve, ${JSON.stringify(wait)})));
+    ${ENDINGS[ending]}
   });
 })()`;
 
@@ -63,7 +68,7 @@ const panel = (page: Preview) =>
   );
 
 /** The page with its script, in Edit, once its fields have positions. */
-async function open(wait: Parameters<typeof script>[0]): Promise<Preview> {
+async function open(ending: keyof typeof ENDINGS): Promise<Preview> {
   const page = await openPreview(PATH);
   preview = page;
   page.editClicks(true);
@@ -73,7 +78,7 @@ async function open(wait: Parameters<typeof script>[0]): Promise<Preview> {
       (message) => message.type === 'preview:shown' && KEY in message.documents,
     ),
   );
-  await page.eval(script(wait));
+  await page.eval(script(ending));
   return page;
 }
 
@@ -85,7 +90,7 @@ const timed = async (ask: () => Promise<ScrollResultMessage>) => {
 
 describe('cms:reveal with a panel that slides', () => {
   it('says the field as a mark writes it, with its element, and answers once the panel is open', async () => {
-    const page = await open(400);
+    const page = await open('slow');
     const { sections } = await content();
 
     const answer = await timed(() => page.scrollTo(KEY, FIELD));

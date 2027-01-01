@@ -86,6 +86,7 @@ describe('the path of a field as a data-cms mark writes it', () => {
       frontmatter: true,
     },
     c: { document: 'post/two', path: ['body'], kind: 'markdown' },
+    d: { document: 'data/page', path: ['body'], kind: 'string' },
   };
 
   it.each<[string, RevealField['path'], string]>([
@@ -95,6 +96,7 @@ describe('the path of a field as a data-cms mark writes it', () => {
     ['data/site', [], ''],
     // A key named data of a data document is a key like any other.
     ['data/site', ['data', 'title'], 'data.title'],
+    ['data/page', ['data', 'title'], 'data.title'],
     ['post/one', ['data', 'title'], 'title'],
     ['post/one', ['data'], ''],
     ['post/one', ['body'], 'body'],
@@ -305,6 +307,21 @@ describe('the wait for a site that needs time', () => {
       expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
     },
   );
+
+  it('runs nothing for a promise done right after the mark went, before no field is said', async () => {
+    const { reveal, heard, ready } = revealing();
+    const ends = waits();
+    const go = vi.fn();
+    reveal.ask(TITLE, go);
+    reveal.mark(undefined);
+    ends[0]?.done();
+    await pass(MOMENT_MS - 1);
+    expect(go).not.toHaveBeenCalled();
+    expect(ready).not.toHaveBeenCalled();
+    expect(heard).toEqual([title]);
+    await pass(1);
+    expect(heard).toEqual([title, { path: '' }]);
+  });
 
   it('keeps only the newest of two requests', async () => {
     const { reveal } = revealing();
