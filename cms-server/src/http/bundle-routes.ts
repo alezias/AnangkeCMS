@@ -26,7 +26,11 @@ import {
 } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
-import { type ChangesetRepo, changesetOf } from '../documents/changeset.ts';
+import {
+  type ChangesetRepo,
+  changesetOf,
+  recordsBundleLacks,
+} from '../documents/changeset.ts';
 import { collectionOf, dataCollectionOf } from '../documents/paths.ts';
 import type { FileReads } from '../documents/read.ts';
 import { errorOf, revisionOfDocument } from '../documents/revision.ts';
@@ -36,7 +40,7 @@ import type { StatusSource } from '../preview/status.ts';
 import { collectionsWithSettings, singularOf } from '../site/settings.ts';
 import { errorJson } from './errors.ts';
 
-/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that a save created, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
+/** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that the bundle lacks, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
 export function registerBundleRoutes(
   app: Hono,
   store: BundleStore,
@@ -243,8 +247,8 @@ async function documentsAnswer(
 }
 
 /**
- * The documents a collection list is read from: the bundle's that are still there (standingDocuments), then the ones the
- * saves created (the changeset's createdRecords, one per key), less the ones the changeset deletes. Without a repo there is
+ * The documents a collection list is read from: the bundle's that are still there (standingDocuments), then the ones
+ * it lacks (recordsBundleLacks), less the ones the changeset deletes. Without a repo there is
  * no changeset, so the bundle's documents alone. Exported for the other routes that read the same documents.
  */
 export async function listedDocumentsOf(
@@ -253,33 +257,21 @@ export async function listedDocumentsOf(
   repo: ChangesetRepo | undefined,
 ): Promise<DocumentEntry[]> {
   if (repo === undefined) return [...bundle.documents.values()];
-  const [{ documents, createdRecords }, standing] = await Promise.all([
-    changesetOf({ bundle, repo, siteFolder: workingCopy }),
+  const working = { bundle, repo, siteFolder: workingCopy };
+  const [changeset, standing] = await Promise.all([
+    changesetOf(working),
     standingDocuments(bundle.documents.values(), {
       repo,
       siteFolder: workingCopy,
     }),
   ]);
+  const added = await recordsBundleLacks(working, changeset);
   const deleted = new Set(
-    documents
+    changeset.documents
       .filter((document) => document.status === 'deleted')
       .map((document) => document.key),
   );
-  return [...standing, ...firstPerKey(createdRecords)].filter(
-    (doc) => !deleted.has(doc.key),
-  );
-}
-
-/**
- * The first record of each key, in the order the changed files come. Two changed files can name one key (the same
- * frontmatter slug), and the key route answers with the first record, so the list shows that one record too.
- */
-function firstPerKey(records: readonly DocumentEntry[]): DocumentEntry[] {
-  const first = new Map<string, DocumentEntry>();
-  for (const record of records) {
-    if (!first.has(record.key)) first.set(record.key, record);
-  }
-  return [...first.values()];
+  return [...standing, ...added].filter((doc) => !deleted.has(doc.key));
 }
 
 /** The collection a document is listed under: its schema collection, or the folder of a `data:` document. */
@@ -446,7 +438,7 @@ async function placeholdersOf(
   );
 }
 
-/** The entry of a key: the bundle's unless it was removed, or else the one an earlier save created (the changeset's createdRecords). Undefined when neither has it. */
+/** The entry of a key: the bundle's unless it was removed, or else the one of a document the bundle lacks (recordsBundleLacks). Undefined when neither has it. */
 async function documentOf(
   bundle: Bundle,
   key: string,
@@ -462,12 +454,9 @@ async function documentOf(
     });
     return standing;
   }
-  const { createdRecords } = await changesetOf({
-    bundle,
-    repo,
-    siteFolder: workingCopy,
-  });
-  return createdRecords.find((record) => record.key === key);
+  const working = { bundle, repo, siteFolder: workingCopy };
+  const added = await recordsBundleLacks(working, await changesetOf(working));
+  return added.find((record) => record.key === key);
 }
 
 /** One list item. The revision and error come from the working copy. The title is the display name and is always set: a document with no value (unreadable, or read-only) is named by its id. A `data:` document has no schema, so its file name, made readable, is its title. `hidden` is set when the collection's switch takes the document off the site, read from its value; a document with no value has no flag. */

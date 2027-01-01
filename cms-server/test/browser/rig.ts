@@ -1,6 +1,7 @@
 // The browser rig: the CMS on cms.localhost and its gated preview node on preview.localhost, started
 // from the built sample-site bundle (no build). Shared by the browser specs. Two host names, so the preview cookie is the
 // preview's own.
+import { cp, readFile, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { expect, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { type Running, realDeps, run } from '../../src/run.ts';
 import { instrumentLaunchWithFont } from '../helpers/browser-test-font.ts';
 import { failureRecorderFromEnv } from '../helpers/failure-diagnostics.ts';
 import {
+  git,
   makeTestRoot,
   removeTestRoot,
   type SeedSource,
@@ -36,6 +38,20 @@ function freePort(): Promise<number> {
   });
 }
 
+/** A copy of `bundle` in `target` that names the commit of `remote` as the one it was built from. */
+async function bundleBuiltFrom(
+  bundle: string,
+  target: string,
+  remote: string,
+): Promise<string> {
+  await cp(bundle, target, { recursive: true });
+  const file = path.join(target, 'manifest', 'bundle.json');
+  const identity = JSON.parse(await readFile(file, 'utf8'));
+  const siteCommit = (await git(remote, ['rev-parse', 'main'])).trim();
+  await writeFile(file, JSON.stringify({ ...identity, siteCommit }));
+  return target;
+}
+
 export interface Rig {
   readonly running: Running;
   readonly cmsOrigin: string;
@@ -52,6 +68,8 @@ export async function withRig(
   check: (rig: Rig) => Promise<void>,
   options: {
     readonly labels?: Readonly<Record<string, string>>;
+    /** The bundle says it was built from the first commit of the test's remote, as one that the CMS built does. */
+    readonly builtFromRemote?: boolean;
     /** Changes the copied site before the repo starts, so a spec has content the sample site does not. */
     readonly edit?: ((siteFolder: string) => Promise<void>) | undefined;
     /** Another site than sample-site: its folder, its preview config from the preview node's folder, and its permalinks. */
@@ -76,6 +94,10 @@ export async function withRig(
     edit: options.edit,
     source: site?.source ?? 'sample-site',
   });
+  const served =
+    bundle !== undefined && options.builtFromRemote === true
+      ? await bundleBuiltFrom(bundle, path.join(root, 'bundle'), remote)
+      : bundle;
   const config: CmsConfig = parseConfig({
     site: 'sample-site',
     remote,
@@ -101,7 +123,7 @@ export async function withRig(
   let failed = true;
   try {
     running = await run(
-      [...(bundle === undefined ? [] : ['--bundle', bundle]), configPath],
+      [...(served === undefined ? [] : ['--bundle', served]), configPath],
       {},
       {
         ...realDeps,
