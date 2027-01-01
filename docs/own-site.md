@@ -504,6 +504,7 @@ A listener that throws, and a promise that fails, go to the browser's console an
 - **An SVG drawn into the page as code** (`<Logo />`) has no address, so a click on it finds its block and not the field. One shown by `<img>` or `<Image>` opens its field. An SVG cannot be uploaded.
 - **A client directive of the site's own** (such as `client:interaction`, added by an integration) is not supported: a page that uses one fails to render in the preview.
 - **Component scripts do not run again on a swapped preview.** A component that hydrates keeps what it did on load. **Reload preview** forces a full reload. A script of your own can run again after an edit: see [`cms:updated`](#scripts-that-run-again-after-an-edit-cmsupdated).
+- **A page that picks its texts by `Astro.currentLocale`** can show the wrong language in the preview while it has unsaved changes. Read the language from `Astro.url` or from the page's own data instead. See [the page's language and route](preview-render-server.md#one-preview-render-inside-the-server).
 - **MDX bodies show the saved body in the preview** until publish; code fences in a language the site does not use render as plain text.
 - **Chrome, Edge and Brave show the preview.** Safari does not. Firefox works in a manual check on Windows (version 162), but the automated tests do not cover it.
 - **One user, no login.** The server listens on `127.0.0.1`; run it on a machine you trust.
