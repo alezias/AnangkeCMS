@@ -1,0 +1,353 @@
+// The accounts of one site and who is signed in: `.cms/<site>/auth.db`, a SQLite file on the server. It holds no
+// session id and no link token, only their SHA-256, so a copy of the file opens no session.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { chmod, mkdir, open } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+
+const FILE_NAME = 'auth.db';
+// The owner only. Windows ignores the mode, so only POSIX systems enforce it. SQLite gives its journal the same.
+const FILE_MODE = 0o600;
+// A command run beside the server opens the file too: a write waits this long for the other one.
+const BUSY_MS = 5_000;
+const TOKEN_BYTES = 32;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const IDLE_MS = 8 * HOUR_MS;
+const ABSOLUTE_MS = 14 * 24 * HOUR_MS;
+// The time of last use is written at most this often, so that not every request writes the file.
+const USE_WRITE_MS = 5 * MINUTE_MS;
+const SETUP_LINK_MS = 24 * HOUR_MS;
+const EMERGENCY_LINK_MS = 15 * MINUTE_MS;
+
+/**
+ * One SQL script per schema version, in order. A released one never changes: a new version is a new entry.
+ * `user_version` counts the ones the file has had.
+ */
+const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'editor'))
+  ) STRICT;
+  CREATE TABLE identities (
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (issuer, subject)
+  ) STRICT;
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE sign_in_links (
+    token_hash TEXT PRIMARY KEY,
+    purpose TEXT NOT NULL UNIQUE CHECK (purpose IN ('setup', 'emergency')),
+    user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    CHECK ((purpose = 'emergency') = (user_id IS NOT NULL))
+  ) STRICT;
+  `,
+];
+
+const UserSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  role: z.enum(['owner', 'editor']),
+});
+const SessionSchema = UserSchema.extend({ used_at: z.number() });
+const VersionSchema = z.object({ user_version: z.number() });
+
+export type User = Readonly<z.infer<typeof UserSchema>>;
+
+interface NewUser {
+  readonly email: string;
+  readonly name: string;
+  readonly role: User['role'];
+}
+
+/** How someone signed in. It is kept for the log: nothing is decided by it. */
+type SignInMethod = 'link' | 'oidc';
+
+/** `owner` is a role, which several users may have. The last one cannot be removed. */
+type Removal = 'removed' | 'no-such-user' | 'last-owner';
+
+export interface AuthStore {
+  /** The email is kept in lower case. Throws when another user has it. */
+  createUser(user: NewUser): User;
+  userByEmail(email: string): User | undefined;
+  /** Removes the user with their identities, sessions and links. The last owner stays. */
+  removeUser(userId: string): Removal;
+  /** Throws when the identity is already linked, or when there is no such user. */
+  linkIdentity(issuer: string, subject: string, userId: string): void;
+  userByIdentity(issuer: string, subject: string): User | undefined;
+  /** A new session of the user, as the id that the cookie carries. It is not kept. */
+  createSession(userId: string, method: SignInMethod): string;
+  /**
+   * The user of a session, or undefined when it has ended, by 8 hours without use or 14 days after it began. The
+   * call counts as use unless `use` is false, as for a request that a page repeats by itself.
+   */
+  sessionUser(
+    sessionId: string,
+    options?: { readonly use?: boolean },
+  ): User | undefined;
+  endSession(sessionId: string): void;
+  endSessionsOf(userId: string): void;
+  /**
+   * A new token for the link that sets a site up, good once and for 24 hours. The earlier setup link stops working.
+   */
+  createSetupLink(): string;
+  /** Uses up the setup link of the token. False when the token opens no setup. */
+  useSetupLink(token: string): boolean;
+  /**
+   * A new token for a link that signs this owner in when the usual way does not work, good once and for 15 minutes.
+   * The earlier emergency link stops working, whoever it named. Undefined, and nothing changes, for a user who is
+   * not an owner.
+   */
+  createEmergencyLink(userId: string): string | undefined;
+  /** Uses up the link of the token and returns its owner. Undefined when it opens nothing for an owner. */
+  useEmergencyLink(token: string): User | undefined;
+  close(): void;
+}
+
+export interface AuthStoreOptions {
+  /** The time in milliseconds. */
+  readonly now?: () => number;
+  /** How long a statement waits for another connection that holds the file. */
+  readonly busyMs?: number;
+  readonly migrations?: readonly string[];
+}
+
+/**
+ * Opens `auth.db` in `folder`, which it makes when they are missing, and brings it to the current schema. Rejects
+ * when a newer version of the CMS has written the file. Open it once in a process.
+ */
+export async function openAuthStore(
+  folder: string,
+  {
+    now = Date.now,
+    busyMs = BUSY_MS,
+    migrations = MIGRATIONS,
+  }: AuthStoreOptions = {},
+): Promise<AuthStore> {
+  await mkdir(folder, { recursive: true });
+  const file = join(folder, FILE_NAME);
+  // SQLite would make the file readable by every user of the system. Made and closed before SQLite opens it, since
+  // on POSIX a close frees the locks of the process on the file.
+  await (await open(file, 'a', FILE_MODE)).close();
+  await chmod(file, FILE_MODE);
+  const database = new DatabaseSync(file, { timeout: busyMs });
+  try {
+    migrate(database, file, migrations);
+    return createStore(database, now);
+  } catch (error: unknown) {
+    database.close();
+    throw error;
+  }
+}
+
+function migrate(
+  database: DatabaseSync,
+  file: string,
+  migrations: readonly string[],
+): void {
+  const version = (): number =>
+    VersionSchema.parse(database.prepare('PRAGMA user_version').get())
+      .user_version;
+  const found = version();
+  if (found > migrations.length)
+    throw new Error(
+      `${file} has schema version ${found}, and this version of the CMS knows only up to ${migrations.length}. Start the newer version of the CMS again.`,
+    );
+  for (const [index, script] of migrations.entries()) {
+    if (index < found) continue;
+    inTransaction(database, () => {
+      // Another process may have run it while this one waited for the file.
+      if (version() > index) return;
+      database.exec(script);
+      database.exec(`PRAGMA user_version = ${index + 1}`);
+    });
+  }
+}
+
+function inTransaction<Result>(
+  database: DatabaseSync,
+  work: () => Result,
+): Result {
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    database.exec('COMMIT');
+    return result;
+  } catch (error: unknown) {
+    // SQLite ends the transaction itself after some failures.
+    if (database.isTransaction) database.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function createStore(database: DatabaseSync, now: () => number): AuthStore {
+  const userOf = (row: unknown): User | undefined =>
+    row === undefined ? undefined : UserSchema.parse(row);
+
+  return {
+    createUser({ email, name, role }) {
+      const user = { id: randomUUID(), email: emailKey(email), name, role };
+      database
+        .prepare(
+          'INSERT INTO users (id, email, name, role) VALUES (?, ?, ?, ?)',
+        )
+        .run(user.id, user.email, user.name, user.role);
+      return user;
+    },
+    userByEmail: (email) =>
+      userOf(
+        database
+          .prepare('SELECT id, email, name, role FROM users WHERE email = ?')
+          .get(emailKey(email)),
+      ),
+    removeUser(userId) {
+      return inTransaction(database, (): Removal => {
+        // The rule is part of the delete, so no other process can make this the last owner in between.
+        const { changes } = database
+          .prepare(
+            "DELETE FROM users WHERE id = ? AND (role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?))",
+          )
+          .run(userId, userId);
+        if (changes > 0) return 'removed';
+        const kept = database
+          .prepare('SELECT 1 FROM users WHERE id = ?')
+          .get(userId);
+        return kept === undefined ? 'no-such-user' : 'last-owner';
+      });
+    },
+    linkIdentity(issuer, subject, userId) {
+      database
+        .prepare(
+          'INSERT INTO identities (issuer, subject, user_id) VALUES (?, ?, ?)',
+        )
+        .run(issuer, subject, userId);
+    },
+    userByIdentity: (issuer, subject) =>
+      userOf(
+        database
+          .prepare(
+            'SELECT id, email, name, role FROM users JOIN identities ON user_id = id WHERE issuer = ? AND subject = ?',
+          )
+          .get(issuer, subject),
+      ),
+    createSession(userId, method) {
+      const time = now();
+      // Ended sessions are cleared here, so the table does not grow without end.
+      database
+        .prepare('DELETE FROM sessions WHERE created_at <= ? OR used_at <= ?')
+        .run(time - ABSOLUTE_MS, time - IDLE_MS);
+      const sessionId = newToken();
+      database
+        .prepare(
+          'INSERT INTO sessions (token_hash, user_id, method, created_at, used_at) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(hashOf(sessionId), userId, method, time, time);
+      return sessionId;
+    },
+    sessionUser(sessionId, { use = true } = {}) {
+      const time = now();
+      const hash = hashOf(sessionId);
+      const row = database
+        .prepare(
+          'SELECT id, email, name, role, used_at FROM sessions JOIN users ON user_id = id WHERE token_hash = ? AND created_at > ? AND used_at > ?',
+        )
+        .get(hash, time - ABSOLUTE_MS, time - IDLE_MS);
+      if (row === undefined) return undefined;
+      const { used_at, ...user } = SessionSchema.parse(row);
+      if (use && time - used_at >= USE_WRITE_MS)
+        try {
+          database
+            .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?')
+            .run(time, hash);
+        } catch {
+          // The session is good whether or not its use is written: another connection may hold the file, or the
+          // disk may be full. A later call writes it.
+        }
+      return user;
+    },
+    endSession(sessionId) {
+      database
+        .prepare('DELETE FROM sessions WHERE token_hash = ?')
+        .run(hashOf(sessionId));
+    },
+    endSessionsOf(userId) {
+      database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    },
+    createSetupLink() {
+      const token = newToken();
+      // One link for each purpose: the new row takes the place of the old one.
+      database
+        .prepare(
+          "INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, expires_at) VALUES (?, 'setup', ?)",
+        )
+        .run(hashOf(token), now() + SETUP_LINK_MS);
+      return token;
+    },
+    useSetupLink(token) {
+      // One statement, so of two uses at once only one is told yes.
+      const { changes } = database
+        .prepare(
+          "DELETE FROM sign_in_links WHERE token_hash = ? AND purpose = 'setup' AND expires_at > ?",
+        )
+        .run(hashOf(token), now());
+      return changes > 0;
+    },
+    createEmergencyLink(userId) {
+      const token = newToken();
+      // No row, and so no replaced link, unless the user is an owner.
+      const { changes } = database
+        .prepare(
+          "INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, user_id, expires_at) SELECT ?, 'emergency', id, ? FROM users WHERE id = ? AND role = 'owner'",
+        )
+        .run(hashOf(token), now() + EMERGENCY_LINK_MS, userId);
+      return changes > 0 ? token : undefined;
+    },
+    useEmergencyLink(token) {
+      return inTransaction(database, () => {
+        const hash = hashOf(token);
+        const user = userOf(
+          database
+            .prepare(
+              "SELECT id, email, name, role FROM users JOIN sign_in_links ON user_id = id WHERE token_hash = ? AND expires_at > ? AND role = 'owner'",
+            )
+            .get(hash, now()),
+        );
+        if (user !== undefined)
+          database
+            .prepare('DELETE FROM sign_in_links WHERE token_hash = ?')
+            .run(hash);
+        return user;
+      });
+    },
+    close() {
+      if (database.isOpen) database.close();
+    },
+  };
+}
+
+function emailKey(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function newToken(): string {
+  return randomBytes(TOKEN_BYTES).toString('base64url');
+}
+
+// A fast hash is enough: a token is 256 random bits, so it cannot be guessed from its hash.
+function hashOf(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
