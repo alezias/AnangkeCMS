@@ -59,6 +59,20 @@ function editor(store: AuthStore, email = 'editor@example.org'): User {
   return store.createUser({ email, name: 'Ed', role: 'editor' });
 }
 
+function owner(store: AuthStore, email = 'owner@example.org'): User {
+  return store.createUser({ email, name: 'Olive', role: 'owner' });
+}
+
+/** Runs a statement through a second connection. */
+function runIn(folder: string, sql: string, ...values: string[]): void {
+  const database = new DatabaseSync(join(folder, 'auth.db'));
+  try {
+    database.prepare(sql).run(...values);
+  } finally {
+    database.close();
+  }
+}
+
 /** The rows of a query, read by a second connection. */
 function rowsOf(folder: string, sql: string): unknown[] {
   const database = new DatabaseSync(join(folder, 'auth.db'));
@@ -205,13 +219,32 @@ describe('users', () => {
     const goneSession = store.createSession(gone.id, 'link');
     const keptSession = store.createSession(kept.id, 'link');
     store.linkIdentity('https://issuer.example', 'g-1', gone.id);
-    expect(store.removeUser(gone.id)).toBe(true);
+    expect(store.removeUser(gone.id)).toBe('removed');
     expect(store.sessionUser(goneSession)).toBeUndefined();
     expect(
       store.userByIdentity('https://issuer.example', 'g-1'),
     ).toBeUndefined();
     expect(store.sessionUser(keptSession)).toEqual(kept);
-    expect(store.removeUser(gone.id)).toBe(false);
+    expect(store.removeUser(gone.id)).toBe('no-such-user');
+  });
+
+  it('refuses to remove the last owner, who keeps their session', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const second = owner(store, 'second@example.org');
+    const sessionId = store.createSession(second.id, 'link');
+    expect(store.removeUser(first.id)).toBe('removed');
+    expect(store.removeUser(second.id)).toBe('last-owner');
+    expect(store.userByEmail(second.email)).toEqual(second);
+    expect(store.sessionUser(sessionId)).toEqual(second);
+    expect(store.removeUser('no-one')).toBe('no-such-user');
+  });
+
+  it('removes an editor, also when there is one owner or none', async () => {
+    const { store } = await newStore();
+    expect(store.removeUser(editor(store).id)).toBe('removed');
+    owner(store);
+    expect(store.removeUser(editor(store).id)).toBe('removed');
   });
 
   it('finds a user by issuer and subject together', async () => {
@@ -352,6 +385,40 @@ describe('sessions', () => {
     ).toEqual([{ token_hash: sha256(live) }, { token_hash: sha256(newest) }]);
   });
 
+  it('gives the user while another connection holds the write lock, and writes the use later', async () => {
+    const folder = await newFolder();
+    const clock = { time: START };
+    const store = await openIn(folder, { now: () => clock.time, busyMs: 20 });
+    const user = editor(store);
+    const sessionId = store.createSession(user.id, 'link');
+    const usedAt = (): unknown[] =>
+      rowsOf(folder, 'SELECT used_at FROM sessions');
+    clock.time += HOUR;
+    const other = new DatabaseSync(join(folder, 'auth.db'));
+    try {
+      other.exec('BEGIN IMMEDIATE');
+      expect(store.sessionUser(sessionId)).toEqual(user);
+      expect(usedAt()).toEqual([{ used_at: START }]);
+    } finally {
+      other.close();
+    }
+    expect(store.sessionUser(sessionId)).toEqual(user);
+    expect(usedAt()).toEqual([{ used_at: START + HOUR }]);
+  });
+
+  it('throws when the session cannot be read', async () => {
+    const folder = await newFolder();
+    const store = await openIn(folder, { busyMs: 20 });
+    const sessionId = store.createSession(editor(store).id, 'link');
+    const other = new DatabaseSync(join(folder, 'auth.db'));
+    try {
+      other.exec('BEGIN EXCLUSIVE');
+      expect(() => store.sessionUser(sessionId)).toThrow('database is locked');
+    } finally {
+      other.close();
+    }
+  });
+
   it('ends one session, or all of one user', async () => {
     const { store } = await newStore();
     const user = editor(store);
@@ -382,67 +449,152 @@ describe('sessions', () => {
   });
 });
 
-describe('sign-in links', () => {
-  it.each(['setup', 'emergency'] as const)(
-    'uses a %s link once',
-    async (purpose) => {
-      const { store } = await newStore();
-      const token = store.createSignInLink(purpose);
-      expect(store.useSignInLink(token, purpose)).toBe(true);
-      expect(store.useSignInLink(token, purpose)).toBe(false);
-    },
-  );
+describe('setup links', () => {
+  it('uses a link once', async () => {
+    const { store } = await newStore();
+    const token = store.createSetupLink();
+    expect(store.useSetupLink(token)).toBe(true);
+    expect(store.useSetupLink(token)).toBe(false);
+  });
 
-  it('keeps only the SHA-256 of the token', async () => {
+  it('keeps only the SHA-256 of the token, and names no user', async () => {
     const { store, folder } = await newStore();
-    const token = store.createSignInLink('setup');
+    const token = store.createSetupLink();
     expect(token).toMatch(/^[\w-]{43}$/);
     expect(
-      rowsOf(folder, 'SELECT token_hash, purpose FROM sign_in_links'),
-    ).toEqual([{ token_hash: sha256(token), purpose: 'setup' }]);
+      rowsOf(folder, 'SELECT token_hash, purpose, user_id FROM sign_in_links'),
+    ).toEqual([{ token_hash: sha256(token), purpose: 'setup', user_id: null }]);
   });
 
   it('opens nothing for a made-up token or the hash of a real one, and keeps the link', async () => {
     const { store } = await newStore();
-    const token = store.createSignInLink('setup');
-    expect(store.useSignInLink('made-up', 'setup')).toBe(false);
-    expect(store.useSignInLink('', 'setup')).toBe(false);
-    expect(store.useSignInLink(sha256(token), 'setup')).toBe(false);
-    expect(store.useSignInLink(token, 'setup')).toBe(true);
+    const token = store.createSetupLink();
+    expect(store.useSetupLink('made-up')).toBe(false);
+    expect(store.useSetupLink('')).toBe(false);
+    expect(store.useSetupLink(sha256(token))).toBe(false);
+    expect(store.useSetupLink(token)).toBe(true);
   });
 
-  it('does not take a link for the other purpose, and keeps it', async () => {
+  it('ends the earlier link with a new one', async () => {
     const { store } = await newStore();
-    const setup = store.createSignInLink('setup');
-    const emergency = store.createSignInLink('emergency');
-    expect(store.useSignInLink(setup, 'emergency')).toBe(false);
-    expect(store.useSignInLink(emergency, 'setup')).toBe(false);
-    expect(store.useSignInLink(setup, 'setup')).toBe(true);
-    expect(store.useSignInLink(emergency, 'emergency')).toBe(true);
-  });
-
-  it('ends the earlier link of the same purpose with a new one', async () => {
-    const { store } = await newStore();
-    const other = store.createSignInLink('emergency');
-    const first = store.createSignInLink('setup');
-    const second = store.createSignInLink('setup');
-    expect(store.useSignInLink(first, 'setup')).toBe(false);
-    expect(store.useSignInLink(second, 'setup')).toBe(true);
-    expect(store.useSignInLink(other, 'emergency')).toBe(true);
+    const first = store.createSetupLink();
+    const second = store.createSetupLink();
+    expect(store.useSetupLink(first)).toBe(false);
+    expect(store.useSetupLink(second)).toBe(true);
   });
 
   it.each([
-    ['setup', 'just before 24 hours', DAY - 1, true],
-    ['setup', 'at 24 hours', DAY, false],
-    ['emergency', 'just before 15 minutes', 15 * MINUTE - 1, true],
-    ['emergency', 'at 15 minutes', 15 * MINUTE, false],
-  ] as const)(
-    'ends a %s link in time: %s',
-    async (purpose, _n, later, good) => {
-      const { store, clock } = await newStore();
-      const token = store.createSignInLink(purpose);
-      clock.time += later;
-      expect(store.useSignInLink(token, purpose)).toBe(good);
-    },
-  );
+    ['just before 24 hours', DAY - 1, true],
+    ['at 24 hours', DAY, false],
+  ])('works for 24 hours: %s', async (_name, later, good) => {
+    const { store, clock } = await newStore();
+    const token = store.createSetupLink();
+    clock.time += later;
+    expect(store.useSetupLink(token)).toBe(good);
+  });
+});
+
+describe('emergency links', () => {
+  /** The token of a link that the store did make. */
+  function linkFor(store: AuthStore, user: User): string {
+    const token = store.createEmergencyLink(user.id);
+    if (token === undefined) throw new Error('no link');
+    return token;
+  }
+
+  it('signs in the owner it names, once', async () => {
+    const { store } = await newStore();
+    owner(store);
+    const named = owner(store, 'second@example.org');
+    const token = linkFor(store, named);
+    expect(store.useEmergencyLink(token)).toEqual(named);
+    expect(store.useEmergencyLink(token)).toBeUndefined();
+  });
+
+  it('keeps only the SHA-256 of a token of 256 random bits', async () => {
+    const { store, folder } = await newStore();
+    const user = owner(store);
+    const token = linkFor(store, user);
+    expect(token).toMatch(/^[\w-]{43}$/);
+    expect(
+      rowsOf(folder, 'SELECT token_hash, purpose, user_id FROM sign_in_links'),
+    ).toEqual([
+      { token_hash: sha256(token), purpose: 'emergency', user_id: user.id },
+    ]);
+  });
+
+  it('is not made for an editor or an unknown user, and the live link stays', async () => {
+    const { store } = await newStore();
+    const user = owner(store);
+    const token = linkFor(store, user);
+    expect(store.createEmergencyLink(editor(store).id)).toBeUndefined();
+    expect(store.createEmergencyLink('no-one')).toBeUndefined();
+    expect(store.useEmergencyLink(token)).toEqual(user);
+  });
+
+  it('gives nothing once its user is no longer an owner', async () => {
+    const { store, folder } = await newStore();
+    const user = owner(store);
+    const token = linkFor(store, user);
+    runIn(folder, "UPDATE users SET role = 'editor' WHERE id = ?", user.id);
+    expect(store.useEmergencyLink(token)).toBeUndefined();
+  });
+
+  it('goes with its user', async () => {
+    const { store, folder } = await newStore();
+    owner(store);
+    const named = owner(store, 'second@example.org');
+    const token = linkFor(store, named);
+    expect(store.removeUser(named.id)).toBe('removed');
+    expect(rowsOf(folder, 'SELECT purpose FROM sign_in_links')).toEqual([]);
+    expect(store.useEmergencyLink(token)).toBeUndefined();
+  });
+
+  it('is one for the site: a new one ends the earlier one, whoever it named', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const second = owner(store, 'second@example.org');
+    const earlier = linkFor(store, first);
+    const later = linkFor(store, second);
+    expect(store.useEmergencyLink(earlier)).toBeUndefined();
+    expect(store.useEmergencyLink(later)).toEqual(second);
+  });
+
+  it('is not a setup link, and a setup link is not one', async () => {
+    const { store } = await newStore();
+    const user = owner(store);
+    const setup = store.createSetupLink();
+    const emergency = linkFor(store, user);
+    expect(store.useEmergencyLink(setup)).toBeUndefined();
+    expect(store.useSetupLink(emergency)).toBe(false);
+    expect(store.useSetupLink(setup)).toBe(true);
+    expect(store.useEmergencyLink(emergency)).toEqual(user);
+  });
+
+  it.each([
+    ['just before 15 minutes', 15 * MINUTE - 1, true],
+    ['at 15 minutes', 15 * MINUTE, false],
+  ])('works for 15 minutes: %s', async (_name, later, good) => {
+    const { store, clock } = await newStore();
+    const user = owner(store);
+    const token = linkFor(store, user);
+    clock.time += later;
+    expect(store.useEmergencyLink(token)).toEqual(good ? user : undefined);
+  });
+
+  it.each([
+    ['an emergency link with no user', 'emergency', false],
+    ['a setup link with a user', 'setup', true],
+  ])('is refused by the file itself: %s', async (_name, purpose, named) => {
+    const { store, folder } = await newStore();
+    const user = owner(store);
+    const userId = named ? `'${user.id}'` : 'NULL';
+    expect(() =>
+      runIn(
+        folder,
+        `INSERT INTO sign_in_links (token_hash, purpose, user_id, expires_at) VALUES ('h', ?, ${userId}, 1)`,
+        purpose,
+      ),
+    ).toThrow('CHECK constraint failed');
+  });
 });

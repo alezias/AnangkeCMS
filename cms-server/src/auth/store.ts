@@ -19,11 +19,8 @@ const IDLE_MS = 8 * HOUR_MS;
 const ABSOLUTE_MS = 14 * 24 * HOUR_MS;
 // The time of last use is written at most this often, so that not every request writes the file.
 const USE_WRITE_MS = 5 * MINUTE_MS;
-// How long a link works, by what it is for.
-const LINK_MS: Readonly<Record<LinkPurpose, number>> = {
-  setup: 24 * HOUR_MS,
-  emergency: 15 * MINUTE_MS,
-};
+const SETUP_LINK_MS = 24 * HOUR_MS;
+const EMERGENCY_LINK_MS = 15 * MINUTE_MS;
 
 /**
  * One SQL script per schema version, in order. A released one never changes: a new version is a new entry.
@@ -53,7 +50,9 @@ const MIGRATIONS: readonly string[] = [
   CREATE TABLE sign_in_links (
     token_hash TEXT PRIMARY KEY,
     purpose TEXT NOT NULL UNIQUE CHECK (purpose IN ('setup', 'emergency')),
-    expires_at INTEGER NOT NULL
+    user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    CHECK ((purpose = 'emergency') = (user_id IS NOT NULL))
   ) STRICT;
   `,
 ];
@@ -78,15 +77,15 @@ interface NewUser {
 /** How someone signed in. It is kept for the log: nothing is decided by it. */
 type SignInMethod = 'link' | 'oidc';
 
-/** `setup` makes the owner account. `emergency` signs the owner in when the usual way does not work. */
-type LinkPurpose = 'setup' | 'emergency';
+/** `owner` is a role, which several users may have. The last one cannot be removed. */
+type Removal = 'removed' | 'no-such-user' | 'last-owner';
 
 export interface AuthStore {
   /** The email is kept in lower case. Throws when another user has it. */
   createUser(user: NewUser): User;
   userByEmail(email: string): User | undefined;
-  /** Removes the user with their identities and sessions. False for no such user. */
-  removeUser(userId: string): boolean;
+  /** Removes the user with their identities, sessions and links. The last owner stays. */
+  removeUser(userId: string): Removal;
   /** Throws when the identity is already linked, or when there is no such user. */
   linkIdentity(issuer: string, subject: string, userId: string): void;
   userByIdentity(issuer: string, subject: string): User | undefined;
@@ -103,18 +102,27 @@ export interface AuthStore {
   endSession(sessionId: string): void;
   endSessionsOf(userId: string): void;
   /**
-   * A new token for a link, good once: for 24 hours to set up, for 15 minutes in an emergency. The earlier link of
-   * the same purpose stops working.
+   * A new token for the link that sets a site up, good once and for 24 hours. The earlier setup link stops working.
    */
-  createSignInLink(purpose: LinkPurpose): string;
-  /** Uses up the link of the token. False, and nothing is used up, when the token opens no link of this purpose. */
-  useSignInLink(token: string, purpose: LinkPurpose): boolean;
+  createSetupLink(): string;
+  /** Uses up the setup link of the token. False when the token opens no setup. */
+  useSetupLink(token: string): boolean;
+  /**
+   * A new token for a link that signs this owner in when the usual way does not work, good once and for 15 minutes.
+   * The earlier emergency link stops working, whoever it named. Undefined, and nothing changes, for a user who is
+   * not an owner.
+   */
+  createEmergencyLink(userId: string): string | undefined;
+  /** Uses up the link of the token and returns its owner. Undefined when it opens nothing for an owner. */
+  useEmergencyLink(token: string): User | undefined;
   close(): void;
 }
 
 export interface AuthStoreOptions {
   /** The time in milliseconds. */
   readonly now?: () => number;
+  /** How long a statement waits for another connection that holds the file. */
+  readonly busyMs?: number;
   readonly migrations?: readonly string[];
 }
 
@@ -124,7 +132,11 @@ export interface AuthStoreOptions {
  */
 export async function openAuthStore(
   folder: string,
-  { now = Date.now, migrations = MIGRATIONS }: AuthStoreOptions = {},
+  {
+    now = Date.now,
+    busyMs = BUSY_MS,
+    migrations = MIGRATIONS,
+  }: AuthStoreOptions = {},
 ): Promise<AuthStore> {
   await mkdir(folder, { recursive: true });
   const file = join(folder, FILE_NAME);
@@ -132,7 +144,7 @@ export async function openAuthStore(
   // on POSIX a close frees the locks of the process on the file.
   await (await open(file, 'a', FILE_MODE)).close();
   await chmod(file, FILE_MODE);
-  const database = new DatabaseSync(file, { timeout: BUSY_MS });
+  const database = new DatabaseSync(file, { timeout: busyMs });
   try {
     migrate(database, file, migrations);
     return createStore(database, now);
@@ -203,10 +215,19 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
           .get(emailKey(email)),
       ),
     removeUser(userId) {
-      const { changes } = database
-        .prepare('DELETE FROM users WHERE id = ?')
-        .run(userId);
-      return changes > 0;
+      return inTransaction(database, (): Removal => {
+        // The rule is part of the delete, so no other process can make this the last owner in between.
+        const { changes } = database
+          .prepare(
+            "DELETE FROM users WHERE id = ? AND (role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?))",
+          )
+          .run(userId, userId);
+        if (changes > 0) return 'removed';
+        const kept = database
+          .prepare('SELECT 1 FROM users WHERE id = ?')
+          .get(userId);
+        return kept === undefined ? 'no-such-user' : 'last-owner';
+      });
     },
     linkIdentity(issuer, subject, userId) {
       database
@@ -248,9 +269,14 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
       if (row === undefined) return undefined;
       const { used_at, ...user } = SessionSchema.parse(row);
       if (use && time - used_at >= USE_WRITE_MS)
-        database
-          .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?')
-          .run(time, hash);
+        try {
+          database
+            .prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?')
+            .run(time, hash);
+        } catch {
+          // The session is good whether or not its use is written: another connection may hold the file, or the
+          // disk may be full. A later call writes it.
+        }
       return user;
     },
     endSession(sessionId) {
@@ -261,24 +287,51 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
     endSessionsOf(userId) {
       database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     },
-    createSignInLink(purpose) {
+    createSetupLink() {
       const token = newToken();
       // One link for each purpose: the new row takes the place of the old one.
       database
         .prepare(
-          'INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, expires_at) VALUES (?, ?, ?)',
+          "INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, expires_at) VALUES (?, 'setup', ?)",
         )
-        .run(hashOf(token), purpose, now() + LINK_MS[purpose]);
+        .run(hashOf(token), now() + SETUP_LINK_MS);
       return token;
     },
-    useSignInLink(token, purpose) {
+    useSetupLink(token) {
       // One statement, so of two uses at once only one is told yes.
       const { changes } = database
         .prepare(
-          'DELETE FROM sign_in_links WHERE token_hash = ? AND purpose = ? AND expires_at > ?',
+          "DELETE FROM sign_in_links WHERE token_hash = ? AND purpose = 'setup' AND expires_at > ?",
         )
-        .run(hashOf(token), purpose, now());
+        .run(hashOf(token), now());
       return changes > 0;
+    },
+    createEmergencyLink(userId) {
+      const token = newToken();
+      // No row, and so no replaced link, unless the user is an owner.
+      const { changes } = database
+        .prepare(
+          "INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, user_id, expires_at) SELECT ?, 'emergency', id, ? FROM users WHERE id = ? AND role = 'owner'",
+        )
+        .run(hashOf(token), now() + EMERGENCY_LINK_MS, userId);
+      return changes > 0 ? token : undefined;
+    },
+    useEmergencyLink(token) {
+      return inTransaction(database, () => {
+        const hash = hashOf(token);
+        const user = userOf(
+          database
+            .prepare(
+              "SELECT id, email, name, role FROM users JOIN sign_in_links ON user_id = id WHERE token_hash = ? AND expires_at > ? AND role = 'owner'",
+            )
+            .get(hash, now()),
+        );
+        if (user !== undefined)
+          database
+            .prepare('DELETE FROM sign_in_links WHERE token_hash = ?')
+            .run(hash);
+        return user;
+      });
     },
     close() {
       if (database.isOpen) database.close();
