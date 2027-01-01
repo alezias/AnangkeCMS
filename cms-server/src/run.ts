@@ -565,6 +565,7 @@ async function start(
       Promise.resolve({
         kind: 'failed',
         error: 'The builder is off, so no candidate is built',
+        page: null,
       }),
     adopt: () => Promise.resolve(false),
     afterAdopt: () => Promise.resolve(),

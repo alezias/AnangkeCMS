@@ -75,7 +75,12 @@ export interface Candidate {
 /** How a candidate build ended. A failed candidate changes no bundle state: the node keeps serving what it served. */
 export type CandidateOutcome =
   | { readonly kind: 'built'; readonly candidate: Candidate }
-  | { readonly kind: 'failed'; readonly error: string };
+  | {
+      readonly kind: 'failed';
+      readonly error: string;
+      /** The address of the page that broke, when the build's log names it. */
+      readonly page: string | null;
+    };
 
 /**
  * The part of the repo the lifecycle reads. `cms/work` and origin's branch are read together under the lock, so a
@@ -233,10 +238,12 @@ export function createBundleLifecycle(
   // Whether the most recent build that ended failed. A nested build (a protocol rebuild) can fail while its outer trigger is
   // still under way, so the state at the end is read from this, not from the outer trigger's own outcome.
   let lastBuildFailed = false;
-  // The commit of the last build that failed, and its error, recorded by the build wrapper as each build ends. A commit
-  // with a failure is not built again by this lifecycle.
-  let lastFailure: { readonly commit: string; readonly error: string } | null =
-    null;
+  // The commit of the last build that failed, and its first error, recorded by the build wrapper as each build ends. A
+  // commit with a failure is not built again by this lifecycle.
+  let lastFailure: {
+    readonly commit: string;
+    readonly firstError: BuildError | null;
+  } | null = null;
   // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it.
   let adopted: { readonly commit: string; readonly bundleId: string } | null =
     null;
@@ -261,7 +268,7 @@ export function createBundleLifecycle(
           bundleId: job.bundleId,
           dir: join(bundlesDir, job.bundleId),
           ok: false,
-          firstError: { file: null, message: failure.error },
+          firstError: failure.firstError,
         };
       }
       baseOfBundle.set(job.bundleId, base);
@@ -269,7 +276,7 @@ export function createBundleLifecycle(
       // Recorded before the next queued build starts, so that build sees this failure.
       lastFailure = result.ok
         ? null
-        : { commit: job.commit, error: buildErrorText(result.firstError) };
+        : { commit: job.commit, firstError: result.firstError };
       status.setFailedCommit(lastFailure?.commit ?? null);
       return result;
     },
@@ -429,7 +436,10 @@ export function createBundleLifecycle(
       const result = await runner.request(pair.head);
       if (!result.ok) {
         if (upstream !== undefined) await checkUpstream(upstream, pair.base);
-        return buildFailed(buildErrorText(result.firstError));
+        return buildFailed(
+          buildErrorText(result.firstError),
+          result.firstError?.page ?? null,
+        );
       }
       lastBuildFailed = false;
       status.setBuildError(null);
@@ -459,13 +469,23 @@ export function createBundleLifecycle(
       return;
     }
     if (!stopped)
-      status.setUpstreamBuildFailed({ sha: upstream, firstError: tip.error });
+      status.setUpstreamBuildFailed({
+        sha: upstream,
+        firstError: tip.error,
+        page: tip.page,
+      });
   }
 
-  /** Records a failed build's error in the status, and returns its outcome. The node keeps serving what it served. */
-  function buildFailed(error: string): TriggerOutcome {
+  /**
+   * Records a failed build's error and the address of its page in the status, and returns its outcome. The node keeps
+   * serving what it served.
+   */
+  function buildFailed(
+    error: string,
+    page: string | null = null,
+  ): TriggerOutcome {
     lastBuildFailed = true;
-    status.setBuildError(error);
+    status.setBuildError(error, page);
     return { kind: 'build-failed', error };
   }
 
@@ -682,18 +702,22 @@ export function createBundleLifecycle(
 
   /** Builds `commit` as a candidate. No bundle state changes; a failure is an outcome. */
   async function buildCandidate(commit: string): Promise<CandidateOutcome> {
-    if (stopped) return { kind: 'failed', error: STOPPING };
+    if (stopped) return { kind: 'failed', error: STOPPING, page: null };
     log.info('A candidate build was asked for', { commit });
     try {
       const result = await runner.candidate(commit);
       if (!result.ok)
-        return { kind: 'failed', error: buildErrorText(result.firstError) };
+        return {
+          kind: 'failed',
+          error: buildErrorText(result.firstError),
+          page: result.firstError?.page ?? null,
+        };
       return {
         kind: 'built',
         candidate: { commit, bundleId: result.bundleId, dir: result.dir },
       };
     } catch (error: unknown) {
-      return { kind: 'failed', error: messageOf(error) };
+      return { kind: 'failed', error: messageOf(error), page: null };
     }
   }
 

@@ -418,6 +418,85 @@ describe('createBuilder', () => {
     expect(events).toContain('prune');
   });
 
+  it('names the page that the log says failed to render, with the first error of the build', async () => {
+    // The line Astro prints for a page that throws while it is built, in a terminal with colour codes.
+    const output = [
+      '\u001b[31m12:00:00 [ERROR] [build]\u001b[39m Caught error rendering /blog/page/2: Error: boom',
+      '    at renderPage (file:///C:/site/src/pages/blog/[page].astro:4:9)',
+      '',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect(await build(JOB)).toMatchObject({
+      ok: false,
+      firstError: {
+        file: null,
+        message:
+          '12:00:00 [ERROR] [build] Caught error rendering /blog/page/2: Error: boom',
+        page: '/blog/page/2',
+      },
+    });
+  });
+
+  it.each([
+    '/blog/page/2/?q=1',
+    '/blog/page/2?q=1',
+    '/blog/page/2#top',
+    'blog/page/2',
+    'C:/site/page',
+    '/blog/a:b',
+    '/blog/a\\b',
+    '/blog/a\u0007b',
+    `/${'a'.repeat(200)}`,
+  ])(
+    'keeps no page for the address %j, which is not a URL path of at most 200 characters made of letters, marks, digits and URL characters',
+    async (address) => {
+      const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+      const outcome = await builderWith({
+        spawn: fakeSpawn({ code: 1, signal: null, output }),
+      })(JOB);
+      expect(outcome.ok).toBe(false);
+      expect(outcome.firstError).toStrictEqual({
+        file: null,
+        message: `[ERROR] [build] Caught error rendering ${address}: Error: boom`,
+      });
+    },
+  );
+
+  it.each(['/blog/diseño', '/blog/ページ'])(
+    'keeps the address %j, with letters of its own script',
+    async (address) => {
+      const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+      expect(
+        await builderWith({
+          spawn: fakeSpawn({ code: 1, signal: null, output }),
+        })(JOB),
+      ).toMatchObject({ firstError: { page: address } });
+    },
+  );
+
+  it('keeps a page of 200 characters, the longest plain URL path', async () => {
+    const address = `/${'a'.repeat(199)}`;
+    const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+    expect(
+      await builderWith({
+        spawn: fakeSpawn({ code: 1, signal: null, output }),
+      })(JOB),
+    ).toMatchObject({ firstError: { page: address } });
+  });
+
+  it('reads only the address of the page, never the text after it, a secret included', async () => {
+    const output =
+      'Caught error rendering /blog/page/2: Error: token made-up-secret-7c1e refused\n';
+    const outcome = await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    })(JOB);
+    expect(outcome.ok ? undefined : outcome.firstError?.page).toBe(
+      '/blog/page/2',
+    );
+  });
+
   it.each([
     {
       output: 'Error [ERR_MODULE_NOT_FOUND]: Cannot find module x\n',

@@ -1209,3 +1209,50 @@ describe('ContentTree: collections of the same name', () => {
     expect(labelOf('settings')?.textContent).toBe('Settings');
   });
 });
+
+describe('the order the settings file gives a fixed set', () => {
+  it('leads a fixed collection and a data folder, and leaves a growing one in key order', async () => {
+    const two = (name: string) => [
+      item(`${name}/a`, 'A'),
+      item(`${name}/b`, 'B'),
+    ];
+    const { root } = mount(
+      {
+        readSchema: async () => ({
+          ok: true,
+          body: {
+            collections: [{ name: 'parts', fixed: true }, { name: 'posts' }],
+            dataCollections: ['data:src'],
+            documents: {
+              'posts/b': {},
+              'parts/b': {},
+              'data:src/b': {},
+            },
+          },
+        }),
+      },
+      { parts: two('parts'), posts: two('posts'), 'data:src': two('data:src') },
+    );
+    showTree(root);
+    await flush();
+    for (const id of ['parts', 'posts', 'data:src']) {
+      must(
+        rowOf(root, `collection:${id}`)?.querySelector<HTMLElement>(
+          '.tree-row',
+        ) ?? rowOf(root, `collection:${id}`),
+      ).click();
+      await flush();
+    }
+    const ids = [...root.querySelectorAll('[data-tree-id^="document:"]')].map(
+      (row) => row.getAttribute('data-tree-id')?.slice('document:'.length),
+    );
+    expect(ids).toStrictEqual([
+      'parts/b',
+      'parts/a',
+      'posts/a',
+      'posts/b',
+      'data:src/b',
+      'data:src/a',
+    ]);
+  });
+});

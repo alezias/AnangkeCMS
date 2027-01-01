@@ -34,7 +34,11 @@ import {
   isFixedCollection,
   newValueOf,
 } from './document-actions.ts';
-import { type TypedName, typedName } from './document-names.ts';
+import {
+  type NameContextOf,
+  type TypedName,
+  typedName,
+} from './document-names.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { createExpandState, type ExpandState } from './expand-state.ts';
 import { sameFieldPath } from './field-map.ts';
@@ -190,6 +194,8 @@ export interface DocumentSessionDeps {
   /** The key whose delete is waiting for its answer, from the save workflow. */
   readonly removing?: ReadonlySignal<string | undefined>;
   readonly persistDraft?: (key: string) => void;
+  /** What names a new document beside its own values. */
+  readonly contextOf?: NameContextOf;
   readonly restoredChanged?: (
     key: string,
     revision: string | null,
@@ -314,7 +320,12 @@ export function createDocumentSession(
       return computed(() => {
         const draft = entry?.value;
         if (draft?.baseRevision !== null) return undefined;
-        const next = typedName(key, draft.value, typedNames.get(key));
+        const next = typedName(
+          key,
+          draft.value,
+          typedNames.get(key),
+          deps.contextOf?.(key),
+        );
         typedNames.set(key, next);
         return next.name;
       });

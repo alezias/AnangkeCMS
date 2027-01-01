@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addressProblem,
   CONFIG_ONLY_KEYS,
+  hiddenBySettings,
   labelProblem,
   nearestName,
+  pageEntriesOf,
   parseSettings,
   permalinkProblem,
   SETTINGS_SCHEMA_URL,
@@ -199,8 +201,14 @@ describe('parseSettings', () => {
       { pages: { contact: 'pages/contact' } },
       'pages.contact address must start with a single "/"',
     ],
-    [{ pages: { '/a': '' } }, 'pages["/a"] must be a non-empty string'],
-    [{ pages: { '/a': 1 } }, 'pages["/a"] must be a non-empty string'],
+    [
+      { pages: { '/a': '' } },
+      'pages["/a"] must be a document or { document, label }',
+    ],
+    [
+      { pages: { '/a': 1 } },
+      'pages["/a"] must be a document or { document, label }',
+    ],
     [{ reload: '/a' }, 'reload must be a list'],
     [{ reload: ['a'] }, 'reload[0] address must start with a single "/"'],
     [
@@ -392,11 +400,13 @@ describe('the published JSON Schema', () => {
       '$schema',
       'version',
       'collections',
+      'documents',
       'pages',
       'reload',
       'buildTimeFields',
       'uiHints',
       'extraLanguages',
+      'decimalSign',
       'placeholders',
       ...CONFIG_ONLY_KEYS,
     ]);
@@ -427,5 +437,95 @@ describe('settingsManifestSchema', () => {
     [{ settings: { reload: 'x' }, warnings: [] }],
   ])('refuses %j', (manifest) => {
     expect(settingsManifestSchema.safeParse(manifest).success).toBe(false);
+  });
+});
+
+describe('documents, hidden, decimalSign and the object form of pages', () => {
+  it('takes them as written', () => {
+    const settings = {
+      collections: { notes: { hidden: true } },
+      documents: {
+        'notes/a': { label: 'First' },
+        'data:src/b.json': { hidden: false },
+      },
+      pages: {
+        '/a': 'notes/a',
+        '/b': { document: 'notes/b', label: 'Second' },
+        '/c': { label: 'Third' },
+      },
+      decimalSign: ',',
+    };
+    expect(parse({ version: 1, ...settings })).toStrictEqual({
+      settings,
+      warnings: [],
+    });
+    expect(
+      settingsManifestSchema.parse({ settings, warnings: [] }).settings,
+    ).toStrictEqual(settings);
+  });
+
+  it.each<[string, unknown, string]>([
+    [
+      'a hidden that is no boolean',
+      { documents: { 'a/b': { hidden: 'yes' } } },
+      'documents["a/b"].hidden must be true or false',
+    ],
+    [
+      'an empty label',
+      { documents: { 'a/b': { label: ' ' } } },
+      'documents["a/b"].label label must not be empty',
+    ],
+    [
+      'a document that is no object',
+      { documents: { 'a/b': 'Name' } },
+      'documents["a/b"] must be an object',
+    ],
+    [
+      'an empty page object',
+      { pages: { '/a': {} } },
+      'pages["/a"] must not be empty',
+    ],
+    [
+      'a page that is a number',
+      { pages: { '/a': 1 } },
+      'pages["/a"] must be a document or { document, label }',
+    ],
+    [
+      'a page label that is too long',
+      { pages: { '/a': { label: 'x'.repeat(81) } } },
+      'pages["/a"].label label must be at most 80 characters',
+    ],
+    [
+      'another decimal sign',
+      { decimalSign: ';' },
+      'decimalSign must be "." or ","',
+    ],
+  ])('stops the build for %s', (_name, value, message) => {
+    expect(failureOf({ version: 1, ...(value as object) })).toBe(
+      `anangke.json: ${message}`,
+    );
+  });
+
+  it('lists what each address has', () => {
+    expect(
+      pageEntriesOf({ pages: { '/a': 'x/y', '/b': { label: 'B' } } }),
+    ).toStrictEqual([
+      ['/a', { document: 'x/y' }],
+      ['/b', { label: 'B' }],
+    ]);
+    expect(pageEntriesOf(undefined)).toStrictEqual([]);
+  });
+
+  it('lists what is hidden, and only what says true', () => {
+    expect(
+      hiddenBySettings({
+        collections: { a: { hidden: true }, b: { hidden: false }, c: {} },
+        documents: { 'c/d': { hidden: true }, 'c/e': { label: 'E' } },
+      }),
+    ).toStrictEqual({ collections: ['a'], documents: ['c/d'] });
+    expect(hiddenBySettings(undefined)).toStrictEqual({
+      collections: [],
+      documents: [],
+    });
   });
 });

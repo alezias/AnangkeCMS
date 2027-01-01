@@ -506,3 +506,34 @@ describe('siteReport: fields', () => {
     expect(made.uncounted).toStrictEqual(['/c', '/tags/x']);
   });
 });
+
+describe('the hidden files of the report', () => {
+  it('counts each file once, by a hidden collection, folder or document', () => {
+    const facts = {
+      ...factsOf({
+        settings: {
+          collections: {
+            notes: { hidden: true },
+            'data:src/x': { hidden: true },
+          },
+          documents: { 'team/a': { hidden: true }, 'team/b': { label: 'B' } },
+        },
+      }),
+      documents: [
+        { key: 'notes/a', file: 'notes.json' },
+        { key: 'notes/b', file: 'notes.json' },
+        { key: 'data:src/x/y.json', file: 'src/x/y.json' },
+        { key: 'team/a' },
+        { key: 'team/b', file: 'b.md' },
+        { key: 'loose', file: 'loose.md' },
+      ],
+    } as unknown as BundleFacts;
+    expect(report(facts, observedOf()).hiddenFiles).toBe(3);
+  });
+
+  it('counts none without a settings file', () => {
+    expect(report(factsOf({ keys: ['a/b'] }), observedOf()).hiddenFiles).toBe(
+      0,
+    );
+  });
+});

@@ -6,7 +6,7 @@
 //   param: an entry of a collection getStaticPaths read whole, matching a param.
 // When none does, the one the address book holds for the address, under the rule the book found it by.
 // A paginated page is about its list, so only the settings file gives it one.
-import { settingsManifestSchema } from 'preview-contract';
+import { pageEntriesOf, settingsManifestSchema } from 'preview-contract';
 import { isObject, type OwnDocument } from 'preview-protocol';
 import type { DocumentRecord } from '../manifest/types.ts';
 import { isDataProxy } from '../overlay/data-proxy.ts';
@@ -151,12 +151,13 @@ export function isPaginated(props: Record<string, unknown>): boolean {
  *  address, written as the segments of a request read, so a slash at the end or an escaped letter makes no difference. */
 export function declaredPagesOf(manifest: unknown): Map<string, string> {
   if (manifest === undefined) return new Map();
-  const { pages = {} } = settingsManifestSchema.parse(manifest).settings;
+  const { settings } = settingsManifestSchema.parse(manifest);
   return new Map(
-    Object.entries(pages).map(([address, document]) => [
-      (pathSegments(address, '/') ?? []).join('/'),
-      document,
-    ]),
+    pageEntriesOf(settings).flatMap(([address, { document }]) =>
+      document === undefined
+        ? []
+        : [[(pathSegments(address, '/') ?? []).join('/'), document] as const],
+    ),
   );
 }
 

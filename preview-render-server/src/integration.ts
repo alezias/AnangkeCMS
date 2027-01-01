@@ -449,6 +449,7 @@ export default function previewRenderServer(
               scan,
               buildTimeFields: buildTime.fields,
               readOnlyCollections: readOnlyNames,
+              readOnlyDocuments: lists.readOnlyDocuments,
             }),
             store,
             site.root,

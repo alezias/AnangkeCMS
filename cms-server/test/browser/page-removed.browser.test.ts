@@ -3,6 +3,8 @@
 // is accepted, and undoing the change brings the page back without a reload of the frame. The cover says why when the page
 // is the open document's own, and offers Discard changes only when discarding can bring the page back. The texts are the
 // English ones of cms-editor/src/strings/en.ts; this test does not import cms-editor.
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 import {
   type Browser,
   type BrowserContext,
@@ -22,6 +24,13 @@ const OTHER_POST = 'blog/blog-2';
 const LIST_PAGE = '/blog/page/2';
 const COVER_TEXT = 'This page does not exist with your changes.';
 const HIDDEN_TEXT = 'This page is now hidden on the site.';
+// With nothing unsaved and nothing waiting to be published, a page the site does not have says so, and names no change.
+const QUIET_TEXT =
+  'This page is not in the preview. It may have been deleted, or it will appear once the site finishes updating.';
+const QUIET_TEXT_ES =
+  'Esta página no está en la vista previa. Puede que se haya borrado, o que aparezca cuando el sitio termine de actualizarse.';
+// When set, the screenshots of the quiet cover are written here, in English and in Spanish.
+const CAPTURE_DIR = process.env.COVER_CAPTURE_DIR;
 const UNDO_TEXT =
   'To bring this page back, open the document that removed it and undo that change.';
 
@@ -127,6 +136,38 @@ async function openPostFromTree(page: Page, key: string): Promise<void> {
   await renderedAt(page, `/${key}`).waitFor({
     state: 'attached',
   });
+}
+
+/** Writes a screenshot of the page to the capture folder, when one is set. */
+async function capture(page: Page, name: string): Promise<void> {
+  if (CAPTURE_DIR === undefined || CAPTURE_DIR === '') return;
+  mkdirSync(CAPTURE_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(CAPTURE_DIR, name) });
+}
+
+/** Switches the post off with the list page shown, then saves it and publishes it. The list page is then gone from the site,
+ *  with nothing unsaved and nothing waiting to be published, and the post stays the open document. */
+async function publishTheRemoval(
+  page: Page,
+  previewOrigin: string,
+  save: RegExp,
+  publish: RegExp,
+): Promise<void> {
+  await openOnPage(page, previewOrigin, LIST_PAGE);
+  await openFromList(page, POST.document);
+  await page.locator('#field-draft').click();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' &&
+      response.url().endsWith('/api/changes'),
+  );
+  await page.getByRole('button', { name: save }).click();
+  expect((await saved).status()).toBe(200);
+  await page.getByRole('button', { name: publish }).click();
+  await browserExpect(page.getByRole('button', { name: publish })).toHaveCount(
+    0,
+    { timeout: 60_000 },
+  );
 }
 
 describe('A page the changes remove, on /editor/ on the CMS origin', () => {
@@ -314,6 +355,74 @@ describe('A page the changes remove, on /editor/ on the CMS origin', () => {
         await browserExpect(cover.getByRole('button')).toHaveText([
           'Go to the home page',
         ]);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('names no change on the cover of a page the site does not have, when nothing is unsaved or waiting to be published', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        await page.goto(`${cmsOrigin}/editor/`);
+        await publishTheRemoval(
+          page,
+          previewOrigin,
+          /^Save( \(\d+\))?$/,
+          /^Publish \(\d+\)$/,
+        );
+        const cover = page.locator('.preview-cover');
+        await browserExpect(cover.getByRole('status')).toHaveText(QUIET_TEXT, {
+          timeout: 30_000,
+        });
+        await browserExpect(cover.locator('p')).toHaveText([QUIET_TEXT]);
+        await browserExpect(cover.getByRole('button')).toHaveText([
+          'Go to the home page',
+        ]);
+        await capture(page, 'cover-quiet-en.png');
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('says the same in Spanish, with the home page link, when nothing is unsaved or waiting to be published', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context = await browserOf().newContext();
+      try {
+        await context.addInitScript(() => {
+          (
+            globalThis as unknown as {
+              localStorage: { setItem(key: string, value: string): void };
+            }
+          ).localStorage.setItem('avc:v1:locale', 'es');
+        });
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        await page.goto(`${cmsOrigin}/editor/`);
+        await publishTheRemoval(
+          page,
+          previewOrigin,
+          /^Guardar( \(\d+\))?$/,
+          /^Publicar \(\d+\)$/,
+        );
+        const cover = page.locator('.preview-cover');
+        await browserExpect(cover.getByRole('status')).toHaveText(
+          QUIET_TEXT_ES,
+          { timeout: 30_000 },
+        );
+        await browserExpect(cover.locator('p')).toHaveText([QUIET_TEXT_ES]);
+        await browserExpect(cover.getByRole('button')).toHaveText([
+          'Ir a la página de inicio',
+        ]);
+        await capture(page, 'cover-quiet-es.png');
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();

@@ -1,6 +1,8 @@
 // The planning stage of a save: the changes become planWrite's
 // changes, and planWrite's file operations go to the context. Nothing is written here.
+
 import { apiError } from 'cms-contract';
+import { hiddenBySettings } from 'preview-contract';
 import type { DocumentEntry } from '../bundle/read.ts';
 import { collectionOf, formatOfPath } from '../documents/paths.ts';
 import {
@@ -40,6 +42,9 @@ export async function planChanges(
       },
       documents: ctx.documents,
       former: ctx.former,
+      hidden: new Set(
+        hiddenBySettings(ctx.bundle.settings?.settings).documents,
+      ),
       collections: ctx.bundle.collections,
       config: ctx.config,
     });

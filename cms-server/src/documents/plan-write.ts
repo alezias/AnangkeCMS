@@ -51,6 +51,9 @@ export interface PlanContext {
   readonly collections: ReadonlyMap<string, CollectionSchemaJson>;
   /** The config, for `newEntryFormat` of each collection. */
   readonly config: Pick<CmsConfig, 'collections'>;
+  /** The keys of the documents the settings file keeps out of the editor. A hidden document is read-only, and none is
+   *  created at its key. */
+  readonly hidden?: ReadonlySet<string>;
 }
 
 /** Why a save is refused. */
@@ -323,6 +326,12 @@ async function planCreate(
   running: Running,
 ): Promise<void> {
   const { collection, id, value } = change;
+  if (ctx.hidden?.has(key))
+    throw new WritePlanError(
+      'read-only',
+      key,
+      `The document "${key}" is read-only`,
+    );
   if (ctx.collections.get(collection)?.readOnly === true)
     throw new WritePlanError(
       'read-only',

@@ -50,8 +50,10 @@ export type { SettingsManifest, SiteSettings } from './settings.ts';
 export {
   addressProblem,
   CONFIG_ONLY_KEYS,
+  hiddenBySettings,
   labelProblem,
   nearestName,
+  pageEntriesOf,
   parseSettings,
   permalinkProblem,
   SETTINGS_FILE,

@@ -243,7 +243,7 @@ visibility: {
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 
-To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it.
+To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it. The editor marks such a page in the preview with a **Hidden page** tag after its name in the address above the preview (see [CMS editor](cms-editor.md#how-a-change-travels)), so it is not taken for a page that does not exist.
 
 ## Settings the site keeps itself: `anangke.json`
 
@@ -256,6 +256,10 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
   "collections": {
     "pages": { "fixed": true, "body": "hidden" },
     "post": { "label": "Articles", "permalink": "/blog/{id}" }
+  },
+  "documents": {
+    "pages/about": { "label": "About us" },
+    "data:src/data/build.json": { "hidden": true }
   },
   "reload": ["/landing"]
 }
@@ -271,15 +275,29 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
 | `collections.<name>.newEntryFormat` | `json`, `md`, `mdx` or `yaml`. |
+| `collections.<name>.hidden` | `true` keeps the collection, or a folder of data files, out of the editor: see [hidden files](#hidden-files). |
+| `documents.<key>.label` | The document's name, for the key `<collection>/<id>` or a `data:` key. It wins over the document's own texts: see [document names](#document-names). |
+| `documents.<key>.hidden` | `true` keeps this one document out of the editor: see [hidden files](#hidden-files). |
+| `decimalSign` | `"."` or `","`: the sign your pages write decimals with. The editor receives it and does not use it yet. |
 | `collections.<name>.shared` | `true` or `false`. `true` says the whole site uses the collection's documents: the editor lists them under **Shared across the site**. |
-| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`. It wins over what the preview finds in the page's own render. Two addresses may name one document. The editor does not list that document as shared by its collection: it shows under **Shared across the site** only where the header, navigation or footer shows it. |
+| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`, or to `{ "document": "pages/about", "label": "About" }`, with either part alone allowed (a page with no document of its own can still have a name; the editor receives the name and does not show it yet). An older CMS stops the build at the object form, so write it only after your CMS knows it. It wins over what the preview finds in the page's own render. Two addresses may name one document. The editor does not list that document as shared by its collection: it shows under **Shared across the site** only where the header, navigation or footer shows it. |
 | `reload` | URL paths of pages that reload after an edit, without the site's `base`. |
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |
 | `extraLanguages` | Code languages to load besides those of the site. |
 | `placeholders.<name>` | `{ "from": "<collection>/<document>#<field>", "label": "..." }`: a code `{<name>}` that a help text of your schema may name (letters, digits, `_` and `-`). `from` is the document and the field, with dots for nested keys, whose value the code shows. `label` is optional; the name the buttons that insert the code will show, not used yet. See [codes in help texts](#codes-in-help-texts). |
 
-A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` works there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
+A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` and `hidden` work there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
+
+### Document names
+
+A document is named by its label in `documents`. Without one, by its `title`, else its `name`, else its first text, counting only texts that a person writes: never a field of fixed values (`const`, `enum`), a `reference()`, an image or a date. With none of these, it is named by its id. A data file is named by its file name unless it has a label. A label is shown as written. A name taken from the document's own text leaves out paired Markdown emphasis (`*a*`, `**a**`, `_a_`, `__a__`) where the marks stand at the edge of words, so `snake_case` and `5 * 3 * 2` stay (a text over 500 characters is left as it is); the field, the file and the key keep the marks. The search finds a document by the name shown and by its own text, with or without the marks, so a labelled document is still found by its title.
+
+In a collection whose documents are a fixed set (`fixed`), and in a folder of data files, the documents that `documents` names come first within their folder, in the order the file gives them, then the rest by key. A collection that grows keeps the key order.
+
+### Hidden files
+
+`hidden: true` is for a file the site's editors cannot do anything with, such as settings only the build reads. It makes the file read-only too: a save that creates, changes or deletes it is refused. The file stays in the build and in the preview, a document it names stays in use (a delete is refused), and the [site report](#the-site-report-npm-run-sitereport) says how many files are hidden. For now the editor's lists still show it, read-only. Hiding is for calm, not secrecy: the editor's server still reads the file.
 
 Where the preview site config or `cms.config.ts` has the same setting, **that one wins**, and `npm run doctor` says so. The lists (`readOnly`, `fixed`, `reload`, `extraLanguages`) are added together.
 
@@ -342,7 +360,8 @@ The report does not check that every text on a page can be found or is marked, s
 
 It also lists:
 
-- names in `anangke.json` that match nothing, among them a `pages` entry that names a missing document;
+- names in `anangke.json` that match nothing, among them a `documents` key or a `pages` entry that names a missing document;
+- how many files `hidden` keeps out of the editor;
 - which entries have a page of their own, and what is not known: a route that could not be listed, a page that did not render, and routes rendered on demand;
 - pages that read no document and have none of their own, and fixed pages with no document of their own;
 - the collections a sampled page reads whole, since the page's list does not show their entries;
@@ -370,7 +389,7 @@ The count reads the pages with a development package of the workspace. After an 
 
 ### `--draft` and `--strict`
 
-**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
+**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name (an address whose entry has only a `label` is offered as `{ document, label }`). Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 
 **`--strict`** ends with an error when a name in the file matches nothing, so your site's CI can run it after a build. An unknown key stays a warning.
 

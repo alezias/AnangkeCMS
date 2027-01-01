@@ -166,6 +166,7 @@ describe('a broken upstream does not hold back a content publish', () => {
         expect(status?.errors?.upstreamBuildFailed).toStrictEqual({
           sha: brokenCommit,
           firstError: expect.any(String) as string,
+          page: null,
         });
       } finally {
         await running?.stop();

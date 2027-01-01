@@ -6,7 +6,9 @@ import {
   type Part,
   parseParts,
   reuseKey,
+  SHARDS,
   splitPlan,
+  splitShards,
 } from './stryker-parts.ts';
 
 const KB = 1024;
@@ -84,6 +86,82 @@ describe('splitPlan', () => {
       { 'cms-editor-app': ['c', 'f'] },
       { 'cms-editor-app': ['d', 'e'] },
     ]);
+  });
+});
+
+describe('splitShards', () => {
+  const shardsOf = (
+    group: string,
+    sizes: Record<string, number>,
+  ): (string[] | undefined)[] =>
+    splitShards(
+      { groups: { [group]: Object.keys(sizes) }, dropped: [] },
+      group,
+      (file) => (sizes[file] ?? 0) * KB,
+    ).map((part) => part.groups[group]);
+
+  it('keeps the three slowest files of cms-server apart, whatever their size', () => {
+    const slow = [
+      'cms-server/src/fs/read-inside.ts',
+      'cms-server/src/http/app.ts',
+      'cms-server/src/run.ts',
+    ];
+    const shards = shardsOf('cms-server', {
+      ...Object.fromEntries(slow.map((file) => [file, 1])),
+      'cms-server/src/large-a.ts': 40,
+      'cms-server/src/large-b.ts': 40,
+      'cms-server/src/large-c.ts': 40,
+    });
+    expect(shards).toHaveLength(SHARDS.get('cms-server') ?? 0);
+    for (const file of slow)
+      expect(
+        shards
+          .filter((files) => files?.includes(file))
+          .map((files) => files?.filter((name) => slow.includes(name))),
+      ).toEqual([[file]]);
+  });
+
+  it('counts a cms-server file with no measured time by its size', () => {
+    // 100 KB at 6 seconds is less than the 1116 seconds measured for app.ts, and 200 KB is more.
+    const app = 'cms-server/src/http/app.ts';
+    expect(shardsOf('cms-server', { [app]: 1, a: 100, b: 90 })).toEqual([
+      [app],
+      ['a'],
+      ['b'],
+    ]);
+    expect(shardsOf('cms-server', { [app]: 1, a: 200, b: 90 })).toEqual([
+      ['a'],
+      [app],
+      ['b'],
+    ]);
+  });
+
+  it('gives the renderer two shards, its slowest file against the rest', () => {
+    const probe = 'preview-render-server/src/client/probe.ts';
+    expect(shardsOf('renderer', { [probe]: 1, a: 300, b: 200 })).toEqual([
+      [probe],
+      ['a', 'b'],
+    ]);
+  });
+
+  it('puts the slowest file of the editor in a shard of its own', () => {
+    const form = 'cms-editor/src/ui/document-form.tsx';
+    const shards = shardsOf('cms-editor-app', {
+      [form]: 1,
+      a: 100,
+      b: 100,
+      c: 100,
+      d: 100,
+      e: 100,
+      f: 100,
+    });
+    expect(shards).toContainEqual([form]);
+  });
+
+  it('balances files with no measured time by size', () => {
+    expect(
+      shardsOf('cms-editor-app', { a: 50, b: 40, c: 30, d: 20, e: 10, f: 10 }),
+    ).toEqual([['a'], ['b'], ['c', 'f'], ['d', 'e']]);
   });
 });
 
