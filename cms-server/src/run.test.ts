@@ -627,6 +627,48 @@ describe('run with the deployment variables', () => {
     );
   });
 
+  it.each([
+    {
+      name: 'hosted',
+      env: HOSTED_ENV,
+      text: "The site's packages have changed since they were installed. Deploy again, so that the image installs them.",
+    },
+    {
+      name: 'on a computer',
+      env: {},
+      text: `The site's packages have changed since they were installed. Stop the CMS, run npm run site:install -- "${resolve('cms.config.ts')}" <site folder>, and start it again.`,
+    },
+  ])(
+    'has a failed build say what to do about changed packages: $name',
+    async ({ env, text }) => {
+      const h = harness();
+      const running = await run(['cms.config.ts'], env, h.deps);
+      await running.stop();
+      const [options] = vi.mocked(h.deps.createBuilder).mock.calls[0] ?? [];
+      const root = await makeTestRoot();
+      try {
+        const site = join(root, 'worktree', 'site');
+        await mkdir(join(root, 'node_modules', 'astro'), { recursive: true });
+        await mkdir(site, { recursive: true });
+        await writeFile(
+          join(root, 'node_modules', 'astro', 'package.json'),
+          '{"name":"astro"}',
+        );
+        await writeFile(
+          join(root, 'node_modules', '.site-packages.json'),
+          '{"source":"package-lock.json","hash":"other"}',
+        );
+        const change = () =>
+          options?.packageChange?.(join(root, 'worktree'), 'site');
+        expect(await change()).toBeUndefined();
+        await writeFile(join(site, 'package-lock.json'), '{}');
+        expect(await change()).toBe(text);
+      } finally {
+        await removeTestRoot(root);
+      }
+    },
+  );
+
   it('tells the astro check that the start is hosted, so its message names DATA_DIR', async () => {
     const h = harness();
     const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
@@ -1139,6 +1181,7 @@ describe('run', () => {
         log: h.log,
         siteUser: undefined,
         nodePid: expect.any(Function) as () => number | undefined,
+        packageChange: expect.any(Function) as () => Promise<undefined>,
       });
       // With no state yet, nothing is kept.
       const options = vi.mocked(h.deps.createBuilder).mock.calls[0]?.[0];

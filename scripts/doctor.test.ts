@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -543,19 +543,25 @@ describe('checkPackageVersions', () => {
     };
   }
 
-  it('warns once per difference, with the exact text', () => {
+  it('warns in one line, with the exact text', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
-    expect(checkPackageVersions(clone, workspaceFile)).toEqual([
+    expect(
+      checkPackageVersions(clone, dirname(workspaceFile), workspaceFile),
+    ).toEqual([
       {
         level: 'warn',
-        fix: "vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+        fix: "the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 8.0.0 (8.4.2)",
       },
     ]);
   });
 
   it('prints the difference as a WARN line and keeps the exit code at 0', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
-    const results = checkPackageVersions(clone, workspaceFile);
+    const results = checkPackageVersions(
+      clone,
+      dirname(workspaceFile),
+      workspaceFile,
+    );
     const out = summarize(
       results.map((result): [string, CheckResult] => [
         'package versions',
@@ -564,13 +570,15 @@ describe('checkPackageVersions', () => {
     );
     expect(out.exitCode).toBe(0);
     expect(out.lines[0]).toBe(
-      "WARN package versions: vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+      "WARN package versions: the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 8.0.0 (8.4.2)",
     );
   });
 
   it('gives no result when the versions match', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.4.2', '8.4.2');
-    expect(checkPackageVersions(clone, workspaceFile)).toEqual([]);
+    expect(
+      checkPackageVersions(clone, dirname(workspaceFile), workspaceFile),
+    ).toEqual([]);
   });
 
   it('gives no result when the clone resolves no Astro', () => {
@@ -579,6 +587,7 @@ describe('checkPackageVersions', () => {
     expect(
       checkPackageVersions(
         join(root, 'clone'),
+        join(root, 'workspace'),
         join(root, 'workspace', 'src', 'x.ts'),
       ),
     ).toEqual([]);

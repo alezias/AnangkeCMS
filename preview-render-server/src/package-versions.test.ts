@@ -209,17 +209,38 @@ describe('versionDifferences', () => {
 });
 
 describe('packageVersionWarnings', () => {
-  it('gives the exact line for a difference', () => {
+  it("names every difference in one line when the bundles do not reach the site's packages", () => {
+    const root = tempFolder();
+    const paths = layout(root);
+    writePackage(paths.siteAstro, 'astro', '7.4.14');
+    writePackage(path.join(paths.siteModules, 'vite'), 'vite', '8.0.0');
+    writePackage(path.join(paths.workspaceModules, 'vite'), 'vite', '8.4.2');
+    writePackage(path.join(paths.siteModules, 'zod'), 'zod', '4.5.0');
+    writePackage(path.join(paths.workspaceModules, 'zod'), 'zod', '4.6.6');
+    expect(
+      packageVersionWarnings(
+        path.join(root, 'site'),
+        path.join(root, 'workspace', 'bundles'),
+        paths.workspaceFile,
+      ),
+    ).toEqual([
+      "the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 8.0.0 (8.4.2), zod 4.5.0 (4.6.6)",
+    ]);
+  });
+
+  it("gives no line when the bundles are below the site's own packages, whatever the workspace has", () => {
     const root = tempFolder();
     const paths = layout(root);
     writePackage(paths.siteAstro, 'astro', '7.4.14');
     writePackage(path.join(paths.siteModules, 'vite'), 'vite', '8.0.0');
     writePackage(path.join(paths.workspaceModules, 'vite'), 'vite', '8.4.2');
     expect(
-      packageVersionWarnings(path.join(root, 'site'), paths.workspaceFile),
-    ).toEqual([
-      "vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
-    ]);
+      packageVersionWarnings(
+        path.join(root, 'site', 'repo'),
+        path.join(root, 'site', 'bundles'),
+        paths.workspaceFile,
+      ),
+    ).toEqual([]);
   });
 
   it("gives no line when the site has no Astro of its own, so it resolves the workspace's copy", () => {
@@ -230,6 +251,7 @@ describe('packageVersionWarnings', () => {
     expect(
       packageVersionWarnings(
         path.join(root, 'workspace', 'site-app'),
+        path.join(root, 'workspace', 'bundles'),
         paths.workspaceFile,
       ),
     ).toEqual([]);
@@ -242,7 +264,11 @@ describe('packageVersionWarnings', () => {
     writePackage(path.join(paths.siteModules, 'vite'), 'vite', '8.4.2');
     writePackage(path.join(paths.workspaceModules, 'vite'), 'vite', '8.4.2');
     expect(
-      packageVersionWarnings(path.join(root, 'site'), paths.workspaceFile),
+      packageVersionWarnings(
+        path.join(root, 'site'),
+        path.join(root, 'workspace', 'bundles'),
+        paths.workspaceFile,
+      ),
     ).toEqual([]);
   });
 
@@ -251,7 +277,11 @@ describe('packageVersionWarnings', () => {
     const paths = layout(root);
     writePackage(path.join(paths.workspaceModules, 'vite'), 'vite', '8.4.2');
     expect(
-      packageVersionWarnings(path.join(root, 'empty'), paths.workspaceFile),
+      packageVersionWarnings(
+        path.join(root, 'empty'),
+        path.join(root, 'workspace', 'bundles'),
+        paths.workspaceFile,
+      ),
     ).toEqual([]);
   });
 
@@ -263,8 +293,8 @@ describe('packageVersionWarnings', () => {
     const workspaceVite = readVersion(
       createRequire(import.meta.url).resolve('vite/package.json'),
     );
-    expect(packageVersionWarnings(path.join(root, 'site'))).toEqual([
-      `vite 0.0.1 in the site's Astro, ${workspaceVite} in the workspace: the preview can differ from the site's own build here.`,
+    expect(packageVersionWarnings(path.join(root, 'site'), root)).toEqual([
+      `the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 0.0.1 (${workspaceVite})`,
     ]);
   });
 });

@@ -1,0 +1,22 @@
+---
+import { getCollection } from 'astro:content';
+
+const notes = await getCollection('notes');
+---
+
+<html lang="en">
+  <head>
+    <title>Field notes</title>
+  </head>
+  <body>
+    <ul>
+      {
+        notes.map((note) => (
+          <li>
+            <a href={`/notes/${note.id}`}>{note.data.title}</a>
+          </li>
+        ))
+      }
+    </ul>
+  </body>
+</html>

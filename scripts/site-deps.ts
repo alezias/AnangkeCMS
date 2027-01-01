@@ -10,6 +10,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const REPO = resolve(import.meta.dirname, '..');
+const REPLACED =
+  "site:deps goes away in the next version. site:install replaces it: it installs the site's own packages, from its own lockfile, beside the CMS's. See docs/own-site.md.";
 const USAGE = 'Usage: npm run site:deps -- <site folder> [--dev]';
 /** npm's local prefixes: a file, a link, a workspace, or a git repository on this disk. */
 const LOCAL_PREFIX = /^(?:file:|link:|workspace:|git\+file:)/i;
@@ -343,5 +345,6 @@ if (
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
+  console.log(REPLACED);
   process.exitCode = runSiteDeps(process.argv.slice(2), realSiteDepsDeps);
 }

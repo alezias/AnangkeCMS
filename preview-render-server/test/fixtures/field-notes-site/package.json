@@ -1,0 +1,8 @@
+{
+  "name": "field-notes-site",
+  "private": true,
+  "type": "commonjs",
+  "dependencies": {
+    "astro": "7.5.2"
+  }
+}

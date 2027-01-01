@@ -691,14 +691,15 @@ function readSchema(manifest: string) {
 }
 
 /**
- * 10. The site's Astro and this workspace resolve each shared package (vite, shiki, zod, unstorage) to the same version.
- * One warning per difference, never a failure; no result when they match, or when the clone resolves no Astro.
+ * 10. The preview runs on the same versions of the shared packages (vite, shiki, zod, unstorage) as the site's Astro.
+ * One warning that names the differences, never a failure; no result when there is none (package-versions.ts).
  */
 export function checkPackageVersions(
   clone: string,
+  bundles: string,
   workspaceFile?: string,
 ): CheckResult[] {
-  return packageVersionWarnings(clone, workspaceFile).map(warn);
+  return packageVersionWarnings(clone, bundles, workspaceFile).map(warn);
 }
 
 /** True when `name` resolves from `folder` upward, by its entry or by its package.json. */
@@ -1028,7 +1029,8 @@ export async function main(
           )
         : skip('no clone yet: it is made on the first start'),
     ]);
-    for (const result of checkPackageVersions(clone)) {
+    const bundles = join(cmsDir, config.site, 'bundles');
+    for (const result of checkPackageVersions(clone, bundles)) {
       results.push(['package versions', result]);
     }
     results.push([

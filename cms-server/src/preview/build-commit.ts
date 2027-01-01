@@ -89,6 +89,14 @@ export interface BuildCommitOptions {
     worktree: string,
     siteDir: string,
   ) => Promise<readonly string[]>;
+  /**
+   * What to tell about a site whose packages were installed from another lockfile than the commit's, or undefined when
+   * they were not. Asked after a failed build only: a difference alone is no error. Default: nothing is told.
+   */
+  readonly packageChange?: (
+    worktree: string,
+    siteDir: string,
+  ) => Promise<string | undefined>;
   /** The user a build runs as. Default: the server's. */
   readonly siteUser?: SiteUser | undefined;
   /** The process of the preview node, which runs as the same user and is left alone when a build ends. */
@@ -175,7 +183,24 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     if (running !== undefined) await killBuild(running);
   }
 
-  // Says which of the site's packages are absent, while the worktree that names them is still there.
+  // The error of a failed build. When the site's packages have changed since they were installed, that comes first: it is
+  // the likely cause, and the editor shows the first line. Read while the worktree that names the packages is there.
+  async function explained(
+    worktree: string,
+    error: BuildError,
+  ): Promise<BuildError> {
+    const change = await options.packageChange?.(worktree, siteDir);
+    if (change !== undefined) log.warn(change);
+    await reportMissingPackages(worktree);
+    return change === undefined
+      ? error
+      : {
+          file: null,
+          message: `${change}\n${error.file === null ? '' : `${error.file}: `}${error.message}`,
+        };
+  }
+
+  // Says which of the site's packages are absent.
   async function reportMissingPackages(worktree: string): Promise<void> {
     const packages = (await options.missingPackages?.(worktree, siteDir)) ?? [];
     if (packages.length === 0) return;
@@ -230,14 +255,14 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     }
     if (exit.code === 0)
       return { ok: true, output: exit.output, firstError: null };
+    const error = firstErrorOf(exit.output, siteFolder) ?? {
+      file: null,
+      message: errorLineOf(exit.output) ?? exitMessage(exit),
+    };
     // A build that stop() killed failed for no fault of the site.
-    if (!stopping) await reportMissingPackages(worktree);
     return failure(
       exit.output,
-      firstErrorOf(exit.output, siteFolder) ?? {
-        file: null,
-        message: errorLineOf(exit.output) ?? exitMessage(exit),
-      },
+      stopping ? error : await explained(worktree, error),
     );
   }
 

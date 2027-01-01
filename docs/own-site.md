@@ -8,7 +8,7 @@ The own-site setup is experimental: not every site works. The limits are at the 
 
 **Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](../SECURITY.md).
 
-You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
+You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:install` reads its `package.json` and its lockfile.
 
 ## 1. Stop any running CMS
 
@@ -24,30 +24,11 @@ From the root of this repository:
 
 ```sh
 npm ci
-npm run site:deps -- "../my-site"
 ```
 
-`"../my-site"` and `my-site` are examples. Replace `my-site` with your site's name (steps 3 and 4 use it), and `"../my-site"` with the quoted path of the folder that holds your site's `package.json`. The path is relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
+It installs the packages of the CMS from its lockfile. Your site's own packages are installed at the end of step 4, once the config names your site.
 
-`npm ci` installs the workspace from the lockfile. `npm run site:deps` reads the `dependencies` of your site's `package.json` and installs, in one `npm install --no-save` at the root, the packages the workspace lacks. It names every package the workspace already has at its installed version, so a second run keeps them. When the build needs a package from `devDependencies`, add `--dev`: `npm run site:deps -- "../my-site" --dev`. You do not install your site on its own: the build resolves the site's imports from this workspace.
-
-- **Run `site:deps` again after every `npm ci`.** `npm ci` deletes `node_modules` and installs only the lockfile, so it removes what `site:deps` added.
-- **Run no other npm install before the build.** Any other `npm install` prunes the packages that `site:deps` added.
-- **It refuses local paths.** When a package is named as `file:`, `link:` or a folder, npm would resolve it from this repository; the command stops before installing and names the package. Install that package in the workspace by hand.
-
-`site:deps` lists the packages it installs and ends with one of these lines:
-
-```text
-Installed <count> package(s). npm ci removes them: run this command again after an npm ci.
-```
-
-or
-
-```text
-All <count> packages of <folder> resolve from the workspace. Nothing to install.
-```
-
-Check: the last line says `Installed` or `Nothing to install.`, and the command exits with 0.
+Check: the command exits with 0.
 
 ## 3. Create the preview site config
 
@@ -118,6 +99,28 @@ Check: this prints the object you wrote.
 node -e "import('./cms.config.ts').then((m) => console.log(m.default))"
 ```
 
+### Install your site's own packages
+
+```sh
+npm run site:install -- cms.config.ts "../my-site"
+```
+
+`"../my-site"` is the quoted path of the folder that holds your site's `package.json`, relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
+
+The command installs the packages of your site from its own `package-lock.json`, development packages too, into `.cms/<site>/node_modules`. The build and the preview then use the versions your site's own build uses, its Astro included, which must be in `>=7.3.1 <8.0.0`. Nothing is written in your site's folder, and your site needs no package of the CMS: the CMS brings the Node adapter itself, and the renderer of Markdown drafts when your site has none.
+
+- **Run it again when your site's packages change.** Stop the CMS first: it can hold the old packages open. When a build fails and the lockfile of the commit is not the one that was installed, the status bar says `Build failed: The site's packages have changed since they were installed.` and names the command. The old preview keeps serving.
+- **A failed install changes nothing.** The new packages are installed beside the old ones and take their place only when the install worked.
+- **Install scripts are off.** Add `--allow-scripts` for a site with a package that needs its own.
+- **No `package-lock.json`** (pnpm, yarn or no lockfile): the packages are installed from the ranges in `package.json`, with a warning that their versions can differ from those of your site's own build.
+- **It reads your site's `.npmrc`,** and hides its tokens and passwords in what it prints.
+- **It refuses a local path:** a package named as `file:`, `link:` or `workspace:`, or a lockfile that is only in a folder above the site. The message says which.
+- **`npm run site:install -- <site folder> --to <folder>`** installs into `<folder>/node_modules` and reads no config. The folder must be above the site's clone and its bundles.
+
+Without this command, a site takes its packages from this repository, as before. `npm run site:deps -- <site folder>` still adds the ones this repository lacks, and goes away in the next version. To move such a site to its own packages, stop the CMS, run `site:install`, delete `.cms/<site>/bundles/` and `.cms/<site>/state.json`, and start it again, so that the preview is built on them. Your saved changes are kept: they are in `.cms/<site>/repo/`.
+
+Check: the last line says `Installed the site's packages in`, and the command exits with 0.
+
 ## 5. Check git sign-in
 
 The CMS runs git without prompts: no password and no passphrase question. The sign-in must already work in your terminal.
@@ -142,7 +145,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the main checkout's packages, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own, and the settings file (`anangke.json`) as the last build read it. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the main checkout's packages, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own, and the settings file (`anangke.json`) as the last build read it. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names those of `vite`, `shiki`, `zod` and `unstorage` that the preview would load at another version than the site's Astro; there is none when the site has its own packages. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
@@ -402,7 +405,7 @@ A required field with a format (a `pattern`, or a rule written in code) can keep
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.
 - The full output is in `.cms/<site>/logs/<bundleId>.log`, one file per build. The `Build finished` line names the bundle; or open the newest file in that folder.
-- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again (with `--dev` when the package is in `devDependencies`), then start the CMS again.
+- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:install -- cms.config.ts "../my-site"` again, then start the CMS again.
 - **`documents.json not written: <cause>`:** a `buildTimeFields` entry names a file your site does not have. Remove the entry or fix its path.
 - **`ui hint "<key>" matches no field`:** a warning, not a failure.
 - **`body hint "<name>" matches no collection`:** a warning in the build log and a `FAIL` in `npm run doctor` once a bundle exists. Fix the name in `body`, or remove it.
@@ -430,7 +433,8 @@ document.addEventListener('cms:updated', formatPrices);
 
 ## Limits today
 
-- **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
+- **Your site's Astro must be in `>=7.3.1 <8.0.0`.** The build stops when it is not, and the log names the site's version and the range.
+- **A site in a monorepo cannot bring its own packages:** `site:install` refuses packages from a local path and a lockfile above the site.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
 - **An SVG drawn into the page as code** (`<Logo />`) has no address, so a click on it finds its block and not the field. One shown by `<img>` or `<Image>` opens its field. An SVG cannot be uploaded.
@@ -445,12 +449,7 @@ document.addEventListener('cms:updated', formatPrices);
 AstroWind is an Astro template with a `post` collection loaded by a glob from `src/data/post`. The site sits at the root of its repository, so `siteDir` is not set.
 
 1. Clone the repository you will edit (`OWNER/REPO`, an AstroWind checkout) into a folder next to this repository, for example `../astrowind`.
-2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled. AstroWind's build uses its `devDependencies`, so pass `--dev`.
-
-   ```sh
-   npm ci
-   npm run site:deps -- "../astrowind" --dev
-   ```
+2. From the root of this repository, install the packages of the CMS: `npm ci`.
 
 3. Create `preview-render-server/sites/astrowind.config.ts` with the file from step 3.
 4. Create `cms.config.ts`:
@@ -468,9 +467,10 @@ AstroWind is an Astro template with a `post` collection loaded by a glob from `s
    };
    ```
 
-5. Check the sign-in, then start the CMS:
+5. Install AstroWind's own packages, check the sign-in, then start the CMS:
 
    ```sh
+   npm run site:install -- cms.config.ts "../astrowind"
    ssh -T git@github.com
    git ls-remote git@github.com:OWNER/REPO.git
    npm run doctor
