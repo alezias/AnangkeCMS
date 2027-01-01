@@ -16,13 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3]
+        run: [1, 2, 3, 4, 5]
         commit:
-          - { name: 691e2faf, sha: 691e2fafc9de200e0eadabf7dc9634e100910b31 }
-          - { name: 3ee34e67, sha: 3ee34e676216fb4370574f840a5fbcb3e4f55698 }
-          - { name: c188c002, sha: c188c002828abd1fe0a2f7dc7ee08189bac92478 }
-          - { name: 4a62e7ac, sha: 4a62e7ac19641c35d25062536d42d66224867da4 }
-          - { name: 7b7804f1, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19 }
+          - { name: base, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19 }
+          - { name: fix, sha: b811c4064a9db33dd0bb85a25bd17525d055a41c }
+          # Diagnosis only: the base with the walk over the bundle's documents switched off.
+          - { name: nowalk, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19, nowalk: true }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -35,6 +34,36 @@ jobs:
       - name: Take the measurement script of this branch
         shell: bash
         run: cp spike/scripts/measure-cms-memory.mjs scripts/ && rm -rf spike
+      - name: Switch off the walk over the bundle's documents
+        if: matrix.commit.nowalk
+        shell: bash
+        run: |
+          sed -i 's/^  const all = \[\.\.\.documents\];$/&\n  if (all.length >= 0) return all;/' cms-server/src/documents/standing.ts
+          grep -q 'return all;@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      # Astro downloads the sample site's Google fonts during its build, into the fonts folder of its cacheDir
+      # (sample-site/astro.config.mjs). The demo build and the fixtures build have their own folder and key. A key is
+      # saved once, by the first job that filled its folder. The key covers the font setup (theme.json, astro.config.mjs)
+      # and the lockfile. A miss builds exactly as before.
+      - name: Cache the demo build's downloaded fonts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sample-site/node_modules/.astro-demo/fonts
+          key: astro-fonts-demo-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
+      - name: Cache the fixtures build's downloaded fonts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sample-site/node_modules/.astro-fixtures/fonts
+          key: astro-fonts-fixtures-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
+      - name: Build the editor (cms-server serves it and refuses to start without it)
+        run: npm run build -w cms-editor
+      - name: Memory of cms-server after 50 saves
+        run: npm run measure:cms-memory
+ cms-server/src/documents/standing.ts && git diff --stat | grep -q standing
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
