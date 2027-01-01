@@ -29,6 +29,6 @@ const picture = post.data.cover ?? post.data.image;
     </a>
   </h2>
   <AuthorCard author={post.data.author} compact />
-  <p set:html={plainify(post.body.slice(0, summary_length))} />
+  <p set:html={plainify((post.body ?? '').slice(0, summary_length))} />
   <a class="btn btn-primary mt-4" href={`/blog/${post.id}`}> {read_more} </a>
 </div>

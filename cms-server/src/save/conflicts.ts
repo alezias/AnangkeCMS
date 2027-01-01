@@ -3,7 +3,10 @@
 // (`baseRevision` null) is a create, and planning decides it.
 import { apiError, type ConflictingDocument } from 'cms-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
-import { changesetWithTombstones } from '../documents/changeset.ts';
+import {
+  changesetWithTombstones,
+  recordsBundleLacks,
+} from '../documents/changeset.ts';
 import type { FileReads } from '../documents/read.ts';
 import {
   type DocumentFacts,
@@ -12,7 +15,7 @@ import {
 import { standingDocuments } from '../documents/standing.ts';
 import type { SaveContext, SaveStop } from './context.ts';
 
-/** The documents a save can see: the bundle's, and the ones that earlier saves created (the changeset's createdRecords). */
+/** The documents a save can see: the bundle's, and `created`, the records of the ones it lacks. */
 export function visibleDocuments(
   bundle: Pick<Bundle, 'documents'>,
   created: readonly DocumentEntry[],
@@ -81,14 +84,15 @@ export async function checkRevisions(
       })
     ).map((document) => [document.key, document]),
   );
-  const { changeset, tombstones } = await changesetWithTombstones({
-    bundle: { documents: standing, collections: ctx.bundle.collections },
+  const working = {
+    bundle: { ...ctx.bundle, documents: standing },
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
-  });
+  };
+  const { changeset, tombstones } = await changesetWithTombstones(working);
   ctx.documents = visibleDocuments(
-    { documents: standing },
-    changeset.createdRecords,
+    working.bundle,
+    await recordsBundleLacks(working, changeset),
   );
   // The bundle's record of a removed document comes last. A build since the delete no longer has one: the tombstone does.
   ctx.former = new Map([

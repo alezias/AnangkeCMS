@@ -201,7 +201,7 @@ describe('what a click on the page leaves', () => {
         await mark('none');
         await clickInFrame(page, link);
         await browserExpect(page.locator('.click-note')).toHaveText(
-          'Calculated by the site',
+          'Not edited here: the site fills it in.',
         );
       } finally {
         await context.close();

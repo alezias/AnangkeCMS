@@ -27,6 +27,7 @@ import {
   failureMessages,
   issueText,
   type Message,
+  type NewOrDeleted,
   publishFailureMessages,
   publishWarnings,
   renderFailedMessage,
@@ -123,8 +124,12 @@ export interface SaveWorkflow {
   resolve(key: string, choice: 'keep' | 'discard' | 'drop'): Promise<void>;
   /** Takes saved changes back to the published version: the named documents, or every saved change with `'all'`. Their
    *  unsaved changes go too. True when the undo happened; a refusal says why in the messages, and a list out of date is read
-   *  again. Not while a save or a publish runs. */
-  undo(scope: readonly string[] | 'all'): Promise<boolean>;
+   *  again. Not while a save or a publish runs. `accepted` is called at the server's yes, when the undone documents have
+   *  left the list, before their published values are read. */
+  undo(
+    scope: readonly string[] | 'all',
+    accepted?: () => void,
+  ): Promise<boolean>;
   save(): Promise<void>;
   /** Deletes a document: the server removes its file at once (it is not part of a Save), and its draft is dropped. A
    *  document another one refers to is not deleted; the messages name the referrers. */
@@ -474,8 +479,31 @@ export function createSaveWorkflow(deps: {
     if (failure.code === 'referenced-by')
       await readNamed(failure.body.referrers);
   };
-  /** The documents a failed publish names: the referrers of a refusal, and the documents of an invalid answer. */
-  const namedByFailure = (failure: ApiFailure): readonly string[] => {
+  /** The names of the documents deleted here: once one is gone, no list and no draft holds its name. */
+  const removedNames = new Map<string, string>();
+  /** The documents of `sent` that a publish creates or deletes, each with its name. */
+  const newOrDeletedOf = (sent: readonly ChangedDocument[]): NewOrDeleted[] =>
+    sent
+      .filter((change) => change.status !== 'modified')
+      .map(({ key, status, value }) => {
+        const deleted = status === 'deleted';
+        const name =
+          (deleted ? removedNames.get(key) : undefined) ??
+          shownName(
+            key,
+            deps.nameOf?.(key),
+            deps.store.entry(key)?.peek().value ?? value,
+          );
+        return { key, name, deleted };
+      });
+  /** The documents a failed publish names: the referrers of a refusal, the documents of an invalid answer, and for a failed
+   *  build the documents of `sent` that are new or deleted. */
+  const namedByFailure = (
+    failure: ApiFailure,
+    sent: readonly ChangedDocument[],
+  ): readonly string[] => {
+    if (failure.code === 'build-failed')
+      return newOrDeletedOf(sent).map((document) => document.key);
     if (failure.code === 'referenced-by') return failure.body.referrers;
     if (failure.code === 'invalid')
       return failure.body.errors.map((issue) => issue.key);
@@ -924,7 +952,7 @@ export function createSaveWorkflow(deps: {
         settled();
       }
     },
-    async undo(scope) {
+    async undo(scope, accepted) {
       if (busy.peek() || !(deps.restored?.peek() ?? true)) return false;
       if (scope !== 'all' && scope.length === 0) return false;
       const listed = changes.peek();
@@ -970,15 +998,36 @@ export function createSaveWorkflow(deps: {
         // The undo happened, so a document whose published value cannot be read is not left on its old base: its draft is
         // forgotten, its unsaved changes go as the question said, and its form closes, so its next open reads the server.
         messages.value = [];
+        // The undone rows leave at once: a read of the list that started before the yes would bring them back.
+        const gone = new Set(undone.map((change) => change.key));
+        newestRead += 1;
+        changes.value = changes
+          .peek()
+          .filter((change) => !gone.has(change.key));
+        changesState.value = 'known';
+        // A new document goes at once, with its row: one made again under its key while the others are read is not it.
+        for (const change of undone)
+          if (change.status === 'created') forgetDraft(change.key);
+        accepted?.();
+        // The published values are read side by side.
+        const reads = new Map(
+          await Promise.all(
+            undone
+              .filter(
+                ({ key, status }) =>
+                  status !== 'created' && deps.store.entry(key) !== undefined,
+              )
+              .map(
+                async ({ key }) =>
+                  [key, await getDocument(deps.fetchImpl, key)] as const,
+              ),
+          ),
+        );
         const unread: Message[] = [];
         for (const change of undone) {
-          if (change.status === 'created') {
-            forgetDraft(change.key);
-            continue;
-          }
-          if (deps.store.entry(change.key) === undefined) continue;
-          // The published value is read back: the draft is then back to it, as a discard makes it.
-          const published = await getDocument(deps.fetchImpl, change.key);
+          // The published value was read back: the draft is then back to it, as a discard makes it.
+          const published = reads.get(change.key);
+          if (published === undefined) continue;
           if (!published.ok) {
             unread.push(...failureMessages(published.failure, strings()));
             forgetDraft(change.key);
@@ -995,9 +1044,8 @@ export function createSaveWorkflow(deps: {
           deps.reverted?.(change.key);
         }
         messages.value = unread;
-        dropConflictsOf(new Set(undone.map((change) => change.key)));
+        dropConflictsOf(gone);
         forgetCount();
-        changesOutdated();
         changed();
         if (answer.body.rebuild) deps.onRebuildAsked?.();
         await deps.refresh();
@@ -1057,6 +1105,7 @@ export function createSaveWorkflow(deps: {
         }
         // Read before the draft goes: a new document is named by it.
         const deleted = nameOf(key);
+        removedNames.set(key, deleted);
         deps.store.forget(key);
         deps.persist(key);
         deps.removed?.(key);
@@ -1082,6 +1131,8 @@ export function createSaveWorkflow(deps: {
       // The strip starts empty: the messages of the last action are old news, and a publish's own answer replaces them.
       messages.value = [];
       publishedNote.value = undefined;
+      // The saved changes this publish sends: a save made elsewhere while it runs does not change what it says.
+      const sent = changes.peek();
       try {
         const answer = await publishChanges(
           deps.fetchImpl,
@@ -1093,11 +1144,16 @@ export function createSaveWorkflow(deps: {
             ? [...answer.body.overwritten, ...answer.body.renamed].map(
                 (entry) => entry.key,
               )
-            : namedByFailure(answer.failure),
+            : namedByFailure(answer.failure, sent),
         );
         const own = answer.ok
           ? publishWarnings(answer.body, strings(), nameOf)
-          : publishFailureMessages(answer.failure, strings(), nameOf);
+          : publishFailureMessages(
+              answer.failure,
+              strings(),
+              nameOf,
+              newOrDeletedOf(sent),
+            );
         messages.value = own;
         if (answer.ok) {
           // The commit, or nothing to publish, is said under the buttons, not in the strip.

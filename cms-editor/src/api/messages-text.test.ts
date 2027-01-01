@@ -308,7 +308,7 @@ describe('publish messages', () => {
       },
       {
         level: 'warning',
-        text: "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+        text: "The site has an error, and your changes may not show until it is fixed. Tell the site's developer.",
       },
     ]);
   });

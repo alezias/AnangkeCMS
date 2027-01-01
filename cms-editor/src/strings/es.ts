@@ -120,6 +120,7 @@ export const es: Strings = {
   discardChanges: 'Descartar cambios',
   discardedLine: 'Cambios descartados.',
   undoDiscard: 'Deshacer',
+  undoing: 'Deshaciendo…',
   publish: 'Publicar',
   saving: 'Guardando',
   saved: 'Guardado',
@@ -262,9 +263,12 @@ export const es: Strings = {
   publishRenamed: (key, from, to) =>
     `${key} se renombró de ${from} a ${to}. Revísalo antes de volver a publicar: se enviaría un duplicado por el cambio de nombre.`,
   publishBuildCheckSkipped:
-    'El código del sitio tiene un error, así que se publicó sin comprobarlo. Avisa a quien desarrolla el sitio.',
+    'El sitio tiene un error, y tus cambios podrían no verse hasta que se corrija. Avisa a quien desarrolla el sitio.',
   publishInvalid: 'No se publicó: hay un documento no válido.',
   publishBuildFailed: 'No se publicó. El sitio dice:',
+  publishCheckNewOrDeleted: 'No se publicó. Revisa primero lo nuevo o borrado:',
+  publishMoreNames: (count) => `y ${count} más`,
+  publishSiteSays: (error) => `El sitio dice: ${error}`,
   publishPushFailed:
     'No se publicó: los cambios no llegaron al repositorio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
   publishPushRejected:
@@ -326,7 +330,7 @@ export const es: Strings = {
   alsoLabel: 'También:',
   addressName: 'Dirección',
   nothingToEdit: 'No editable',
-  calculatedBySite: 'Lo calcula el sitio',
+  calculatedBySite: 'No se edita aquí: el sitio lo pone solo.',
   pageNotSearched: 'No se encontró. Búscalo en la lista.',
   severalDocuments: 'Esto está en varios documentos. Elige uno en la lista.',
   fieldPathLabel: (labels) => labels.join(' › '),

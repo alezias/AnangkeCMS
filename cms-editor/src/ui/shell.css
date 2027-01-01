@@ -2251,6 +2251,14 @@ footer select:hover {
   white-space: pre-line;
 }
 
+/* The site's own error under the names a refused publish gives. */
+.save-message small {
+  display: block;
+  margin-top: 0.375rem;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
 .refused .drawer-ask {
   padding-inline: 0;
 }

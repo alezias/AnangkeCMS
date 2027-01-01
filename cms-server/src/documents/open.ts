@@ -64,7 +64,7 @@ export async function openFieldsOf({
 export async function atOneBase(repo: ChangesetRepo): Promise<ChangesetRepo> {
   const base = await repo.mergeBase();
   return {
-    changedPaths: () => repo.changedPaths(),
+    changedPaths: (from) => repo.changedPaths(from),
     mergeBase: async () => base,
     showAtBytes: (ref, path) => repo.showAtBytes(ref, path),
     overwrittenSince: () => repo.overwrittenSince(),
