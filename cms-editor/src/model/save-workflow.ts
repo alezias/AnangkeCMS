@@ -42,7 +42,7 @@ import type { Strings } from '../strings/strings.ts';
 import type { ActionPhase } from './action-states.ts';
 import { hiddenDepthOf } from './breadcrumbs.ts';
 import { type ConflictField, conflictFieldOf } from './conflict-fields.ts';
-import { shownName } from './document-names.ts';
+import { type NameContextOf, shownName } from './document-names.ts';
 import { type DraftEntry, type DraftStore, sameValue } from './draft-store.ts';
 import { pathKeyOf } from './expand-state.ts';
 import { isMarkdown } from './field-values.ts';
@@ -213,6 +213,8 @@ export function createSaveWorkflow(deps: {
   readonly reverted?: (key: string) => void;
   /** The name the list gives a document, which the messages show. */
   readonly nameOf?: (key: string) => string | undefined;
+  /** What names a document no list has, beside its draft's values. */
+  readonly contextOf?: NameContextOf;
   /** Reads the lists that name these documents, when they were not read yet. */
   readonly readNames?: (keys: readonly string[]) => Promise<unknown>;
   /** A save was accepted and asked for a build. */
@@ -463,7 +465,12 @@ export function createSaveWorkflow(deps: {
   }
   /** A document's name in a message, as its form shows it. */
   const nameOf = (key: string): string =>
-    shownName(key, deps.nameOf?.(key), deps.store.entry(key)?.peek().value);
+    shownName(
+      key,
+      deps.nameOf?.(key),
+      deps.store.entry(key)?.peek().value,
+      deps.contextOf?.(key),
+    );
   /** Reads the lists of the documents a message names, when they were not read yet, so the message names them as their form
    *  does. A list that fails to read leaves the names as they are: the message is shown all the same. */
   const readNamed = async (keys: readonly string[]): Promise<void> => {

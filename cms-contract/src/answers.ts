@@ -60,6 +60,23 @@ export const schemaAnswerSchema = z.object({
   // The settings file's `pages`: each address, without the site's base, to the key of the document it shows. Optional, so an
   // answer of an older server still parses.
   pages: z.record(z.string(), z.string()).optional(),
+  // The settings file's own names of pages, by address without the base; additive.
+  pageLabels: z.record(z.string(), z.string()).optional(),
+  // The settings file's `documents`, in the order it gives them: a document's name, and whether it is kept out of the
+  // editor. Additive.
+  documents: z
+    .record(
+      z.string(),
+      z.object({
+        label: z.string().optional(),
+        hidden: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  // The collections and folders of data files the settings file keeps out of the editor; additive.
+  hiddenCollections: z.array(z.string()).readonly().optional(),
+  // The sign the site's pages write decimals with; additive.
+  decimalSign: z.enum(['.', ',']).optional(),
   /** The address the live site is served at, only when the site names one. */
   siteUrl: z.string().optional(),
   /** The site's `base`, only for a site that is not at the root. The preview's addresses carry it. */
@@ -78,6 +95,9 @@ export const documentListItemSchema = z.object({
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
   title: z.string(),
+  // The document's own text as written, only when the name shown differs from it (a label, or Markdown marks left out), so
+  // that a search finds it too; additive.
+  writtenTitle: z.string().optional(),
   error: z.literal(true).optional(),
   /** Set only when the document's switch is off, so the site does not show it. */
   hidden: z.literal(true).optional(),

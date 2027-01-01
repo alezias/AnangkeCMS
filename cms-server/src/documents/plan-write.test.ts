@@ -1689,3 +1689,21 @@ describe('planWrite: a create at the key of a removed document', () => {
     });
   });
 });
+
+describe('planWrite: a document the settings file hides', () => {
+  it('refuses a create at its key, and takes one at another key', async () => {
+    const files = { [TESTIMONIALS]: '[\n  { "id": "ana" }\n]\n' };
+    const ctx = () => ({
+      ...ctxOf(files, [], { testimonials: fileLoader(TESTIMONIALS) }),
+      hidden: new Set(['testimonials/ben']),
+    });
+    const create = (id: string): WriteChange[] => [
+      { op: 'create', collection: 'testimonials', id, value: {} },
+    ];
+    await expect(planWrite(create('ben'), ctx())).rejects.toMatchObject({
+      code: 'read-only',
+      key: 'testimonials/ben',
+    });
+    await expect(planWrite(create('cy'), ctx())).resolves.toHaveLength(1);
+  });
+});

@@ -57,6 +57,8 @@ export interface FrameProps {
   readonly newPageLine?: string | undefined;
   /** True with nothing unsaved and nothing waiting to be published: the cover of a removed page then names no change. */
   readonly quietMissing?: boolean | undefined;
+  /** True when the page on screen is its own document's and the site hides that document, yet still renders the page. */
+  readonly hiddenPage?: boolean | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -134,16 +136,19 @@ function PreviewCover({ children }: { readonly children: ComponentChildren }) {
   return <div class="preview-cover">{children}</div>;
 }
 
-/** The address of the page on screen. The first part and the last one stay; the parts between are cut first. */
+/** The address of the page on screen. The first part and the last one stay; the parts between are cut first. The tag of a hidden
+ *  page comes after the last part and keeps its width, so the name gives way to it. */
 function PageAddress({
   parts,
   onPage,
   path,
   label,
   disabled,
+  hiddenTag,
 }: NonNullable<FrameProps['address']> & {
   readonly label: string;
   readonly disabled: boolean;
+  readonly hiddenTag: string | undefined;
 }) {
   const part = ({ name, page, current }: TrailPart) =>
     page === undefined ? (
@@ -199,6 +204,9 @@ function PageAddress({
           {part(last)}
         </span>
       )}
+      {hiddenTag !== undefined && (
+        <span class="preview-hidden-tag">{hiddenTag}</span>
+      )}
     </nav>
   );
 }
@@ -216,6 +224,7 @@ export function Frame({
   question,
   newPageLine,
   quietMissing = false,
+  hiddenPage = false,
 }: FrameProps) {
   const { change } = preview;
   const settings = preview.settings.value;
@@ -224,6 +233,11 @@ export function Frame({
   // back, so a page change or a reload shows none.
   const [loaded, setLoaded] = useState(false);
   const drawn = loaded || view.path !== undefined;
+  // The page on screen that the site hides and still renders. A line for a new page, or a cover, says otherwise.
+  const hiddenTag =
+    hiddenPage && drawn && !view.pageMissing && newPageLine === undefined
+      ? strings.hiddenPageTag
+      : undefined;
   const waiting = !drawn && !view.unanswered && view.frameWaits;
   const [gone, setGone] = useState(false);
   useEffect(() => {
@@ -410,6 +424,7 @@ export function Frame({
               path={address.path ?? view.path}
               label={strings.breadcrumbPage}
               disabled={nodeAway}
+              hiddenTag={hiddenTag}
             />
           )}
         </div>

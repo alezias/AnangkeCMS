@@ -177,6 +177,7 @@ if (root) {
     },
     discarded: (key) => session.discarded?.(key),
     nameOf: (key) => names.nameOf(key),
+    contextOf: (key) => schema.contextOf(key),
     readNames: (keys) =>
       Promise.all(
         keys.map((key) => {
@@ -200,6 +201,7 @@ if (root) {
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),
     bodyLabel: () => strings().bodyLabel,
+    contextOf: (key) => schema.contextOf(key),
     store: drafts,
     changed: () => {
       shell.draftsChanged();
@@ -236,7 +238,7 @@ if (root) {
   // read again when the tree asks, and when the page is built, since the first read can answer while the site is building.
   const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
-  const names = createDocumentNames(services.listCollection);
+  const names = createDocumentNames(services.listCollection, schema.contextOf);
   // A row's "Hidden" tag: a document with an unsaved draft is read from the draft, the others from the names.
   const hiddenTag = createHiddenTags({
     itemOf: names.itemOf,

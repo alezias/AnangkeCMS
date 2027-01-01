@@ -844,3 +844,22 @@ describe('withRevisions', () => {
     );
   });
 });
+
+describe('shapeDocuments: hidden documents', () => {
+  it('makes each one read-only and no other, content entry or data file', () => {
+    const shaped = shapeDocuments({
+      store,
+      loaderKinds,
+      scan,
+      readOnlyDocuments: ['authors/ana', 'data:src/config/config.json'],
+      buildTimeFields: { 'data:src/config/config.json': ['a'] },
+    });
+    const readOnly = shaped.filter((d) => d.editable === false);
+    // `custom/x` has a format the CMS cannot write, hidden or not.
+    expect(readOnly.map((d) => d.key)).toStrictEqual([
+      'authors/ana',
+      'custom/x',
+      'data:src/config/config.json',
+    ]);
+  });
+});

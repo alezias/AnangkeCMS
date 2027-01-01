@@ -12,13 +12,19 @@ import {
   documentName,
   documentsQuerySchema,
   isHidden,
+  type NameContext,
+  ownText,
   type SchemaBody,
   type StatusAnswerBody,
   valueAtPath,
   visibilityOf,
 } from 'cms-contract';
 import type { Context, Hono } from 'hono';
-import type { CollectionSchemaJson } from 'preview-contract';
+import {
+  type CollectionSchemaJson,
+  hiddenBySettings,
+  pageEntriesOf,
+} from 'preview-contract';
 import {
   type Bundle,
   BundleError,
@@ -37,7 +43,11 @@ import { errorOf, revisionOfDocument } from '../documents/revision.ts';
 import { standingDocuments } from '../documents/standing.ts';
 import { GitError } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
-import { collectionsWithSettings, singularOf } from '../site/settings.ts';
+import {
+  collectionsWithSettings,
+  documentLabelOf,
+  singularOf,
+} from '../site/settings.ts';
 import { errorJson } from './errors.ts';
 
 /** Registers the bundle routes on `app`. All of them read the bundle through one store; the documents are read from `workingCopy`, the site folder of the working copy. `repo`, when given, lets `GET /api/documents` find the documents that the bundle lacks, and leaves out the ones a save deleted. `status`, when given, adds the preview status to GET /api/status. */
@@ -65,6 +75,7 @@ export function registerBundleRoutes(
         dataCollections: dataCollectionsOf(bundle),
         fixedPages: fixedPagesOf(bundle.routes),
         ...pagesOf(bundle),
+        ...fileSettingsOf(bundle),
         ...(bundle.identity.site === undefined
           ? {}
           : { siteUrl: bundle.identity.site }),
@@ -170,12 +181,41 @@ function sharedOf(
     : {};
 }
 
-/** The settings file's `pages`, as a part of the schema answer. Empty when the settings file names none. */
-function pagesOf(bundle: Pick<Bundle, 'settings'>): {
-  readonly pages?: Readonly<Record<string, string>>;
-} {
-  const pages = bundle.settings?.settings.pages;
-  return pages === undefined ? {} : { pages };
+/** The settings file's `pages`, as parts of the schema answer: the document and the name of each address. */
+function pagesOf({
+  settings,
+}: Pick<Bundle, 'settings'>): Pick<SchemaBody, 'pages' | 'pageLabels'> {
+  const entries = pageEntriesOf(settings?.settings);
+  const part = (key: 'document' | 'label') =>
+    Object.fromEntries(
+      entries.flatMap(([address, entry]) =>
+        entry[key] === undefined ? [] : [[address, entry[key]]],
+      ),
+    );
+  const documents = part('document');
+  const labels = part('label');
+  return {
+    ...(settings?.settings.pages === undefined ? {} : { pages: documents }),
+    ...(Object.keys(labels).length === 0 ? {} : { pageLabels: labels }),
+  };
+}
+
+/** What else of the settings file the editor takes, as parts of the schema answer. */
+function fileSettingsOf({
+  settings,
+}: Pick<Bundle, 'settings'>): Pick<
+  SchemaBody,
+  'documents' | 'hiddenCollections' | 'decimalSign'
+> {
+  const file = settings?.settings;
+  const hidden = hiddenBySettings(file).collections;
+  return {
+    ...(file?.documents === undefined ? {} : { documents: file.documents }),
+    ...(hidden.length === 0 ? {} : { hiddenCollections: hidden }),
+    ...(file?.decimalSign === undefined
+      ? {}
+      : { decimalSign: file.decimalSign }),
+  };
 }
 
 /** GET /api/documents: `key` (one document) wins over `collection`, which lists a collection. */
@@ -232,15 +272,17 @@ async function documentsAnswer(
     );
   }
   const entry = bundle.collections.get(collection);
+  const collectionLabel = labelOf(
+    collectionsWithSettings(collections, bundle),
+    collection,
+  ).label;
   const documents = await Promise.all(
     matching.map((doc) =>
-      listItem(
-        workingCopy,
-        doc,
-        reads,
-        labelOf(collectionsWithSettings(collections, bundle), collection).label,
+      listItem(workingCopy, doc, reads, {
+        label: documentLabelOf(bundle, doc.key),
+        collectionLabel,
         entry,
-      ),
+      }),
     ),
   );
   return c.json({ documents } satisfies { documents: DocumentListItem[] });
@@ -464,8 +506,9 @@ async function listItem(
   workingCopy: string,
   document: DocumentEntry,
   reads: FileReads,
-  collectionLabel: string | undefined,
-  entry: CollectionSchemaJson | undefined,
+  context: NameContext & {
+    readonly entry: CollectionSchemaJson | undefined;
+  },
 ): Promise<DocumentListItem> {
   const { key, file, format, buildTime, buildTimeFields } = document;
   const editable = document.editable !== false;
@@ -477,8 +520,9 @@ async function listItem(
   );
   const data = fieldsOf(facts?.value, format);
   const rule =
-    facts?.value === undefined ? undefined : visibilityOf(entry, data);
-  const title = documentName(key, data, collectionLabel);
+    facts?.value === undefined ? undefined : visibilityOf(context.entry, data);
+  const title = documentName(key, data, context);
+  const own = ownText(key, data, context.entry);
   return {
     key,
     file,
@@ -488,6 +532,7 @@ async function listItem(
     buildTime,
     buildTimeFields,
     title,
+    ...(own === undefined || own === title ? {} : { writtenTitle: own }),
     ...(facts === null || facts.error !== undefined ? { error: true } : {}),
     ...(rule !== undefined && isHidden(rule, data) ? { hidden: true } : {}),
   };
