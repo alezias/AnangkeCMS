@@ -96,6 +96,9 @@ const RE_PROBE_DELAY_MS = 1000;
 /** While the page takes clicks for editing, every element shows the crosshair, whatever the site sets. */
 const PICKER_POINTER_RULE =
   '*, *::before, *::after, *::file-selector-button { cursor: crosshair !important }';
+/** An embedded page or plugin keeps the pointer to itself, so the page would get no click on it. */
+const FRAMES = 'iframe, object, embed';
+const FRAME_POINTER_RULE = `${FRAMES} { pointer-events: none !important }`;
 
 type ScrollRequest = Extract<EditorMessage, { type: 'preview:scroll-to' }>;
 
@@ -789,21 +792,49 @@ export function startProbe(deps: {
     return clicksOf && clicks?.resolveClick(clicksOf, element, caret);
   };
 
+  const isInFrameBox = (x: number, y: number): boolean =>
+    Array.from(doc.querySelectorAll(FRAMES)).some((frame) => {
+      const box = frame.getBoundingClientRect();
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    });
+
+  /** Reads the page at a point. In the box of a frame the frames take the pointer for the read, so that the answer is
+   *  what is really on top there, and give it up again in the same task. */
+  const readAt = <Read>(x: number, y: number, read: () => Read): Read => {
+    const sheet = isInFrameBox(x, y) ? frameSheet : undefined;
+    if (!sheet) return read();
+    sheet.disabled = true;
+    try {
+      return read();
+    } finally {
+      sheet.disabled = false;
+    }
+  };
+
+  /** The frame that is on top at a point. What the site lays over a frame, and what it shows through one, is not it. */
+  const frameAt = (x: number, y: number): Element | undefined =>
+    isInFrameBox(x, y)
+      ? (readAt(x, y, () => doc.elementFromPoint(x, y)?.closest(FRAMES)) ??
+        undefined)
+      : undefined;
+
   /** What a click at a point says, but for what it is for, and the element it is aimed at. */
   const aimAt = (target: Element, x: number, y: number) => {
     const {
       element = target,
       onText = true,
       ...aimed
-    } = clicks?.aimClick(target, x, y) ?? {};
-    const text = fold(element.textContent).slice(0, 200);
+    } = readAt(x, y, () => clicks?.aimClick(target, x, y)) ?? {};
+    // A frame is a picture. What it holds in the page is only for a browser that cannot show it.
+    const frame = element.closest(FRAMES);
+    const text = frame ? '' : fold(element.textContent).slice(0, 200);
     const click = {
       type: 'preview:click' as const,
       text,
       tag: element.tagName,
       x,
       y,
-      target: element.closest('img,picture,svg,video')
+      target: element.closest(`img,picture,svg,video,${FRAMES}`)
         ? 'image'
         : text
           ? 'text'
@@ -840,7 +871,7 @@ export function startProbe(deps: {
    *  text asks nothing. */
   const hover: HoverAsk = (target, x, y) => {
     if (!editClicks) return undefined;
-    const aimed = aimAt(target, x, y);
+    const aimed = aimAt(frameAt(x, y) ?? target, x, y);
     const answer = answerAt(aimed.element);
     if (answer === undefined) return undefined;
     const { at, document, path } = answer;
@@ -867,13 +898,15 @@ export function startProbe(deps: {
     if (target === null || (target as Node).nodeType !== 1) return;
     event.preventDefault();
     event.stopPropagation();
-    const { clientX: x, clientY: y } = event as MouseEvent;
-    // Read now: the page can scroll before a held click is answered.
-    const caret = doc.caretPositionFromPoint?.(x, y);
+    const { clientX: x, clientY: y, detail } = event as MouseEvent;
+    // Read now: the page can scroll before a held click is answered. A click made with the keyboard has no point.
+    const frame = detail ? frameAt(x, y) : undefined;
+    // In a frame the caret would be in what lies behind it.
+    const caret = frame ? undefined : doc.caretPositionFromPoint?.(x, y);
     const answer = (): void => {
       // Of the clicks that wait for a probe only the last counts.
       release('click', true);
-      const aimed = aimAt(target as Element, x, y);
+      const aimed = aimAt(frame ?? (target as Element), x, y);
       const { element } = aimed;
       const reply = (found?: Clicked): void => {
         noteClick(found);
@@ -912,19 +945,24 @@ export function startProbe(deps: {
     });
   };
 
-  // The crosshair is a constructed sheet among the page's adopted sheets, so it reaches the light DOM and leaves
-  // with edit-clicks. Sheets the site adopted itself are kept as they are.
-  let pickerSheet: CSSStyleSheet | undefined;
+  // The crosshair, and the frames that give up the pointer, are constructed sheets among the page's adopted sheets, so
+  // they reach the light DOM and leave with edit-clicks. Sheets the site adopted itself are kept as they are. The frames
+  // have a sheet of their own, which is turned off to ask what is on top of a point.
+  let pickerSheets: CSSStyleSheet[] | undefined;
+  let frameSheet: CSSStyleSheet | undefined;
+  const sheetOf = (rule: string): CSSStyleSheet => {
+    const sheet = new win.CSSStyleSheet();
+    sheet.replaceSync(rule);
+    return sheet;
+  };
   const setPickerPointer = (on: boolean): void => {
     if (!('adoptedStyleSheets' in doc)) return;
-    if (pickerSheet === undefined) {
-      pickerSheet = new win.CSSStyleSheet();
-      pickerSheet.replaceSync(PICKER_POINTER_RULE);
-    }
+    frameSheet ??= sheetOf(FRAME_POINTER_RULE);
+    pickerSheets ??= [sheetOf(PICKER_POINTER_RULE), frameSheet];
     const others = doc.adoptedStyleSheets.filter(
-      (adopted) => adopted !== pickerSheet,
+      (adopted) => !pickerSheets?.includes(adopted),
     );
-    doc.adoptedStyleSheets = on ? [...others, pickerSheet] : others;
+    doc.adoptedStyleSheets = on ? [...others, ...pickerSheets] : others;
   };
 
   const setEditClicks = (on: boolean): void => {

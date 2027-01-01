@@ -25,6 +25,24 @@ export const previewEval: BrowserCommand<[expression: string]> = (
   expression,
 ) => previewFrame(ctx).evaluate(expression);
 
+/** Uses the real mouse on the middle of an element of the preview frame, or `at` px from its top left corner. A real
+ *  pointer is hit-tested by the browser, so it enters an embedded frame as a person's does. */
+export const previewMouse: BrowserCommand<
+  [
+    selector: string,
+    action: 'move' | 'click' | 'wheel',
+    at?: { x: number; y: number },
+  ]
+> = async (ctx, selector, action, at) => {
+  const box = await previewFrame(ctx).locator(selector).boundingBox();
+  if (!box) throw new Error(`${selector} has no box`);
+  const x = box.x + (at?.x ?? box.width / 2);
+  const y = box.y + (at?.y ?? box.height / 2);
+  await ctx.page.mouse.move(x, y);
+  if (action === 'click') await ctx.page.mouse.click(x, y);
+  if (action === 'wheel') await ctx.page.mouse.wheel(0, 200);
+};
+
 /** Holds every render request for `ms` before it is sent (0 releases them). A
  *  render that is still in flight when the page changes is what the bridge's
  *  stale-answer rule must drop. */
@@ -161,6 +179,7 @@ export const previewCommands = {
   postRender,
   pagePaths,
   previewEval,
+  previewMouse,
   delayRenders,
   blockImages,
   openForeignEditor,
