@@ -11,39 +11,30 @@ permissions:
   contents: read
 
 jobs:
-  unit:
-    name: unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 40
-    env:
-      CI: 'true'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Unit tests and coverage floors
-        run: npm run coverage
-      - name: Upload the coverage report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-coverage
-          path: reports/coverage
-          retention-days: 14
-          if-no-files-found: ignore
-  # The memory budget of cms-server (measured as commit charge since 2026-11-25):
-  # fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50. Its own job, so
-  # a red unit run does not hide its result.
   memory:
-    name: cms-server memory budget on Windows
+    name: memory ${{ matrix.commit.name }} run ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+        commit:
+          - { name: 691e2faf, sha: 691e2fafc9de200e0eadabf7dc9634e100910b31 }
+          - { name: 3ee34e67, sha: 3ee34e676216fb4370574f840a5fbcb3e4f55698 }
+          - { name: c188c002, sha: c188c002828abd1fe0a2f7dc7ee08189bac92478 }
+          - { name: 4a62e7ac, sha: 4a62e7ac19641c35d25062536d42d66224867da4 }
+          - { name: 7b7804f1, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19 }
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.commit.sha }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: spike
+      - name: Take the measurement script of this branch
+        shell: bash
+        run: cp spike/scripts/measure-cms-memory.mjs scripts/ && rm -rf spike
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version

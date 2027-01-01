@@ -42,6 +42,9 @@ const DOCUMENT = 'landing/home-v2';
 const REST_MS = 60_000;
 const WARM_SAVES = 10;
 const SAVES = 50;
+// Spike only: keep saving past the budget to see whether the growth levels off.
+const LONG_SAVES = 200;
+const READ_AT = new Set([50, 100, 150, 200]);
 // The budget (2026-11-25): commit charge growth from the warm-up to SAVES saves, and the commit charge ceiling at SAVES.
 const GROWTH_LIMIT_MB = 30;
 const CEILING_MB = 450;
@@ -110,7 +113,8 @@ try {
   );
   let revision = doc.revision;
   let warm;
-  for (let i = 0; i < SAVES; i++) {
+  let after;
+  for (let i = 0; i < LONG_SAVES; i++) {
     home.blocks[0].title = `Memory save ${i}`;
     const answer = JSON.parse(
       await ask(`${base}/api/changes`, {
@@ -129,9 +133,12 @@ try {
       warm = await measure(`after ${WARM_SAVES} saves (warm-up)`, server.pid);
       rows.push(warm);
     }
+    if (READ_AT.has(i + 1)) {
+      const row = await measure(`after ${i + 1} saves`, server.pid);
+      rows.push(row);
+      if (i + 1 === SAVES) after = row;
+    }
   }
-  const after = await measure(`after ${SAVES} saves`, server.pid);
-  rows.push(after);
 
   console.log(
     `cms-server pid ${server.pid}, ${SITE_CONFIG}, ${process.platform}`,
