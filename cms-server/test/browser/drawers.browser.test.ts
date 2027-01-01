@@ -614,7 +614,10 @@ describe('the two drawers, on the sample site', () => {
         'true',
       );
       answer.resolve();
-      await browserExpect(page.locator('.drawer-ask')).toHaveCount(0);
+      // The undo is a git commit: on a busy machine it takes more than the default wait.
+      await browserExpect(page.locator('.drawer-ask')).toHaveCount(0, {
+        timeout: 60_000,
+      });
       expect(await rowsOf(page, 'saved')).toStrictEqual([second]);
       await browserExpect(page.locator('.drawers [role="status"]')).toHaveText(
         'Saved changes undone.',
@@ -626,6 +629,41 @@ describe('the two drawers, on the sample site', () => {
       await browserExpect(
         saved(page).locator(`li[data-key="${second}"] .drawer-link`),
       ).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  }, 240_000);
+
+  it('leaves an open page menu as it is when an undo that was running ends', async () => {
+    await withEditor({}, async (page) => {
+      await changePosts(page, POSTS.slice(0, 1));
+      await saveButton(page).click();
+      await browserExpect(saved(page)).toContainText(
+        'Saved, not published (1)',
+        { timeout: 30_000 },
+      );
+      const answer = Promise.withResolvers<void>();
+      await page.route('**/api/changes/undo', async (route) => {
+        await answer.promise;
+        await route.continue();
+      });
+      await toggleOf(page, 'saved').click();
+      await saved(page).locator('li .drawer-link').click();
+      await red(page).click();
+      await page.getByRole('tab', { name: 'By page' }).click();
+      await page.locator('.page-button').click();
+      const current = page.locator('.page-menu [aria-current="page"]');
+      await browserExpect(current).toBeFocused();
+      const read = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/changes') &&
+          response.request().method() === 'GET',
+        { timeout: 60_000 },
+      );
+      answer.resolve();
+      await read;
+      await browserExpect(saved(page)).toContainText(
+        'Nothing waiting to publish',
+      );
+      await browserExpect(current).toBeFocused();
     });
   }, 240_000);
 

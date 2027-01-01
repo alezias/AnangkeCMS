@@ -215,6 +215,14 @@ export function Drawers({
       if (over) return;
       over = true;
       running.current = false;
+      // Asked while the question is still drawn. Only a focus that is in it, or nowhere, moves on: someone who went to a
+      // field or a menu while it ran keeps it.
+      const active = document.activeElement;
+      const held =
+        active === document.body ||
+        wrap.current
+          ?.querySelector(`.drawer-${drawer} .drawer-ask`)
+          ?.contains(active) === true;
       setAsking(undefined);
       if (done)
         setAnnounced((last) => ({
@@ -224,6 +232,7 @@ export function Drawers({
         }));
       // A discard or an undo that failed keeps its row, and the focus goes back to its link; else to the next row's, the
       // previous one's, and at last to the drawer's line.
+      if (!held) return;
       setFocus([
         ...(done ? [] : [linkOf(drawer, key)]),
         ...near,

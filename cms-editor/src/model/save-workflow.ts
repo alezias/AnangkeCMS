@@ -981,6 +981,9 @@ export function createSaveWorkflow(deps: {
           .peek()
           .filter((change) => !gone.has(change.key));
         changesState.value = 'known';
+        // A new document goes at once, with its row: one made again under its key while the others are read is not it.
+        for (const change of undone)
+          if (change.status === 'created') forgetDraft(change.key);
         accepted?.();
         // The published values are read side by side.
         const reads = new Map(
@@ -998,10 +1001,6 @@ export function createSaveWorkflow(deps: {
         );
         const unread: Message[] = [];
         for (const change of undone) {
-          if (change.status === 'created') {
-            forgetDraft(change.key);
-            continue;
-          }
           // The published value was read back: the draft is then back to it, as a discard makes it.
           const published = reads.get(change.key);
           if (published === undefined) continue;

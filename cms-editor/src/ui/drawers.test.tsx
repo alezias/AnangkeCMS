@@ -922,6 +922,39 @@ describe('Drawers: the wait for what was confirmed', () => {
     );
   });
 
+  it.each([
+    ['the yes', true],
+    ['a refusal', false],
+  ])(
+    'leaves the focus where the person went meanwhile, at %s',
+    async (_name, yes) => {
+      const undo = heldUndo();
+      const { root } = await mount({ onUndo: undo.onUndo });
+      await openSaved(root);
+      await press(root, savedLinkOf('blog/m'));
+      await press(root, RED);
+      const field = document.createElement('input');
+      mounted.push(field);
+      document.body.append(field);
+      field.focus();
+      if (yes) await undo.accept();
+      else await undo.end(false);
+      expect(root.querySelector('.drawer-ask')).toBeNull();
+      expect(document.activeElement).toBe(field);
+    },
+  );
+
+  it('moves the focus on from nowhere, as from the question', async () => {
+    const undo = heldUndo();
+    const { root } = await mount({ onUndo: undo.onUndo });
+    await openSaved(root);
+    await press(root, savedLinkOf('blog/m'));
+    await press(root, RED);
+    (document.activeElement as HTMLElement).blur();
+    await undo.end(false);
+    expect(document.activeElement).toBe(find(root, savedLinkOf('blog/m')));
+  });
+
   it('closes the drawer at the yes when no row is left', async () => {
     const undo = heldUndo();
     const { root, update } = await mount({ onUndo: undo.onUndo });

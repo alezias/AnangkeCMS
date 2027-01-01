@@ -3719,6 +3719,31 @@ describe('save workflow: what an undo shows while it runs', () => {
       });
   });
 
+  it('forgets a new document at the yes, and leaves one made again while the others are read', async () => {
+    const read = held();
+    const { workflow, store } = started(
+      (url, method) => {
+        if (method === 'POST') return Response.json({ rebuild: false });
+        if (url === '/api/changes')
+          return listed([
+            row('blog/a'),
+            { ...row('blog/b'), status: 'created', baseRevision: null },
+          ]);
+        return read.response;
+      },
+      ['blog/a', 'blog/b'],
+    );
+    await workflow.refreshChanges();
+    const accepted = vi.fn(() => store.entry('blog/b'));
+    const done = workflow.undo('all', accepted);
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledOnce());
+    expect(accepted.mock.results[0]?.value).toBeUndefined();
+    store.open('blog/b', { revision: null, value: 3 });
+    read.answer(documentAt('blog/a'));
+    await done;
+    expect(store.entry('blog/b')?.peek().value).toBe(3);
+  });
+
   it('does not call accepted for a refusal', async () => {
     const { workflow } = started((_url, method) =>
       method === 'POST'
