@@ -136,6 +136,8 @@ export interface Strings {
   readonly discardChanges: string;
   readonly discardedLine: string;
   readonly undoDiscard: string;
+  /** The red button of an undo question while the answer is waited for. */
+  readonly undoing: string;
   readonly publish: string;
   /** The labels of a button in progress and of one that finished. */
   readonly saving: string;
@@ -297,6 +299,12 @@ export interface Strings {
   readonly publishInvalid: string;
   /** The failed build of a publish: this sentence, then the first error the build found, on its own lines. */
   readonly publishBuildFailed: string;
+  /** The same refusal when the publish held new or deleted documents: this sentence, then their names. */
+  readonly publishCheckNewOrDeleted: string;
+  /** What follows the first names of that sentence when there are more. */
+  readonly publishMoreNames: (count: number) => string;
+  /** The line under that sentence: the first error the build found. */
+  readonly publishSiteSays: (error: string) => string;
   /** A publish whose changes did not reach the repository: a refusal, or a connection lost while they were sent. */
   readonly publishPushFailed: string;
   /** A publish whose changes the repository did not take because the site changed meanwhile. */

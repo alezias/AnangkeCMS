@@ -1,0 +1,34 @@
+---
+// Embedded pages and a plugin, as a garden's plan would show them: one whose address is a field, one laid over a text,
+// one under a button of the site, two that the site marks, and an object that falls back on its own text.
+import { ClientRouter } from 'astro:transitions';
+import plan from '../data/plan.json';
+
+const inside = '<body style="margin:0;background:#cde">Plan</body>';
+---
+
+<html lang="en">
+  <head>
+    <title>Garden plan</title>
+    <ClientRouter />
+    <style>
+      body { margin: 0; }
+      .stage { position: relative; width: 300px; height: 80px; margin: 0 0 20px 20px; }
+      .stage p { margin: 0; }
+      .stage > iframe, .stage > object { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+      #over { position: absolute; top: 10px; left: 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage"><iframe id="addressed" title="Addressed" src={plan.view}></iframe></div>
+    <div class="stage"><p id="behind">{plan.waiting}</p><iframe id="covering" title="Covering" srcdoc={inside}></iframe></div>
+    <div class="stage">
+      <iframe id="under" title="Under" srcdoc={inside}></iframe>
+      <button id="over" type="button">{plan.larger}</button>
+    </div>
+    <div class="stage"><iframe id="marked" title="Marked" data-cms="data/plan#note" srcdoc={inside}></iframe></div>
+    <div class="stage" data-cms="data/plan#directions"><iframe id="within" title="Within" srcdoc={inside}></iframe></div>
+    <div class="stage"><object id="leaflet" type="application/pdf" data="/views/missing.pdf"><p id="fallback">No leaflet here</p></object></div>
+    <div style="height: 2000px"></div>
+  </body>
+</html>

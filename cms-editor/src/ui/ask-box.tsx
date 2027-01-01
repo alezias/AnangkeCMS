@@ -11,6 +11,10 @@ export interface Question {
   readonly widestLink: string;
   /** The height of what it takes the place of: the question keeps it, so what is above does not move down. */
   readonly height: number;
+  /** True while what was confirmed runs: neither button takes a press. */
+  readonly running?: boolean;
+  /** True when that wait is long enough to show: the red button, whose label then says so, turns a ring. */
+  readonly ring?: boolean;
   readonly confirm: () => void;
   readonly cancel: () => void;
 }
@@ -41,9 +45,11 @@ export function AskBox({
         <button
           type="button"
           class="btn-cta btn-danger-filled"
-          aria-disabled={blocked || undefined}
+          aria-disabled={blocked || question.running || undefined}
+          aria-busy={question.running || undefined}
           onClick={question.confirm}
         >
+          {question.ring && <span class="progress-mark" aria-hidden="true" />}
           {question.confirmLabel}
         </button>
         <button
@@ -51,6 +57,7 @@ export function AskBox({
           class="btn-cta btn-outlined drawer-cancel"
           ref={cancel}
           data-widest={question.widestLink}
+          aria-disabled={question.running || undefined}
           onClick={question.cancel}
         >
           {question.cancelLabel}

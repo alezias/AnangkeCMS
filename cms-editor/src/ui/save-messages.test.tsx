@@ -327,3 +327,56 @@ describe('SaveMessages', () => {
     },
   );
 });
+
+describe('SaveMessages, a refused publish that names what is new or deleted', () => {
+  const check: Message = {
+    level: 'error',
+    text: 'not drawn',
+    check: {
+      lead: 'Check these first:',
+      names: [{ name: 'New walk', key: 'blog/new' }, { name: 'Old walk' }],
+      more: 'and 2 more',
+      says: 'The site says: boom',
+    },
+  };
+
+  it('draws the names as a sentence, with the error under it', async () => {
+    await shown({ messages: [check], refuses: () => false });
+    const line = root.querySelector('.save-message');
+    expect(line?.getAttribute('role')).toBe('alert');
+    expect(line?.classList.contains('several-lines')).toBe(true);
+    expect(line?.textContent).toBe(
+      'Check these first: New walk, Old walk and 2 more.The site says: boom',
+    );
+    expect(textsOf('.save-message small')).toStrictEqual([
+      'The site says: boom',
+    ]);
+  });
+
+  it('opens a new document from its name, and only a new one is a link', async () => {
+    const { onOpen } = await shown({
+      messages: [check],
+      refuses: () => false,
+    });
+    expect(textsOf('.save-message button')).toStrictEqual(['New walk']);
+    await act(() => {
+      root.querySelector<HTMLButtonElement>('.save-message button')?.click();
+    });
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('blog/new', []);
+  });
+
+  it('ends the sentence after the names, with no count and no error', async () => {
+    await shown({
+      messages: [
+        {
+          level: 'error',
+          text: 'not drawn',
+          check: { lead: 'Check:', names: [{ name: 'Old walk' }] },
+        },
+      ],
+      refuses: () => false,
+    });
+    expect(textsOf('.save-message')).toStrictEqual(['Check: Old walk.']);
+    expect(root.querySelector('.save-message small')).toBeNull();
+  });
+});

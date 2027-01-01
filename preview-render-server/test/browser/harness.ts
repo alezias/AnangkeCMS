@@ -21,6 +21,11 @@ import { commands } from 'vitest/browser';
 declare module 'vitest/browser' {
   interface BrowserCommands {
     previewEval: (expression: string) => Promise<unknown>;
+    previewMouse: (
+      selector: string,
+      action: 'move' | 'click' | 'wheel',
+      at?: { x: number; y: number },
+    ) => Promise<void>;
     delayRenders: (ms: number) => Promise<void>;
     blockImages: () => Promise<void>;
     openForeignEditor: (previewUrl: string) => Promise<void>;

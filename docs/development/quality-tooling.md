@@ -158,7 +158,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 150380 B, budget 150680 B), because the browser downloads the
+    budget (measured 152086 B, budget 152386 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -486,11 +486,20 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     contract, the wait for a draft's address, asked one at a time and again after
     a failure, and the forgetting of a removed document's page: 642 B on top of
     the 149738 B of origin/main then.
-    It was set to 151490 B, the measured size plus 300 B, when a document took
+    It was set to 151011 B, the measured size plus 300 B, for the wait of an
+    undo: the question that stays with its busy button until the answer, the rows
+    that leave at the yes, the documents read side by side, and the words of the
+    button and of the note for a place that is not edited: 277 B on top of the
+    150434 B of origin/main then.
+    It was set to 151581 B, the measured size plus 300 B, when a refused publish
+    named what is new or deleted: the names with their links, the count of the
+    rest, the site's error under them and the words in two languages: 570 B on
+    top of the 150711 B of origin/main then.
+    It was set to 152386 B, the measured size plus 300 B, when a document took
     the name people use: the rule that only a text a person writes names a
     document and the removal of Markdown emphasis in the shared contract, the
     settings file's labels, the order of a fixed set, and the new fields of the
-    schema answer: 810 B on top of the 150380 B of origin/main then.
+    schema answer: 805 B on top of the 151281 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

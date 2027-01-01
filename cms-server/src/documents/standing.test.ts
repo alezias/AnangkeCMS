@@ -156,6 +156,8 @@ async function rigOf(seed: Record<string, string> = {}) {
   const fixture = async (name: string) =>
     JSON.parse(await readFile(join(FIXTURE_BUNDLE, name), 'utf8'));
   let builds = 0;
+  let builtFrom: string | undefined;
+  const head = async () => (await git(repoDir, ['rev-parse', 'HEAD'])).trim();
   const change = (
     document: string,
     baseRevision: string | null,
@@ -164,6 +166,21 @@ async function rigOf(seed: Record<string, string> = {}) {
     send('PUT', '/api/changes', {
       changes: [{ document, baseRevision, ...what }],
     });
+  const rebuild = async (...added: object[]): Promise<void> => {
+    builds += 1;
+    await writeFile(
+      join(bundleDir, 'documents.json'),
+      JSON.stringify([...(await fixture('documents.json')), ...added]),
+    );
+    await writeFile(
+      join(bundleDir, 'bundle.json'),
+      JSON.stringify({
+        ...(await fixture('bundle.json')),
+        ...(builtFrom === undefined ? {} : { siteCommit: builtFrom }),
+        bundleId: `rebuilt-${builds}`,
+      }),
+    );
+  };
   return {
     siteFolder,
     /** The answer of a save of one change. */
@@ -178,26 +195,40 @@ async function rigOf(seed: Record<string, string> = {}) {
       expect(answer).not.toHaveProperty('error');
       return answer.revisions[document];
     },
-    async undo(document: string, revision: string): Promise<void> {
-      const answer = await send('POST', '/api/changes/undo', {
+    /** The answer of an undo of one document. */
+    undoAnswer: (document: string, revision: string) =>
+      send('POST', '/api/changes/undo', {
         documents: [{ document, revision }],
-      });
-      expect(answer).not.toHaveProperty('error');
+      }),
+    async undo(document: string, revision: string): Promise<void> {
+      expect(await this.undoAnswer(document, revision)).not.toHaveProperty(
+        'error',
+      );
     },
-    /** A new bundle that holds the fixture's documents and `added`. */
-    async rebuild(...added: object[]): Promise<void> {
-      builds += 1;
-      await writeFile(
-        join(bundleDir, 'documents.json'),
-        JSON.stringify([...(await fixture('documents.json')), ...added]),
-      );
-      await writeFile(
-        join(bundleDir, 'bundle.json'),
-        JSON.stringify({
-          ...(await fixture('bundle.json')),
-          bundleId: `rebuilt-${builds}`,
-        }),
-      );
+    /** Lists `collection` as read-only, from the next build on. */
+    async readOnly(collection: string): Promise<void> {
+      const schema = await fixture('schema.json');
+      schema[collection].readOnly = true;
+      await writeFile(join(bundleDir, 'schema.json'), JSON.stringify(schema));
+    },
+    /** A new bundle that holds the fixture's documents and `added`. Git does not have its commit. */
+    rebuild,
+    /** The same, built from the commit that cms/work has now. */
+    async buildHere(...added: object[]): Promise<void> {
+      builtFrom = await head();
+      await rebuild(...added);
+    },
+    /** The check of the saved deletes after a sync, with no index from before it. */
+    async recheck() {
+      const bundle = await bundles.current();
+      if (bundle === null) throw new Error('no bundle');
+      return createDeleteGuard().recheck({
+        bundle,
+        repo: await repo.changesetReader(),
+        siteFolder,
+        config,
+        log: silentLog(),
+      });
     },
     async publish(): Promise<void> {
       await repo.locked('test', async (tx) => {
@@ -211,10 +242,10 @@ async function rigOf(seed: Record<string, string> = {}) {
       });
     },
     /** Takes in a commit that someone else pushed: the saves are re-applied on it. */
-    async sync(): Promise<void> {
+    async sync(file = 'upstream.txt', text = 'from upstream\n') {
       const other = join(root, 'other');
       await git(root, ['clone', config.remote, other]);
-      await writeFile(join(other, 'upstream.txt'), 'from upstream\n');
+      await writeFile(join(other, file), text);
       await git(other, ['add', '--all']);
       await git(other, ['commit', '--message', 'upstream']);
       await git(other, ['push', 'origin', 'HEAD:main']);
@@ -247,7 +278,7 @@ async function rigOf(seed: Record<string, string> = {}) {
       const res = await app.request('/api/changes');
       return (await res.json()).documents;
     },
-    head: async () => (await git(repoDir, ['rev-parse', 'HEAD'])).trim(),
+    head,
     text: (file: string) => readFile(join(siteFolder, file), 'utf8'),
     async row(key: string) {
       const collection = key.slice(0, key.indexOf('/'));
@@ -322,6 +353,129 @@ describe('a document that a build holds and that was removed', () => {
     expect((await rig.document('blog/blog-1')).body.error).toBe(
       'document-missing',
     );
+  });
+});
+
+describe('a published document that no build holds yet', () => {
+  it.each([
+    { what: 'page', ...PAGE },
+    { what: 'entry', ...ENTRY },
+  ])(
+    'keeps the $what in the list, the form and the preview, and it can be saved, undone and deleted',
+    async ({ key, data, other }) => {
+      const rig = await rigOf();
+      await rig.buildHere();
+      const published = await rig.save(key, null, { data });
+      await rig.publish();
+
+      // The build runs or has failed: the bundle is still the one from before.
+      const isThere = async (revision: string, value: object) => {
+        expect(await rig.row(key)).toMatchObject({ key, revision });
+        expect(await rig.document(key)).toMatchObject({
+          status: 200,
+          body: { key, revision, value },
+        });
+        const overlay = await rig.overlay();
+        expect(Object.keys(overlay)).toEqual([key]);
+        // An entry of a shared file has its id too.
+        expect(overlay[key]).toMatchObject(value);
+      };
+      await isThere(published, data);
+      expect(await rig.changes()).toEqual([]);
+      // Its key is taken.
+      expect(await rig.change(key, null, { data: other })).toMatchObject({
+        error: 'conflict',
+        documents: [{ key, revision: published }],
+      });
+
+      const edited = await rig.save(key, published, { data: other });
+      await isThere(edited, other);
+      expect(await rig.changes()).toMatchObject([
+        { key, status: 'modified', baseRevision: published, revision: edited },
+      ]);
+      await rig.undo(key, edited);
+      await isThere(published, data);
+      expect(await rig.changes()).toEqual([]);
+
+      await rig.save(key, published, { deleted: true });
+      const isGone = async () => {
+        expect(await rig.row(key)).toBeUndefined();
+        expect((await rig.document(key)).status).toBe(404);
+        expect(await rig.overlay()).toEqual({});
+      };
+      await isGone();
+      expect(await rig.changes()).toMatchObject([{ key, status: 'deleted' }]);
+      await rig.publish();
+      await isGone();
+      expect(await rig.changes()).toEqual([]);
+    },
+  );
+
+  const UPSTREAM = {
+    key: 'blog/from-upstream',
+    file: 'site/src/content/blog/from-upstream.md',
+    text: '---\ntitle: From upstream\nauthor: new-author\n---\nText\n',
+  };
+  const AUTHOR = 'authors/new-author';
+  const NAMED = {
+    error: 'referenced-by',
+    document: AUTHOR,
+    referrers: [UPSTREAM.key],
+  };
+
+  it('shows a page that upstream added, which is no change of the editor', async () => {
+    const rig = await rigOf();
+    await rig.buildHere();
+    await rig.sync(UPSTREAM.file, UPSTREAM.text);
+    expect(await rig.row(UPSTREAM.key)).toMatchObject({
+      title: 'From upstream',
+      revision: revisionOf(UPSTREAM.text),
+    });
+    expect(Object.keys(await rig.overlay())).toEqual([UPSTREAM.key]);
+    expect(await rig.changes()).toEqual([]);
+  });
+
+  it('keeps a page that upstream added to a read-only collection read-only', async () => {
+    const rig = await rigOf();
+    await rig.readOnly('blog');
+    await rig.buildHere();
+    await rig.sync(UPSTREAM.file, UPSTREAM.text);
+    const revision = revisionOf(UPSTREAM.text);
+    expect(await rig.row(UPSTREAM.key)).toMatchObject({ editable: false });
+    expect(await rig.document(UPSTREAM.key)).toMatchObject({
+      body: { editable: false },
+    });
+    expect(
+      await rig.change(UPSTREAM.key, revision, { deleted: true }),
+    ).toMatchObject({ error: 'read-only' });
+    expect(await rig.changes()).toEqual([]);
+  });
+
+  it('refuses a delete of a document that such a page names, at the save and after a sync', async () => {
+    const before = await rigOf();
+    await before.buildHere();
+    const revision = await before.save(AUTHOR, null, { data: { name: 'New' } });
+    await before.publish();
+    await before.sync(UPSTREAM.file, UPSTREAM.text);
+    expect(
+      await before.change(AUTHOR, revision, { deleted: true }),
+    ).toMatchObject(NAMED);
+
+    const after = await rigOf();
+    await after.buildHere();
+    const made = await after.save(AUTHOR, null, { data: { name: 'New' } });
+    await after.publish();
+    await after.save(AUTHOR, made, { deleted: true });
+    await after.sync(UPSTREAM.file, UPSTREAM.text);
+    expect(await after.recheck()).toMatchObject({ body: NAMED });
+  });
+
+  it('refuses the undo of a new document that such a page names', async () => {
+    const rig = await rigOf();
+    await rig.buildHere();
+    const revision = await rig.save(AUTHOR, null, { data: { name: 'New' } });
+    await rig.sync(UPSTREAM.file, UPSTREAM.text);
+    expect(await rig.undoAnswer(AUTHOR, revision)).toMatchObject(NAMED);
   });
 });
 

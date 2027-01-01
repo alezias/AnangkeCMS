@@ -117,7 +117,7 @@ export interface SaveContext {
   readonly reads: FileReads;
   /** The values of the documents before the save, by key. Set by the revision check for each known document. */
   readonly stored: Map<string, unknown>;
-  /** The documents the save can see: the bundle's, and those that earlier saves created. Set by the revision check. */
+  /** The documents the save can see: the bundle's, and those it lacks. Set by the revision check. */
   documents: ReadonlyMap<string, DocumentEntry>;
   /** The records of removed documents, by key: what a create at such a key goes back to. Set by the revision check. */
   former: ReadonlyMap<string, DocumentEntry>;

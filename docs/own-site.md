@@ -315,7 +315,7 @@ A click in the preview opens the field behind what was clicked. It cannot do tha
 | `products/creatine#variants[id=90].price` | the field of the list item with that `id`, for a list that skips blank items. `variants[2]` also works: the third item |
 | `products/creatine#variants` | the list, at its heading row, for a text such as "from 18.00" that belongs to no single field |
 | `products/creatine` | the document, at its top |
-| `none` | nothing: the click says **Calculated by the site**, also in the empty space of the element. A field that the CMS finds inside the element still opens |
+| `none` | nothing: the click says **Not edited here: the site fills it in.**, also in the empty space of the element. A field that the CMS finds inside the element still opens |
 
 The part before `#` is the document's key: its collection and its id. For a Markdown document, `#body` is the body and any other name is a field of the frontmatter.
 
