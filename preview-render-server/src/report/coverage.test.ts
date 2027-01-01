@@ -68,6 +68,7 @@ describe('coverageOf', () => {
     ).toStrictEqual({ own: 3, near: 1, unsure: 1, page: 0, none: 1 });
   });
 
+  // The page no longer shows the title of the second item, so nothing stands for it: the list is not its place.
   it('counts only the fields of an item that is not sure as not sure', async () => {
     expect(
       await count(
@@ -92,7 +93,7 @@ describe('coverageOf', () => {
         },
         'notes/a',
       ),
-    ).toStrictEqual({ own: 4, near: 2, unsure: 1, page: 2, none: 0 });
+    ).toStrictEqual({ own: 4, near: 1, unsure: 1, page: 3, none: 0 });
   });
 
   it('knows a picture and a Markdown text by their place, and any other text by its words', async () => {

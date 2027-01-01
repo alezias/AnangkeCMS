@@ -609,10 +609,16 @@ export function isFieldsMessage(data: unknown): data is FieldsMessage {
   );
 }
 
+/** How many keys lead to the innermost list item that a field is in: nothing further out stands for the field. 0 for a field
+ *  in no list item. An item is not in itself, and neither is a value of a list of single values. */
+export const itemDepth = (path: readonly (string | number)[]): number =>
+  path.slice(0, -1).findLastIndex((key) => typeof key === 'number') + 1;
+
 /** What the page answers for a field, from the lists of `preview:shown`: an element shows it (`own`, also one that nobody
  *  sees now), the part around it stands for it (`near`), the page has it in its head only (`head`), it has a token that the
  *  page shows nowhere (`absent`), or nothing is known. It gives what the page's own resolver gives. `root` is the length of the
- *  path that every field of the document starts with. Nothing is said of a field beside one that is in the head. */
+ *  path that every field of the document starts with. Nothing is said of a field beside one that is in the head, nor of one
+ *  in a list item of which the page shows nothing. */
 export function stepOf(
   shown: Pick<
     ShownMessage['documents'][string],
@@ -631,14 +637,22 @@ export function stepOf(
   if (has(head)) return 'head';
   const nearest = (paths: FieldPath[]): number =>
     Math.max(-1, ...paths.filter(starts).map(({ length }) => length));
-  const part = nearest(parts);
+  const depth = itemDepth(path);
+  const part = nearest(parts.filter(({ length }) => length >= depth));
   const doubt = nearest(unsure);
   if (part !== doubt) return part > doubt ? 'near' : undefined;
   const group = path.slice(0, -1);
   const isBesideHead =
     group.length > root &&
     head.some((other) => group.every((key, index) => key === other[index]));
-  return has(allocated) && !has(body) && !isBesideHead ? 'absent' : undefined;
+  const isInUnseenItem =
+    depth > 0 &&
+    !own.some((other) =>
+      path.slice(0, depth).every((key, index) => key === other[index]),
+    );
+  return has(allocated) && !has(body) && !isBesideHead && !isInUnseenItem
+    ? 'absent'
+    : undefined;
 }
 
 /** Runtime check for the mark the editor asks for. */
