@@ -21,6 +21,10 @@ export interface SizeSearch {
   ): Promise<PreviewSize | null | undefined>;
   /** Ends the search that runs: the preview goes back to the size the person chose. */
   end(): void;
+  /** Notes that a search is wanted, before the page has said that it needs one. Answers whether it is still wanted. */
+  want(): () => boolean;
+  /** The person went on to something else: the search that runs ends, and one that was wanted does not start. */
+  drop(): void;
   /** Whether a search runs: the sizes that change are its own. */
   running(): boolean;
 }
@@ -28,6 +32,8 @@ export interface SizeSearch {
 export function createSizeSearch(preview: PreviewControl): SizeSearch {
   /** The search that runs. */
   let current: object | undefined;
+  /** The search that is wanted and has not started. */
+  let wanted: object | undefined;
   const now = (): PreviewSize => preview.settings.peek().size;
   const end = (): void => {
     if (!current) return;
@@ -70,6 +76,15 @@ export function createSizeSearch(preview: PreviewControl): SizeSearch {
       return null;
     },
     end,
+    want() {
+      const mine = {};
+      wanted = mine;
+      return () => wanted === mine;
+    },
+    drop() {
+      wanted = undefined;
+      end();
+    },
     running: () => current !== undefined,
   };
 }

@@ -143,6 +143,30 @@ describe('the search for a size that shows a field', () => {
     expect(await found).toBeUndefined();
   });
 
+  it('keeps a wanted search until the person goes on, also while another one runs', () => {
+    const { search } = searchFrom('desktop');
+    const first = search.want();
+    expect(first()).toBe(true);
+    const second = search.want();
+    expect(first()).toBe(false);
+    expect(second()).toBe(true);
+    // A new answer of the page ends a search that runs, and not one that is still to start.
+    search.end();
+    expect(second()).toBe(true);
+    search.drop();
+    expect(second()).toBe(false);
+  });
+
+  it('ends the search that runs when the person goes on', async () => {
+    const { search, sizes, showsAt, saved } = searchFrom('desktop');
+    const found = search.run(showsAt());
+    search.drop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await found).toBeUndefined();
+    expect(sizes).toEqual(['mobile', 'desktop']);
+    expect(saved).toEqual([]);
+  });
+
   it('ends the search that runs when another starts', async () => {
     const { search, sizes, showsAt } = searchFrom('desktop');
     const first = search.run(showsAt());
