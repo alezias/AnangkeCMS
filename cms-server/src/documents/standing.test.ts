@@ -86,6 +86,18 @@ describe('standingDocuments', () => {
     expect(committedFiles).not.toHaveBeenCalled();
   });
 
+  it('keeps the order and leaves out the removed ones of many documents', async () => {
+    const names = Array.from({ length: 30 }, (_, at) => `page-${at}`);
+    const kept = names.filter((_, at) => at % 7 !== 0);
+    await expect(
+      standingKeys(
+        names.map((name) => documentOf(`pages/${name}`, `${name}.json`)),
+        Object.fromEntries(kept.map((name) => [`${name}.json`, '{}'])),
+        [],
+      ),
+    ).resolves.toEqual(kept.map((name) => `pages/${name}`));
+  });
+
   it('leaves out a file that neither the commit nor the disk has', async () => {
     const documents = [
       documentOf('pages/gone', 'gone.json'),

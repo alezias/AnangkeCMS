@@ -50,16 +50,18 @@ function isInside(root: string, path: string): boolean {
 /**
  * The real path of the file `file` (a path relative to `root`), links followed, or null when the path as written or the
  * real path leaves `root`. The written path is checked first, so a path that leaves it is never looked at on disk.
+ * `realRoot` gives the real path of `root`; a caller with many files passes one that remembers it.
  * @throws {Error} the error of `realpath`, such as ENOENT.
  */
 export async function realPathInside(
   root: string,
   file: string,
+  realRoot: (root: string) => Promise<string> = realpath,
 ): Promise<string | null> {
   const path = resolve(root, file);
   if (!isInside(root, path)) return null;
   const real = await realpath(path);
-  return isInside(await realpath(root), real) ? real : null;
+  return isInside(await realRoot(root), real) ? real : null;
 }
 
 /** Reads the file at `path`, following symlinks: its real path must be inside the real `root`, else it is null
