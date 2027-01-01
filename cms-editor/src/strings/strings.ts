@@ -136,6 +136,8 @@ export interface Strings {
   readonly discardChanges: string;
   readonly discardedLine: string;
   readonly undoDiscard: string;
+  /** The red button of an undo question while the answer is waited for. */
+  readonly undoing: string;
   readonly publish: string;
   /** The labels of a button in progress and of one that finished. */
   readonly saving: string;

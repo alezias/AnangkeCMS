@@ -416,9 +416,11 @@ describe('New page', () => {
         .locator('.drawer-saved')
         .getByRole('button', { name: 'Undo', exact: true })
         .click();
-      await browserExpect(
-        page.locator('.drawer-saved .drawer-row', { hasText: 'forest-loop' }),
-      ).toHaveCount(0, { timeout: 30_000 });
+      // The question stands in the place of the rows until the server answers: the line says the undo is done.
+      await browserExpect(page.locator('.drawers [role="status"]')).toHaveText(
+        'Saved changes undone.',
+        { timeout: 30_000 },
+      );
       await forest();
     });
   }, 300_000);

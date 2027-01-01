@@ -23,6 +23,7 @@ import {
   type ChangesetRepo,
   type ChangesetWithTombstones,
   changesetWithTombstones,
+  recordsBundleLacks,
 } from '../documents/changeset.ts';
 import { formatOfPath } from '../documents/paths.ts';
 import {
@@ -63,7 +64,7 @@ interface Saved extends ChangesetWithTombstones {
   readonly input: UndoInput;
   readonly bundle: Bundle;
   readonly repo: ChangesetRepo;
-  /** The documents of the bundle, and the ones that only the saved changes know. */
+  /** The documents of the bundle, the ones it lacks, and the ones the saved changes deleted. */
   readonly known: ReadonlyMap<string, DocumentEntry>;
   /** The changes of each changed document. A key has two when a file of another name took its file's place. */
   readonly changes: ReadonlyMap<string, readonly ChangedDocument[]>;
@@ -139,7 +140,10 @@ async function readSaved(
     changes.set(document.key, [...(changes.get(document.key) ?? []), document]);
   // A tombstone comes last, so a document that has a new file keeps the record of that file.
   const known = visibleDocuments(bundle, [
-    ...found.changeset.createdRecords,
+    ...(await recordsBundleLacks(
+      { bundle, repo, siteFolder },
+      found.changeset,
+    )),
     ...found.tombstones,
   ]);
   const seen = new Map(
