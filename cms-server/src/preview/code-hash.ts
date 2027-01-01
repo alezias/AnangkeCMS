@@ -41,6 +41,17 @@ export async function codeHashOf(root: string = WORKSPACE): Promise<string> {
   return hash.digest('hex');
 }
 
+/**
+ * What a bundle records: the code hash of the workspace at `root`, and where that folder is, since a bundle holds full paths
+ * into it. Windows gives one folder's path in more than one case.
+ */
+export async function builderHashOf(root: string = WORKSPACE): Promise<string> {
+  const place = process.platform === 'win32' ? root.toLowerCase() : root;
+  return createHash('sha256')
+    .update(`${await codeHashOf(root)}\0${place}`)
+    .digest('hex');
+}
+
 /** The files under `folder`, as paths from `root` with `/`, so the hash is the same on every system. */
 async function filesUnder(root: string, folder: string): Promise<string[]> {
   const entries = await readdir(path.join(root, folder), {

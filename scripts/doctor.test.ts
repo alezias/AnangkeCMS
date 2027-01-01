@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -413,19 +413,19 @@ describe('checkSitePackages', () => {
   it('fails naming a missing dependency, and says how to install it', () => {
     expect(checkSitePackages(pkg, (name) => name !== 'a')).toEqual({
       level: 'fail',
-      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>.",
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:install -- <config file> <site folder>.",
     });
   });
-  it('warns naming a missing devDependency, and says to add --dev when the build needs it', () => {
+  it('warns naming a missing devDependency, and says how to install it when the build needs it', () => {
     expect(checkSitePackages(pkg, (name) => name !== 'b')).toEqual({
       level: 'warn',
-      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. Add --dev to npm run site:deps -- <site folder> if the build needs them.",
+      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. If the build needs them, run npm run site:install -- <config file> <site folder>.",
     });
   });
   it('fails on a missing dependency, and names the missing devDependencies too', () => {
     expect(checkSitePackages(pkg, () => false)).toEqual({
       level: 'fail',
-      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>. The devDependencies b are missing too: add --dev to npm run site:deps -- <site folder> if the build needs them.",
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:install -- <config file> <site folder>. The devDependencies b are missing too: the same command installs them.",
     });
   });
 });
@@ -488,7 +488,7 @@ describe('checkSitePackages on a site clone', () => {
     }
   });
 
-  it('fails, naming the package and the site:deps command, when no folder has it', () => {
+  it('fails, naming the package and the site:install command, when no folder has it', () => {
     const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
     try {
       expect(
@@ -497,7 +497,7 @@ describe('checkSitePackages on a site clone', () => {
         ),
       ).toEqual({
         level: 'fail',
-        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:deps -- <site folder>.",
+        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:install -- <config file> <site folder>.",
       });
     } finally {
       rmSync(clone, { recursive: true, force: true });
@@ -543,19 +543,25 @@ describe('checkPackageVersions', () => {
     };
   }
 
-  it('warns once per difference, with the exact text', () => {
+  it('warns in one line, with the exact text', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
-    expect(checkPackageVersions(clone, workspaceFile)).toEqual([
+    expect(
+      checkPackageVersions(clone, dirname(workspaceFile), workspaceFile),
+    ).toEqual([
       {
         level: 'warn',
-        fix: "vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+        fix: "the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 8.0.0 (8.4.2)",
       },
     ]);
   });
 
   it('prints the difference as a WARN line and keeps the exit code at 0', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.0.0', '8.4.2');
-    const results = checkPackageVersions(clone, workspaceFile);
+    const results = checkPackageVersions(
+      clone,
+      dirname(workspaceFile),
+      workspaceFile,
+    );
     const out = summarize(
       results.map((result): [string, CheckResult] => [
         'package versions',
@@ -564,13 +570,15 @@ describe('checkPackageVersions', () => {
     );
     expect(out.exitCode).toBe(0);
     expect(out.lines[0]).toBe(
-      "WARN package versions: vite 8.0.0 in the site's Astro, 8.4.2 in the workspace: the preview can differ from the site's own build here.",
+      "WARN package versions: the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: vite 8.0.0 (8.4.2)",
     );
   });
 
   it('gives no result when the versions match', () => {
     const { clone, workspaceFile } = cloneAndWorkspace('8.4.2', '8.4.2');
-    expect(checkPackageVersions(clone, workspaceFile)).toEqual([]);
+    expect(
+      checkPackageVersions(clone, dirname(workspaceFile), workspaceFile),
+    ).toEqual([]);
   });
 
   it('gives no result when the clone resolves no Astro', () => {
@@ -579,6 +587,7 @@ describe('checkPackageVersions', () => {
     expect(
       checkPackageVersions(
         join(root, 'clone'),
+        join(root, 'workspace'),
         join(root, 'workspace', 'src', 'x.ts'),
       ),
     ).toEqual([]);

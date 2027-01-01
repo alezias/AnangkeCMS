@@ -32,6 +32,7 @@ import {
   type TriggerReason,
 } from './bundle-lifecycle.ts';
 import { collectBundles } from './bundles.ts';
+import { builderHashOf, codeHashOf } from './code-hash.ts';
 import { emptyState, type PreviewState, type StateStore } from './state.ts';
 import { createStatus, type Status } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
@@ -263,6 +264,7 @@ interface RigOptions {
   readonly readFiles?: LifecycleOptions['readFiles'];
   readonly bundlesDir?: string;
   readonly readCodeHash?: LifecycleOptions['readCodeHash'];
+  readonly readPackagesHash?: LifecycleOptions['readPackagesHash'];
   /** Holds every read of the repo until it resolves, so a test can stop the lifecycle while a read is pending. */
   readonly gate?: Promise<void>;
 }
@@ -314,6 +316,7 @@ async function rigOf(options: RigOptions = {}) {
         : (options.readBundle ?? fakeReader),
     readFiles: options.readFiles,
     readCodeHash: options.readCodeHash ?? (() => Promise.resolve(CODE)),
+    readPackagesHash: options.readPackagesHash,
     newBundleId: () => {
       made += 1;
       return `b-${made}`;
@@ -2588,7 +2591,10 @@ describe('the upgrade check at start', () => {
   });
 
   it.each([
-    ['code-before', 'The bundle was built by other CMS code, so it is rebuilt'],
+    [
+      'code-before',
+      'The bundle was built by other CMS code or in another folder, so it is rebuilt',
+    ],
     [
       undefined,
       'The bundle does not record which CMS code built it, so it is rebuilt',
@@ -2607,6 +2613,21 @@ describe('the upgrade check at start', () => {
       protocolAttempts: new Map(),
     });
     await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds once when the same code is in another folder', async () => {
+    const before = path.resolve('moved', 'before');
+    const now = path.resolve('moved', 'now');
+    // No file is in either folder, so the code is the same.
+    expect(await codeHashOf(before)).toBe(await codeHashOf(now));
+    const rig = await rigOf({
+      state: builtBy(await builderHashOf(before)),
+      readCodeHash: () => builderHashOf(now),
+    });
+    await rig.lifecycle.start();
+    await rig.lifecycle.start();
+    expect(reasons(rig.log)).toStrictEqual([{ reason: 'cms-upgrade' }]);
     expect(rig.build).toHaveBeenCalledTimes(1);
   });
 
@@ -2673,6 +2694,65 @@ describe('the upgrade check at start', () => {
     release(null);
     await starting;
     expect(rig.build).toHaveBeenCalledTimes(builds);
+  });
+
+  describe("and the site's packages", () => {
+    const on = (packagesHash?: string): PreviewState => {
+      const old = {
+        ...entry(OLD),
+        ...(packagesHash === undefined ? {} : { packagesHash }),
+      };
+      return { ...emptyState(), current: old, lastGood: old };
+    };
+
+    it.each([
+      ['another install', 'before', 'now'],
+      ['no install', undefined, 'now'],
+      ['an install that is gone', 'before', undefined],
+    ])(
+      'builds once for a bundle built on %s',
+      async (_name, built, installed) => {
+        const rig = await rigOf({
+          state: on(built),
+          readPackagesHash: () => Promise.resolve(installed),
+        });
+        await rig.lifecycle.start();
+        expect(rig.log.warn.mock.calls).toStrictEqual([
+          [
+            "The site's packages were installed or removed after the bundle was built, so it is rebuilt",
+            { bundle: OLD },
+          ],
+        ]);
+        expect(reasons(rig.log)).toStrictEqual([
+          { reason: 'packages-changed' },
+        ]);
+        expect(rig.store.get().current).toStrictEqual({
+          ...entry('b-1'),
+          ...(installed === undefined ? {} : { packagesHash: installed }),
+        });
+        await rig.lifecycle.start();
+        expect(rig.build).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('builds nothing for a bundle built on the same install', async () => {
+      const rig = await rigOf({
+        state: on('now'),
+        readPackagesHash: () => Promise.resolve('now'),
+      });
+      await rig.lifecycle.start();
+      expect(rig.build).not.toHaveBeenCalled();
+    });
+
+    it('builds once when the CMS code is other too', async () => {
+      const rig = await rigOf({
+        state: builtBy('code-before'),
+        readPackagesHash: () => Promise.resolve('now'),
+      });
+      await rig.lifecycle.start();
+      expect(reasons(rig.log)).toStrictEqual([{ reason: 'cms-upgrade' }]);
+      expect(rig.build).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('reads the hash once', async () => {

@@ -146,19 +146,21 @@ export interface BuiltNode {
 }
 
 /** Starts the front server (src/start.ts) by hand on an existing build folder
- *  (`--out`), on a free port, with `env` on top of the child environment. No
+ *  (`--out`), on a free port, with `env` on top of the child environment.
+ *  `siteConfig` is relative to the preview-render-server folder. No
  *  rebuild. PREVIEW_INSECURE is left out of the inherited environment, so the node
  *  is gated unless `env` sets it. */
 export async function startBuiltNode(
   outDir: string,
   env: NodeJS.ProcessEnv,
+  siteConfig = 'sites/sample-site.config.ts',
 ): Promise<BuiltNode> {
   const inherited = childEnv();
   delete inherited.PREVIEW_INSECURE;
   const port = await freePort();
   const child = spawn(
     process.execPath,
-    ['src/start.ts', 'sites/sample-site.config.ts', '--out', outDir],
+    ['src/start.ts', siteConfig, '--out', outDir],
     {
       cwd: SERVER_DIR,
       env: { ...inherited, ...env, HOST: '127.0.0.1', PORT: String(port) },

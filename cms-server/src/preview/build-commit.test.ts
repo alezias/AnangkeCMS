@@ -825,6 +825,62 @@ ${late}
     },
   );
 
+  it.each([
+    {
+      name: 'an error with no file',
+      output: 'Error: boom\n',
+      message: 'Packages changed.\nError: boom',
+    },
+    {
+      name: 'an error in a file',
+      output: undefined,
+      message: 'Packages changed.\nsrc/pages/a.astro: boom',
+    },
+  ])(
+    'puts the change of the packages before $name, and before the names of the missing ones',
+    async ({ output, message }) => {
+      const asked: string[] = [];
+      const result = await builderWith({
+        spawn: fakeSpawn({
+          code: 1,
+          signal: null,
+          output: output ?? `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`,
+        }),
+        packageChange: async (worktree, siteDir) => {
+          asked.push(path.join(worktree, siteDir));
+          return 'Packages changed.';
+        },
+        missingPackages: async () => ['escape-goat'],
+      })(JOB);
+      expect(asked).toStrictEqual([worktreeSite()]);
+      expect(result.firstError).toStrictEqual({ file: null, message });
+      expect(logged.map((call) => call.message)).toStrictEqual([
+        'Packages changed.',
+        "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
+        'Build finished',
+      ]);
+    },
+  );
+
+  it('leaves the error as it is when the packages have not changed', async () => {
+    const result = await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
+      packageChange: async () => undefined,
+    })(JOB);
+    expect(result.firstError).toStrictEqual({
+      file: null,
+      message: 'Error: boom',
+    });
+    expect(logged.map((call) => call.level)).toStrictEqual(['info']);
+  });
+
+  it('does not ask about the packages when the build passes', async () => {
+    const packageChange = vi.fn(async () => 'Packages changed.');
+    const result = await builderWith({ packageChange })(JOB);
+    expect(result.ok).toBe(true);
+    expect(packageChange).not.toHaveBeenCalled();
+  });
+
   it('logs the file with the reason when the error is located', async () => {
     const output = `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`;
     await builderWith({

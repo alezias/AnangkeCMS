@@ -54,6 +54,11 @@ import {
 } from './preview/bundle-lifecycle.ts';
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
+import {
+  installedHash,
+  packageChangeText,
+  packagesChanged,
+} from './preview/installed-packages.ts';
 import { missingPackages } from './preview/missing-packages.ts';
 import { createModePoll } from './preview/mode-poll.ts';
 import { createWarmUp } from './preview/preview-url.ts';
@@ -451,6 +456,10 @@ async function start(
       nodePid: () => supervisor.pid(),
       // A hosted install gets packages with a deploy, so a failed build says which ones it lacks.
       ...(hosted === undefined ? {} : { missingPackages }),
+      packageChange: async (worktree, siteDir) =>
+        (await packagesChanged(worktree, siteDir))
+          ? packageChangeText(hosted !== undefined, args.configPath)
+          : undefined,
     });
     lifecycle = createBundleLifecycle({
       repo: openedRepo,
@@ -462,6 +471,8 @@ async function start(
       bundlesDir,
       deleteFolder: siteUser?.deleteFolder,
       log: deps.logger,
+      // The bundles are below the packages, as the clone is.
+      readPackagesHash: () => installedHash(bundlesDir),
     });
   }
   // One delete guard per app: the saves and the sync share its index, so a sync's invalidate reaches the next save.

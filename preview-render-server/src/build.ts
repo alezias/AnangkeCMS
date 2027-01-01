@@ -55,9 +55,12 @@ try {
   console.error(`${error.name}: ${error.message}`);
   process.exit(1);
 }
-// A shared package (vite, shiki, zod, unstorage) that the site's Astro and this workspace resolve at different versions
-// can build or render differently here, so the build says so once, per package.
-for (const line of packageVersionWarnings(site.root)) {
+// A bundle that does not reach the site's own packages takes the shared ones (vite, shiki, zod, unstorage) from this
+// workspace, and other versions can build or render differently, so the build says so in one line.
+for (const line of packageVersionWarnings(
+  site.root,
+  path.dirname(site.outDir),
+)) {
   console.warn(`Warning: ${line}`);
 }
 const astro: typeof AstroModule = await import(
