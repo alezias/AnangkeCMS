@@ -50,10 +50,10 @@ tests for it; the full unit suite runs in `npm run check`, before a large change
 | Budget tests | bridge size, editor size, render latency, memory growth | tests | gate | the two sizes: local, CI `fast` (unit tests); the others: local `--e2e`, CI `e2e` |
 | Browser tests | the preview in a real Chromium: hydration, morphing, styles, editor origins | `preview-render-server/vitest.browser.config.ts` | gate | local `--e2e`, CI `e2e` |
 | Memory metric | rss and private memory of one preview process, idle, after warm-up, after renders | `scripts/measure-memory.mjs` | neither (a number to record) | local |
-| Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest, after 10 saves (warm-up) and after 50 saves | `scripts/measure-cms-memory.mjs` | budget (R8, metric changed 2026-11-25): fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50; rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
+| Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest and after 200 saves, and commit charge after every 10 saves | `scripts/measure-cms-memory.mjs` | budget: fails when the highest commit charge of saves 160 to 200 is more than 15 MB over the highest of saves 60 to 100, or is over 450 MB (`scripts/lib/memory-budget.ts`). The highest of several readings, because a single one can be tens of MB low after garbage collection. In a trial, leaks of 0.25 MB per save or more failed it; smaller ones were not tried. rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
 | Range of sites | the cost of a site with N entries (default 1,000): the render of an entry page with and without the probe, its markers and the 5,000 cap, the listing render, the address book, the editor's content tree and search, and the document list of cms-server | `scripts/measure-range-site.mjs`, `scripts/measure-range-list.mjs` | neither (numbers to record; the CI tests for the cap and the tree are exact, the timings are not asserted) | local, by hand after a change to the render, the probe, the address book or the list |
 | Publish timing of cms-server | publish latency per `buildCheck` mode, rebuild and swap times, highest rss and commit charge after publishes (a local remote) | `scripts/measure-cms-publish.mjs` | neither (a number to record) | local, by hand after a change to publish, build or swap; not in CI (shared runners are too noisy to compare timings) |
-| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (18 shard jobs, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
+| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (21 shard jobs, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
 
 "Gate" means a failure should stop a change from landing (and fails the
 build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output needs a human reading it.
@@ -546,7 +546,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 | Browser tests | `npm run test:browser -w preview-render-server` (one file: append `-- <file>`) | ~32 s (10 files, 25 tests; measured 2026-11-02: 31.0 to 33.4 s) |
 | Browser tests, cms-server | `npm run test:browser -w cms-server` (Chromium on `cms.localhost` drives the editor and its preview iframe on `preview.localhost`; one file: append `-- <file>`) | ~91 s (1 file, 2 tests, measured 2026-11-22; includes the sample-site build of the global setup) |
 | Memory of one preview process (manual) | `npm run measure:memory` (see [Memory metric](#memory-metric)) | ~21 s |
-| Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~2.5 min |
+| Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~3 min |
 | Publish timing of cms-server (manual) | `npm run measure:cms-publish`, by hand only (not in CI): after a change to publish, build or swap | the last line of the output gives the total time |
 | Re-apply time on a 200-post site (manual) | `npm run measure:reapply`, by hand only (not in CI): after a change to the re-apply | ~1 min |
 | Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Not in CI; fails when the median of the five p95s is over the budget of 250 ms | median of the medians 133 ms, median of the p95s 159 ms, worst p95 163 ms (five runs, 2026-12-20, development machine, shared mode) |
@@ -758,10 +758,12 @@ that behaviour down).
 - **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before review, not a required check; `mutation-full`
   nightly and by hand before a release); see [ci-pipeline.md](ci-pipeline.md). Locally only through
   `scripts/stryker-run.mjs`, never `npx stryker run`.
-- **Split group in `mutation-full`:** `cms-editor-app` does not fit in one job, so it runs as four shards, its
-  files divided by size (`SHARDS` and `splitPlan` in `scripts/lib/stryker-parts.ts`), with the same config. The verdict
-  fails when a shard has no report, or a file of the group is not in exactly one shard. The per-file baseline still
-  names the group `cms-editor-app`. A new shard needs a line in the workflow's matrix and the new count in `SHARDS`.
+- **Split groups in `mutation-full`:** `renderer`, `cms-server` and `cms-editor-app` do not fit in one job each, so
+  they run as two, three and four shards with the group's config (`SHARDS` and `splitShards` in
+  `scripts/lib/stryker-parts.ts`). The files are divided by estimated time: the measured seconds in `FILE_SECONDS` for
+  the slow files, size for the rest. The verdict fails when a shard has no report, or a file of the group is not in exactly one shard. The
+  score is judged on all reports together, and the per-file baseline still names the group, not the shard. A new shard
+  needs a line in the workflow's matrix and the new count in `SHARDS`.
 
 ### Running Stryker through the script
 
