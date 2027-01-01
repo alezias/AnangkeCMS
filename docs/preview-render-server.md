@@ -435,7 +435,7 @@ CMS server and the editor ([how it works](how-it-works.md)).
                                         Cache-Control: no-store
 ```
 
-**Known limit: Astro's `i18n`.** The render goes through the Container API, which does not get the site's `i18n` settings. On a site with `i18n`, a render of unsaved changes gives `Astro.currentLocale` as `undefined` and `Astro.routePattern` as the address (`/fr/posts/a`, not `/fr/posts/[slug]`). The first load of the same page has both right. A page that picks its texts by `Astro.currentLocale` can show the wrong language while its document has unsaved changes.
+**Known limit: the page's language and route.** The render goes through the Container API, which makes a route of its own from the address and does not get the site's `i18n` settings. So a render of unsaved changes gives `Astro.routePattern` as the address (`/fr/posts/a`, not `/fr/posts/[slug]`), on every site, and `Astro.currentLocale` as `undefined` on a site with `i18n`. The first load of the same page has both right. A page that picks its texts by `Astro.currentLocale` can show the wrong language while its document has unsaved changes.
 
 ### The content overlay
 

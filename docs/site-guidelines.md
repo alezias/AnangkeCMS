@@ -61,7 +61,7 @@ The file cannot name the repository, the branch, the origins, a credential or th
 | --- | --- |
 | Pass the entry itself in `props` from `getStaticPaths` (not only its `data`), or fetch it with `getEntry` by the route's parameter | The CMS has to guess which document the page shows |
 | Link entries with `reference()`, not with a typed code, and fetch them with `getEntry` | Editors type codes by hand, a wrong code breaks the page, and an editor cannot change which item a place shows |
-| Write a union in the schema as `z.discriminatedUnion` on a string key, with a literal of that key in every branch | The union has no form: its value shows as one JSON field |
+| Write a union of objects in the schema as `z.discriminatedUnion` on a string key, with a literal of that key in every branch | The union has no form: its value shows as one JSON field |
 | Make a block a list when an editor may want to add, remove or reorder its items: chosen products, contact cards, panels. Name each part only when the design needs exactly those | The texts can be edited, but not which items there are nor their order |
 | Draw a list in the order of the content. Do not sort or cut it in the code | An editor moves an item and the page does not change |
 | Give every field a title and a description in the schema: `.meta({ title: "…", description: "…" })` | The labels are made from your key names, and there is no help |
