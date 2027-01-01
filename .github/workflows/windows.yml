@@ -16,12 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4, 5]
+        run: [1]
         commit:
-          - { name: base, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19 }
-          - { name: fix, sha: b811c4064a9db33dd0bb85a25bd17525d055a41c }
-          # Diagnosis only: the base with the walk over the bundle's documents switched off.
-          - { name: nowalk, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19, nowalk: true }
+          # A deliberate leak on the base: each save keeps 0.5 MB.
+          - { name: leak, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19, leak: true }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -34,12 +32,14 @@ jobs:
       - name: Take the measurement script of this branch
         shell: bash
         run: cp spike/scripts/measure-cms-memory.mjs scripts/ && rm -rf spike
-      - name: Switch off the walk over the bundle's documents
-        if: matrix.commit.nowalk
+      - name: Keep 0.5 MB per save
+        if: matrix.commit.leak
         shell: bash
         run: |
-          sed -i 's/^  const all = \[\.\.\.documents\];$/&\n  if (all.length >= 0) return all;/' cms-server/src/documents/standing.ts
-          git diff --stat | grep -q standing
+          f=cms-server/src/documents/standing.ts
+          sed -i 's/^  const all = \[\.\.\.documents\];$/&\n  keptByLeak.push(Buffer.alloc(524288, 1));/' $f
+          printf '\nconst keptByLeak: Buffer[] = [];\n' >> $f
+          grep -q 'keptByLeak.push' $f
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
