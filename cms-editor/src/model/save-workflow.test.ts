@@ -3669,6 +3669,39 @@ describe('save workflow: a publish whose build fails names what is new or delete
     });
   });
 
+  it('names a document deleted here as it was named before it went', async () => {
+    const store = createDraftStore();
+    store.open('blog/old-walk', { revision: 'r0', value: 1 });
+    let deleted = false;
+    let listed = true;
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (url, init) => {
+        if (init === undefined)
+          return Response.json({
+            documents: deleted ? [documents[1]] : [],
+            createdRecords: [],
+            fileErrors: [],
+          });
+        if (url === '/api/publish') return failed();
+        deleted = true;
+        return Response.json({ revisions: {}, warnings: [], rebuild: false });
+      }),
+      persist: vi.fn(),
+      // The lists are read again after the delete, and then none holds the document.
+      refresh: vi.fn(async () => {
+        listed = false;
+      }),
+      nameOf: () => (listed ? 'The walk by the mill' : undefined),
+    });
+    await workflow.remove('blog/old-walk');
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.check?.names).toStrictEqual([
+      { name: 'The walk by the mill' },
+    ]);
+  });
+
   it('names what it sent, not what was saved elsewhere while it ran', async () => {
     let listing: unknown[] = documents;
     const workflow = rig(

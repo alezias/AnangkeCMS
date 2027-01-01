@@ -475,19 +475,23 @@ export function createSaveWorkflow(deps: {
     if (failure.code === 'referenced-by')
       await readNamed(failure.body.referrers);
   };
+  /** The names of the documents deleted here: once one is gone, no list and no draft holds its name. */
+  const removedNames = new Map<string, string>();
   /** The documents of `sent` that a publish creates or deletes, each with its name. */
   const newOrDeletedOf = (sent: readonly ChangedDocument[]): NewOrDeleted[] =>
     sent
       .filter((change) => change.status !== 'modified')
-      .map(({ key, status, value }) => ({
-        key,
-        name: shownName(
-          key,
-          deps.nameOf?.(key),
-          deps.store.entry(key)?.peek().value ?? value,
-        ),
-        deleted: status === 'deleted',
-      }));
+      .map(({ key, status, value }) => {
+        const deleted = status === 'deleted';
+        const name =
+          (deleted ? removedNames.get(key) : undefined) ??
+          shownName(
+            key,
+            deps.nameOf?.(key),
+            deps.store.entry(key)?.peek().value ?? value,
+          );
+        return { key, name, deleted };
+      });
   /** The documents a failed publish names: the referrers of a refusal, the documents of an invalid answer, and for a failed
    *  build the documents of `sent` that are new or deleted. */
   const namedByFailure = (
@@ -1077,6 +1081,7 @@ export function createSaveWorkflow(deps: {
         }
         // Read before the draft goes: a new document is named by it.
         const deleted = nameOf(key);
+        removedNames.set(key, deleted);
         deps.store.forget(key);
         deps.persist(key);
         deps.removed?.(key);
