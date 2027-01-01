@@ -266,7 +266,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
       m.candidateBuilds.push(commit);
       await at('building');
       if (m.buildFails)
-        return { kind: 'failed', error: 'src/pages/a.astro: boom' };
+        return { kind: 'failed', error: 'src/pages/a.astro: boom', page: null };
       return {
         kind: 'built',
         candidate: {

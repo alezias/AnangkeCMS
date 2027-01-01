@@ -1016,6 +1016,38 @@ describe('App: the cover of a page the changes remove', () => {
     expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
   });
 
+  it('names no change when nothing is unsaved and nothing waits to be published, and keeps the way home', () => {
+    const workflow = {
+      ...workflowWith(),
+      changes: signal([]),
+      changesState: signal('known' as const),
+    };
+    const { root } = attachedApp({ view: MISSING, workflow });
+    const cover = coverOf(root);
+    expect(coverTextsOf(cover)).toEqual([en.pageMissingQuiet]);
+    expect(coverButtonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('keeps the wording with the change when a saved change waits to be published', () => {
+    const workflow = {
+      ...workflowWith(),
+      changes: signal([
+        {
+          key: 'blog/b',
+          status: 'created' as const,
+          baseRevision: null,
+          revision: 'rev',
+        },
+      ]),
+      changesState: signal('known' as const),
+    };
+    const { root } = attachedApp({ view: MISSING, workflow });
+    expect(coverTextsOf(coverOf(root))).toEqual([
+      en.pageMissing,
+      en.pageMissingUndo,
+    ]);
+  });
+
   it('offers only the way home, with the help for undoing, when no document is open', () => {
     const { root } = attachedApp({ view: MISSING });
     const cover = coverOf(root);

@@ -27,7 +27,7 @@ const SITE_COMMIT = 'a'.repeat(40);
 function statusOf(overrides: Partial<StatusBody> = {}): StatusBody {
   return {
     builder: 'on',
-    build: { state: 'idle', error: null, failedCommit: null },
+    build: { state: 'idle', error: null, page: null, failedCommit: null },
     node: { state: 'ready', bundleId: 'b-1', error: null },
     lastSync: null,
     syncError: null,
@@ -104,6 +104,7 @@ describe('diagnosticsOf', () => {
       renderSpares: null,
       errors: {
         build: null,
+        buildPage: null,
         sync: null,
         publish: null,
         swap: null,
@@ -135,13 +136,22 @@ describe('diagnosticsOf', () => {
   it('answers every status error that is set, in its own field', async () => {
     const status = statusOf({
       builder: 'off',
-      build: { state: 'failed', error: 'boom', failedCommit: 'c'.repeat(40) },
+      build: {
+        state: 'failed',
+        error: 'boom',
+        page: null,
+        failedCommit: 'c'.repeat(40),
+      },
       lastSync: '2026-12-06T10:01:00.000Z',
       syncError: 'fetch refused',
       publish: { state: 'failed', error: 'push refused' },
       errors: {
         protocolMismatch: 'protocol 1 is not 2',
-        upstreamBuildFailed: { sha: 'd'.repeat(40), firstError: 'bad import' },
+        upstreamBuildFailed: {
+          sha: 'd'.repeat(40),
+          firstError: 'bad import',
+          page: null,
+        },
         swap: 'the swap failed',
       },
     });
@@ -158,11 +168,16 @@ describe('diagnosticsOf', () => {
     expect(body.publish).toStrictEqual({ state: 'failed' });
     expect(body.errors).toStrictEqual({
       build: 'boom',
+      buildPage: null,
       sync: 'fetch refused',
       publish: 'push refused',
       swap: 'the swap failed',
       protocolMismatch: 'protocol 1 is not 2',
-      upstreamBuildFailed: { sha: 'd'.repeat(40), firstError: 'bad import' },
+      upstreamBuildFailed: {
+        sha: 'd'.repeat(40),
+        firstError: 'bad import',
+        page: null,
+      },
     });
   });
 
@@ -171,6 +186,7 @@ describe('diagnosticsOf', () => {
       build: {
         state: 'failed',
         error: 'MDX failed to compile\n  near: DOCUMENT TEXT FROM A POST',
+        page: null,
         failedCommit: null,
       },
     });
@@ -187,6 +203,7 @@ describe('diagnosticsOf', () => {
       build: {
         state: 'failed',
         error: 'first line\r\nsecond',
+        page: null,
         failedCommit: null,
       },
     });
@@ -204,6 +221,7 @@ describe('diagnosticsOf', () => {
         upstreamBuildFailed: {
           sha: 'e'.repeat(40),
           firstError: 'first\nsecond',
+          page: null,
         },
         swap: null,
       },
@@ -215,7 +233,77 @@ describe('diagnosticsOf', () => {
     expect(body.errors.upstreamBuildFailed).toStrictEqual({
       sha: 'e'.repeat(40),
       firstError: 'first',
+      page: null,
     });
+  });
+
+  it('shows the address of the page that broke beside the first line of the build error', async () => {
+    const status = statusOf({
+      build: {
+        state: 'failed',
+        error: 'Error: boom',
+        page: '/blog/page/2',
+        failedCommit: null,
+      },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('Error: boom');
+    expect(body.errors.buildPage).toBe('/blog/page/2');
+  });
+
+  it('shows the address of the page of the upstream build beside its first error', async () => {
+    const status = statusOf({
+      errors: {
+        protocolMismatch: null,
+        upstreamBuildFailed: {
+          sha: 'e'.repeat(40),
+          firstError: 'Error: boom',
+          page: '/blog/page/2',
+        },
+        swap: null,
+      },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.upstreamBuildFailed).toStrictEqual({
+      sha: 'e'.repeat(40),
+      firstError: 'Error: boom',
+      page: '/blog/page/2',
+    });
+  });
+
+  it('masks a known secret in the address, and keeps a secret that sits beside it out of the report', async () => {
+    const status = statusOf({
+      build: {
+        state: 'failed',
+        error: 'Error: failed with preview-token-value',
+        page: '/blog/page/2',
+        failedCommit: null,
+      },
+      errors: {
+        protocolMismatch: null,
+        upstreamBuildFailed: {
+          sha: 'e'.repeat(40),
+          firstError: 'Error: boom',
+          page: '/blog/preview-internal-value',
+        },
+        swap: null,
+      },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('Error: failed with ***');
+    expect(body.errors.buildPage).toBe('/blog/page/2');
+    expect(body.errors.upstreamBuildFailed?.page).toBe('/blog/***');
+    expect(JSON.stringify(body)).not.toContain('preview-token-value');
+    expect(JSON.stringify(body)).not.toContain('preview-internal-value');
   });
 
   it('never shows the preview secrets, nor the token of the remote, in any error', async () => {
@@ -268,11 +356,16 @@ describe('diagnosticsOf', () => {
       expect(body.remote).toBe(HIDDEN);
       expect(body.errors).toEqual({
         build: HIDDEN,
+        buildPage: null,
         sync: HIDDEN,
         publish: HIDDEN,
         swap: 'the node did not answer',
         protocolMismatch: 'protocol 1, expected 2',
-        upstreamBuildFailed: { sha: SITE_COMMIT, firstError: HIDDEN },
+        upstreamBuildFailed: {
+          sha: SITE_COMMIT,
+          firstError: HIDDEN,
+          page: null,
+        },
       });
     },
   );

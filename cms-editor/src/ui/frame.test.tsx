@@ -56,6 +56,7 @@ function mount(
     edit?: boolean;
     note?: ClickPoint;
     address?: FrameProps['address'];
+    quietMissing?: boolean;
     strings?: Strings;
     hiddenPage?: boolean;
     newPageLine?: string;
@@ -127,6 +128,7 @@ function mount(
         note={panel.note}
         address={panel.address}
         firstBuild={next.firstBuild}
+        quietMissing={panel.quietMissing}
         hiddenPage={hidden}
         newPageLine={panel.newPageLine}
       />,
@@ -760,6 +762,40 @@ describe('Frame, the cover of a page the changes remove', () => {
   it('offers only the way home when no document is open', () => {
     const { root } = mount(MISSING);
     expect(buttonsOf(coverOf(root))).toEqual([en.goHomePage]);
+  });
+
+  it('names no change, and offers only the way home, when nothing is unsaved or waiting to be published', () => {
+    const { root } = mount(MISSING, { quietMissing: true });
+    const cover = coverOf(root);
+    expect(cover.querySelector('[role="status"]')?.textContent).toBe(
+      en.pageMissingQuiet,
+    );
+    expect(
+      [...cover.querySelectorAll('p')].map((item) => item.textContent),
+    ).toEqual([en.pageMissingQuiet]);
+    expect(buttonsOf(cover)).toEqual([en.goHomePage]);
+  });
+
+  it('keeps the wording of a change when the change is unsaved, even with no document open', () => {
+    const { root } = mount(MISSING, { quietMissing: false });
+    expect(
+      [...coverOf(root).querySelectorAll('p')].map((item) => item.textContent),
+    ).toEqual([en.pageMissing, en.pageMissingUndo]);
+  });
+
+  it('keeps the page-hidden wording when the open document is the hidden one, even with nothing changed', () => {
+    const { root } = mount(MISSING, {
+      quietMissing: true,
+      openDocument: {
+        offersDiscard: false,
+        busy: false,
+        discard: vi.fn(),
+        showAgain: vi.fn(),
+      },
+    });
+    expect(coverOf(root).querySelector('[role="status"]')?.textContent).toBe(
+      en.pageHidden,
+    );
   });
 
   it('opens the home page of the preview, and keeps the changes', () => {

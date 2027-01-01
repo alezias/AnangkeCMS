@@ -1472,6 +1472,7 @@ describe('publish with a candidate build against a bare remote', () => {
       build: () => ({
         kind: 'failed',
         error: 'src/pages/a.astro: boom',
+        page: null,
       }),
     });
     await saveAna(rig, 'Ana T.');
@@ -1560,7 +1561,11 @@ describe('publish under auto with a document created or deleted', () => {
       buildCheck: 'auto',
       build: (commit) =>
         fails
-          ? { kind: 'failed', error: 'src/pages/authors.astro: boom' }
+          ? {
+              kind: 'failed',
+              error: 'src/pages/authors.astro: boom',
+              page: null,
+            }
           : builtOf(commit),
     });
     await saveNia(rig, null, 'Nia');

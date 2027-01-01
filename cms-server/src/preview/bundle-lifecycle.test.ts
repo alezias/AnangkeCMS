@@ -103,14 +103,19 @@ function okBuild(job: BuildJob): Promise<BuildResult> {
   });
 }
 
-/** A build answer that fails, with `message` as its first error in `file` (or none). */
-function failedBuild(message: string, file: string | null = null) {
+/** A build answer that fails, with `message` as its first error in `file` (or none), and the page the log names, if any. */
+function failedBuild(
+  message: string,
+  file: string | null = null,
+  page?: string,
+) {
   return (job: BuildJob): Promise<BuildResult> =>
     Promise.resolve({
       bundleId: job.bundleId,
       dir: path.join(BUNDLES, job.bundleId),
       ok: false,
-      firstError: { file, message },
+      firstError:
+        page === undefined ? { file, message } : { file, message, page },
     });
 }
 
@@ -435,6 +440,7 @@ describe('a failed build', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'failed',
       error: 'src/pages/a.astro: unexpected token',
+      page: null,
       failedCommit: HEAD,
     });
   });
@@ -476,6 +482,7 @@ describe('a failed build', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'idle',
       error: null,
+      page: null,
       failedCommit: null,
     });
   });
@@ -491,6 +498,7 @@ describe('a failed build', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'failed',
       error: 'bad',
+      page: null,
       failedCommit: HEAD,
     });
   });
@@ -510,6 +518,7 @@ describe('a failed build', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'idle',
       error: null,
+      page: null,
       failedCommit: null,
     });
   });
@@ -1456,6 +1465,7 @@ describe('the build state after a protocol rebuild', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'failed',
       error: 'boom',
+      page: null,
       failedCommit: HEAD,
     });
   });
@@ -1470,6 +1480,7 @@ describe('the build state after a protocol rebuild', () => {
     expect((await rig.status.snapshot()).build).toStrictEqual({
       state: 'idle',
       error: null,
+      page: null,
       failedCommit: null,
     });
   });
@@ -1641,7 +1652,11 @@ describe('the upstream check of a sync-code build', () => {
   const CAND = 'c'.repeat(40);
   const MOVED = 'f'.repeat(40);
   // The upstream failure of BASE, as the check records it.
-  const FAILURE = { sha: BASE, firstError: 'src/x.astro: upstream boom' };
+  const FAILURE = {
+    sha: BASE,
+    firstError: 'src/x.astro: upstream boom',
+    page: null,
+  };
 
   // The builder of the tests: `cms/work` (HEAD) fails with "cms/work boom"; the origin tip (BASE) fails with "upstream boom"
   // when `tip` says so, and builds otherwise.
@@ -1683,6 +1698,42 @@ describe('the upstream check of a sync-code build', () => {
     expect((await rig.status.snapshot()).build.error).toBe(
       'src/a.astro: cms/work boom',
     );
+  });
+
+  it('a failed build shows the page its log names in the status, and keeps it when the same commit is refused again', async () => {
+    const rig = await rigOf({
+      state: oldState(),
+      build: (job) =>
+        job.commit === HEAD
+          ? failedBuild('Error: boom', 'src/a.astro', '/blog/page/2')(job)
+          : okBuild(job),
+    });
+    await rig.lifecycle.trigger('sync-code', BASE);
+    expect((await rig.status.snapshot()).build).toMatchObject({
+      error: 'src/a.astro: Error: boom',
+      page: '/blog/page/2',
+    });
+    await rig.lifecycle.trigger('sync-code', BASE);
+    expect((await rig.status.snapshot()).build).toMatchObject({
+      error: 'src/a.astro: Error: boom',
+      page: '/blog/page/2',
+    });
+  });
+
+  it('the upstream failure shows the page its log names beside its first error', async () => {
+    const rig = await rigOf({
+      state: oldState(),
+      build: (job) =>
+        job.commit === HEAD
+          ? failedBuild('cms/work boom', 'src/a.astro')(job)
+          : failedBuild('Error: boom', 'src/x.astro', '/blog/page/2')(job),
+    });
+    await rig.lifecycle.trigger('sync-code', BASE);
+    expect(rig.status.getUpstreamBuildFailed()).toStrictEqual({
+      sha: BASE,
+      firstError: 'src/x.astro: Error: boom',
+      page: '/blog/page/2',
+    });
   });
 
   it('the origin tip candidate is discarded even when it passes', async () => {
@@ -1867,6 +1918,7 @@ describe('the candidate build', () => {
     expect(await rig.lifecycle.buildCandidate(CAND)).toStrictEqual({
       kind: 'failed',
       error: 'src/pages/a.astro: Unexpected token',
+      page: null,
     });
     expect(rig.store.set).not.toHaveBeenCalled();
     expect((await rig.status.snapshot()).build.state).toBe('idle');
@@ -1885,6 +1937,7 @@ describe('the candidate build', () => {
     expect(await rig.lifecycle.buildCandidate(HEAD)).toStrictEqual({
       kind: 'failed',
       error: 'boom',
+      page: null,
     });
     expect(await rig.lifecycle.trigger('save-rebuild')).toStrictEqual({
       kind: 'served',
@@ -1901,6 +1954,7 @@ describe('the candidate build', () => {
     expect(await rig.lifecycle.buildCandidate(CAND)).toStrictEqual({
       kind: 'failed',
       error: 'spawn failed',
+      page: null,
     });
   });
 
@@ -2063,6 +2117,7 @@ describe('the candidate build', () => {
     expect(await rig.lifecycle.buildCandidate(CAND)).toStrictEqual({
       kind: 'failed',
       error: 'The preview is stopping, so no build starts',
+      page: null,
     });
     expect(rig.build).not.toHaveBeenCalled();
   });

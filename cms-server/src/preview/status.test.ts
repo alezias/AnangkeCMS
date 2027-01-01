@@ -3,7 +3,11 @@ import { createStatus, type StatusOptions } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
 
 /** An upstream build failure: the origin commit that does not build, and its first error. */
-const UPSTREAM = { sha: 'a'.repeat(40), firstError: 'src/a.astro: boom' };
+const UPSTREAM = {
+  sha: 'a'.repeat(40),
+  firstError: 'src/a.astro: boom',
+  page: null,
+};
 
 /** A node that is ready on `b-1`, with no error. */
 const READY: ReturnType<Supervisor['status']> = {
@@ -33,7 +37,7 @@ describe('the status snapshot', () => {
     const status = createStatus(optionsOf());
     expect(await status.snapshot()).toStrictEqual({
       builder: 'on',
-      build: { state: 'idle', error: null, failedCommit: null },
+      build: { state: 'idle', error: null, page: null, failedCommit: null },
       node: { state: 'ready', bundleId: 'b-1', error: null },
       lastSync: null,
       syncError: null,
@@ -253,7 +257,7 @@ describe('the setters', () => {
   it('each setter shows in the next snapshot', async () => {
     const status = createStatus(optionsOf());
     status.setBuildState('building');
-    status.setBuildError('src/a.md: bad');
+    status.setBuildError('src/a.md: bad', '/blog/page/2');
     status.setFailedCommit('d'.repeat(40));
     status.setSwapError('node down');
     status.setProtocolMismatch('Bundle b-1 speaks protocol 1');
@@ -266,6 +270,7 @@ describe('the setters', () => {
       build: {
         state: 'building',
         error: 'src/a.md: bad',
+        page: '/blog/page/2',
         failedCommit: 'd'.repeat(40),
       },
       node: { state: 'ready', bundleId: 'b-1', error: null },
@@ -302,7 +307,7 @@ describe('the setters', () => {
 
   it('each setter clears its field with null, or with idle and no error for the publish state', async () => {
     const status = createStatus(optionsOf());
-    status.setBuildError('x');
+    status.setBuildError('x', '/x');
     status.setFailedCommit('x');
     status.setSwapError('x');
     status.setProtocolMismatch('x');
@@ -319,7 +324,7 @@ describe('the setters', () => {
     status.setUpstreamBuildFailed(null);
     status.setPublish('idle');
     expect(await status.snapshot()).toMatchObject({
-      build: { error: null, failedCommit: null },
+      build: { error: null, page: null, failedCommit: null },
       lastSync: null,
       syncError: null,
       publish: { state: 'idle', error: null },

@@ -1208,6 +1208,7 @@ describe('createPublish: the reason of a failed publish is logged', () => {
       build: () => ({
         kind: 'failed',
         error: 'src/pages/a.astro: Unexpected token\n  the rest of the error',
+        page: null,
       }),
     });
     await publish();
@@ -1786,6 +1787,7 @@ describe('createPublish: the candidate build', () => {
       build: () => ({
         kind: 'failed',
         error: 'src/pages/a.astro: Unexpected token',
+        page: null,
       }),
     });
     expect(await publish()).toStrictEqual({
