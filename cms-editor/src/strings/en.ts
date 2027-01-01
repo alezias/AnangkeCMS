@@ -97,6 +97,7 @@ export const en: Strings = {
   badgeError: 'Error',
   badgeReadOnly: 'Read-only',
   badgeHidden: 'Hidden',
+  hiddenPageTag: 'Hidden page',
   badgeBuildTime: 'Build-time',
   breadcrumbLabel: 'Breadcrumb',
   breadcrumbPage: 'Page',

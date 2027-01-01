@@ -13,6 +13,8 @@ import {
 } from '../model/preview-width.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
+import { es } from '../strings/es.ts';
+import type { Strings } from '../strings/strings.ts';
 import {
   type ClickPoint,
   Frame,
@@ -54,6 +56,9 @@ function mount(
     edit?: boolean;
     note?: ClickPoint;
     address?: FrameProps['address'];
+    strings?: Strings;
+    hiddenPage?: boolean;
+    newPageLine?: string;
   } = {},
 ) {
   const preview = panel.preview ?? createPreviewControl();
@@ -106,18 +111,24 @@ function mount(
     toggleRef,
   };
   /** Draws the frame again, as the app does when the view or the open document changes. */
-  const draw = (next: ShellView, control?: OpenDocumentControl) =>
+  const draw = (
+    next: ShellView,
+    control?: OpenDocumentControl,
+    hidden = panel.hiddenPage,
+  ) =>
     render(
       <Frame
         view={next}
         shell={shell}
-        strings={en}
+        strings={panel.strings ?? en}
         panel={panelProps}
         preview={preview}
         {...(control === undefined ? {} : { openDocument: control })}
         note={panel.note}
         address={panel.address}
         firstBuild={next.firstBuild}
+        hiddenPage={hidden}
+        newPageLine={panel.newPageLine}
       />,
       root,
     );
@@ -1279,5 +1290,87 @@ describe('the address above the preview', () => {
       history: { trail: ['/'], seen: ['/'] },
     };
     expect(back(view)[0]).toBeNull();
+  });
+});
+
+describe('Frame, the tag of a hidden page that renders', () => {
+  const RENDERED: ShellView = {
+    ...EMPTY,
+    frameWaits: false,
+    frameSrc: 'https://preview.test/blog/blog-1',
+    path: '/blog/blog-1',
+  };
+
+  const ADDRESS = {
+    parts: [
+      { name: 'Home', page: '/', current: false },
+      { name: 'blog', page: '/blog', current: false },
+      { name: 'blog-1', current: true },
+    ],
+    onPage: vi.fn(),
+  };
+
+  function tagOf(root: HTMLElement): HTMLElement | null {
+    return root.querySelector<HTMLElement>('.preview-hidden-tag');
+  }
+
+  it.each([
+    ['English', en, 'Hidden page'],
+    ['Spanish', es, 'Página oculta'],
+  ])(
+    'shows the tag after the name of the page in the address, in the %s words',
+    (_language, strings, words) => {
+      const { root } = mount(RENDERED, {
+        hiddenPage: true,
+        strings,
+        address: ADDRESS,
+      });
+      const tag = tagOf(root);
+      expect(tag?.textContent).toBe(words);
+      expect(tag?.parentElement?.className).toBe('page-trail');
+      expect(tag?.previousElementSibling?.className).toBe('trail-last');
+      expect(tag?.closest('iframe')).toBeNull();
+    },
+  );
+
+  it('shows no tag when the site does not hide the page', () => {
+    const { root } = mount(RENDERED, { hiddenPage: false, address: ADDRESS });
+    expect(root.querySelector('.trail-last')).not.toBeNull();
+    expect(tagOf(root)).toBeNull();
+  });
+
+  it('shows no tag on the cover of a page that does not render', () => {
+    const { root } = mount(
+      { ...RENDERED, pageMissing: true },
+      { hiddenPage: true, address: ADDRESS },
+    );
+    expect(root.querySelector('.preview-cover')).not.toBeNull();
+    expect(tagOf(root)).toBeNull();
+  });
+
+  it('shows no tag before any page is drawn', () => {
+    const { root } = mount(EMPTY, { hiddenPage: true, address: ADDRESS });
+    expect(tagOf(root)).toBeNull();
+  });
+
+  it('shows no tag while a line takes the place of a new page', () => {
+    const { root } = mount(RENDERED, {
+      hiddenPage: true,
+      address: ADDRESS,
+      newPageLine: 'Fill in the fields first.',
+    });
+    expect(tagOf(root)).toBeNull();
+  });
+
+  it('goes when the page is no longer hidden, and comes back with the switch', () => {
+    const { root, draw } = mount(RENDERED, {
+      hiddenPage: true,
+      address: ADDRESS,
+    });
+    expect(tagOf(root)?.textContent).toBe(en.hiddenPageTag);
+    draw(RENDERED, undefined, false);
+    expect(tagOf(root)).toBeNull();
+    draw(RENDERED, undefined, true);
+    expect(tagOf(root)?.textContent).toBe(en.hiddenPageTag);
   });
 });

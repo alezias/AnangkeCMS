@@ -609,3 +609,33 @@ describe('a page that could not be rendered', () => {
     expect(root.querySelector('.save-bar .render-warning')).toBeNull();
   });
 });
+
+describe('the hidden-page tag in the app', () => {
+  const RENDERED: ShellView = {
+    ...EMPTY,
+    frameWaits: false,
+    frameSrc: 'http://localhost:4330/blog/blog-1',
+    path: '/blog/blog-1',
+    pageOwn: { document: 'blog/blog-1', rule: 'props' },
+    documents: ['blog/blog-1', 'blog/blog-2'],
+    pageReads: ['blog/blog-1', 'blog/blog-2'],
+  };
+
+  it("shows the tag when the page's own document is hidden", async () => {
+    const root = await mount({
+      shell: shellOf(RENDERED),
+      hiddenOf: (key) => key === 'blog/blog-1',
+    });
+    expect(
+      root.querySelector('.page-trail .preview-hidden-tag')?.textContent,
+    ).toBe(en.hiddenPageTag);
+  });
+
+  it('shows no tag when only another document that the page reads is hidden', async () => {
+    const root = await mount({
+      shell: shellOf(RENDERED),
+      hiddenOf: (key) => key === 'blog/blog-2',
+    });
+    expect(root.querySelector('.preview-hidden-tag')).toBeNull();
+  });
+});

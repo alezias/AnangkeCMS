@@ -99,6 +99,7 @@ export const es: Strings = {
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeHidden: 'Oculto',
+  hiddenPageTag: 'Página oculta',
   badgeBuildTime: 'Al compilar',
   breadcrumbLabel: 'Ruta de navegación',
   breadcrumbPage: 'Página',

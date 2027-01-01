@@ -238,7 +238,7 @@ visibility: {
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 
-To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it.
+To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it. The editor marks such a page in the preview with a **Hidden page** tag after its name in the address above the preview (see [CMS editor](cms-editor.md#how-a-change-travels)), so it is not taken for a page that does not exist.
 
 ## Settings the site keeps itself: `anangke.json`
 
