@@ -479,7 +479,7 @@ describe('publishWarnings', () => {
     ).toEqual([
       {
         level: 'warning',
-        text: "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+        text: "The site has an error, and your changes may not show until it is fixed. Tell the site's developer.",
       },
     ]);
   });
@@ -1202,6 +1202,114 @@ describe('a message whose sentence names its document', () => {
   ])('does not say so for %s', (_what, messages) => {
     expect(messages().map(({ field, named }) => [field, named])).toStrictEqual([
       ['blog/save', undefined],
+    ]);
+  });
+});
+
+describe('the refusal of a failed build on a publish with new or deleted documents', () => {
+  const NEW = { key: 'blog/new', name: 'New walk', deleted: false };
+  const GONE = { key: 'blog/gone', name: 'Old walk', deleted: true };
+  const numbered = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      key: `blog/${index}`,
+      name: `Walk ${index}`,
+      deleted: false,
+    }));
+  const refused = async (
+    newOrDeleted: Parameters<typeof publishFailureMessages>[3],
+    firstError = 'Error: boom\nat the list',
+    strings = en,
+  ) =>
+    publishFailureMessages(
+      await publishRefusedWith(424, {
+        error: 'build-failed',
+        message: 'The candidate did not build, so nothing was published.',
+        firstError,
+      }),
+      strings,
+      (key) => key,
+      newOrDeleted,
+    );
+  const lead =
+    'The publish did not happen. Check what is new or deleted first:';
+
+  it('names a created document as a link, with the error under it', async () => {
+    expect(await refused([NEW])).toStrictEqual([
+      {
+        level: 'error',
+        text: `${lead} New walk.\nThe site says: boom\nat the list`,
+        check: {
+          lead,
+          names: [{ name: 'New walk', key: 'blog/new' }],
+          says: 'The site says: boom\nat the list',
+        },
+      },
+    ]);
+  });
+
+  it('names a deleted document as plain text', async () => {
+    const [message] = await refused([GONE]);
+    expect(message?.check?.names).toStrictEqual([{ name: 'Old walk' }]);
+  });
+
+  it('names a created and a deleted one, in their order', async () => {
+    const [message] = await refused([NEW, GONE], 'boom');
+    expect(message?.text).toBe(
+      `${lead} New walk, Old walk.\nThe site says: boom`,
+    );
+    expect(message?.check?.names).toStrictEqual([
+      { name: 'New walk', key: 'blog/new' },
+      { name: 'Old walk' },
+    ]);
+  });
+
+  it('gives three names with no count', async () => {
+    const [message] = await refused(numbered(3), 'boom');
+    expect(message?.check).not.toHaveProperty('more');
+    expect(message?.text).toBe(
+      `${lead} Walk 0, Walk 1, Walk 2.\nThe site says: boom`,
+    );
+  });
+
+  it.each([
+    [4, 'and 1 more'],
+    [5, 'and 2 more'],
+  ])('gives three of %i names and counts the rest', async (count, more) => {
+    const [message] = await refused(numbered(count), 'boom');
+    expect(message?.check?.names.map(({ name }) => name)).toStrictEqual([
+      'Walk 0',
+      'Walk 1',
+      'Walk 2',
+    ]);
+    expect(message?.check?.more).toBe(more);
+    expect(message?.text).toBe(
+      `${lead} Walk 0, Walk 1, Walk 2 ${more}.\nThe site says: boom`,
+    );
+  });
+
+  it('says it in Spanish', async () => {
+    const [message] = await refused(numbered(5), 'boom', es);
+    expect(message?.text).toBe(
+      'No se publicó. Revisa primero lo nuevo o borrado: Walk 0, Walk 1, Walk 2 y 2 más.\nEl sitio dice: boom',
+    );
+  });
+
+  it('has no line under the names when the build gave no error text', async () => {
+    expect(await refused([NEW], '')).toStrictEqual([
+      {
+        level: 'error',
+        text: `${lead} New walk.`,
+        check: { lead, names: [{ name: 'New walk', key: 'blog/new' }] },
+      },
+    ]);
+  });
+
+  it('stays as it was with nothing new or deleted', async () => {
+    expect(await refused([], 'boom')).toStrictEqual([
+      {
+        level: 'error',
+        text: 'The publish did not happen. The site says:\nboom',
+      },
     ]);
   });
 });

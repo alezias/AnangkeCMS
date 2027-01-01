@@ -54,7 +54,9 @@ const featuredImage = currentPosts[0].data.cover ?? currentPosts[0].data.image;
             </h2>
             <AuthorCard author={currentPosts[0].data.author} compact />
             <p
-              set:html={plainify(currentPosts[0].body.slice(0, summary_length))}
+              set:html={plainify(
+                (currentPosts[0].body ?? '').slice(0, summary_length),
+              )}
             />
             <a
               class="btn btn-primary mt-4"

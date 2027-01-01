@@ -258,8 +258,13 @@ describe('en', () => {
     expect(en.publishOverwrote('blog/a', 'abc1234')).toBe(
       'Your version of blog/a replaced a change made elsewhere (abc1234).',
     );
+    expect(en.publishCheckNewOrDeleted).toBe(
+      'The publish did not happen. Check what is new or deleted first:',
+    );
+    expect(en.publishMoreNames(2)).toBe('and 2 more');
+    expect(en.publishSiteSays('boom')).toBe('The site says: boom');
     expect(en.publishBuildCheckSkipped).toBe(
-      "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+      "The site has an error, and your changes may not show until it is fixed. Tell the site's developer.",
     );
     expect(en.publishUpstreamChanged).toBe(
       "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
