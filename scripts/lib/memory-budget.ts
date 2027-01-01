@@ -1,14 +1,14 @@
 // The memory budget of cms-server, as measure-cms-memory.mjs reads and judges it: the commit charge after every
 // READ_EVERY saves. One reading is not reliable, because the garbage collector can give back tens of MB just before it.
-// So each side of the comparison is the highest reading of a window of saves, and a dropped reading changes nothing.
+// So each side of the comparison is the highest reading of a window of saves, and a dropped reading changes little.
 
 export const SAVES = 200;
 export const READ_EVERY = 10;
 /** Both windows are late: before them, the heap of a healthy server is still growing to its size. */
 const EARLY = { from: 60, to: 100 };
 const LATE = { from: 160, to: SAVES };
-export const GROWTH_LIMIT_MB = 15;
-export const CEILING_MB = 450;
+const GROWTH_LIMIT_MB = 15;
+const CEILING_MB = 450;
 
 interface Window {
   readonly from: number;
