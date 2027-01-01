@@ -64,8 +64,9 @@ export interface BuildCheckInput {
  * Decides whether a publish builds. `always` and `never` answer at once, without reading the rest. Under `auto` the first
  * of these that applies gives the reason: an MDX body changed, a build-time field changed, a refinement threw, code
  * changed upstream, a page that reads a changed document failed to render, or a document was created or deleted (the
- * site's pages that list or link it were never rendered with that change). When none applies, a changeset the check cannot tell about (a sync that failed, a broken file, a
- * document that cannot be read or has no record) builds as `unknown`. Otherwise nothing is built.
+ * site's pages that list or link it were never rendered with that change). When none applies, a changeset the check
+ * cannot tell about (a sync that failed, a broken file, a document that cannot be read or has no record) builds as
+ * `unknown`. Otherwise nothing is built.
  */
 export function decideBuild(input: BuildCheckInput): BuildDecision {
   if (input.mode === 'never') return { build: false };

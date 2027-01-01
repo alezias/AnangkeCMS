@@ -78,6 +78,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   },
   publishOverwrote: { args: ['blog/over-probe', 'over-commit-probe'] },
   publishRenamed: { args: ['blog/rename-probe', 'from-probe', 'to-probe'] },
+  publishMoreNames: { args: [62] },
+  publishSiteSays: { args: ['site-says-probe'] },
   buildFailed: { args: ['build-line-probe'] },
   shownOnSite: { args: [true], shows: [] },
   hiddenOnSite: { args: [true], shows: [] },
@@ -238,8 +240,13 @@ describe('the server and publish messages that were reworded, in Spanish', () =>
     expect(es.publishOverwrote('blog/a', 'abc1234')).toBe(
       'Tu versión de blog/a reemplazó un cambio hecho en otra parte (abc1234).',
     );
+    expect(es.publishCheckNewOrDeleted).toBe(
+      'No se publicó. Revisa primero lo nuevo o borrado:',
+    );
+    expect(es.publishMoreNames(2)).toBe('y 2 más');
+    expect(es.publishSiteSays('boom')).toBe('El sitio dice: boom');
     expect(es.publishBuildCheckSkipped).toBe(
-      'El sitio publicado tiene un error, así que tus cambios se publicaron sin comprobarlos. Avisa a quien desarrolla el sitio.',
+      'El sitio tiene un error, y tus cambios podrían no verse hasta que se corrija. Avisa a quien desarrolla el sitio.',
     );
     expect(es.publishUpstreamChanged).toBe(
       'El código del sitio cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',

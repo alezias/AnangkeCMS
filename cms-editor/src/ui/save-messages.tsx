@@ -1,6 +1,7 @@
 // What the last Save or publish said, above the two buttons. What Save refused of a document's fields is one list: under
 // one heading, each document by its name with its own Discard, and each field as a link to it. Discard asks first, in the
 // place of that document's lines.
+import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Message } from '../api/messages.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
@@ -36,16 +37,20 @@ export function SaveMessages(props: SaveMessagesProps) {
         <p
           key={`${index}:${message.text}`}
           class={
-            message.text.includes('\n')
+            message.check !== undefined || message.text.includes('\n')
               ? 'save-message several-lines'
               : 'save-message'
           }
           role={message.level === 'error' ? 'alert' : 'status'}
           title={message.title}
         >
-          {message.field === undefined || message.named
-            ? message.text
-            : `${props.nameOf?.(message.field) ?? message.field}: ${message.text}`}
+          {message.check !== undefined ? (
+            <CheckedNames check={message.check} onOpen={props.onOpen} />
+          ) : message.field === undefined || message.named ? (
+            message.text
+          ) : (
+            `${props.nameOf?.(message.field) ?? message.field}: ${message.text}`
+          )}
         </p>
       ))}
       {refused.size > 0 && (
@@ -60,6 +65,38 @@ export function SaveMessages(props: SaveMessagesProps) {
           lines={lines}
         />
       ))}
+    </>
+  );
+}
+
+/** A refused publish: what is new or deleted, by name, and under it what the site says. */
+function CheckedNames(props: {
+  readonly check: NonNullable<Message['check']>;
+  readonly onOpen: SaveMessagesProps['onOpen'];
+}) {
+  const { lead, names, more, says } = props.check;
+  return (
+    <>
+      {`${lead} `}
+      {names.map(({ name, key }, index) => (
+        // Two documents can have one name: each is told apart by its place.
+        <Fragment key={`${index}:${name}`}>
+          {index > 0 && ', '}
+          {key === undefined ? (
+            name
+          ) : (
+            <button
+              type="button"
+              class="btn-text delete-place"
+              onClick={() => props.onOpen(key, [])}
+            >
+              {name}
+            </button>
+          )}
+        </Fragment>
+      ))}
+      {more === undefined ? '.' : ` ${more}.`}
+      {says !== undefined && <small>{says}</small>}
     </>
   );
 }

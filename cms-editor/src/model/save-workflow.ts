@@ -27,6 +27,7 @@ import {
   failureMessages,
   issueText,
   type Message,
+  type NewOrDeleted,
   publishFailureMessages,
   publishWarnings,
   renderFailedMessage,
@@ -474,8 +475,27 @@ export function createSaveWorkflow(deps: {
     if (failure.code === 'referenced-by')
       await readNamed(failure.body.referrers);
   };
-  /** The documents a failed publish names: the referrers of a refusal, and the documents of an invalid answer. */
-  const namedByFailure = (failure: ApiFailure): readonly string[] => {
+  /** The documents of `sent` that a publish creates or deletes, each with its name. */
+  const newOrDeletedOf = (sent: readonly ChangedDocument[]): NewOrDeleted[] =>
+    sent
+      .filter((change) => change.status !== 'modified')
+      .map(({ key, status, value }) => ({
+        key,
+        name: shownName(
+          key,
+          deps.nameOf?.(key),
+          deps.store.entry(key)?.peek().value ?? value,
+        ),
+        deleted: status === 'deleted',
+      }));
+  /** The documents a failed publish names: the referrers of a refusal, the documents of an invalid answer, and for a failed
+   *  build the documents of `sent` that are new or deleted. */
+  const namedByFailure = (
+    failure: ApiFailure,
+    sent: readonly ChangedDocument[],
+  ): readonly string[] => {
+    if (failure.code === 'build-failed')
+      return newOrDeletedOf(sent).map((document) => document.key);
     if (failure.code === 'referenced-by') return failure.body.referrers;
     if (failure.code === 'invalid')
       return failure.body.errors.map((issue) => issue.key);
@@ -1082,6 +1102,8 @@ export function createSaveWorkflow(deps: {
       // The strip starts empty: the messages of the last action are old news, and a publish's own answer replaces them.
       messages.value = [];
       publishedNote.value = undefined;
+      // The saved changes this publish sends: a save made elsewhere while it runs does not change what it says.
+      const sent = changes.peek();
       try {
         const answer = await publishChanges(
           deps.fetchImpl,
@@ -1093,11 +1115,16 @@ export function createSaveWorkflow(deps: {
             ? [...answer.body.overwritten, ...answer.body.renamed].map(
                 (entry) => entry.key,
               )
-            : namedByFailure(answer.failure),
+            : namedByFailure(answer.failure, sent),
         );
         const own = answer.ok
           ? publishWarnings(answer.body, strings(), nameOf)
-          : publishFailureMessages(answer.failure, strings(), nameOf);
+          : publishFailureMessages(
+              answer.failure,
+              strings(),
+              nameOf,
+              newOrDeletedOf(sent),
+            );
         messages.value = own;
         if (answer.ok) {
           // The commit, or nothing to publish, is said under the buttons, not in the strip.
