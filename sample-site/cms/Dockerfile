@@ -1,15 +1,18 @@
-# The CMS image of this site: the CMS image with this site's extra packages and its config. A new package or
-# a changed config needs a new build and a deploy.
+# The CMS image of this site: the CMS image with this site's own packages and its config. A changed package or
+# config needs a new build and a deploy.
 #
 # Build it from the site's root folder:
 #   docker build -f cms/Dockerfile --build-arg CMS_IMAGE=<the CMS image> .
 # In a site's own repo, write the version the site is pinned to as the default below.
 ARG CMS_IMAGE=anangkecms:local
+
+# The packages, from the site's own lockfile. They are installed in a stage of their own: an .npmrc can hold a
+# token, and no layer of this stage is in the image. A changed config does not install them again. Add
+# --allow-scripts to the command for a site with a package that needs its install script.
+FROM ${CMS_IMAGE} AS packages
+COPY package.json package-lock.json* .npmrc* /tmp/site/
+RUN npm --prefix /cms run site:install -- /tmp/site --to /app
+
 FROM ${CMS_IMAGE}
-
-# The packages of this package.json that the CMS image lacks. The ranges are read from package.json, not from
-# the site's lockfile.
-COPY package.json /tmp/site/package.json
-RUN npm run site:deps -- /tmp/site && rm -rf /tmp/site && npm cache clean --force
-
+COPY --from=packages /app/node_modules /app/node_modules
 COPY cms/cms.config.ts cms/site.config.ts /app/

@@ -1,5 +1,6 @@
-import { z } from 'astro/zod';
 import type { Visibility } from 'cms-contract';
+// The CMS's own zod: this file runs in the build process, not in the bundle, and a CMS need not have an Astro.
+import { z } from 'zod';
 import { errorMessage } from '../error-message.ts';
 import type { BodyHint } from '../types.ts';
 import type { CollectionInfo, LoaderInfo } from './stubs-flavor1.ts';

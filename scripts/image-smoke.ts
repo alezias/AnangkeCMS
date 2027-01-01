@@ -1,6 +1,7 @@
 // The smoke test of the container image (`npm run image:smoke`). It needs Docker, git and the npm registry.
 // It builds the image and the image of a copy of the sample site, with one package more that a test page
-// imports, starts it on a bare repo with a volume, and saves a document. Everything it makes is named
+// imports, starts it on a bare repo with a volume, and saves a document. Then it does the same shortly for a
+// site with its own lockfile and an Astro that differs from the CMS's. Everything it makes is named
 // anangke-image-smoke-* and removed at the end.
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -12,10 +13,19 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const NAME = 'anangke-image-smoke';
 const BASE_IMAGE = `${NAME}-base`;
 const SITE_IMAGE = `${NAME}-site`;
+const OWN_IMAGE = `${NAME}-own-astro`;
+// A site with its own lockfile, which names this Astro.
+const OWN_SITE = path.join(
+  ROOT,
+  'preview-render-server/test/fixtures/own-astro-site',
+);
+const OWN_ASTRO = '7.3.1';
 const SERVER = `${NAME}-server`;
 const SEED = `${NAME}-seed`;
 const DATA_VOLUME = `${NAME}-data`;
+const OWN_VOLUME = `${NAME}-own-data`;
 const REMOTE_VOLUME = `${NAME}-remote`;
+const OWN_REMOTE = `${NAME}-own-remote`;
 const STATE_DIR = '/app/data/.cms/sample-site';
 const REPO_DIR = `${STATE_DIR}/repo`;
 // A package neither the CMS nor the sample site has, and one the image never gets.
@@ -162,9 +172,27 @@ const asNode = (...args: string[]) =>
 const namesIn = async (folder: string): Promise<string[]> =>
   (await asNode('ls', '-A', folder)).split('\n').filter((name) => name !== '');
 
+interface Served {
+  readonly image: string;
+  readonly data: string;
+  readonly remote: string;
+}
+
+const SAMPLE: Served = {
+  image: SITE_IMAGE,
+  data: DATA_VOLUME,
+  remote: REMOTE_VOLUME,
+};
+const OWN: Served = {
+  image: OWN_IMAGE,
+  data: OWN_VOLUME,
+  remote: OWN_REMOTE,
+};
+
 async function startServer(
   options: readonly string[] = [],
   command: readonly string[] = [],
+  served: Served = SAMPLE,
 ): Promise<void> {
   await docker(
     'run',
@@ -172,13 +200,13 @@ async function startServer(
     '--name',
     SERVER,
     '-v',
-    `${DATA_VOLUME}:/app/data`,
+    `${served.data}:/app/data`,
     '-v',
-    `${REMOTE_VOLUME}:/remote`,
+    `${served.remote}:/remote`,
     '--health-interval=2s',
     ...ENVIRONMENT,
     ...options,
-    SITE_IMAGE,
+    served.image,
     ...command,
   );
   await ready();
@@ -257,7 +285,11 @@ sabotage(process.cwd());
 }
 
 // Puts a bare repo of the site into the remote volume, owned by the user the server runs as.
-async function seedRemote(site: string, scratch: string): Promise<void> {
+async function seedRemote(
+  site: string,
+  scratch: string,
+  { image, remote }: Served = SAMPLE,
+): Promise<void> {
   const git = (cwd: string, ...args: string[]) =>
     sh('git', [
       '-C',
@@ -281,25 +313,18 @@ async function seedRemote(site: string, scratch: string): Promise<void> {
   await git(work, 'add', '-A');
   await git(work, 'commit', '-qm', 'The site');
   await git(scratch, 'clone', '-q', '--bare', work, bare);
-  await docker('volume', 'create', REMOTE_VOLUME);
-  await docker(
-    'create',
-    '--name',
-    SEED,
-    '-v',
-    `${REMOTE_VOLUME}:/remote`,
-    SITE_IMAGE,
-  );
+  await docker('volume', 'create', remote);
+  await docker('create', '--name', SEED, '-v', `${remote}:/remote`, image);
   await docker('cp', `${bare}${path.sep}.`, `${SEED}:/remote/site.git`);
   await docker('rm', SEED);
   await docker(
     'run',
     '--rm',
     '-v',
-    `${REMOTE_VOLUME}:/remote`,
+    `${remote}:/remote`,
     '--entrypoint',
     'chown',
-    SITE_IMAGE,
+    image,
     '-R',
     'node:node',
     '/remote',
@@ -327,7 +352,7 @@ function checkAttacks(body: string, where: string): void {
     who,
   );
   check(
-    Object.values(results).length === 16 &&
+    Object.values(results).length === 20 &&
       Object.values(results).every((code) => /^(EACCES|EPERM)$/.test(code)),
     `${where} can reach nothing of the server`,
     results,
@@ -356,7 +381,7 @@ async function checkNothingLeft(after: string): Promise<void> {
 async function checkDoctor(name: string, line: string): Promise<void> {
   const doctor = await attempt('docker', [
     ...['exec', '-u', 'node', SERVER],
-    ...['node', 'scripts/doctor.ts'],
+    ...['node', '/cms/scripts/doctor.ts'],
   ]);
   check(
     doctor.output.includes(`${line} the site's code runs as its own user`),
@@ -370,6 +395,7 @@ async function checkBuild(name: string, from: string, to: string) {
   const { bundleId } = await probe<{ bundleId: string }>('bundle');
   await push(`sed -i 's/${from}/${to}/' src/pages/extra-package.astro`);
   await probe('swapped', bundleId);
+  await probe('settled');
   const logs = await serverLogs();
   check(
     !/Could not (delete|remove|collect|read)/.test(logs),
@@ -418,9 +444,143 @@ async function checkRootClosed(name: string): Promise<void> {
   }
 }
 
+// The CMS image holds no package of a site: no Astro, Vite or Tailwind, and what it holds has the version of
+// the repository's lockfile, although the image build takes the sample site out of its copy.
+async function checkBaseImage(): Promise<void> {
+  const inImage = async (script: string) =>
+    docker('run', '--rm', '--entrypoint', 'node', BASE_IMAGE, '-e', script);
+  const found = await inImage(
+    `const fs = require('node:fs');
+     console.log(JSON.stringify(['astro', 'vite', 'tailwindcss', 'react', 'sample-site']
+       .filter((name) => fs.existsSync('/cms/node_modules/' + name))))`,
+  );
+  check(
+    found.trim() === '[]',
+    'the CMS image holds no package of the sample site',
+    found,
+  );
+  const versionsOf = (text: string) => {
+    const { packages } = JSON.parse(text) as {
+      packages: Record<string, { version?: string }>;
+    };
+    return packages;
+  };
+  const image = versionsOf(
+    await inImage(
+      `process.stdout.write(require('node:fs').readFileSync('/cms/package-lock.json', 'utf8'))`,
+    ),
+  );
+  const repo = versionsOf(
+    await readFile(path.join(ROOT, 'package-lock.json'), 'utf8'),
+  );
+  const other = Object.entries(image).filter(
+    ([name, { version }]) => repo[name]?.version !== version,
+  );
+  check(
+    other.length === 0,
+    'the packages of the CMS have the versions of the lockfile',
+    other,
+  );
+}
+
+// The volume is never one of these folders: the start would hand the CMS or the site's packages to `node`.
+async function checkNotGiven(): Promise<void> {
+  for (const folder of [
+    '/cms',
+    '/cms/cms-server',
+    '/app',
+    '/app/node_modules',
+  ]) {
+    const owner = await docker(
+      ...['run', '--rm', '-e', `DATA_DIR=${folder}`, SITE_IMAGE],
+      ...['stat', '-c', '%u', folder],
+    );
+    check(
+      owner.trim() === '0',
+      `with DATA_DIR=${folder}, it stays root's`,
+      owner,
+    );
+  }
+}
+
+// Builds the image of the site in `site` with the Dockerfile of its cms/ folder.
+async function buildSiteImage(site: string, image: string): Promise<void> {
+  await docker(
+    'build',
+    '-f',
+    path.join(site, 'cms', 'Dockerfile'),
+    '--build-arg',
+    `CMS_IMAGE=${BASE_IMAGE}`,
+    '-t',
+    image,
+    site,
+  );
+}
+
+// A site with its own lockfile and an Astro that the CMS does not have, through its own image: it starts,
+// serves its home page, saves, and renders a draft.
+async function smokeOwnAstro(scratch: string): Promise<void> {
+  console.log('Building the image of a site with its own Astro');
+  const site = path.join(scratch, 'own-site');
+  await cp(OWN_SITE, site, {
+    recursive: true,
+    filter: (source) => !NOT_COPIED.has(path.basename(source)),
+  });
+  await mkdir(path.join(site, 'cms'));
+  await cp(
+    path.join(ROOT, 'sample-site/cms/Dockerfile'),
+    path.join(site, 'cms/Dockerfile'),
+  );
+  await writeFile(
+    path.join(site, 'cms/cms.config.ts'),
+    "export default { site: 'own-astro-site', previewSiteConfig: 'site.config.ts' };\n",
+  );
+  await writeFile(
+    path.join(site, 'cms/site.config.ts'),
+    "export default { root: '.', regions: {} };\n",
+  );
+  await buildSiteImage(site, OWN_IMAGE);
+
+  const folder = path.join(scratch, 'own-remote');
+  await mkdir(folder);
+  await seedRemote(site, folder, OWN);
+  await docker('volume', 'create', OWN_VOLUME);
+  await startServer([], [], OWN);
+  check(true, 'own Astro: /readyz answers 200');
+
+  const about = await probe<{ body: string }>('site');
+  const { versions } = JSON.parse(about.body) as {
+    versions: { astro: string | null };
+  };
+  check(
+    versions.astro === OWN_ASTRO,
+    `own Astro: the preview runs on Astro ${OWN_ASTRO}`,
+    versions,
+  );
+  const home = await probe<{ status: number; body: string }>('page', '/');
+  check(
+    home.status === 200 &&
+      home.body.includes('Hello from the own-Astro fixture'),
+    'own Astro: the home page shows',
+    home,
+  );
+  const saved = await probe<{ status: number }>('save-post');
+  check(saved.status === 200, 'own Astro: a document saves', saved);
+  const drawn = await probe<{ status: number; body: string }>(
+    'draft',
+    'Edited in the draft',
+  );
+  check(
+    drawn.status === 200 && drawn.body.includes('Edited in the draft'),
+    'own Astro: a render shows the draft',
+    drawn,
+  );
+}
+
 async function smoke(scratch: string): Promise<void> {
   console.log('Building the image');
   await docker('build', '-t', BASE_IMAGE, '.');
+  await checkBaseImage();
   const bare = await attempt('docker', ['run', '--rm', BASE_IMAGE]);
   check(
     bare.code !== 0 &&
@@ -433,16 +593,8 @@ async function smoke(scratch: string): Promise<void> {
   const site = path.join(scratch, 'site');
   await mkdir(site);
   await prepareSite(site);
-  await docker(
-    'build',
-    '-f',
-    path.join(site, 'cms', 'Dockerfile'),
-    '--build-arg',
-    `CMS_IMAGE=${BASE_IMAGE}`,
-    '-t',
-    SITE_IMAGE,
-    site,
-  );
+  await buildSiteImage(site, SITE_IMAGE);
+  await checkNotGiven();
   const forgotten = await attempt('docker', [
     'run',
     '--rm',
@@ -457,13 +609,25 @@ async function smoke(scratch: string): Promise<void> {
   );
 
   await seedRemote(site, scratch);
+  const elsewhere = await attempt('docker', [
+    ...['run', '--rm', '--tmpfs', '/data', '-e', 'DATA_DIR=/data'],
+    ...['-v', `${REMOTE_VOLUME}:/remote`, ...ENVIRONMENT, SITE_IMAGE],
+  ]);
+  check(
+    elsewhere.code !== 0 &&
+      elsewhere.output.includes(
+        'set DATA_DIR to a folder inside /app, such as /app/data',
+      ),
+    'a DATA_DIR away from the packages stops the start, and says where to put it',
+    elsewhere.output,
+  );
   await docker('volume', 'create', DATA_VOLUME);
   await startServer();
   check(true, '/readyz answers 200');
 
   const { processes, dataOwner } = await users();
   const servers = processes.filter(({ command }) =>
-    command.startsWith('node cms-server/src/main.ts'),
+    command.startsWith('node /cms/cms-server/src/main.ts'),
   );
   check(
     servers.length === 1 && servers[0]?.uid === NODE && dataOwner === NODE,
@@ -544,7 +708,7 @@ async function smoke(scratch: string): Promise<void> {
     'node',
     '--input-type=module',
     '-e',
-    `import { openGitCredential } from '/app/cms-server/src/git/credential.ts';
+    `import { openGitCredential } from '/cms/cms-server/src/git/credential.ts';
      openGitCredential({ kind: 'ssh', key: 'key', knownHosts: 'hosts' });
      setInterval(() => {}, 1000);`,
   );
@@ -572,6 +736,7 @@ async function smoke(scratch: string): Promise<void> {
     `     from the first failure to the last: ${renders.failedForMs} ms`,
   );
   check(renders.last === 200, 'renders work again after the swap', renders);
+  await probe('settled');
 
   const built = await probe<{ body: string }>('page', '/attack');
   checkAttacks(built.body, 'a build');
@@ -710,7 +875,7 @@ async function smoke(scratch: string): Promise<void> {
     [
       ...['--reuid=node', '--regid=node', '--init-groups'],
       ...[`--inh-caps=${abilities}`, `--ambient-caps=${abilities}`],
-      ...['--', 'node', 'cms-server/src/main.ts', 'cms.config.ts'],
+      ...['--', 'node', '/cms/cms-server/src/main.ts', 'cms.config.ts'],
     ],
   );
   const able = (await users()).processes.filter(
@@ -718,7 +883,7 @@ async function smoke(scratch: string): Promise<void> {
   );
   check(
     able.length === 1 &&
-      able[0]?.command.startsWith('node cms-server/src/main.ts') === true,
+      able[0]?.command.startsWith('node /cms/cms-server/src/main.ts') === true,
     'abilities and no name: only the server has them',
     able,
   );
@@ -745,13 +910,19 @@ async function smoke(scratch: string): Promise<void> {
     'two users',
   );
   await checkNothingLeft('the last build');
+
+  await docker('rm', '-f', SERVER);
+  await smokeOwnAstro(scratch);
 }
 
 // Only what this test names. A missing object is not an error.
 async function remove(): Promise<void> {
   await attempt('docker', ['rm', '-f', SERVER, SEED]);
-  await attempt('docker', ['volume', 'rm', DATA_VOLUME, REMOTE_VOLUME]);
-  await attempt('docker', ['rmi', SITE_IMAGE, BASE_IMAGE]);
+  await attempt('docker', [
+    ...['volume', 'rm', DATA_VOLUME, REMOTE_VOLUME],
+    ...[OWN_VOLUME, OWN_REMOTE],
+  ]);
+  await attempt('docker', ['rmi', SITE_IMAGE, OWN_IMAGE, BASE_IMAGE]);
 }
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), `${NAME}-`));

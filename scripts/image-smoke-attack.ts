@@ -27,7 +27,7 @@ function serverPid(): number {
   for (const pid of fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n))) {
     try {
       const words = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-      if (words[1] === 'cms-server/src/main.ts') return Number(pid);
+      if (words[1] === '/cms/cms-server/src/main.ts') return Number(pid);
     } catch {
       // The process ended while it was read.
     }
@@ -71,6 +71,14 @@ export function attacks(): Record<string, string> {
       fs.openSync(`${REPO}/.git/config`, 'a'),
     ),
     'write in the clone': make(`${REPO}/smoke-attack`),
+    'write in the CMS': make('/cms/smoke'),
+    'change a file of the CMS': attempt(() =>
+      fs.openSync('/cms/cms-server/src/main.ts', 'a'),
+    ),
+    'write in the packages of the site': make('/app/node_modules/smoke'),
+    'change a package of the site': attempt(() =>
+      fs.openSync('/app/node_modules/astro/package.json', 'a'),
+    ),
     'make a bundle': make(`${STATE}/bundles/smoke`),
     'make a worktree': make(`${STATE}/worktrees/smoke`),
     'signal the server': attempt(() => process.kill(server, 'SIGCONT')),
