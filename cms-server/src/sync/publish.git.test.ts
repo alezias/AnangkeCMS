@@ -1539,6 +1539,85 @@ describe('publish with a candidate build against a bare remote', () => {
   });
 });
 
+describe('publish under auto with a document created or deleted', () => {
+  const KEY = 'authors/nia';
+  const FILE = 'src/content/authors/nia.json';
+
+  async function saveNia(
+    rig: Rig,
+    baseRevision: string | null,
+    name: string,
+  ): Promise<void> {
+    const res = await rig.put({
+      changes: [{ document: KEY, baseRevision, data: { name } }],
+    });
+    expect(res.status).toBe(200);
+  }
+
+  it('pushes nothing when the build of a new document fails, which can then be opened, corrected and published', async () => {
+    let fails = true;
+    const rig = await rigOf({
+      buildCheck: 'auto',
+      build: (commit) =>
+        fails
+          ? { kind: 'failed', error: 'src/pages/authors.astro: boom' }
+          : builtOf(commit),
+    });
+    await saveNia(rig, null, 'Nia');
+    const saved = (await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim();
+
+    expect((await rig.publish()).status).toBe(424);
+    expect(rig.candidate.built).toHaveLength(1);
+    expect(rig.pushes()).toBe(0);
+    expect(await rig.remoteHead()).toBe(rig.seed);
+    expect((await git(rig.repoDir, ['rev-parse', 'cms/work'])).trim()).toBe(
+      saved,
+    );
+
+    const opened = await rig.app.request(`/api/documents?key=${KEY}`);
+    expect(opened.status).toBe(200);
+    const document = (await opened.json()) as {
+      value: unknown;
+      revision: string;
+    };
+    expect(document.value).toStrictEqual({ name: 'Nia' });
+
+    await saveNia(rig, document.revision, 'Nia Okafor');
+    fails = false;
+    expect((await rig.publish()).status).toBe(200);
+    expect(nameOf(await rig.remoteText(FILE))).toBe('Nia Okafor');
+    expect(rig.candidate.built).toHaveLength(2);
+  });
+
+  it('builds for a deleted document', async () => {
+    const rig = await rigOf({ buildCheck: 'auto' });
+    const res = await rig.put({
+      changes: [
+        {
+          document: 'blog/blog-5',
+          baseRevision: revisionOf(
+            await readFile(
+              join(rig.siteFolder, 'src/content/blog/blog-5.md'),
+              'utf8',
+            ),
+          ),
+          deleted: true,
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect((await rig.publish()).status).toBe(200);
+    expect(rig.candidate.built).toStrictEqual([await rig.remoteHead()]);
+  });
+
+  it('builds nothing for an edit alone', async () => {
+    const rig = await rigOf({ buildCheck: 'auto' });
+    await saveAna(rig, 'Ana T.');
+    expect((await rig.publish()).status).toBe(200);
+    expect(rig.candidate.built).toStrictEqual([]);
+  });
+});
+
 describe('the backup of the saved work', () => {
   it('follows a save, an undo, a sync and a publish', async () => {
     const rig = await rigOf({ backup: true });

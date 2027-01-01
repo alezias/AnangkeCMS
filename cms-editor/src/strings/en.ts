@@ -254,7 +254,7 @@ export const en: Strings = {
   publishRenamed: (key, from, to) =>
     `${key} was renamed from ${from} to ${to}. Check it before you publish again: a rename duplicate would be pushed.`,
   publishBuildCheckSkipped:
-    "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+    "The published site has an error, so your changes were published without a check. Tell the site's developer.",
   publishInvalid: 'The publish did not happen: a document is invalid.',
   publishBuildFailed: 'The publish did not happen. The site says:',
   publishPushFailed:

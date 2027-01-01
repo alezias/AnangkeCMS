@@ -239,7 +239,7 @@ describe('the server and publish messages that were reworded, in Spanish', () =>
       'Tu versión de blog/a reemplazó un cambio hecho en otra parte (abc1234).',
     );
     expect(es.publishBuildCheckSkipped).toBe(
-      'El código del sitio tiene un error, así que se publicó sin comprobarlo. Avisa a quien desarrolla el sitio.',
+      'El sitio publicado tiene un error, así que tus cambios se publicaron sin comprobarlos. Avisa a quien desarrolla el sitio.',
     );
     expect(es.publishUpstreamChanged).toBe(
       'El código del sitio cambió mientras se publicaba, así que no se publicó nada. Tus cambios guardados se conservan. Inténtalo de nuevo.',

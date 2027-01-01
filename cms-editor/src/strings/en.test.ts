@@ -259,7 +259,7 @@ describe('en', () => {
       'Your version of blog/a replaced a change made elsewhere (abc1234).',
     );
     expect(en.publishBuildCheckSkipped).toBe(
-      "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+      "The published site has an error, so your changes were published without a check. Tell the site's developer.",
     );
     expect(en.publishUpstreamChanged).toBe(
       "The site's code changed during the publish, so nothing was published. Your saves are kept. Try again.",
