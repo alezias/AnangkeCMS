@@ -1,7 +1,8 @@
 // The preview state file of cms-server: `.cms/<site>/state.json`. It names the
 // bundle the node serves (`current`), the last bundle that served (`lastGood`), and how many protocol rebuilds each
 // bundle has had (`protocolAttempts`, keyed by protocol version, schema version and bundleId). Each bundle entry records `baseCommit`, the origin/<branch>
-// SHA the bundle was built on, and `codeHash`, the CMS code that built it (code-hash.ts). The file is written
+// SHA the bundle was built on, `codeHash`, the CMS code that built it (code-hash.ts), and `packagesHash`, the install of the
+// site's own packages it was built on (installed-packages.ts). The file is written
 // atomically. A missing file, or one that does not parse, is an empty state: a corrupt file is logged, and the start goes on.
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,8 @@ export interface BundleEntry {
   readonly baseCommit: string;
   /** Absent in a state written by an earlier CMS. */
   readonly codeHash?: string | undefined;
+  /** Absent when the bundle was built on the workspace's packages, and in a state written by an earlier CMS. */
+  readonly packagesHash?: string | undefined;
 }
 
 /** The preview state. `protocolAttempts` is a Map from a key of the server's versions and a bundleId to that bundle's protocol rebuilds. */
@@ -29,6 +32,7 @@ const entrySchema = z.object({
   bundleId: z.string().min(1),
   baseCommit: z.string().min(1),
   codeHash: z.string().min(1).optional(),
+  packagesHash: z.string().min(1).optional(),
 });
 // The attempt counts are checked by countsOf, not by a Zod record: a record drops a bundleId named `__proto__`.
 const fileSchema = z.object({

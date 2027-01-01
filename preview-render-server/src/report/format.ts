@@ -80,6 +80,11 @@ export function formatReport(report: SiteReport): string[] {
     report.settings === 'none'
       ? 'Settings file: none (anangke.json).'
       : 'Settings file: anangke.json, as this bundle was built with it.',
+    ...(report.hiddenFiles === 0
+      ? []
+      : [
+          `Hidden from the editor (hidden in anangke.json): ${report.hiddenFiles} ${report.hiddenFiles === 1 ? 'file' : 'files'}.`,
+        ]),
     ...section('Levels, by collection', collectionLines(report)),
     ...section('Names that match nothing', report.unmatched),
     ...section('Warnings about the settings file', report.warnings),

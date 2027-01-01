@@ -26,6 +26,7 @@ import { failureSentenceOf } from '../api/messages.ts';
 import { carryAdds, noteAdd } from '../model/add-numbers.ts';
 import { bodyViewOf } from '../model/body-view.ts';
 import type { ClickTarget } from '../model/click-also.ts';
+import type { DocumentNames } from '../model/document-names.ts';
 import { type DocumentSession, switchOf } from '../model/document-session.ts';
 import { sameValue } from '../model/draft-store.ts';
 import { type ExpandState, pathKeyOf } from '../model/expand-state.ts';
@@ -199,6 +200,8 @@ export interface DocumentFormProps {
   readonly save?: FormSave | undefined;
   /** The readable name of a document, or undefined while it is not known: the heading shows it, with the key under it. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
+  /** Names a document from its fields, while the list does not name it. */
+  readonly nameFrom?: DocumentNames['nameFrom'];
 }
 
 interface FieldMapProps extends RowSource, UndoSource {
@@ -272,6 +275,7 @@ export function DocumentForm({
   onAdded,
   otherTab,
   nameOf,
+  nameFrom,
   hasPage = false,
   noPage = false,
   hint,
@@ -779,6 +783,7 @@ export function DocumentForm({
       <DocumentHeading
         documentKey={open.key}
         nameOf={nameOf}
+        nameFrom={nameFrom}
         fields={namedBy}
         typed={typed}
         bar={
@@ -980,6 +985,7 @@ export function DocumentForm({
           key={open.key}
           documentKey={open.key}
           nameOf={nameOf}
+          nameFrom={nameFrom}
           fields={namedBy}
           typed={typed}
           onRemove={onRemove}

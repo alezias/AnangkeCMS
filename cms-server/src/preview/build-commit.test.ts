@@ -418,6 +418,85 @@ describe('createBuilder', () => {
     expect(events).toContain('prune');
   });
 
+  it('names the page that the log says failed to render, with the first error of the build', async () => {
+    // The line Astro prints for a page that throws while it is built, in a terminal with colour codes.
+    const output = [
+      '\u001b[31m12:00:00 [ERROR] [build]\u001b[39m Caught error rendering /blog/page/2: Error: boom',
+      '    at renderPage (file:///C:/site/src/pages/blog/[page].astro:4:9)',
+      '',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect(await build(JOB)).toMatchObject({
+      ok: false,
+      firstError: {
+        file: null,
+        message:
+          '12:00:00 [ERROR] [build] Caught error rendering /blog/page/2: Error: boom',
+        page: '/blog/page/2',
+      },
+    });
+  });
+
+  it.each([
+    '/blog/page/2/?q=1',
+    '/blog/page/2?q=1',
+    '/blog/page/2#top',
+    'blog/page/2',
+    'C:/site/page',
+    '/blog/a:b',
+    '/blog/a\\b',
+    '/blog/a\u0007b',
+    `/${'a'.repeat(200)}`,
+  ])(
+    'keeps no page for the address %j, which is not a URL path of at most 200 characters made of letters, marks, digits and URL characters',
+    async (address) => {
+      const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+      const outcome = await builderWith({
+        spawn: fakeSpawn({ code: 1, signal: null, output }),
+      })(JOB);
+      expect(outcome.ok).toBe(false);
+      expect(outcome.firstError).toStrictEqual({
+        file: null,
+        message: `[ERROR] [build] Caught error rendering ${address}: Error: boom`,
+      });
+    },
+  );
+
+  it.each(['/blog/diseño', '/blog/ページ'])(
+    'keeps the address %j, with letters of its own script',
+    async (address) => {
+      const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+      expect(
+        await builderWith({
+          spawn: fakeSpawn({ code: 1, signal: null, output }),
+        })(JOB),
+      ).toMatchObject({ firstError: { page: address } });
+    },
+  );
+
+  it('keeps a page of 200 characters, the longest plain URL path', async () => {
+    const address = `/${'a'.repeat(199)}`;
+    const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+    expect(
+      await builderWith({
+        spawn: fakeSpawn({ code: 1, signal: null, output }),
+      })(JOB),
+    ).toMatchObject({ firstError: { page: address } });
+  });
+
+  it('reads only the address of the page, never the text after it, a secret included', async () => {
+    const output =
+      'Caught error rendering /blog/page/2: Error: token made-up-secret-7c1e refused\n';
+    const outcome = await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    })(JOB);
+    expect(outcome.ok ? undefined : outcome.firstError?.page).toBe(
+      '/blog/page/2',
+    );
+  });
+
   it.each([
     {
       output: 'Error [ERR_MODULE_NOT_FOUND]: Cannot find module x\n',
@@ -745,6 +824,62 @@ ${late}
       expect(missingPackages).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    {
+      name: 'an error with no file',
+      output: 'Error: boom\n',
+      message: 'Packages changed.\nError: boom',
+    },
+    {
+      name: 'an error in a file',
+      output: undefined,
+      message: 'Packages changed.\nsrc/pages/a.astro: boom',
+    },
+  ])(
+    'puts the change of the packages before $name, and before the names of the missing ones',
+    async ({ output, message }) => {
+      const asked: string[] = [];
+      const result = await builderWith({
+        spawn: fakeSpawn({
+          code: 1,
+          signal: null,
+          output: output ?? `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`,
+        }),
+        packageChange: async (worktree, siteDir) => {
+          asked.push(path.join(worktree, siteDir));
+          return 'Packages changed.';
+        },
+        missingPackages: async () => ['escape-goat'],
+      })(JOB);
+      expect(asked).toStrictEqual([worktreeSite()]);
+      expect(result.firstError).toStrictEqual({ file: null, message });
+      expect(logged.map((call) => call.message)).toStrictEqual([
+        'Packages changed.',
+        "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
+        'Build finished',
+      ]);
+    },
+  );
+
+  it('leaves the error as it is when the packages have not changed', async () => {
+    const result = await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
+      packageChange: async () => undefined,
+    })(JOB);
+    expect(result.firstError).toStrictEqual({
+      file: null,
+      message: 'Error: boom',
+    });
+    expect(logged.map((call) => call.level)).toStrictEqual(['info']);
+  });
+
+  it('does not ask about the packages when the build passes', async () => {
+    const packageChange = vi.fn(async () => 'Packages changed.');
+    const result = await builderWith({ packageChange })(JOB);
+    expect(result.ok).toBe(true);
+    expect(packageChange).not.toHaveBeenCalled();
+  });
 
   it('logs the file with the reason when the error is located', async () => {
     const output = `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`;

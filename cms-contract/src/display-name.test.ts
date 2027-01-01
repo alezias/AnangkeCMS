@@ -58,14 +58,18 @@ describe('documentName', () => {
   ])(
     'names the index document %s by its collection %s (label %j): %s',
     (key, _collection, label, expected) => {
-      expect(documentName(key, {}, label)).toBe(expected);
+      expect(documentName(key, {}, { collectionLabel: label })).toBe(expected);
     },
   );
 
   it('names an index document by a title it has, and ignores the label then', () => {
-    expect(documentName('homepage/-index', { title: 'Welcome' }, 'Home')).toBe(
-      'Welcome',
-    );
+    expect(
+      documentName(
+        'homepage/-index',
+        { title: 'Welcome' },
+        { collectionLabel: 'Home' },
+      ),
+    ).toBe('Welcome');
   });
 
   it.each<[string, string]>([
@@ -78,21 +82,31 @@ describe('documentName', () => {
     ['blog/my-index', 'My index'],
     ['blog/---', '---'],
   ])('makes the last segment of the id %s readable: %s', (key, expected) => {
-    expect(documentName(key, undefined, 'Ignored')).toBe(expected);
+    expect(documentName(key, undefined, { collectionLabel: 'Ignored' })).toBe(
+      expected,
+    );
   });
 
   it('reads an id with no collection as it is, so a key with no slash is its own id made readable', () => {
     expect(documentName('home-page', undefined)).toBe('Home page');
-    expect(documentName('index', undefined, 'Label')).toBe('Index');
+    expect(documentName('index', undefined, { collectionLabel: 'Label' })).toBe(
+      'Index',
+    );
   });
 
   it('does not use the label for a data document', () => {
-    expect(documentName('data:src/config/menu.json', undefined, 'Label')).toBe(
-      'Menu',
-    );
-    expect(documentName('data:src/config/index.json', {}, 'Label')).toBe(
-      'Index',
-    );
+    expect(
+      documentName('data:src/config/menu.json', undefined, {
+        collectionLabel: 'Label',
+      }),
+    ).toBe('Menu');
+    expect(
+      documentName(
+        'data:src/config/index.json',
+        {},
+        { collectionLabel: 'Label' },
+      ),
+    ).toBe('Index');
   });
 
   it('reads a hostile key as data: a __proto__ or constructor field is a field', () => {

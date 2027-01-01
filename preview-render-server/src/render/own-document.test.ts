@@ -495,6 +495,15 @@ describe('the pages of the settings file', () => {
       overlay,
     });
 
+  it('reads the object form of an address, and takes no document from a name alone', () => {
+    const settings = {
+      pages: { '/a': { document: 'x/y', label: 'A' }, '/b': { label: 'B' } },
+    };
+    expect(declaredPagesOf({ settings, warnings: [] })).toStrictEqual(
+      new Map([['a', 'x/y']]),
+    );
+  });
+
   it('names the document of its address over every other rule, also on a paginated page', () => {
     const page = { data: [], currentPage: 1, lastPage: 1 };
     expect(ownAt({ '/a': 'pages/home' }, ['a'], {}, { page })).toStrictEqual({

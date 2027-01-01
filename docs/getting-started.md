@@ -2,7 +2,7 @@
 
 Run the AnangkeCMS editor on the bundled sample site, on your own machine, with one command. A five-minute tour follows, then where to go for your own site and how to report a problem.
 
-AnangkeCMS `v0.1.1` is an early release. It runs, and it has [known issues](#6-known-issues).
+AnangkeCMS `v0.1.2` is an early release. It runs, and it has [known issues](#6-known-issues).
 
 ## 1. Prerequisites
 
@@ -22,10 +22,10 @@ Use Chrome, Edge or Brave. The preview is a page inside the editor, and the auto
 
 ## 3. The one command
 
-This gets the latest release, `v0.1.1`:
+This gets the latest release, `v0.1.2`:
 
 ```sh
-git clone --branch v0.1.1 https://github.com/alezias/AnangkeCMS.git
+git clone --branch v0.1.2 https://github.com/alezias/AnangkeCMS.git
 cd AnangkeCMS
 npm ci
 npm run demo
@@ -33,7 +33,7 @@ npm run demo
 
 Git shows a note about a "detached HEAD". That is normal: the folder stays on the release. `git describe --tags` answers with its version.
 
-For the newest work instead, leave out `--branch v0.1.1`. These pages describe `main`, which can be ahead of the release; the `docs` folder of your copy matches the version you have.
+For the newest work instead, leave out `--branch v0.1.2`. These pages describe `main`, which can be ahead of the release; the `docs` folder of your copy matches the version you have.
 
 `npm run demo` does, in order:
 
@@ -83,17 +83,17 @@ The walk-through for your own site, from `npm ci` to the first page, is in [run 
 - **Date-times** are shown in your local time zone.
 - **Pages whose address comes from a content value**, such as tag and category pages: a click does not find the field used in the address (the tags, on a tag page). Where the site cuts the value or replaces it to make the address, or keeps its posts or tags in a variable of a module, the preview finds no field of that page.
 
-More limits are in the [release notes](releases/v0.1.1.md#known-limitations), which link to the full list of each part.
+More limits are in the [release notes](releases/v0.1.2.md#known-limitations), which link to the full list of each part.
 
 If you hit something not on this list, report it (next section).
 
 ## 7. Report a problem
 
-Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `anangkecms-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
+Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `anangkecms-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. When Astro's log names the page that broke, the file also holds its address beside the first line of that failed build, such as `/blog/page/2`, and nothing else. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
 
-Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file. The file is optional: if the editor does not start, the form says what to write instead.
+Send the file to your site's developer first. When the CMS is at fault, [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file. The file is optional: if the editor does not start, the form says what to write instead.
 
-**Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share.
+**Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share. The file can hold the address of a page, so check that too.
 
 ## 8. License
 

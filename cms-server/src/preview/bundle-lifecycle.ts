@@ -6,7 +6,8 @@
 // new bundle carries the count, so a mismatch on it is only reported. A count holds for one pair of those versions, so an
 // upgrade rebuilds once again. A commit whose build failed is not built again by the same lifecycle:
 // a restart is the retry. Each entry records the hash of the CMS code that built it; a start on another hash, or on an entry
-// without one, builds once while the old bundle serves.
+// without one, builds once while the old bundle serves. The same holds for the site's own packages: an install after the
+// build changes what the files of the bundle import, so each entry records the install it was built on.
 import { join } from 'node:path';
 import { SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
@@ -26,7 +27,7 @@ import {
   createBuildRunner,
 } from './build-runner.ts';
 import { removeBundle } from './bundles.ts';
-import { codeHashOf } from './code-hash.ts';
+import { builderHashOf } from './code-hash.ts';
 import type { DeleteFolder } from './site-user.ts';
 import type { BundleEntry, StateStore } from './state.ts';
 import type { Status } from './status.ts';
@@ -40,7 +41,8 @@ export type TriggerReason =
   | 'sync-code'
   | 'publish'
   | 'invalid-bundle'
-  | 'cms-upgrade';
+  | 'cms-upgrade'
+  | 'packages-changed';
 
 /** How a trigger ended. `swap-failed` says whether the supervisor rolled back to the bundle it served before. */
 type TriggerOutcome =
@@ -73,7 +75,12 @@ export interface Candidate {
 /** How a candidate build ended. A failed candidate changes no bundle state: the node keeps serving what it served. */
 export type CandidateOutcome =
   | { readonly kind: 'built'; readonly candidate: Candidate }
-  | { readonly kind: 'failed'; readonly error: string };
+  | {
+      readonly kind: 'failed';
+      readonly error: string;
+      /** The address of the page that broke, when the build's log names it. */
+      readonly page: string | null;
+    };
 
 /**
  * The part of the repo the lifecycle reads. `cms/work` and origin's branch are read together under the lock, so a
@@ -109,8 +116,13 @@ export interface LifecycleOptions {
    * that is missing or invalid is not counted here: the protocol check reports it. Default: the bundle reader.
    */
   readonly readFiles?: ((manifestDir: string) => Promise<void>) | undefined;
-  /** The hash of the CMS code a build compiles in, read once. Default: that of this workspace (code-hash.ts). */
+  /** The hash of the CMS code a build compiles in and of the folder it is in, read once. Default: that of this workspace (code-hash.ts). */
   readonly readCodeHash?: (() => Promise<string>) | undefined;
+  /**
+   * The hash of the install that the site's own packages come from, read once, or undefined when they are the workspace's.
+   * Default: undefined.
+   */
+  readonly readPackagesHash?: (() => Promise<string | undefined>) | undefined;
   /** The id of each new bundle, as the build runner takes it. Default: a random UUID. */
   readonly newBundleId?: (() => string) | undefined;
 }
@@ -119,7 +131,7 @@ export interface LifecycleOptions {
 export interface BundleLifecycle {
   /**
    * Start-up: starts the node on the current bundle and checks it, or builds the first bundle when there is none. A bundle
-   * that other CMS code built is built again.
+   * that other CMS code built, or that was built on other packages, is built again.
    */
   start(): Promise<void>;
   /**
@@ -159,6 +171,15 @@ export interface BundleLifecycle {
 
 // The error a build gets when it is asked for after stop.
 const STOPPING = 'The preview is stopping, so no build starts';
+const PACKAGES_CHANGED =
+  "The site's packages were installed or removed after the bundle was built, so it is rebuilt";
+
+/** Why a bundle of other CMS code, or of this code in another folder, is rebuilt. */
+function upgradeText(entry: BundleEntry): string {
+  return entry.codeHash === undefined
+    ? 'The bundle does not record which CMS code built it, so it is rebuilt'
+    : 'The bundle was built by other CMS code or in another folder, so it is rebuilt';
+}
 
 /** Makes the lifecycle over `options`. Nothing runs until start() or trigger() is called. */
 export function createBundleLifecycle(
@@ -177,7 +198,8 @@ export function createBundleLifecycle(
     readBundle = (manifestDir) => directoryBundleSource(manifestDir).current(),
     readFiles = readFilesOf,
     newBundleId,
-    readCodeHash = () => codeHashOf(),
+    readCodeHash = () => builderHashOf(),
+    readPackagesHash = async () => undefined,
   } = options;
   // Read once, and not waited for here. A hash that cannot be read is not recorded, and no upgrade is looked for.
   const codeHash = readCodeHash().catch((error: unknown) => {
@@ -186,6 +208,8 @@ export function createBundleLifecycle(
     });
     return undefined;
   });
+  // Read once as well. An install while the server runs is then seen at the next start, whichever packages a build used.
+  const packagesHash = readPackagesHash();
   let stopped = false;
   // The base each commit was read with, under the lock, by the trigger that asked for it.
   const baseOfCommit = new Map<string, string>();
@@ -214,10 +238,12 @@ export function createBundleLifecycle(
   // Whether the most recent build that ended failed. A nested build (a protocol rebuild) can fail while its outer trigger is
   // still under way, so the state at the end is read from this, not from the outer trigger's own outcome.
   let lastBuildFailed = false;
-  // The commit of the last build that failed, and its error, recorded by the build wrapper as each build ends. A commit
-  // with a failure is not built again by this lifecycle.
-  let lastFailure: { readonly commit: string; readonly error: string } | null =
-    null;
+  // The commit of the last build that failed, and its first error, recorded by the build wrapper as each build ends. A
+  // commit with a failure is not built again by this lifecycle.
+  let lastFailure: {
+    readonly commit: string;
+    readonly firstError: BuildError | null;
+  } | null = null;
   // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it.
   let adopted: { readonly commit: string; readonly bundleId: string } | null =
     null;
@@ -242,7 +268,7 @@ export function createBundleLifecycle(
           bundleId: job.bundleId,
           dir: join(bundlesDir, job.bundleId),
           ok: false,
-          firstError: { file: null, message: failure.error },
+          firstError: failure.firstError,
         };
       }
       baseOfBundle.set(job.bundleId, base);
@@ -250,7 +276,7 @@ export function createBundleLifecycle(
       // Recorded before the next queued build starts, so that build sees this failure.
       lastFailure = result.ok
         ? null
-        : { commit: job.commit, error: buildErrorText(result.firstError) };
+        : { commit: job.commit, firstError: result.firstError };
       status.setFailedCommit(lastFailure?.commit ?? null);
       return result;
     },
@@ -294,23 +320,25 @@ export function createBundleLifecycle(
   }
 
   /**
-   * Builds once when other CMS code built the served bundle, or none is recorded; true when it did. A protocol mismatch
+   * Builds once when other CMS code built the served bundle, or none is recorded, or when the site's packages are of another
+   * install than the one it was built on; true when it did. A protocol mismatch
    * of that bundle is shown meanwhile and asks for no second build: the new bundle takes its count.
    */
   async function checkUpgrade(entry: BundleEntry): Promise<boolean> {
     const running = await codeHash;
-    if (running === undefined || entry.codeHash === running) return false;
+    const upgraded = running !== undefined && entry.codeHash !== running;
+    if (!upgraded && entry.packagesHash === (await packagesHash)) return false;
     const problem = await protocolProblem(entry.bundleId);
     // A bundle served meanwhile was built by this code.
     if (state.get().current?.bundleId !== entry.bundleId) return true;
     status.setProtocolMismatch(problem);
-    log.warn(
-      entry.codeHash === undefined
-        ? 'The bundle does not record which CMS code built it, so it is rebuilt'
-        : 'The bundle was built by other CMS code, so it is rebuilt',
-      { bundle: entry.bundleId },
+    log.warn(upgraded ? upgradeText(entry) : PACKAGES_CHANGED, {
+      bundle: entry.bundleId,
+    });
+    await runBuild(
+      upgraded ? 'cms-upgrade' : 'packages-changed',
+      problem === null ? undefined : 1,
     );
-    await runBuild('cms-upgrade', problem === null ? undefined : 1);
     return true;
   }
 
@@ -320,10 +348,12 @@ export function createBundleLifecycle(
     baseCommit: string,
   ): Promise<BundleEntry> {
     const hash = await codeHash;
+    const packages = await packagesHash;
     return {
       bundleId,
       baseCommit,
       ...(hash === undefined ? {} : { codeHash: hash }),
+      ...(packages === undefined ? {} : { packagesHash: packages }),
     };
   }
 
@@ -406,7 +436,10 @@ export function createBundleLifecycle(
       const result = await runner.request(pair.head);
       if (!result.ok) {
         if (upstream !== undefined) await checkUpstream(upstream, pair.base);
-        return buildFailed(buildErrorText(result.firstError));
+        return buildFailed(
+          buildErrorText(result.firstError),
+          result.firstError?.page ?? null,
+        );
       }
       lastBuildFailed = false;
       status.setBuildError(null);
@@ -436,13 +469,23 @@ export function createBundleLifecycle(
       return;
     }
     if (!stopped)
-      status.setUpstreamBuildFailed({ sha: upstream, firstError: tip.error });
+      status.setUpstreamBuildFailed({
+        sha: upstream,
+        firstError: tip.error,
+        page: tip.page,
+      });
   }
 
-  /** Records a failed build's error in the status, and returns its outcome. The node keeps serving what it served. */
-  function buildFailed(error: string): TriggerOutcome {
+  /**
+   * Records a failed build's error and the address of its page in the status, and returns its outcome. The node keeps
+   * serving what it served.
+   */
+  function buildFailed(
+    error: string,
+    page: string | null = null,
+  ): TriggerOutcome {
     lastBuildFailed = true;
-    status.setBuildError(error);
+    status.setBuildError(error, page);
     return { kind: 'build-failed', error };
   }
 
@@ -659,18 +702,22 @@ export function createBundleLifecycle(
 
   /** Builds `commit` as a candidate. No bundle state changes; a failure is an outcome. */
   async function buildCandidate(commit: string): Promise<CandidateOutcome> {
-    if (stopped) return { kind: 'failed', error: STOPPING };
+    if (stopped) return { kind: 'failed', error: STOPPING, page: null };
     log.info('A candidate build was asked for', { commit });
     try {
       const result = await runner.candidate(commit);
       if (!result.ok)
-        return { kind: 'failed', error: buildErrorText(result.firstError) };
+        return {
+          kind: 'failed',
+          error: buildErrorText(result.firstError),
+          page: result.firstError?.page ?? null,
+        };
       return {
         kind: 'built',
         candidate: { commit, bundleId: result.bundleId, dir: result.dir },
       };
     } catch (error: unknown) {
-      return { kind: 'failed', error: messageOf(error) };
+      return { kind: 'failed', error: messageOf(error), page: null };
     }
   }
 

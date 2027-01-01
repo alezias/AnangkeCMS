@@ -511,7 +511,7 @@ export function App({
       near,
       others: beside,
       nameOf: ({ key, format, value }) =>
-        nameOf?.(key) ?? documentName(key, dataOf(isMarkdown(format), value)),
+        nameOf?.(key) ?? nameFrom(key, dataOf(isMarkdown(format), value)),
     });
     if (choices.kind === 'open') return false;
     const clickedItem = await session.searchable(item);
@@ -530,7 +530,7 @@ export function App({
       id: noteCount.current,
       title:
         nameOf?.(item) ??
-        documentName(
+        nameFrom(
           item,
           dataOf(isMarkdown(clickedItem.format), clickedItem.value),
         ),
@@ -564,8 +564,7 @@ export function App({
             const collection = collectionOfKey(key) ?? '';
             const entry = schemaEntries?.get(collection);
             const name =
-              nameOf?.(key) ??
-              documentName(key, dataOf(isMarkdown(format), value));
+              nameOf?.(key) ?? nameFrom(key, dataOf(isMarkdown(format), value));
             return `${entry?.singular ?? collectionName(collection, entry?.label)}: ${name}`;
           },
         })
@@ -767,6 +766,8 @@ export function App({
     names?.refresh();
   }, [names, changes]);
   const nameOf = names?.nameOf;
+  /** Names a document that no list has named, from its fields. */
+  const nameFrom = names?.nameFrom ?? documentName;
   /** The page the frame is on, without the site's base: as the fixed pages and the permalinks name pages. */
   const sitePath =
     view.path === undefined ? undefined : withoutBase(base?.value, view.path);
@@ -783,7 +784,7 @@ export function App({
     const texts = alsoNamesOf(
       others,
       opened,
-      (key) => nameOf?.(key) ?? documentName(key, undefined),
+      (key) => nameOf?.(key) ?? nameFrom(key, undefined),
       strings.fieldPathLabel,
     );
     return {
@@ -1101,6 +1102,12 @@ export function App({
     (pageKey === undefined ||
       openKey === pageKey ||
       openKey.startsWith('data:'));
+  // Nothing unsaved and nothing saved waiting to be published: the cover of a removed page then names no change. Saved
+  // changes count only once the server has answered the list.
+  const quietMissing =
+    changedKeys.length === 0 &&
+    workflow?.changesState.value === 'known' &&
+    savedCount === 0;
   // The open document's own page is missing because the document is switched off: the cover offers to show it again.
   const showAgain =
     openKey !== undefined && openKey === pageKey && session.hidden.value
@@ -1524,6 +1531,7 @@ export function App({
                 strings={strings}
                 otherTab={otherTab}
                 nameOf={nameOf}
+                nameFrom={names?.nameFrom}
               />
             </AlsoContext.Provider>
           )}
@@ -1714,6 +1722,7 @@ export function App({
               }
         }
         firstBuild={view.firstBuild}
+        quietMissing={quietMissing}
         newPageLine={
           newPage.cover === undefined
             ? undefined
@@ -1724,6 +1733,8 @@ export function App({
                 ? strings.pageHidden
                 : strings.newPageAfterPublish
         }
+        // The page on screen is its own document's, which the site hides while it still renders the page: the frame marks it.
+        hiddenPage={pageKey !== undefined && hiddenOf?.(pageKey) === true}
         note={note}
         question={
           question === undefined

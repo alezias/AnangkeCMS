@@ -14,7 +14,7 @@ afterEach(async () => {
 
 /** What a request gets from `answer`, with the empty-500 answer in place. */
 async function get(answer) {
-  server = createServer((req, res) => {
+  server = createServer((_req, res) => {
     res.setHeader('x-kept', 'yes');
     answerEmptyFailure(res, () => 'the page');
     answer(res);
@@ -71,6 +71,7 @@ describe('failedPageHtml', () => {
     '</script><script>alert(1)</script>',
     '</SCRIPT >',
     '<!--<script>',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the text must reach the page as written, `${x}` included
     'a\u2028b\'"`\\${x}',
   ])('keeps the error %j inside its string', (line) => {
     const post = run(failedPageHtml(ORIGINS, line));

@@ -14,6 +14,7 @@ import {
 } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import type { Plugin } from 'vite';
+import { cmsPackages } from './build-packages.ts';
 import { newBundleId, readSiteCommit } from './bundle.ts';
 import { CLIENT_DATA_FILE } from './client-data.ts';
 import { errorMessage } from './error-message.ts';
@@ -314,6 +315,7 @@ export default function previewRenderServer(
                   middlewareFound = true;
                 },
               }),
+              cmsPackages(site.root, siteAstro.packageRoot),
             ],
           },
         });
@@ -447,6 +449,7 @@ export default function previewRenderServer(
               scan,
               buildTimeFields: buildTime.fields,
               readOnlyCollections: readOnlyNames,
+              readOnlyDocuments: lists.readOnlyDocuments,
             }),
             store,
             site.root,

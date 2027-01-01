@@ -8,7 +8,7 @@ import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { GitError } from '../git/exec.ts';
 import { placesNaming } from '../references/document-usage.ts';
-import { collectionsWithSettings } from '../site/settings.ts';
+import { collectionsWithSettings, documentLabelOf } from '../site/settings.ts';
 import { labelOf, listedDocumentsOf, withBundle } from './bundle-routes.ts';
 import { errorJson } from './errors.ts';
 
@@ -41,11 +41,11 @@ export function registerDocumentUsageRoutes(
           documents,
           collections: bundle.collections,
           nameOf: (documentKey, collection, data) =>
-            documentName(
-              documentKey,
-              data,
-              labelOf(configured, collection).label,
-            ),
+            documentName(documentKey, data, {
+              label: documentLabelOf(bundle, documentKey),
+              collectionLabel: labelOf(configured, collection).label,
+              entry: bundle.collections.get(collection),
+            }),
         });
         return c.json({ places } satisfies DocumentUsageBody);
       } catch (error: unknown) {

@@ -6,6 +6,7 @@
 // New page asks two things more: GET /api/documents/page-kinds, the collections whose entries have pages, from the same
 // books; and POST /api/documents/page-address, where the site would show a draft, which the preview node answers from the
 // site's own code.
+
 import {
   apiError,
   type DocumentPageBody,
@@ -15,6 +16,7 @@ import {
   withoutBase,
 } from 'cms-contract';
 import type { Hono } from 'hono';
+import { pageEntriesOf } from 'preview-contract';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
@@ -191,7 +193,12 @@ export function registerDocumentPageRoutes(
           bundleId: bundle.identity.bundleId,
           built: bundle.documents,
           base: bundle.identity.base,
-          pages: new Map(Object.entries(bundle.settings?.settings.pages ?? {})),
+          pages: new Map(
+            pageEntriesOf(bundle.settings?.settings).flatMap(
+              ([address, { document }]) =>
+                document === undefined ? [] : [[address, document]],
+            ),
+          ),
           permalinks: new Map(
             Object.entries(
               collectionsWithSettings(collections, bundle),

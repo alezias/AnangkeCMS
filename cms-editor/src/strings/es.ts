@@ -99,6 +99,7 @@ export const es: Strings = {
   badgeError: 'Error',
   badgeReadOnly: 'Solo lectura',
   badgeHidden: 'Oculto',
+  hiddenPageTag: 'Página oculta',
   badgeBuildTime: 'Al compilar',
   breadcrumbLabel: 'Ruta de navegación',
   breadcrumbPage: 'Página',
@@ -452,7 +453,7 @@ export const es: Strings = {
   darkMode: 'Modo oscuro',
   lightMode: 'Modo claro',
   reportProblemHint:
-    'Descarga la configuración de este CMS y la primera línea de cada error. Lee el archivo antes de adjuntarlo a una incidencia: las incidencias de este repositorio son públicas.',
+    'Descarga un archivo con la configuración de este CMS y sus últimos errores. Envíalo a quien desarrolla el sitio. Léelo antes de publicarlo en internet.',
   languageLabel: 'Idioma',
   languageLoadFailed: 'No se pudo cargar ese idioma.',
   showOnSite: 'Mostrar en el sitio',
@@ -469,6 +470,8 @@ export const es: Strings = {
     'Descarta tus cambios para recuperar esta página. Si los guardas y publicas, esta página se borrará del sitio.',
   pageMissingUndo:
     'Para recuperar esta página, abre el documento que la borró y deshaz ese cambio.',
+  pageMissingQuiet:
+    'Esta página no está en la vista previa. Puede que se haya borrado, o que aparezca cuando el sitio termine de actualizarse.',
   goHomePage: 'Ir a la página de inicio',
   choosePage: 'Elegir una página',
   typeAddress: 'O escribe una dirección',

@@ -409,3 +409,90 @@ describe('contentTreeOf: collections of the same name', () => {
     expect(roots[0]).toMatchObject({ note: 'src/settings' });
   });
 });
+
+describe('the order of a fixed set, and the search of a name with marks', () => {
+  const item = (key: string, title: string, writtenTitle?: string) => ({
+    key,
+    title,
+    ...(writtenTitle === undefined ? {} : { writtenTitle }),
+    revision: 'r',
+    format: 'json' as const,
+    editable: true,
+    buildTime: false,
+  });
+  const lists = () =>
+    new Map([
+      [
+        'parts',
+        {
+          kind: 'ready' as const,
+          documents: [
+            item('parts/a', 'Ant'),
+            item('parts/b', 'Big news', '**Big** news'),
+            item('parts/c', 'Cat'),
+            item('parts/more/d', 'Dot'),
+            item('parts/more/e', 'Elk'),
+          ],
+        },
+      ],
+    ]);
+  const texts = { loading: 'Loading', empty: 'Empty' };
+  const keysOf = (query: string, order?: ReadonlyMap<string, number>) =>
+    [
+      ...contentTreeOf(
+        ['parts'],
+        lists(),
+        query,
+        texts,
+        undefined,
+        order,
+      ).nodes.values(),
+    ].flatMap((node) => (node.kind === 'document' ? [node.key] : []));
+
+  it('puts the placed documents first within their folder, then the rest by key', () => {
+    const order = new Map([
+      ['parts/c', 0],
+      ['parts/more/e', 1],
+      ['parts/b', 2],
+    ]);
+    expect(keysOf('', order)).toStrictEqual([
+      'parts/more/e',
+      'parts/more/d',
+      'parts/c',
+      'parts/b',
+      'parts/a',
+    ]);
+    expect(keysOf('')).toStrictEqual([
+      'parts/more/d',
+      'parts/more/e',
+      'parts/a',
+      'parts/b',
+      'parts/c',
+    ]);
+  });
+
+  it.each(['big news', '**big** news'])('finds a name by %j', (query) => {
+    expect(keysOf(query)).toStrictEqual(['parts/b']);
+  });
+
+  it.each(['about us', 'our company', 'our **company**'])(
+    'finds a labelled document by %j, its label or its own title',
+    (query) => {
+      const labelled = new Map([
+        [
+          'parts',
+          {
+            kind: 'ready' as const,
+            documents: [item('parts/q7', 'About us', 'Our **company**')],
+          },
+        ],
+      ]);
+      const { nodes } = contentTreeOf(['parts'], labelled, query, texts);
+      expect(
+        [...nodes.values()].flatMap((node) =>
+          node.kind === 'document' ? [node.key] : [],
+        ),
+      ).toStrictEqual(['parts/q7']);
+    },
+  );
+});

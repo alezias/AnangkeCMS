@@ -1,5 +1,5 @@
 // The versions of the packages that the site's Astro and this workspace both load, as each side resolves them. The
-// preview build (build.ts) and `npm run doctor` (scripts/doctor.ts) print the difference, because the preview can then
+// preview build (build.ts) and `npm run doctor` (scripts/doctor.ts) print the differences, because the preview can then
 // run another copy of a package than the site's own build does. Only node builtins are imported, so both callers can
 // use it.
 import fs from 'node:fs';
@@ -105,29 +105,38 @@ export function versionDifferences(
   return differences;
 }
 
-/** The line that names one difference, as the build log and the doctor print it. */
-function differenceLine({ name, site, workspace }: VersionDifference): string {
-  return `${name} ${site} in the site's Astro, ${workspace} in the workspace: the preview can differ from the site's own build here.`;
-}
-
-/**
- * One line per shared package that differs, for the site at `siteFolder`. The site's Astro is the one that folder
- * resolves: its own install, or this workspace's copy when the site has none, which gives no line. Returns no lines
- * when the folder resolves no Astro at all.
- */
-export function packageVersionWarnings(
-  siteFolder: string,
-  workspaceFile?: string,
-): string[] {
-  let astroManifest: string;
+/** The package.json of the astro that `folder` resolves, or undefined when it resolves none. */
+function astroManifestFrom(folder: string): string | undefined {
   try {
-    astroManifest = createRequire(join(siteFolder, 'package.json')).resolve(
+    return createRequire(join(folder, 'package.json')).resolve(
       'astro/package.json',
     );
   } catch {
-    return [];
+    return undefined;
   }
-  return versionDifferences(dirname(astroManifest), workspaceFile).map(
-    differenceLine,
+}
+
+/**
+ * One line that names every shared package that differs, for the site at `siteFolder` whose bundles are in
+ * `bundlesFolder`, or no line. A bundle finds its packages in the folders above it. When those give the Astro that the
+ * site resolves, the build and the render both run on the site's packages, and there is nothing to warn of. Otherwise
+ * the site has an Astro that its bundles do not reach, and they load the other packages from this workspace. No line
+ * either when the folder resolves no Astro at all.
+ */
+export function packageVersionWarnings(
+  siteFolder: string,
+  bundlesFolder: string,
+  workspaceFile?: string,
+): string[] {
+  const siteAstro = astroManifestFrom(siteFolder);
+  if (siteAstro === undefined || siteAstro === astroManifestFrom(bundlesFolder))
+    return [];
+  const differences = versionDifferences(dirname(siteAstro), workspaceFile).map(
+    ({ name, site, workspace }) => `${name} ${site} (${workspace})`,
   );
+  return differences.length === 0
+    ? []
+    : [
+        `the site's Astro uses other versions than the workspace (in brackets), so the preview can differ from the site's own build: ${differences.join(', ')}`,
+      ];
 }
