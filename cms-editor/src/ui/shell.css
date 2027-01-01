@@ -27,6 +27,9 @@
   --switch-knob: light-dark(#fff, #10191a);
   /* The focus ring needs 3:1 against the page and against a card: the accent does in both themes. */
   --focus: var(--accent);
+  /* The orange of the preview's outline, for a chosen row of a list and for the hidden-page tag: its tint and its edge. */
+  --preview-outline: #f28c28;
+  --preview-outline-tint: rgb(242 140 40 / 0.24);
 }
 
 /* The theme the user chose (model/theme.ts). Without one the root follows the system. */
@@ -929,7 +932,8 @@ button > svg {
   min-width: min(21rem, 100%);
 }
 
-/* The tag of a page the site hides and still renders, after its name. It keeps its width: the name gives way to it. */
+/* The tag of a page the site hides and still renders, after its name. It keeps its width: the name gives way to it. Its tint and
+   edge are those of a chosen row of a list, so the two read as the same mark. */
 .preview-hidden-tag {
   flex: none;
   margin-inline-start: 0.5rem;
@@ -937,8 +941,9 @@ button > svg {
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.25rem;
-  color: var(--on-tonal);
-  background: var(--tonal);
+  color: var(--ink);
+  background: var(--preview-outline-tint);
+  box-shadow: 0 0 0 1px var(--preview-outline);
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -1707,8 +1712,8 @@ footer .language {
 .list-row.is-tinted > .row-head {
   --ink-muted: var(--ink);
   border-radius: 6px;
-  background: rgb(242 140 40 / 0.24);
-  box-shadow: 0 0 0 1px #f28c28;
+  background: var(--preview-outline-tint);
+  box-shadow: 0 0 0 1px var(--preview-outline);
 }
 
 /* The first refusal inside a closed row, under its heading: one line, cut with an ellipsis. */
