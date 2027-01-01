@@ -1376,6 +1376,99 @@ describe('a field that shows only at another screen size', () => {
     },
   );
 
+  type Sized = Awaited<ReturnType<typeof sizedForm>>;
+
+  /** Presses Show in preview with the focus in Title, and keeps the page's answer back until `answer` is called. */
+  async function pressedAndWaiting(
+    form: Sized,
+    before: (input: HTMLInputElement) => void = () => undefined,
+  ) {
+    let answer: (found: ScrollOutcome) => void = () => undefined;
+    form.input.focus();
+    await form.pass();
+    form.onScrollTo.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    before(form.input);
+    // A click that moves no focus, so that what follows is the only thing the person does.
+    form.show()?.click();
+    await form.pass();
+    return async () => {
+      answer('size');
+      await form.pass(5000);
+    };
+  }
+
+  it.each<[string, (form: Sized) => unknown]>([
+    [
+      'the focus goes to another field',
+      ({ root }) => fieldRow(root, 'Meta').querySelector('input')?.focus(),
+    ],
+    ['the focus leaves the form', ({ input }) => input.blur()],
+    [
+      'a value is typed',
+      ({ input }) => {
+        input.value = 'Changed';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    ],
+    [
+      'a press outside the form',
+      () =>
+        document.body.dispatchEvent(
+          new Event('pointerdown', { bubbles: true }),
+        ),
+    ],
+    [
+      'the preview shows another page',
+      ({ draw, shownAt }) => draw(shownAt('/x')),
+    ],
+    ['another document opens', ({ session }) => session.open('pages/two')],
+  ])('starts no search for a late answer after %s', async (_name, goOn) => {
+    const form = await sizedForm('mobile');
+    const answer = await pressedAndWaiting(form);
+    await act(async () => {
+      await goOn(form);
+    });
+    await answer();
+    expect(form.size()).toBe('desktop');
+    expect(form.keep).not.toHaveBeenCalled();
+  });
+
+  it('starts no search for a late answer after a focus that comes from outside the form', async () => {
+    const form = await sizedForm('mobile');
+    // With no focus in the form at the press, only the focus that comes says that the person went on.
+    const answer = await pressedAndWaiting(form, (input) => input.blur());
+    await act(async () => {
+      fieldRow(form.root, 'Meta').querySelector('input')?.focus();
+    });
+    await answer();
+    expect(form.size()).toBe('desktop');
+    expect(form.keep).not.toHaveBeenCalled();
+  });
+
+  it('starts the search for a late answer after the same page answered again', async () => {
+    const form = await sizedForm('mobile');
+    const answer = await pressedAndWaiting(form);
+    await act(() => form.draw(form.shownAt('/pages/one')));
+    await answer();
+    expect(form.size()).toBe('mobile');
+  });
+
+  it('shows the width it had after Show and a focus on another field', async () => {
+    const form = await sizedForm(undefined, 'tablet');
+    await form.press(form.show());
+    expect(form.size()).toBe('mobile');
+    await act(async () => {
+      fieldRow(form.root, 'Meta').querySelector('input')?.focus();
+    });
+    await form.pass(5000);
+    expect(form.size()).toBe('tablet');
+  });
+
   it('ends the search at an edit, and goes back to the size it had', async () => {
     const form = await sizedForm(undefined);
     form.input.focus();

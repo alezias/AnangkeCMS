@@ -179,6 +179,9 @@ export interface DocumentFormProps {
   ) => void;
   /** The size of the preview, for a field that shows only at another one. Without it the form offers no other size. */
   readonly preview?: PreviewControl;
+  /** The last click in the preview, a new value for each: one ends the search for another size, whether or not it finds a
+   *  field. */
+  readonly previewClick?: ReadonlySignal<unknown>;
   /** Tells the page that a list item of the document moved. */
   readonly onMoved?: (
     document: string,
@@ -267,6 +270,7 @@ export function DocumentForm({
   onScrollTo,
   onHighlight,
   preview,
+  previewClick,
   onMoved,
   onAdded,
   otherTab,
@@ -394,8 +398,20 @@ export function DocumentForm({
     sizes: new Map(),
   });
   const search = useMemo(() => preview && createSizeSearch(preview), [preview]);
-  // A new answer of the page, and another document, end a search.
-  useLayoutEffect(() => () => search?.end(), [search, shown, openKey]);
+  // A new answer of the page ends a search that runs.
+  useLayoutEffect(() => () => search?.end(), [search, shown]);
+  // Another document or page, and a press anywhere in the editor, also stop one that the page has not asked for yet.
+  useLayoutEffect(() => () => search?.drop(), [search, openKey, shown?.path]);
+  useLayoutEffect(() => {
+    const press = (): void => search?.drop();
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, [search]);
+  // A press in the page never reaches this document.
+  useLayoutEffect(
+    () => previewClick?.subscribe(() => search?.drop()),
+    [search, previewClick],
+  );
   const size = preview?.settings.value.size;
   // What the page answered holds for the size it had. A search that ends brings that size back.
   const answeredSize = useRef(size);
@@ -534,6 +550,8 @@ export function DocumentForm({
       step === 'own' || step === 'near' || (found && found.own === undefined);
     if (onScrollTo === undefined || !asks) return;
     const request = () => onScrollTo(documentKey, previewPath, ask);
+    // The page can take its time: the person may have gone on by the time it answers.
+    const stillWanted = anySize ? search?.want() : undefined;
     setScrollState((previous) => {
       // Asked again while the field is edited, the answer it has stays until another comes.
       if (
@@ -551,7 +569,7 @@ export function DocumentForm({
       // The page scrolls to the part around a field only while its answers still hold, so for a field that nothing shows by
       // itself a 'no' does not say that the page lacks the field.
       if (result === 'no' && step !== 'own') return;
-      if (result === 'size' && anySize && search)
+      if (result === 'size' && stillWanted?.())
         void searchSize(previewPathKey, request);
       else answered(previewPathKey, result);
     });
@@ -595,7 +613,7 @@ export function DocumentForm({
     },
     onShow: (previewPath) => scrollPreview(previewPath, undefined, true),
     edited: (previewPath, previewPathKey, tag, chosen, still) => {
-      search?.end();
+      search?.drop();
       // An upload can end after the focus went elsewhere: the preview stays with the user.
       const row = fieldRowOf(document.activeElement);
       if (row?.getAttribute('data-preview-path') !== previewPathKey) return;
@@ -646,6 +664,7 @@ export function DocumentForm({
   /** A focus on a field outlines it in the page, wherever it came from. A focus on a field the body shows scrolls the preview to it; typing keeps the focus and never scrolls. A focus that a reveal
    *  from the page caused does not: the page is where the user acted, and stays as it is. */
   const onFocusIn = (event: FocusEvent): void => {
+    search?.drop();
     untintUnless(event.target);
     const path = focusedPath(event.target);
     highlightField(
@@ -664,7 +683,6 @@ export function DocumentForm({
   };
   /** A press in the field that has the focus already brings no focus event. */
   const onPointerDown = (event: PointerEvent): void => {
-    search?.end();
     untintUnless(event.target);
     const target = event.target as HTMLElement;
     const path = focusedPath(target);
@@ -745,7 +763,7 @@ export function DocumentForm({
       ref={formEl}
       onFocusIn={onFocusIn}
       onFocusOut={(event) => {
-        search?.end();
+        search?.drop();
         onHighlight?.(open.key);
         // With nothing taking the focus, a row that moves keeps its tint.
         if (event.relatedTarget !== null) untintUnless(event.relatedTarget);

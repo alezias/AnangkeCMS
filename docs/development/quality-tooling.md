@@ -500,6 +500,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     document and the removal of Markdown emphasis in the shared contract, the
     settings file's labels, the order of a fixed set, and the new fields of the
     schema answer: 805 B on top of the 151281 B of origin/main then.
+    It was set to 152826 B, the measured size plus 300 B, for three changes that
+    came together: the Hidden page tag above the preview, the cover of a removed
+    page that names no change when there is none, and the end of the size search
+    at a click in the preview: 440 B on top of the 152086 B before them.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

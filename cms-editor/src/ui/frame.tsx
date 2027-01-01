@@ -449,6 +449,8 @@ export function Frame({
             id="preview"
             ref={frame}
             title={strings.previewTitle}
+            // No script of the page takes the focus out of the form. A person's click or Tab in the page still moves it.
+            allow="focus-without-user-activation 'none'"
             src={view.frameSrc}
             // The page whose newest render answered, for the browser tests that wait on a render.
             data-rendered={view.renderedPath}

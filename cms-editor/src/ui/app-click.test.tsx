@@ -1333,6 +1333,58 @@ describe('App click-to-field', () => {
   });
 });
 
+describe('App: a click while another size is tried', () => {
+  it('goes back to the width it had for a click with no field, and a late answer starts nothing', async () => {
+    const keep = vi.fn();
+    const preview = createPreviewControl({ size: 'desktop', fit: true }, keep);
+    const { root, session, click, shown, shell } = mount(
+      { 'pages/one': { format: 'json', value: { title: 'Hello' } } },
+      ['pages/one'],
+      undefined,
+      false,
+      { preview },
+    );
+    const late = deferred<'yes'>();
+    // The page does not show the field at the first width, and never answers at the next.
+    vi.mocked(shell.scrollTo).mockImplementation(() =>
+      preview.settings.peek().size === 'desktop'
+        ? Promise.resolve('size')
+        : late.promise,
+    );
+    await act(async () => {
+      shown.value = shownFieldsOf(
+        '/blog',
+        { 'pages/one': { body: [['title']], own: [['title']], head: [] } },
+        true,
+      );
+      await session.open('pages/one');
+    });
+    await act(async () => {
+      root.querySelector<HTMLElement>('.field .preview-icon')?.click();
+    });
+    await vi.waitFor(() => expect(preview.settings.peek().size).toBe('mobile'));
+    await vi.waitFor(() => expect(shell.scrollTo).toHaveBeenCalledTimes(2));
+
+    await clickOn(click, {
+      type: 'preview:click',
+      x: 0,
+      y: 0,
+      target: 'text',
+      tag: 'BODY',
+      text: '',
+    });
+
+    expect(preview.settings.peek().size).toBe('desktop');
+    await act(async () => {
+      late.resolve('yes');
+      await new Promise<void>((resolve) => setTimeout(resolve, 500));
+    });
+    expect(preview.settings.peek().size).toBe('desktop');
+    expect(shell.scrollTo).toHaveBeenCalledTimes(2);
+    expect(keep).not.toHaveBeenCalled();
+  });
+});
+
 describe('App: the name for a resting pointer', () => {
   const documents = {
     'docs/a': {

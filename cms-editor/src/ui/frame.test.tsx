@@ -152,6 +152,9 @@ describe('Frame', () => {
     expect(iframe?.id).toBe('preview');
     expect(iframe?.title).toBe('Site preview');
     expect(iframe?.getAttribute('src')).toBe('http://preview.localhost/');
+    expect(iframe?.getAttribute('allow')).toBe(
+      "focus-without-user-activation 'none'",
+    );
     iframe?.dispatchEvent(new Event('load'));
     expect(shell.frameLoaded).toHaveBeenCalledOnce();
   });
