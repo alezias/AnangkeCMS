@@ -123,7 +123,8 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     from 1694 for the end of a body and a body that starts with a quote).
   - *Probe chunk size* (`src/client/probe-size.test.ts`, a unit test): the
     chunk that finds the fields on the page and answers clicks, loaded on the
-    first page that takes them, stays under 16178 B gzipped (measured 15878 B;
+    first page that takes them, stays under 17681 B gzipped (measured 17381 B; raised from 16921 for the
+    `cms:reveal` event and its wait;
     raised from 8420 for the question a resting mouse pointer asks, from
     8550 for where each item added since the last save is, or would be, on the
     page, from 8710 by 16 B for the crosshair on the button of a file

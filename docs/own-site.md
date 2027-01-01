@@ -428,6 +428,49 @@ document.addEventListener('cms:updated', formatPrices);
 - `astro:page-load` is not sent after a patch. A script that listens for it does not run after an edit; listen for `cms:updated` instead.
 - A listener that throws does not stop the edit. The error goes to the browser's console, and the page still shows the new markup.
 
+## Scripts that open what holds a field: `cms:reveal`
+
+The element that shows a field can be closed away: in a drawer, a phone menu, a search panel or a tab. In **Edit**, the preview says on `document` which field is being edited, so a script of your own can open what holds it:
+
+```js
+document.addEventListener('cms:reveal', (event) => {
+  const { document: key, path, element, waitUntil } = event.detail;
+  const drawer = document.querySelector('#drawer');
+  const mine = Boolean(
+    (element && drawer.contains(element)) ||
+      (key === 'site/drawer' && path.startsWith('empty.')),
+  );
+  drawer.classList.toggle('open', mine);
+  if (mine) {
+    waitUntil(Promise.all(drawer.getAnimations().map((one) => one.finished)));
+  }
+});
+```
+
+`event.detail` always says the whole state, so one listener that remembers nothing is enough:
+
+| Name | What it holds |
+| --- | --- |
+| `document` | The key of the field's document. Absent when no field is being edited |
+| `path` | The field's path as a [`data-cms`](#marks-for-what-a-click-cannot-find-data-cms) mark writes it after the `#`, with an index for a list item: `empty.title`, `links[2].name`, `body`. Empty for a document itself, and when no field is being edited |
+| `element` | The element that shows the field, whether it can be seen now or not. Absent when the page has none |
+| `waitUntil(promise)` | Call it when what you open takes time. The preview waits for the promise, 1 s at most, then looks at the page again, scrolls to the field and outlines it |
+
+The event is sent:
+
+- when the field or part that the form marks changes, also when it is in plain sight, so that you can close what you opened for the one before;
+- again when the preview is asked to show the field: by a focus, by **Show in preview**, and at each width that the search for another screen size tries;
+- again after an edit patched the page, after `cms:updated`, since a patch puts the closed state of the render back. **So your listener runs while the person types.** An animation that it starts right then on `element` or on a box around it is finished at once, so a drawer does not slide open at each key. One that starts later (in a frame, or after a promise), and one for a field with no element, plays again;
+- with no `document` when no field is edited any more, and when **Browse** comes on.
+
+In your listener:
+
+- Open and close by the names (`document`, `path`) or by `element`, with `contains`.
+- Make it safe to run again.
+- **Do not move the focus**: no `focus()` and no `showModal()`, and tell a widget not to focus what it shows, as some sliders and tabs do with the slide or panel they switch to. The person is typing in the form. Chrome, Edge and Brave keep the focus there, but in Firefox and Safari a script of the page can still take it.
+
+A listener that throws, and a promise that fails, go to the browser's console and change nothing. After one promise that takes more than 1 s, the console says so once, and the preview does not wait for that field again while it stays marked.
+
 ## Limits today
 
 - **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.

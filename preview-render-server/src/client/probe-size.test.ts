@@ -8,8 +8,9 @@ import { expect, it } from 'vitest';
 
 const BRIDGE = new URL('./bridge.ts', import.meta.url);
 // Raised from 16516 to the measured 16621 plus 300, for the clicks on embedded frames: the sheet that takes their pointer
-// away and the question of what is on top at a point.
-const BUDGET_GZIP_BYTES = 16921;
+// away and the question of what is on top at a point. Raised from 16921 to the measured 17381 plus 300, for the event
+// that tells the site's scripts which field is being edited, and its wait.
+const BUDGET_GZIP_BYTES = 17681;
 
 async function bundledProbeChunk(): Promise<Buffer> {
   const bundle = await rolldown({

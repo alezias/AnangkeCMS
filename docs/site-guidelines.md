@@ -69,6 +69,7 @@ The file cannot name the repository, the branch, the origins, a credential or th
 | Mark what the CMS cannot find with `data-cms`, in the preview only: a formatted price or date, an icon, a text drawn by a script | A click may say "Not editable" |
 | Mark a value your site works out with `data-cms="none"` | The CMS may guess a wrong field |
 | Listen for `cms:updated` on `document` and draw your data again after an edit. Then remove the page from `reload` | A script's values stay old after an edit, or the page has to reload each time |
+| Listen for [`cms:reveal`](own-site.md#scripts-that-open-what-holds-a-field-cmsreveal) on `document` to open the drawer, menu or tab that holds the field being edited, without moving the focus | An editor cannot see what they type in a closed drawer, menu or tab |
 
 ### Marks
 
