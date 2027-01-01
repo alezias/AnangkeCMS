@@ -337,6 +337,7 @@ describe('a click in a part', () => {
   it.each([
     ['a price with no field', '14 EUR', {}],
     ['a picture', 'Blue boat', { target: 'image' as const }],
+    ['a picture or a frame with no text', '', { target: 'image' as const }],
     ['a sign', '→', {}],
     ['a text that no field holds', 'Read more', {}],
     ['a part of a word', 'mall', {}],
