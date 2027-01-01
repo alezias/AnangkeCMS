@@ -136,7 +136,29 @@ describe('splitShards', () => {
     ]);
   });
 
-  it('splits a group with no measured time by size alone', () => {
+  it('gives the renderer two shards, its slowest file against the rest', () => {
+    const probe = 'preview-render-server/src/client/probe.ts';
+    expect(shardsOf('renderer', { [probe]: 1, a: 300, b: 200 })).toEqual([
+      [probe],
+      ['a', 'b'],
+    ]);
+  });
+
+  it('puts the slowest file of the editor in a shard of its own', () => {
+    const form = 'cms-editor/src/ui/document-form.tsx';
+    const shards = shardsOf('cms-editor-app', {
+      [form]: 1,
+      a: 100,
+      b: 100,
+      c: 100,
+      d: 100,
+      e: 100,
+      f: 100,
+    });
+    expect(shards).toContainEqual([form]);
+  });
+
+  it('balances files with no measured time by size', () => {
     expect(
       shardsOf('cms-editor-app', { a: 50, b: 40, c: 30, d: 20, e: 10, f: 10 }),
     ).toEqual([['a'], ['b'], ['c', 'f'], ['d', 'e']]);

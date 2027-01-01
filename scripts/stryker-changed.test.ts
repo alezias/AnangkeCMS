@@ -98,11 +98,11 @@ describe('parseOptions', () => {
     [['--base'], '--base needs a value'],
     [
       ['--shard', '1'],
-      '--shard needs --group, one of cms-server, cms-editor-app',
+      '--shard needs --group, one of renderer, cms-server, cms-editor-app',
     ],
     [
       ['--all', '--group', 'protocol', '--shard', '1'],
-      '--shard needs --group, one of cms-server, cms-editor-app',
+      '--shard needs --group, one of renderer, cms-server, cms-editor-app',
     ],
     [
       ['--all', '--group', 'cms-editor-app', '--shard', '5'],

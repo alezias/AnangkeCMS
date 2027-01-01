@@ -34,15 +34,58 @@ export const MAX_PARTS = 6;
 // Groups too slow for one job of mutation-full.yml, and the number of parallel shards each is split into there. The
 // matrix of that workflow lists the same shards.
 export const SHARDS: ReadonlyMap<string, number> = new Map([
+  ['renderer', 2],
   ['cms-server', 3],
   ['cms-editor-app', 4],
 ]);
-// Seconds of Stryker for one file of `cms-server` in a full run, from the progress lines of the runs of 2026-12-31 and
-// 2027-01-01 (Stryker tests the mutants file by file, in name order). Size does not predict them: a small file that slow
-// tests cover takes longer than a large one. Only the balance of the shards depends on them, never a score. A file that
-// is not listed counts by size, at SHARD_RATES.
+// Seconds of Stryker for one file of a split group in a full run, from the progress lines of the runs of 2026-12-31 and
+// 2027-01-01 (Stryker tests the mutants one file after another). Size does not predict them: a small file that slow tests
+// cover takes longer than a large one. Only the balance of the shards depends on them, never a score. A file that is not
+// listed counts by size, at SHARD_RATES.
 const FILE_SECONDS: ReadonlyMap<string, number> = new Map(
   Object.entries({
+    'cms-editor/src/model/click-also.ts': 80,
+    'cms-editor/src/model/click-to-edit.ts': 98,
+    'cms-editor/src/model/document-actions.ts': 89,
+    'cms-editor/src/model/document-session.ts': 401,
+    'cms-editor/src/model/draft-store.ts': 252,
+    'cms-editor/src/model/expand-state.ts': 84,
+    'cms-editor/src/model/field-map.ts': 89,
+    'cms-editor/src/model/field-text-match.ts': 398,
+    'cms-editor/src/model/field-values.ts': 111,
+    'cms-editor/src/model/form-text.ts': 151,
+    'cms-editor/src/model/missing.ts': 171,
+    'cms-editor/src/model/page-groups.ts': 180,
+    'cms-editor/src/model/preview-copy.ts': 104,
+    'cms-editor/src/model/row-title.ts': 129,
+    'cms-editor/src/model/save-workflow.ts': 308,
+    'cms-editor/src/model/staged-upload.ts': 65,
+    'cms-editor/src/model/thumbnail.ts': 67,
+    'cms-editor/src/preview/controller.ts': 151,
+    'cms-editor/src/shell/shell.ts': 558,
+    'cms-editor/src/strings/es.ts': 82,
+    'cms-editor/src/strings/format.ts': 92,
+    'cms-editor/src/ui/app.tsx': 1463,
+    'cms-editor/src/ui/breadcrumbs.tsx': 137,
+    'cms-editor/src/ui/content-tree.tsx': 292,
+    'cms-editor/src/ui/document-delete.tsx': 94,
+    'cms-editor/src/ui/document-form.tsx': 4023,
+    'cms-editor/src/ui/document-heading.tsx': 69,
+    'cms-editor/src/ui/drawers.tsx': 225,
+    'cms-editor/src/ui/fields/field-frame.tsx': 64,
+    'cms-editor/src/ui/fields/growing-area.tsx': 68,
+    'cms-editor/src/ui/fields/image-picker.tsx': 88,
+    'cms-editor/src/ui/fields/public-image-field.tsx': 62,
+    'cms-editor/src/ui/fields/registry.ts': 67,
+    'cms-editor/src/ui/fields/scalar-fields.tsx': 101,
+    'cms-editor/src/ui/frame.tsx': 245,
+    'cms-editor/src/ui/new-page-form.tsx': 118,
+    'cms-editor/src/ui/page-picker.tsx': 127,
+    'cms-editor/src/ui/reveal-target.ts': 132,
+    'cms-editor/src/ui/tree/tree-view.tsx': 204,
+    'cms-editor/src/ui/undo-button.tsx': 118,
+    'cms-editor/src/ui/use-new-page.ts': 285,
+    'cms-editor/src/ui/visibility-switch.tsx': 72,
     'cms-server/src/abilities.ts': 143,
     'cms-server/src/bundle/read.ts': 520,
     'cms-server/src/config/deployment.ts': 193,
@@ -72,10 +115,31 @@ const FILE_SECONDS: ReadonlyMap<string, number> = new Map(
     'cms-server/src/sync/poll.ts': 106,
     'cms-server/src/sync/publish.ts': 704,
     'cms-server/src/sync/sync.ts': 159,
+    'preview-render-server/src/client/bridge.ts': 90,
+    'preview-render-server/src/client/click.ts': 90,
+    'preview-render-server/src/client/landing.ts': 68,
+    'preview-render-server/src/client/locate.ts': 727,
+    'preview-render-server/src/client/outline.ts': 441,
+    'preview-render-server/src/client/page-evidence.ts': 119,
+    'preview-render-server/src/client/page-hits.ts': 158,
+    'preview-render-server/src/client/page-map.ts': 312,
+    'preview-render-server/src/client/page-nodes.ts': 62,
+    'preview-render-server/src/client/patch.ts': 132,
+    'preview-render-server/src/client/probe.ts': 2464,
+    'preview-render-server/src/overlay/probe.ts': 250,
+    'preview-render-server/src/overlay/public-images.ts': 95,
+    'preview-render-server/src/pool/pool.ts': 192,
+    'preview-render-server/src/schema/ui-hints.ts': 309,
+    'preview-render-server/src/site-astro.ts': 68,
+    'preview-render-server/src/site-settings.ts': 84,
   }),
 );
 // Seconds per KB in a shard for a file with no measured time: less than in RATES, as the slow files are listed above.
-const SHARD_RATES: Readonly<Record<string, number>> = { 'cms-server': 6 };
+const SHARD_RATES: Readonly<Record<string, number>> = {
+  renderer: 3,
+  'cms-server': 6,
+  'cms-editor-app': 6,
+};
 
 // The estimated seconds of one file from its size.
 function secondsBySize(
