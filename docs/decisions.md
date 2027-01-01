@@ -69,4 +69,4 @@ The choices that shape AnangkeCMS, each with the reason. [How it works](how-it-w
 
 ## Quality checks
 
-42. **The memory check judges growth late in a run.** The old check compared save 10 with save 50, so it could fail with no leak, when heavier saves filled memory to its usual level sooner. That happened once saves did more work, such as checking for removed documents. The new check makes 200 saves and fails if memory is still growing late in the run, or is over 450 MB.
+42. **The memory check judges growth late in a run.** The old check compared one reading at save 10 with one at save 50, while memory was still climbing to its usual level. It failed healthy runs once memory climbed faster, and in a trial it passed half of the runs with a leak added on purpose. The work each save does to check for removed documents explains part of the faster climb; the rest is not known. The new check makes 200 saves and fails if the highest reading late in the run is more than 15 MB over the highest one earlier, or is over 450 MB. See [quality tooling](development/quality-tooling.md).
