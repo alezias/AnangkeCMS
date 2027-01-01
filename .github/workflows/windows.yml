@@ -12,33 +12,46 @@ permissions:
 
 jobs:
   memory:
-    name: memory ${{ matrix.commit.name }} run ${{ matrix.run }}
+    name: memory ${{ matrix.name }} run ${{ matrix.run }}
     strategy:
       fail-fast: false
       matrix:
-        run: [1]
-        commit:
-          # A deliberate leak on the base: each save keeps 0.5 MB.
-          - { name: leak, sha: 7b7804f11540be16f89282fbd767ea0c1e3ffd19, leak: true }
+        # Each leak is on the same base; a save keeps what `leak` makes. 10900 such objects are 0.5 MB of heap.
+        include:
+          - { name: healthy, run: 1 }
+          - { name: healthy, run: 2 }
+          - { name: healthy, run: 3 }
+          - { name: healthy, run: 4 }
+          - { name: healthy, run: 5 }
+          - { name: buf50, run: 1, leak: 'Buffer.alloc(524288, 1)' }
+          - { name: buf50, run: 2, leak: 'Buffer.alloc(524288, 1)' }
+          - { name: buf50, run: 3, leak: 'Buffer.alloc(524288, 1)' }
+          - { name: obj50, run: 1, leak: 'Array.from({ length: 10900 }, (_, at) => ({ at, of: at }))' }
+          - { name: obj50, run: 2, leak: 'Array.from({ length: 10900 }, (_, at) => ({ at, of: at }))' }
+          - { name: obj50, run: 3, leak: 'Array.from({ length: 10900 }, (_, at) => ({ at, of: at }))' }
+          - { name: buf25, run: 1, leak: 'Buffer.alloc(262144, 1)' }
+          - { name: obj25, run: 1, leak: 'Array.from({ length: 5450 }, (_, at) => ({ at, of: at }))' }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ matrix.commit.sha }}
+          ref: 7b7804f11540be16f89282fbd767ea0c1e3ffd19
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: spike
       - name: Take the measurement script of this branch
         shell: bash
         run: cp spike/scripts/measure-cms-memory.mjs scripts/ && rm -rf spike
-      - name: Keep 0.5 MB per save
-        if: matrix.commit.leak
+      - name: Keep memory per save
+        if: matrix.leak
         shell: bash
+        env:
+          LEAK: ${{ matrix.leak }}
         run: |
           f=cms-server/src/documents/standing.ts
-          sed -i 's/^  const all = \[\.\.\.documents\];$/&\n  keptByLeak.push(Buffer.alloc(524288, 1));/' $f
-          printf '\nconst keptByLeak: Buffer[] = [];\n' >> $f
+          sed -i "s/^  const all = \[\.\.\.documents\];\$/&\n  keptByLeak.push($LEAK);/" $f
+          printf '\nconst keptByLeak: unknown[] = [];\n' >> $f
           grep -q 'keptByLeak.push' $f
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
