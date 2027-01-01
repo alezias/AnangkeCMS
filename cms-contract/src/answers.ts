@@ -95,7 +95,8 @@ export const documentListItemSchema = z.object({
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
   title: z.string(),
-  // The title as it is written, only when the name left out Markdown marks, so that a search finds both; additive.
+  // The document's own text as written, only when the name shown differs from it (a label, or Markdown marks left out), so
+  // that a search finds it too; additive.
   writtenTitle: z.string().optional(),
   error: z.literal(true).optional(),
   /** Set only when the document's switch is off, so the site does not show it. */

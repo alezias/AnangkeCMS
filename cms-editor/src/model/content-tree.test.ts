@@ -474,4 +474,25 @@ describe('the order of a fixed set, and the search of a name with marks', () => 
   it.each(['big news', '**big** news'])('finds a name by %j', (query) => {
     expect(keysOf(query)).toStrictEqual(['parts/b']);
   });
+
+  it.each(['about us', 'our company', 'our **company**'])(
+    'finds a labelled document by %j, its label or its own title',
+    (query) => {
+      const labelled = new Map([
+        [
+          'parts',
+          {
+            kind: 'ready' as const,
+            documents: [item('parts/q7', 'About us', 'Our **company**')],
+          },
+        ],
+      ]);
+      const { nodes } = contentTreeOf(['parts'], labelled, query, texts);
+      expect(
+        [...nodes.values()].flatMap((node) =>
+          node.kind === 'document' ? [node.key] : [],
+        ),
+      ).toStrictEqual(['parts/q7']);
+    },
+  );
 });

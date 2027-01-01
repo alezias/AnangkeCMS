@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentName, plainName, writtenName } from './display-name.ts';
+import { documentName, ownText, plainName } from './display-name.ts';
 import { writtenFields } from './field-tree.ts';
 
 const entryOf = (properties: Record<string, unknown>) => ({
@@ -132,11 +132,23 @@ describe('documentName with what is known about the document', () => {
     expect(documentName('c/id', { title: 'Own' }, { label: ' ' })).toBe('Own');
   });
 
-  it('leaves the marks out of a name and of a label, and keeps them in the written name', () => {
+  it('leaves the marks out of a text of the document, and shows a label as written', () => {
     expect(documentName('c/id', { title: '**Big** news' })).toBe('Big news');
-    expect(writtenName('c/id', { title: '**Big** news' })).toBe('**Big** news');
-    expect(documentName('c/id', {}, { label: '_Big_' })).toBe('Big');
-    expect(writtenName('c/my_id', {})).toBe('My id');
+    expect(documentName('c/id', {}, { label: '_Big_' })).toBe('_Big_');
+  });
+});
+
+describe('ownText', () => {
+  it('gives the text that names the document, marks and all', () => {
+    expect(ownText('c/id', { title: '**Big** news' })).toBe('**Big** news');
+  });
+
+  it.each<[string, string, unknown]>([
+    ['a document with no text', 'c/my_id', {}],
+    ['a data file', 'data:src/config/menu.json', { title: 'Own' }],
+    ['no fields', 'c/id', undefined],
+  ])('gives nothing for %s', (_name, key, fields) => {
+    expect(ownText(key, fields)).toBeUndefined();
   });
 });
 
@@ -165,5 +177,11 @@ describe('plainName', () => {
     ['', ''],
   ])('reads %j as %j', (text, expected) => {
     expect(plainName(text)).toBe(expected);
+  });
+
+  it('looks for marks in a text of 500 characters, and leaves a longer one as it is', () => {
+    const rest = 'x'.repeat(496);
+    expect(plainName(`*a* ${rest}`)).toBe(`a ${rest}`);
+    expect(plainName(`*a* ${rest}x`)).toBe(`*a* ${rest}x`);
   });
 });

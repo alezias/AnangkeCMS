@@ -5,6 +5,7 @@
 import {
   collectionName,
   type DocumentListItem,
+  plainName,
   type SchemaBody,
 } from 'cms-contract';
 import { foldText } from './fold-text.ts';
@@ -112,13 +113,14 @@ function sameNameNotes(
   return notes;
 }
 
-/** Whether a document matches a search (its title, as shown and as written, or its key, folded). `needle` is already
- *  folded. */
+/** Whether a document matches a search: its name as shown, its own text as written and without its Markdown marks, or its
+ *  key, folded. `needle` is already folded. */
 export function matchesDocument(
   item: DocumentListItem,
   needle: string,
 ): boolean {
-  return [item.title, item.writtenTitle ?? '', item.key].some((text) =>
+  const written = item.writtenTitle ?? '';
+  return [item.title, written, plainName(written), item.key].some((text) =>
     foldText(text).includes(needle),
   );
 }

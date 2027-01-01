@@ -2348,7 +2348,22 @@ describe('the documents, hidden collections and decimal sign of the settings fil
     expect(body.pageLabels).toStrictEqual({ '/': 'Start' });
   });
 
-  it('names a listed document by its label, and gives the written title only when marks were left out', async () => {
+  it('gives no written title to a document named by its own text as written', async () => {
+    const dir = await bundleFolder(settings());
+    const root = await tempWorkingCopy({
+      'a.md': '---\ntitle: Own\n---\n',
+      'b.md': '---\ntitle: Second\n---\n',
+    });
+    const body = (await (
+      await appOver(dir, root).request('/api/documents?collection=homepage')
+    ).json()) as { documents: Array<Record<string, unknown>> };
+    expect(body.documents.map((item) => 'writtenTitle' in item)).toStrictEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it('names a listed document by its label, and gives its own text only when the name differs from it', async () => {
     const dir = await bundleFolder(settings());
     const root = await tempWorkingCopy({
       'a.md': '---\ntitle: "**Big** news"\n---\n',
@@ -2365,7 +2380,7 @@ describe('the documents, hidden collections and decimal sign of the settings fil
       })),
     ).toStrictEqual([
       { key: 'homepage/a', title: 'Big news', writtenTitle: '**Big** news' },
-      { key: 'homepage/b', title: 'Second', writtenTitle: undefined },
+      { key: 'homepage/b', title: 'Second', writtenTitle: 'Own' },
     ]);
   });
 });

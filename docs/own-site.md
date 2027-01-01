@@ -286,7 +286,7 @@ A folder of data files (`data:src/config`, or `data:` for data files at the site
 
 ### Document names
 
-A document is named by its label in `documents`. Without one, by its `title`, else its `name`, else its first text, counting only texts that a person writes: never a field of fixed values (`const`, `enum`), a `reference()`, an image or a date. With none of these, it is named by its id. A data file is named by its file name unless it has a label. A name leaves out paired Markdown emphasis (`*a*`, `**a**`, `_a_`, `__a__`) where the marks stand at the edge of words, so `snake_case` and `5 * 3 * 2` stay; the field, the file and the key keep the marks, and the search finds the name with and without them.
+A document is named by its label in `documents`. Without one, by its `title`, else its `name`, else its first text, counting only texts that a person writes: never a field of fixed values (`const`, `enum`), a `reference()`, an image or a date. With none of these, it is named by its id. A data file is named by its file name unless it has a label. A label is shown as written. A name taken from the document's own text leaves out paired Markdown emphasis (`*a*`, `**a**`, `_a_`, `__a__`) where the marks stand at the edge of words, so `snake_case` and `5 * 3 * 2` stay (a text over 500 characters is left as it is); the field, the file and the key keep the marks. The search finds a document by the name shown and by its own text, with or without the marks, so a labelled document is still found by its title.
 
 In a collection whose documents are a fixed set (`fixed`), and in a folder of data files, the documents that `documents` names come first within their folder, in the order the file gives them, then the rest by key. A collection that grows keeps the key order.
 
@@ -384,7 +384,7 @@ The count reads the pages with a development package of the workspace. After an 
 
 ### `--draft` and `--strict`
 
-**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
+**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name (an address whose entry has only a `label` is offered as `{ document, label }`). Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 
 **`--strict`** ends with an error when a name in the file matches nothing, so your site's CI can run it after a build. An unknown key stays a warning.
 

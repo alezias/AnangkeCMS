@@ -10,7 +10,7 @@ import {
   type DocumentListItem,
   documentName,
   type NameContext,
-  writtenName,
+  ownText,
 } from 'cms-contract';
 import type { ApiResult } from '../api/api.ts';
 
@@ -108,10 +108,10 @@ export function typedName(
     return typeof text === 'string' && text.trim() !== '';
   };
   const name = documentName(key, fields, context);
-  const written = writtenName(key, fields, context);
+  const written = ownText(key, fields, context?.entry);
   // A label is no field's text.
   const field =
-    context?.label === undefined
+    context?.label === undefined && written !== undefined
       ? [...NAMING, ...Object.keys(own)].find(
           (candidate) => textOf(candidate) === written,
         )

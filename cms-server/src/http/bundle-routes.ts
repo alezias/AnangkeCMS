@@ -13,11 +13,11 @@ import {
   documentsQuerySchema,
   isHidden,
   type NameContext,
+  ownText,
   type SchemaBody,
   type StatusAnswerBody,
   valueAtPath,
   visibilityOf,
-  writtenName,
 } from 'cms-contract';
 import type { Context, Hono } from 'hono';
 import {
@@ -533,7 +533,7 @@ async function listItem(
   const rule =
     facts?.value === undefined ? undefined : visibilityOf(context.entry, data);
   const title = documentName(key, data, context);
-  const written = writtenName(key, data, context);
+  const own = ownText(key, data, context.entry);
   return {
     key,
     file,
@@ -543,7 +543,7 @@ async function listItem(
     buildTime,
     buildTimeFields,
     title,
-    ...(written === title ? {} : { writtenTitle: written }),
+    ...(own === undefined || own === title ? {} : { writtenTitle: own }),
     ...(facts === null || facts.error !== undefined ? { error: true } : {}),
     ...(rule !== undefined && isHidden(rule, data) ? { hidden: true } : {}),
   };

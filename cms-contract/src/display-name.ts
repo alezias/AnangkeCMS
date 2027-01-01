@@ -22,34 +22,28 @@ export interface NameContext {
  * named by its `title`, else its `name`, else its first string field, counting only texts a person writes (writtenFields),
  * else its id made readable: an id whose last segment is `index` or `-index` (Astro's index convention) takes the name of its
  * collection (`collectionLabel` when the site gives one, else the collection's slug made readable), and any other id its last
- * segment as words (`blog-1` is "Blog 1"). An empty or blank string is not a name, so the next rule is tried. A label or a
- * text of the document loses its paired Markdown emphasis (plainName).
+ * segment as words (`blog-1` is "Blog 1"). An empty or blank string is not a name, so the next rule is tried. A label is the
+ * site's choice of words and is shown as written; a text of the document loses its paired Markdown emphasis (plainName).
  */
 export function documentName(
   key: string,
   fields: unknown,
   context: NameContext = {},
 ): string {
-  const text = nameText(key, fields, context);
-  return text === undefined ? fallbackName(key, context) : plainName(text);
+  if (isName(context.label)) return context.label;
+  const own = ownText(key, fields, context.entry);
+  return own === undefined ? fallbackName(key, context) : plainName(own);
 }
 
-/** The same name with the text as it is written, Markdown marks and all. */
-export function writtenName(
+/**
+ * The text of the document that names it when it has no label, as it is written, Markdown marks and all. Undefined when it has
+ * none, as a data file does, which is never named by its values.
+ */
+export function ownText(
   key: string,
   fields: unknown,
-  context: NameContext = {},
-): string {
-  return nameText(key, fields, context) ?? fallbackName(key, context);
-}
-
-/** The label or the text of the document that names it; undefined when neither does. */
-function nameText(
-  key: string,
-  fields: unknown,
-  { label, entry }: NameContext,
+  entry?: unknown,
 ): string | undefined {
-  if (isName(label)) return label;
   if (key.startsWith(DATA_PREFIX) || !isRecord(fields)) return undefined;
   const writes = writtenFields(entry, fields);
   for (const field of ['title', 'name', ...Object.keys(fields)]) {
@@ -73,9 +67,14 @@ const EMPHASIS = [
   /(?<![\p{L}\p{N}_])(_{1,3})(?![\s_])(.+?)(?<![\s_])\1(?![\p{L}\p{N}_])/gu,
 ];
 
+/** The longest text whose marks are looked for: the search for a closing run takes quadratic time when many runs open and
+ *  none closes, and no name is this long. */
+const LONGEST_MARKED_NAME = 500;
+
 /** A text without its paired Markdown emphasis (`*a*`, `**a**`, `_a_`, `__a__`). `snake_case` and `5 * 3 * 2` stay, and a
- *  text that would end up blank stays as it is. */
+ *  text that would end up blank, or is longer than a name can be, stays as it is. */
 export function plainName(text: string): string {
+  if (text.length > LONGEST_MARKED_NAME) return text;
   let plain = text;
   let before: string;
   do {
