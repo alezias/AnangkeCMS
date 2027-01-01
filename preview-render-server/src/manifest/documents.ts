@@ -66,14 +66,17 @@ export function shapeDocuments({
   scan,
   buildTimeFields = {},
   readOnlyCollections = [],
+  readOnlyDocuments = [],
 }: {
   store: DataStore;
   loaderKinds: LoaderKinds;
   scan: ProjectScan;
   buildTimeFields?: BuildTimeFields;
   readOnlyCollections?: string[];
+  readOnlyDocuments?: string[];
 }): DocumentDraft[] {
   const readOnly = new Set(readOnlyCollections);
+  const single = new Set(readOnlyDocuments);
   const documents: DocumentDraft[] = [];
   const buildTime = (
     key: string,
@@ -99,7 +102,9 @@ export function shapeDocuments({
         ...(entry.filePath ? { file: toPosix(entry.filePath) } : {}),
         format: formatOf(entry.filePath),
         ...(loaderKinds[collection] === 'file' ? { entryKey: entry.id } : {}),
-        ...(readOnly.has(collection) ? { editable: false as const } : {}),
+        ...(readOnly.has(collection) || single.has(key)
+          ? { editable: false as const }
+          : {}),
         ...buildTime(key, false),
       });
     }
@@ -119,7 +124,9 @@ export function shapeDocuments({
       key,
       file,
       format: formatOf(file),
-      ...(readOnly.has(dataFolderOf(key)) ? { editable: false as const } : {}),
+      ...(readOnly.has(dataFolderOf(key)) || single.has(key)
+        ? { editable: false as const }
+        : {}),
       ...buildTime(key, scanned.has(key)),
     });
   }

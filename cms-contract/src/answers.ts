@@ -60,6 +60,23 @@ export const schemaAnswerSchema = z.object({
   // The settings file's `pages`: each address, without the site's base, to the key of the document it shows. Optional, so an
   // answer of an older server still parses.
   pages: z.record(z.string(), z.string()).optional(),
+  // The settings file's own names of pages, by address without the base; additive.
+  pageLabels: z.record(z.string(), z.string()).optional(),
+  // The settings file's `documents`, in the order it gives them: a document's name, and whether it is kept out of the
+  // editor. Additive.
+  documents: z
+    .record(
+      z.string(),
+      z.object({
+        label: z.string().optional(),
+        hidden: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  // The collections and folders of data files the settings file keeps out of the editor; additive.
+  hiddenCollections: z.array(z.string()).readonly().optional(),
+  // The sign the site's pages write decimals with; additive.
+  decimalSign: z.enum(['.', ',']).optional(),
   /** The address the live site is served at, only when the site names one. */
   siteUrl: z.string().optional(),
   /** The site's `base`, only for a site that is not at the root. The preview's addresses carry it. */
@@ -78,6 +95,9 @@ export const documentListItemSchema = z.object({
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
   title: z.string(),
+  // The document's own text as written, only when the name shown differs from it (a label, or Markdown marks left out), so
+  // that a search finds it too; additive.
+  writtenTitle: z.string().optional(),
   error: z.literal(true).optional(),
   /** Set only when the document's switch is off, so the site does not show it. */
   hidden: z.literal(true).optional(),
@@ -121,6 +141,8 @@ export const statusBodySchema = z.object({
   build: z.object({
     state: z.enum(['off', 'idle', 'building', 'failed']),
     error: z.string().nullable(),
+    // The address of the page that broke in the last failed build, when its log names it (a URL path), or null. Additive.
+    page: z.string().nullable().optional(),
     failedCommit: z.string().nullable(),
   }),
   node: z.object({
@@ -154,9 +176,14 @@ export const statusBodySchema = z.object({
   renderSpares: z.number().int().min(0).max(2).nullable(),
   errors: z.object({
     protocolMismatch: z.string().nullable(),
-    // The origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
+    // The origin tip that does not build, its first error (the shape of PublishFailure's firstError) and the address of
+    // its page when its log names it (a URL path, or null), or null.
     upstreamBuildFailed: z
-      .object({ sha: z.string(), firstError: z.string() })
+      .object({
+        sha: z.string(),
+        firstError: z.string(),
+        page: z.string().nullable().optional(),
+      })
       .nullable(),
     swap: z.string().nullable(),
   }),
@@ -209,7 +236,8 @@ export type SiteBody = z.infer<typeof siteAnswerSchema>;
 
 // GET /api/diagnostics: what a problem report needs, and no content and no secrets. Every path in it is relative to the
 // site, and the remote has no credentials or query. `errors.build` is the first line of the build's
-// error; the other errors are the status fields as they are.
+// error, and `errors.buildPage` the address of the page that broke beside it, when its log names one; the other errors
+// are the status fields as they are.
 export const diagnosticsAnswerSchema = z.object({
   site: z.string(),
   versions: versionsSchema,
@@ -242,6 +270,7 @@ export const diagnosticsAnswerSchema = z.object({
   renderSpares: statusBodySchema.shape.renderSpares,
   errors: z.object({
     build: z.string().nullable(),
+    buildPage: z.string().nullable(),
     sync: z.string().nullable(),
     publish: z.string().nullable(),
     swap: z.string().nullable(),

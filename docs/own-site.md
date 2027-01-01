@@ -8,7 +8,7 @@ The own-site setup is experimental: not every site works. The limits are at the 
 
 **Connect only a site you trust.** The CMS runs the connected site's code, for its build and its preview, and it pushes to that site's repository. To report a security problem, see [SECURITY.md](../SECURITY.md).
 
-You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:deps` reads its `package.json`.
+You need Node 26, git 2.29 or newer, Chrome, Edge or Brave, and ports 4400 and 4401 free. This repository is the CMS. Your site is a separate folder. You also need a local checkout of your site, because `site:install` reads its `package.json` and its lockfile.
 
 ## 1. Stop any running CMS
 
@@ -24,30 +24,11 @@ From the root of this repository:
 
 ```sh
 npm ci
-npm run site:deps -- "../my-site"
 ```
 
-`"../my-site"` and `my-site` are examples. Replace `my-site` with your site's name (steps 3 and 4 use it), and `"../my-site"` with the quoted path of the folder that holds your site's `package.json`. The path is relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
+It installs the packages of the CMS from its lockfile. Your site's own packages are installed at the end of step 4, once the config names your site.
 
-`npm ci` installs the workspace from the lockfile. `npm run site:deps` reads the `dependencies` of your site's `package.json` and installs, in one `npm install --no-save` at the root, the packages the workspace lacks. It names every package the workspace already has at its installed version, so a second run keeps them. When the build needs a package from `devDependencies`, add `--dev`: `npm run site:deps -- "../my-site" --dev`. You do not install your site on its own: the build resolves the site's imports from this workspace.
-
-- **Run `site:deps` again after every `npm ci`.** `npm ci` deletes `node_modules` and installs only the lockfile, so it removes what `site:deps` added.
-- **Run no other npm install before the build.** Any other `npm install` prunes the packages that `site:deps` added.
-- **It refuses local paths.** When a package is named as `file:`, `link:` or a folder, npm would resolve it from this repository; the command stops before installing and names the package. Install that package in the workspace by hand.
-
-`site:deps` lists the packages it installs and ends with one of these lines:
-
-```text
-Installed <count> package(s). npm ci removes them: run this command again after an npm ci.
-```
-
-or
-
-```text
-All <count> packages of <folder> resolve from the workspace. Nothing to install.
-```
-
-Check: the last line says `Installed` or `Nothing to install.`, and the command exits with 0.
+Check: the command exits with 0.
 
 ## 3. Create the preview site config
 
@@ -118,6 +99,30 @@ Check: this prints the object you wrote.
 node -e "import('./cms.config.ts').then((m) => console.log(m.default))"
 ```
 
+### Install your site's own packages
+
+```sh
+npm run site:install -- cms.config.ts "../my-site"
+```
+
+`"../my-site"` is the quoted path of the folder that holds your site's `package.json`, relative to this repository's root or absolute. Keep that checkout on the same commit as the branch the CMS clones.
+
+The command installs the packages of your site from its own `package-lock.json`, development packages too, into `.cms/<site>/node_modules`. The build and the preview then use the versions your site's own build uses, its Astro included, which must be in `>=7.3.1 <8.0.0`. Nothing is written in your site's folder, and your site needs no package of the CMS: the CMS brings the Node adapter itself, and the renderer of Markdown drafts when your site has none.
+
+- **Run it again when your site's packages change.** Stop the CMS first: it can hold the old packages open. When a build fails and the lockfile of the commit is not the one that was installed, the status bar says `Build failed: The site's packages have changed since they were installed.` and names the command. The old preview keeps serving. At its next start, the CMS builds the preview again on the packages you installed.
+- **A failed install changes nothing.** The new packages are installed beside the old ones and take their place only when the install worked.
+- **Install scripts are off.** Add `--allow-scripts` for a site with a package that needs its own. The site's own install scripts (`preinstall`, `install` and `postinstall` in its `package.json`) are never run, and the command names them.
+- **No `package-lock.json`** (pnpm, yarn or no lockfile): the packages are installed from the ranges in `package.json`, with a warning that their versions can differ from those of your site's own build.
+- **It reads your site's `.npmrc`,** and hides its tokens and passwords in what it prints.
+- **It refuses packages from another folder:** a package named as `file:`, `link:` or `workspace:`, and `workspaces` in a `package.json` without an npm lockfile. It also refuses a site whose only lockfile, of any kind, is in a folder above it. The message says which.
+- **`npm run site:install -- <site folder> --to <folder>`** installs into `<folder>/node_modules` and reads no config. The folder must be above the site's clone and its bundles.
+
+Without this command, a site takes its packages from this repository, as before. `npm run site:deps -- <site folder>` still adds the ones this repository lacks, and goes away in the next version. To move such a site to its own packages, stop the CMS, run `site:install`, and start it again. It builds the preview on them once, and the old preview serves until then.
+
+After you move this repository's folder, run `npm ci` in it. The next start builds the preview again, and until then there is no preview.
+
+Check: the last line says `Installed the site's packages in`, and the command exits with 0.
+
 ## 5. Check git sign-in
 
 The CMS runs git without prompts: no password and no passphrase question. The sign-in must already work in your terminal.
@@ -142,7 +147,7 @@ npm run doctor
 npm start
 ```
 
-`npm run doctor` checks this machine and the config: Node, git, the main checkout's packages, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own, and the settings file (`anangke.json`) as the last build read it. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names each of `vite`, `shiki`, `zod` and `unstorage` that the site's Astro and the workspace resolve at different versions. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
+`npm run doctor` checks this machine and the config: Node, git, the main checkout's packages, the two `*.localhost` names, the two ports, the config's place, the remote, your site's packages, and the collection names in the site config (`body`, `fixedCollections`) against the last build, and the collections that get the Show on the site switch with no page of their own, and the settings file (`anangke.json`) as the last build read it. When a [deployment variable](configuration.md#deployment-variables-hosted-mode) is set, it also prints which ones are set and what is wrong with them. In hosted mode it checks `PORT` and 4401 in place of the config's names and ports, reads the state under `DATA_DIR`, warns that there is no sign-in yet, and warns when `DATA_DIR` holds the clone of another site name. A `WARN package versions` line names those of `vite`, `shiki`, `zod` and `unstorage` that the preview would load at another version than the site's Astro; there is none when the site has its own packages. Each check line starts with `ok`, `WARN`, `FAIL` or `skip`, and a `FAIL` line says how to fix it. The last line counts the results:
 
 ```text
 ok   node
@@ -238,7 +243,7 @@ visibility: {
 - A name that is no collection, or a field that is not a top-level boolean, is a warning in the build log, and the entry is not applied.
 - `npm run doctor` warns about a collection that gets the switch by the convention, is not fixed, and has no `permalink`, so nothing shows that its pages honor the field.
 
-To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it.
+To let an editor see the page of a hidden document while preparing it, list it in `getStaticPaths` in the preview only: `getCollection('blog', ({ data }) => import.meta.env.CMS_PREVIEW || !data.draft)`. Keep `!data.draft` alone in every list, so the preview shows the lists as the live site will. The live build does not set `CMS_PREVIEW`, so it makes no page for the document. The page then stays in the preview when the switch is turned off; the note under the switch says that visitors won't see it. The editor marks such a page in the preview with a **Hidden page** tag after its name in the address above the preview (see [CMS editor](cms-editor.md#how-a-change-travels)), so it is not taken for a page that does not exist.
 
 ## Settings the site keeps itself: `anangke.json`
 
@@ -251,6 +256,10 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
   "collections": {
     "pages": { "fixed": true, "body": "hidden" },
     "post": { "label": "Articles", "permalink": "/blog/{id}" }
+  },
+  "documents": {
+    "pages/about": { "label": "About us" },
+    "data:src/data/build.json": { "hidden": true }
   },
   "reload": ["/landing"]
 }
@@ -266,15 +275,29 @@ A site can carry some of its settings in its own repository, in `anangke.json` b
 | `collections.<name>.readOnly`, `.fixed` | `true` adds the collection to `readOnlyCollections` or `fixedCollections`. `false` does not take it out of the site config's list. |
 | `collections.<name>.body`, `.visibility` | As `body` and `visibility` of the preview site config. |
 | `collections.<name>.newEntryFormat` | `json`, `md`, `mdx` or `yaml`. |
+| `collections.<name>.hidden` | `true` keeps the collection, or a folder of data files, out of the editor: see [hidden files](#hidden-files). |
+| `documents.<key>.label` | The document's name, for the key `<collection>/<id>` or a `data:` key. It wins over the document's own texts: see [document names](#document-names). |
+| `documents.<key>.hidden` | `true` keeps this one document out of the editor: see [hidden files](#hidden-files). |
+| `decimalSign` | `"."` or `","`: the sign your pages write decimals with. The editor receives it and does not use it yet. |
 | `collections.<name>.shared` | `true` or `false`. `true` says the whole site uses the collection's documents: the editor lists them under **Shared across the site**. |
-| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`. It wins over what the preview finds in the page's own render. Two addresses may name one document. The editor does not list that document as shared by its collection: it shows under **Shared across the site** only where the header, navigation or footer shows it. |
+| `pages` | An address, without the site's `base`, to the key of the document it shows, such as `{ "/about": "pages/about" }`, or to `{ "document": "pages/about", "label": "About" }`, with either part alone allowed (a page with no document of its own can still have a name; the editor receives the name and does not show it yet). An older CMS stops the build at the object form, so write it only after your CMS knows it. It wins over what the preview finds in the page's own render. Two addresses may name one document. The editor does not list that document as shared by its collection: it shows under **Shared across the site** only where the header, navigation or footer shows it. |
 | `reload` | URL paths of pages that reload after an edit, without the site's `base`. |
 | `buildTimeFields` | Document key to a list of field paths that build code reads, as in the preview site config. The file can add fields, but never narrow a data file that the build already reads. A data file it adds must be JSON or YAML under `src/`. |
 | `uiHints` | `<collection>.<path>` to `{ label, widget, hidden }`. |
 | `extraLanguages` | Code languages to load besides those of the site. |
 | `placeholders.<name>` | `{ "from": "<collection>/<document>#<field>", "label": "..." }`: a code `{<name>}` that a help text of your schema may name (letters, digits, `_` and `-`). `from` is the document and the field, with dots for nested keys, whose value the code shows. `label` is optional; the name the buttons that insert the code will show, not used yet. See [codes in help texts](#codes-in-help-texts). |
 
-A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` works there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
+A folder of data files (`data:src/config`, or `data:` for data files at the site root) can be named under `collections` too. **Only `readOnly` and `hidden` work there**; any other key of such an entry is a warning. To protect data files, use `readOnly`.
+
+### Document names
+
+A document is named by its label in `documents`. Without one, by its `title`, else its `name`, else its first text, counting only texts that a person writes: never a field of fixed values (`const`, `enum`), a `reference()`, an image or a date. With none of these, it is named by its id. A data file is named by its file name unless it has a label. A label is shown as written. A name taken from the document's own text leaves out paired Markdown emphasis (`*a*`, `**a**`, `_a_`, `__a__`) where the marks stand at the edge of words, so `snake_case` and `5 * 3 * 2` stay (a text over 500 characters is left as it is); the field, the file and the key keep the marks. The search finds a document by the name shown and by its own text, with or without the marks, so a labelled document is still found by its title.
+
+In a collection whose documents are a fixed set (`fixed`), and in a folder of data files, the documents that `documents` names come first within their folder, in the order the file gives them, then the rest by key. A collection that grows keeps the key order.
+
+### Hidden files
+
+`hidden: true` is for a file the site's editors cannot do anything with, such as settings only the build reads. It makes the file read-only too: a save that creates, changes or deletes it is refused. The file stays in the build and in the preview, a document it names stays in use (a delete is refused), and the [site report](#the-site-report-npm-run-sitereport) says how many files are hidden. For now the editor's lists still show it, read-only. Hiding is for calm, not secrecy: the editor's server still reads the file.
 
 Where the preview site config or `cms.config.ts` has the same setting, **that one wins**, and `npm run doctor` says so. The lists (`readOnly`, `fixed`, `reload`, `extraLanguages`) are added together.
 
@@ -337,7 +360,8 @@ The report does not check that every text on a page can be found or is marked, s
 
 It also lists:
 
-- names in `anangke.json` that match nothing, among them a `pages` entry that names a missing document;
+- names in `anangke.json` that match nothing, among them a `documents` key or a `pages` entry that names a missing document;
+- how many files `hidden` keeps out of the editor;
 - which entries have a page of their own, and what is not known: a route that could not be listed, a page that did not render, and routes rendered on demand;
 - pages that read no document and have none of their own, and fixed pages with no document of their own;
 - the collections a sampled page reads whole, since the page's list does not show their entries;
@@ -365,7 +389,7 @@ The count reads the pages with a development package of the workspace. After an 
 
 ### `--draft` and `--strict`
 
-**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name. Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
+**`--draft <folder>`** takes the folder of your site's `package.json` in your own checkout, never the CMS's clone. It writes `anangke.json` with a label for each collection, the permalinks that every entry of a collection shows (two entries or more), and a `pages` entry for each fixed page where the editor would pick a document as the page's own and the page asks for that document by name (an address whose entry has only a `label` is offered as `{ document, label }`). Change the labels, which are made from the folder names, to the words your editors use. Guesses are not written. When the file exists, it is not changed, and the report prints what the draft would add.
 
 **`--strict`** ends with an error when a name in the file matches nothing, so your site's CI can run it after a build. An unknown key stays a warning.
 
@@ -402,7 +426,7 @@ A required field with a format (a `pattern`, or a rule written in code) can keep
 
 - The status bar shows `Build failed: <first line>`. The console's `Build finished` line has `"ok":false` and the same `error`.
 - The full output is in `.cms/<site>/logs/<bundleId>.log`, one file per build. The `Build finished` line names the bundle; or open the newest file in that folder.
-- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:deps -- "../my-site"` again (with `--dev` when the package is in `devDependencies`), then start the CMS again.
+- **A missing package:** the log names the import. If the site's `package.json` does not list it, add it there. Stop the CMS with Ctrl+C, run `npm run site:install -- cms.config.ts "../my-site"` again, then start the CMS again.
 - **`documents.json not written: <cause>`:** a `buildTimeFields` entry names a file your site does not have. Remove the entry or fix its path.
 - **`ui hint "<key>" matches no field`:** a warning, not a failure.
 - **`body hint "<name>" matches no collection`:** a warning in the build log and a `FAIL` in `npm run doctor` once a bundle exists. Fix the name in `body`, or remove it.
@@ -473,7 +497,8 @@ A listener that throws, and a promise that fails, go to the browser's console an
 
 ## Limits today
 
-- **The workspace provides the packages.** Every package your site imports must resolve from this repository's `node_modules`; `site:deps` is how it gets there. A site that installs its own packages is not built, with one exception: Astro. The build uses the Astro your site's folder resolves (its own install, else the workspace's), which must be in `>=7.3.1 <8.0.0`. The build stops when it is not, and the log names the site's version and the range.
+- **Your site's Astro must be in `>=7.3.1 <8.0.0`.** The build stops when it is not, and the log names the site's version and the range.
+- **A site cannot use packages from another folder of its repository** (a monorepo), or have its only lockfile in a folder above it: `site:install` refuses both. A site in a subfolder with its own lockfile and no such packages works.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
 - **A template's `engines.node` must accept Node 26.**
 - **An SVG drawn into the page as code** (`<Logo />`) has no address, so a click on it finds its block and not the field. One shown by `<img>` or `<Image>` opens its field. An SVG cannot be uploaded.
@@ -488,12 +513,7 @@ A listener that throws, and a promise that fails, go to the browser's console an
 AstroWind is an Astro template with a `post` collection loaded by a glob from `src/data/post`. The site sits at the root of its repository, so `siteDir` is not set.
 
 1. Clone the repository you will edit (`OWNER/REPO`, an AstroWind checkout) into a folder next to this repository, for example `../astrowind`.
-2. From the root of this repository, install the packages. The CMS reads the site's `package.json` from the folder you name; the site itself stays uninstalled. AstroWind's build uses its `devDependencies`, so pass `--dev`.
-
-   ```sh
-   npm ci
-   npm run site:deps -- "../astrowind" --dev
-   ```
+2. From the root of this repository, install the packages of the CMS: `npm ci`.
 
 3. Create `preview-render-server/sites/astrowind.config.ts` with the file from step 3.
 4. Create `cms.config.ts`:
@@ -511,9 +531,10 @@ AstroWind is an Astro template with a `post` collection loaded by a glob from `s
    };
    ```
 
-5. Check the sign-in, then start the CMS:
+5. Install AstroWind's own packages, check the sign-in, then start the CMS:
 
    ```sh
+   npm run site:install -- cms.config.ts "../astrowind"
    ssh -T git@github.com
    git ls-remote git@github.com:OWNER/REPO.git
    npm run doctor

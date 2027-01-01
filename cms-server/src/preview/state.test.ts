@@ -80,7 +80,7 @@ describe('decodeState and encodeState', () => {
 
   it('reads an entry without a codeHash, as an earlier CMS wrote it, and one with it', () => {
     const old = { bundleId: 'b-1', baseCommit: BASE };
-    const named = { ...old, codeHash: 'abc' };
+    const named = { ...old, codeHash: 'abc', packagesHash: 'def' };
     expect(
       decodeState(
         JSON.stringify({ current: old, lastGood: named, protocolAttempts: {} }),
@@ -107,6 +107,10 @@ describe('decodeState and encodeState', () => {
     [
       'a bundle entry with an empty codeHash',
       '{"current":{"bundleId":"x","baseCommit":"y","codeHash":""},"lastGood":null,"protocolAttempts":{}}',
+    ],
+    [
+      'a bundle entry with an empty packagesHash',
+      '{"current":{"bundleId":"x","baseCommit":"y","packagesHash":""},"lastGood":null,"protocolAttempts":{}}',
     ],
     [
       'a negative attempt count',

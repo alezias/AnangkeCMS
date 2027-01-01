@@ -89,6 +89,14 @@ export interface BuildCommitOptions {
     worktree: string,
     siteDir: string,
   ) => Promise<readonly string[]>;
+  /**
+   * What to tell about a site whose packages were installed from another lockfile than the commit's, or undefined when
+   * they were not. Asked after a failed build only: a difference alone is no error. Default: nothing is told.
+   */
+  readonly packageChange?: (
+    worktree: string,
+    siteDir: string,
+  ) => Promise<string | undefined>;
   /** The user a build runs as. Default: the server's. */
   readonly siteUser?: SiteUser | undefined;
   /** The process of the preview node, which runs as the same user and is left alone when a build ends. */
@@ -106,6 +114,13 @@ const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const COLOUR_CODE = /\u001b\[[0-9;]*m/g;
 // A location in the output: `path:line:col`, after an optional `[plugin ...]` tag. The message may follow on the same line.
 const LOCATION = /^(?:\[[^\]]*\]\s*)?(.+?):\d+:\d+(?::\s*(.*))?$/;
+// The line Astro prints when a page fails to render: `Caught error rendering /blog/page/2: <the error>`. Its address is kept
+// only when it is a URL path of at most PAGE_CHARACTERS characters, made of letters, marks and digits of any script and the
+// URL characters (spaces and control characters are not among them); any other address is dropped, never cut.
+const RENDER_FAILURE = /\bCaught error rendering (\S+):(?:\s|$)/;
+const PAGE_PATH =
+  /^\/(?:[\p{L}\p{M}\p{N}\-._~!$&'()*+,;=/]|%[0-9A-Fa-f]{2})*$/u;
+const PAGE_CHARACTERS = 200;
 
 /** The result of the child, before it becomes a `BuildResult`. */
 interface Outcome {
@@ -175,7 +190,24 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     if (running !== undefined) await killBuild(running);
   }
 
-  // Says which of the site's packages are absent, while the worktree that names them is still there.
+  // The error of a failed build. When the site's packages have changed since they were installed, that comes first: it is
+  // the likely cause, and the editor shows the first line. Read while the worktree that names the packages is there.
+  async function explained(
+    worktree: string,
+    error: BuildError,
+  ): Promise<BuildError> {
+    const change = await options.packageChange?.(worktree, siteDir);
+    if (change !== undefined) log.warn(change);
+    await reportMissingPackages(worktree);
+    return change === undefined
+      ? error
+      : {
+          file: null,
+          message: `${change}\n${error.file === null ? '' : `${error.file}: `}${error.message}`,
+        };
+  }
+
+  // Says which of the site's packages are absent.
   async function reportMissingPackages(worktree: string): Promise<void> {
     const packages = (await options.missingPackages?.(worktree, siteDir)) ?? [];
     if (packages.length === 0) return;
@@ -230,14 +262,14 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     }
     if (exit.code === 0)
       return { ok: true, output: exit.output, firstError: null };
+    const error = firstErrorOf(exit.output, siteFolder) ?? {
+      file: null,
+      message: errorLineOf(exit.output) ?? exitMessage(exit),
+    };
     // A build that stop() killed failed for no fault of the site.
-    if (!stopping) await reportMissingPackages(worktree);
     return failure(
       exit.output,
-      firstErrorOf(exit.output, siteFolder) ?? {
-        file: null,
-        message: errorLineOf(exit.output) ?? exitMessage(exit),
-      },
+      stopping ? error : await explained(worktree, error),
     );
   }
 
@@ -365,7 +397,26 @@ export function signalProcessGroup(pgid: number): void {
 }
 
 function failure(output: string, firstError: BuildError): Outcome {
-  return { ok: false, output, firstError };
+  const page = pageOf(output);
+  return {
+    ok: false,
+    output,
+    firstError: page === undefined ? firstError : { ...firstError, page },
+  };
+}
+
+// The address of the first page that Astro's log names as failing, or undefined when it names none or the address is not a
+// plain URL path. Only the address is read: the error after it, and anything else on the line, is left out.
+function pageOf(output: string): string | undefined {
+  for (const line of cleanLines(output)) {
+    const found = RENDER_FAILURE.exec(line);
+    if (found === null) continue;
+    const [, address = ''] = found;
+    return address.length <= PAGE_CHARACTERS && PAGE_PATH.test(address)
+      ? address
+      : undefined;
+  }
+  return undefined;
 }
 
 // The output without colour codes, as its non-empty trimmed lines.

@@ -105,6 +105,8 @@ export interface Strings {
   readonly badgeError: string;
   readonly badgeReadOnly: string;
   readonly badgeHidden: string;
+  /** The tag after the name of the page in the preview's address, on a page the site hides that still renders, such as a page built whatever its switch says. */
+  readonly hiddenPageTag: string;
   readonly badgeBuildTime: string;
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
   readonly breadcrumbLabel: string;
@@ -558,6 +560,8 @@ export interface Strings {
   readonly pageMissingDiscard: string;
   /** The cover's help when the open document has no changes: the page comes back when the change that removed it is undone. */
   readonly pageMissingUndo: string;
+  /** The cover's text when nothing is unsaved and nothing waits to be published: the page is not in the preview, and no change is blamed. */
+  readonly pageMissingQuiet: string;
   /** The cover's quiet button that opens the home page of the preview. */
   readonly goHomePage: string;
   /** The page picker: what its button and popup are for, the address box's heading, label and button, and the refusal of

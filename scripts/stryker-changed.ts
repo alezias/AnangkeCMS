@@ -25,6 +25,7 @@ import {
   reuseKey,
   SHARDS,
   splitPlan,
+  splitShards,
 } from './lib/stryker-parts.ts';
 import {
   dropTypeOnly,
@@ -163,7 +164,7 @@ function sizeOf(file: string): number {
 
 // The one shard of the plan's only group. Every shard job makes the same split of the same commit.
 function shardOf(planned: Plan, group: string, shard: number): Plan {
-  const parts = splitPlan(planned, sizeOf, SHARDS.get(group));
+  const parts = splitShards(planned, group, sizeOf);
   return {
     groups: parts[shard - 1]?.groups ?? {},
     dropped: planned.dropped,

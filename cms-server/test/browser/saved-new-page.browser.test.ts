@@ -151,8 +151,10 @@ async function newPageShown(page: Page, rig: Rig): Promise<Frame> {
   expect(new URL(frame.url()).pathname).toBe(NEW_PATH);
   await browserExpect(frame.locator('h1')).toHaveText('Forest loop');
   await browserExpect(frame.locator('h1')).toHaveCSS('color', 'rgb(0, 90, 60)');
-  // Nothing to see of the walk whose built page the head comes from.
-  expect(await frame.title()).toBe('Forest loop');
+  // Nothing to see of the walk whose built page the head comes from. The title can still be the loading one after the body shows.
+  await browserExpect
+    .poll(() => frame.title().catch(() => undefined), { timeout: 30_000 })
+    .toBe('Forest loop');
   await browserExpect(frame.locator('body')).not.toContainText(
     /Coast path|Along the cliffs/,
   );
@@ -223,19 +225,26 @@ describe('the page of a saved new document, before it is published', () => {
         .poll(() => renders.at(-1))
         .toEqual({ sent: [NEW_KEY], mode: undefined });
       await renderedAt(page, NEW_PATH).waitFor({ state: 'attached' });
-      const metadata = await frame.evaluate(() =>
-        Object.fromEntries(
-          [...document.head.querySelectorAll('meta')].map((meta) => [
-            meta.getAttribute('name') ?? meta.getAttribute('property'),
-            meta.getAttribute('content'),
-          ]),
-        ),
-      );
-      expect(metadata).toMatchObject({
-        description: 'Under the oaks.',
-        'og:title': 'Forest loop',
-        'og:description': 'Under the oaks.',
-      });
+      await browserExpect
+        .poll(
+          () =>
+            frame
+              .evaluate(() =>
+                Object.fromEntries(
+                  [...document.head.querySelectorAll('meta')].map((meta) => [
+                    meta.getAttribute('name') ?? meta.getAttribute('property'),
+                    meta.getAttribute('content'),
+                  ]),
+                ),
+              )
+              .catch(() => undefined),
+          { timeout: 30_000 },
+        )
+        .toMatchObject({
+          description: 'Under the oaks.',
+          'og:title': 'Forest loop',
+          'og:description': 'Under the oaks.',
+        });
     });
   }, 180_000);
 
@@ -280,13 +289,21 @@ describe('the page of a saved new document, before it is published', () => {
         });
         await browserExpect(page.locator('.page-button')).toHaveText(address);
         await browserExpect(page.locator('.preview-cover')).toHaveCount(0);
-        expect(
-          await previewOf(page, rig).evaluate(() => ({
-            title: document.title,
-            elements: document.body.querySelectorAll(':not(script)').length,
-            styles: document.querySelectorAll('style, link, meta[name]').length,
-          })),
-        ).toEqual({ title: 'Not Found', elements: 0, styles: 0 });
+        await browserExpect
+          .poll(
+            () =>
+              previewOf(page, rig)
+                .evaluate(() => ({
+                  title: document.title,
+                  elements:
+                    document.body.querySelectorAll(':not(script)').length,
+                  styles: document.querySelectorAll('style, link, meta[name]')
+                    .length,
+                }))
+                .catch(() => undefined),
+            { timeout: 30_000 },
+          )
+          .toEqual({ title: 'Not Found', elements: 0, styles: 0 });
         // The page that starts empty is the one that asks for its render.
         expect(statuses).toEqual([address === '/walks/nowhere' ? 200 : 404]);
 

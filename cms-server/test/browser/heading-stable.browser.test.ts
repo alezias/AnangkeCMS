@@ -1,6 +1,6 @@
 // Browser. The heading of the open document does not move the form when the names of the collection arrive. Chromium holds
 // back the collection list read, opens the index document of a collection that has a label, and reads how far its first
-// field is below the heading; when the read is let through, the heading takes the label as its text and the field stays
+// field is below the heading, which has the label from the schema already; when the read is let through, the field stays
 // where it was, so a click on it is never missed. The texts are the English ones of cms-editor/src/strings/en.ts; this test
 // does not import cms-editor (a cms-server test never does).
 import {
@@ -67,7 +67,7 @@ async function measured(page: Page) {
 }
 
 describe('the heading of the open document while the names are on their way', () => {
-  it('draws the key line and a readable name at once, and takes the collection label without moving the first field', async () => {
+  it('draws the key line and the collection label at once, and does not move the first field when the list arrives', async () => {
     await withRig(
       BUNDLE,
       async ({ cmsOrigin }) => {
@@ -98,14 +98,16 @@ describe('the heading of the open document while the names are on their way', ()
 
           const before = await measured(page);
           expect(before.key).toBe(KEY);
-          expect(before.heading).toBe('Homepage');
+          expect(before.heading).toBe(LABEL);
           expect(before.fieldBelowHeading).toBeGreaterThan(0);
 
+          // The page's row shows its key alone until the list arrives, so its new text says the list is here.
+          const row = page.locator(`aside li[data-key="${KEY}"]`);
+          const unnamed = (await row.textContent()) ?? '';
           release();
-          await browserExpect(page.locator('section.form h2')).toHaveText(
-            LABEL,
-          );
+          await browserExpect(row).not.toHaveText(unnamed);
           const after = await measured(page);
+          expect(after.heading).toBe(LABEL);
           expect(after.key).toBe(KEY);
           expect(after.fieldBelowHeading).toBe(before.fieldBelowHeading);
           // The rows of the page list are as tall with a name over their key as with the key alone, so nothing under them

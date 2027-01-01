@@ -73,6 +73,7 @@ describe('withSiteLists', () => {
     );
     expect(result).toEqual({
       readOnlyCollections: ['a', 'c'],
+      readOnlyDocuments: [],
       fixedCollections: ['b', 'c'],
       extraLanguages: ['rust', 'go'],
       warnings: [],
@@ -82,6 +83,7 @@ describe('withSiteLists', () => {
   it('keeps the config lists for a site without settings', () => {
     expect(withSiteLists({ readOnlyCollections: ['a'] }, undefined)).toEqual({
       readOnlyCollections: ['a'],
+      readOnlyDocuments: [],
       fixedCollections: [],
       extraLanguages: [],
       warnings: [],
@@ -361,7 +363,7 @@ describe('unmatchedNames', () => {
       newEntryFormat: 'md' as const,
     };
     const warning = (folder: string, key: string) =>
-      `anangke.json: collections.${folder}.${key} has no effect on a folder of data files; only readOnly works there`;
+      `anangke.json: collections.${folder}.${key} has no effect on a folder of data files; only readOnly and hidden work there`;
     expect(
       unmatchedNames(
         {
@@ -537,5 +539,48 @@ describe('hasFieldIn', () => {
     expect(
       hasFieldIn(empty, folder, 'data:site.json', 'title'),
     ).toBeUndefined();
+  });
+});
+
+describe('documents and hidden files in the settings', () => {
+  it('makes a hidden collection and a hidden document read-only', () => {
+    const lists = withSiteLists(
+      { readOnlyCollections: ['legal'] },
+      {
+        collections: { notes: { hidden: true }, legal: { hidden: false } },
+        documents: { 'team/a': { hidden: true }, 'team/b': { label: 'B' } },
+      },
+    );
+    expect(lists.readOnlyCollections).toStrictEqual(['legal', 'notes']);
+    expect(lists.readOnlyDocuments).toStrictEqual(['team/a']);
+  });
+
+  it('warns about a document that matches nothing, and takes a page with a name alone', () => {
+    expect(
+      unmatchedNames(
+        {
+          collections: { 'data:src/x': { hidden: true, readOnly: true } },
+          documents: { 'pages/hom': { label: 'Home' } },
+          pages: { '/': { label: 'Start' } },
+        },
+        {
+          collections: [],
+          documents: ['pages/home', 'data:src/x/a.json'],
+          routes: [
+            {
+              pattern: '/',
+              component: 'src/pages/index.astro',
+              type: 'page',
+              dynamic: false,
+              params: [],
+              restParams: [],
+              hasStaticPaths: false,
+            },
+          ],
+        },
+      ),
+    ).toStrictEqual([
+      'anangke.json: documents["pages/hom"] matches no document; the nearest is "pages/home"',
+    ]);
   });
 });

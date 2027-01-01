@@ -8,6 +8,8 @@ import path from 'node:path';
 import { codeSourceOf, valueAtPath } from 'cms-contract';
 import {
   type BuildTimeFields,
+  hiddenBySettings,
+  pageEntriesOf,
   parseReloadPaths,
   parseSettings,
   type RouteRecord,
@@ -90,6 +92,8 @@ export function withSiteLists(
   settings: SiteSettings | undefined,
 ): {
   readOnlyCollections: string[];
+  /** The single documents the settings file keeps out of the editor, which are read-only too. */
+  readOnlyDocuments: string[];
   fixedCollections: string[];
   extraLanguages: string[];
   warnings: string[];
@@ -119,8 +123,14 @@ export function withSiteLists(
   const union = (...lists: Array<readonly string[]>): string[] => [
     ...new Set(lists.flat()),
   ];
+  const hidden = hiddenBySettings(settings);
   return {
-    readOnlyCollections: union([...readOnly], listed('readOnly')),
+    readOnlyCollections: union(
+      [...readOnly],
+      listed('readOnly'),
+      hidden.collections,
+    ),
+    readOnlyDocuments: hidden.documents,
     fixedCollections: union([...fixed], listed('fixed')),
     extraLanguages: union(
       site.extraLanguages ?? [],
@@ -313,8 +323,8 @@ export function unmatchedNames(
 ): string[] {
   const warnings: string[] = [];
   const documents = new Set(site.documents);
-  // A folder of data files is listed as a collection too (cms-server's data collections). Only readOnly reaches it: it
-  // has no schema, loader or label of its own, and no new document.
+  // A folder of data files is listed as a collection too (cms-server's data collections). Only readOnly and hidden reach
+  // it: it has no schema, loader or label of its own, and no new document.
   const dataFolders = new Set(
     site.documents.filter((key) => key.startsWith('data:')).map(dataFolderOf),
   );
@@ -330,10 +340,10 @@ export function unmatchedNames(
       );
     if (dataFolders.has(name))
       for (const key of Object.keys(entry))
-        if (key !== 'readOnly')
+        if (key !== 'readOnly' && key !== 'hidden')
           warnings.push(
             settingsWarning(
-              `collections.${name}.${key} has no effect on a folder of data files; only readOnly works there`,
+              `collections.${name}.${key} has no effect on a folder of data files; only readOnly and hidden work there`,
             ),
           );
   }
@@ -352,9 +362,18 @@ export function unmatchedNames(
         ),
       );
   };
-  for (const [address, document] of Object.entries(settings.pages ?? {})) {
+  for (const key of Object.keys(settings.documents ?? {}))
+    if (!documents.has(key))
+      warnings.push(
+        settingsWarning(
+          `documents[${JSON.stringify(key)}] matches no document`,
+          key,
+          documents,
+        ),
+      );
+  for (const [address, { document }] of pageEntriesOf(settings)) {
     checkAddress('pages', address);
-    if (!documents.has(document))
+    if (document !== undefined && !documents.has(document))
       warnings.push(
         settingsWarning(
           `pages[${JSON.stringify(address)}] names ${JSON.stringify(document)}, which is no document`,

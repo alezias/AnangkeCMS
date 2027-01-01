@@ -268,6 +268,77 @@ export function branchOf(
   return node.branches.find((branch) => branch.type === type);
 }
 
+/**
+ * Which top-level fields of a document hold a text a person writes, from its collection's schema entry and its data (which
+ * picks the branch of a root union). A field of fixed values (`const`, `enum`), a reference, an image or a date does not.
+ * A field the schema does not describe does, as does every field with no schema.
+ */
+export function writtenFields(
+  entry: unknown,
+  data: unknown,
+): (key: string) => boolean {
+  const schema = schemaOf(entry);
+  const root = schema === undefined ? undefined : resolve(schema, schema);
+  if (schema === undefined || root === undefined) return () => true;
+  const properties = rootProperties(root, schema, data);
+  return (key) =>
+    !Object.hasOwn(properties, key) ||
+    !isPicked(properties[key], schema, new Set());
+}
+
+/** The properties of a document's root: its own, or those of the branch its value names. */
+function rootProperties(root: Obj, schema: Obj, data: unknown): Obj {
+  const discriminator: unknown = root.cmsDiscriminator;
+  if (typeof discriminator !== 'string' || !Array.isArray(root.oneOf))
+    return isObject(root.properties) ? root.properties : {};
+  const named = root.oneOf
+    .map((branch) =>
+      isObject(branch) ? resolve(branch, schema)?.properties : undefined,
+    )
+    .filter(isObject)
+    .find(
+      (properties) =>
+        isObject(data) &&
+        Object.hasOwn(data, discriminator) &&
+        constOf(properties, discriminator) === data[discriminator],
+    );
+  // With no branch named, the key that picks one is still not a name.
+  return named ?? { [discriminator]: { enum: [] } };
+}
+
+/** Whether a schema takes only what a person picks: fixed values, a reference, an image or a date. */
+function isPicked(
+  node: unknown,
+  root: Obj,
+  followed: ReadonlySet<string>,
+): boolean {
+  if (!isObject(node)) return false;
+  const ref = refOf(node);
+  if (ref !== undefined && followed.has(ref)) return false;
+  const resolved = resolve(node, root);
+  if (resolved === undefined) return false;
+  const target = nullableInner(resolved, root) ?? resolved;
+  if (
+    Object.hasOwn(target, 'const') ||
+    target.enum !== undefined ||
+    PICKED_MARKERS.includes(target.cms) ||
+    target.format === 'date' ||
+    target.format === 'date-time' ||
+    uiOf(resolved, root).widget === 'public-image'
+  )
+    return true;
+  const branches: unknown = target.anyOf ?? target.oneOf;
+  const next = ref === undefined ? followed : new Set(followed).add(ref);
+  return (
+    Array.isArray(branches) &&
+    branches.length > 0 &&
+    branches.every((branch) => isPicked(branch, root, next))
+  );
+}
+
+/** The `cms` markers of a value a person picks. */
+const PICKED_MARKERS: readonly unknown[] = ['date', 'image', 'reference'];
+
 /** The slot of a document's root: the whole file, with no key and no `required`. */
 function rootSlot(at: unknown): Slot {
   return { path: '', label: 'Document', at, required: false };

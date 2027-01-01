@@ -718,6 +718,7 @@ preview-render-server/
 │  ├─ cli-options.ts       the flags of build.ts and start.ts (--root, --out, --port, --bundle-id)
 │  ├─ bundle.ts, bundle-folder.ts   bundle identity (id, commit); finds the manifest folder
 │  ├─ site-astro.ts        the site's Astro: resolved from the site folder, checked against the range, linked into the bundle
+│  ├─ build-packages.ts    which copy of a package a build takes for the CMS's own code
 │  ├─ stdin-exit.ts        exits the node when its stdin closes (it leaves with cms-server)
 │  ├─ preview-config.ts, preview-config-route.ts   GET /__preview/config
 │  ├─ serve/               the front server: front-server.ts, gate.ts (token, cookie, bearer),
@@ -917,15 +918,15 @@ limit.
 
 ## The site's Astro
 
-The preview builds and renders a site with the Astro its folder resolves: the
-site's own install when it has one, else the workspace's (Node walks up from the
-site folder, as the start-up check of `cms-server` does). Nothing falls back
+The preview builds and renders a site with the Astro its folder resolves (Node walks up from the
+site folder, as the start-up check of `cms-server` does): the one of the site's own packages when
+[`site:install`](own-site.md#install-your-sites-own-packages) put them above the clone, else the workspace's. Nothing falls back
 silently to another copy. `src/site-astro.ts` is the one resolver.
 
 - **Supported range:** `>=7.3.1 <8.0.0`, declared as the `peerDependencies` of
   `preview-render-server`. 7.3.1 is the oldest version a real site uses. The e2e
-  fixture `test/fixtures/own-astro-site` pins it in its own `node_modules` and
-  runs the build, the render and the overlay on it.
+  fixture `test/fixtures/own-astro-site` pins it and runs the build, the render
+  and the overlay on it, outside the workspace.
 - **Refused at build start:** a site with no Astro in reach, or one outside the
   range. The message names the site's folder, or the site's version and the
   range (`SiteAstroError`).
@@ -942,7 +943,10 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
   removes only the link. The front process loads no Astro package: its request
   check uses the `zod` package that the front process declares itself (the same range as `preview-contract`, so one copy is installed).
 - **Record:** `bundle.json`'s `astroVersion` is the site's Astro.
-- **Shared packages:** `package-versions.ts` compares `vite`, `shiki`, `zod` and `unstorage` as the site's Astro and this workspace resolve them. The build log prints a `Warning:` line for each difference, and `npm run doctor` a `WARN package versions` line. It only warns; the build runs either way.
+- **The CMS's own packages come from the CMS** (`build-packages.ts`). In a build, a plain import stays outside the bundle when it resolves from the site's folder, whichever module has it, so a site with Zod 3 would give it to the CMS's code. An import by the CMS's source, or by a package that was answered with the CMS's copy, gets the CMS's copy, by its file address. An import that the site resolves to the same file is left alone. Two exceptions:
+  - `astro` and `astro/...` are always the site's, and so is `astro/zod`. `@astrojs/node` is always the CMS's, also when the site has an adapter.
+  - `@astrojs/markdown-remark`, which renders Markdown drafts, is the one the site resolves, then the one the site's Astro resolves, else the CMS's. Only the renderer's own import gets the CMS's copy. An import by Astro or by the site finds what the site's real build finds, so the preview does not draw what the live site cannot.
+- **Shared packages:** the site's code and its Astro load `vite`, `shiki`, `zod` and `unstorage` from the site's own packages, as the site's build does, when the bundle is below them. When a bundle does not reach the site's Astro, `package-versions.ts` compares the versions with the workspace's, and the build log prints one `Warning:` line that names the differences (`npm run doctor`: a `WARN package versions` line). It only warns; the build runs either way.
 - **One check differs between 7.3 and 7.4:** Astro 7.3 refuses a POST that has
   no content type and no `Origin` as a cross-site form submission, and 7.4 does
   not. The render workers' warm-up call is a JSON POST, which both accept.
@@ -1057,7 +1061,7 @@ Measured on Windows in October 2026, on the preview node as a single process, be
 | Browser | `npm run test:browser` | 25 tests in Vitest browser mode (Chromium): the test pages play the editor and drive the real bridge in an iframe |
 | Everything | `npm run check` from the repo root | every gate, with `-- --e2e` and `-- --all` for the longer ones |
 
-The own-Astro fixture (`test/fixtures/own-astro-site`, Astro 7.3.1 in its own `node_modules`) is built and served by its own e2e file (`test/e2e/own-astro.e2e.test.ts`, in its `beforeAll`). Its packages come from the fixture's committed `package-lock.json`: `npm run fixture:deps` installs them (`npm ci` in the fixture folder; CI runs it before the e2e suite). Without them that file fails with that command in its message. The module-state fixture (`test/fixtures/module-state-site`, tested by `test/e2e/module-state.e2e.test.ts`) also has its own Astro and is installed by the same command. Its helper reads the posts once and keeps the list in module state, so the test shows that under `fresh` a render cannot leave its posts, edited or saved, to the next one. The other e2e files need no install.
+Two fixtures bring their own packages: `test/fixtures/own-astro-site` (Astro 7.3.1, older than the workspace's) and `test/fixtures/field-notes-site` (Astro 7.5.2, newer, with Markdown documents and a CommonJS `package.json`). Each is built and served by its own e2e file (`own-astro.e2e.test.ts`, `field-notes.e2e.test.ts`), in its `beforeAll`: the site and its packages are copied to a temporary folder outside the workspace, laid out as the CMS has them. The packages come from the fixture's committed `package-lock.json`: `npm run fixture:deps` installs them (`npm ci` in the fixture folder; CI runs it before the e2e suite). Without them those files fail with that command in their message. The module-state fixture (`test/fixtures/module-state-site`, tested by `test/e2e/module-state.e2e.test.ts`) also has its own Astro and is installed by the same command. Its helper reads the posts once and keeps the list in module state, so the test shows that under `fresh` a render cannot leave its posts, edited or saved, to the next one. The other e2e files need no install.
 
 The gates, thresholds and how to read them are in
 [quality tooling](development/quality-tooling.md). How the unit tests are set up:
