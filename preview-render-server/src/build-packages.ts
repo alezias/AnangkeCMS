@@ -4,6 +4,8 @@
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// As an import resolves, from any folder: `require.resolve` answers with a package's CommonJS file, and
+// `import.meta.resolve` takes another importer only with a Node flag.
 import { ResolverFactory } from 'rolldown/experimental';
 import type { Plugin } from 'vite';
 

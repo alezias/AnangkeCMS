@@ -9,6 +9,7 @@ import {
   installedHash,
   packageChangeText,
   packagesChanged,
+  packagesHashOf,
   sourceHash,
 } from './installed-packages.ts';
 
@@ -67,6 +68,27 @@ describe('installedHash', () => {
     expect(await installedHash(bundles)).toBeUndefined();
     await installed({ source: 'package-lock.json', hash: 'abc' });
     expect(await installedHash(bundles)).toBe('abc');
+  });
+
+  it('is the hash of the packages when one is recorded', async () => {
+    await installed({ source: 'package.json', hash: 'abc', packages: 'def' });
+    expect(await installedHash(root)).toBe('def');
+  });
+});
+
+describe('packagesHashOf', () => {
+  const lock = (version: string, name = 'site') =>
+    JSON.stringify({ name, packages: { 'node_modules/a': { version } } });
+
+  it('changes with an installed version, and with nothing outside the packages', () => {
+    const hash = packagesHashOf(lock('1.0.0'));
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(packagesHashOf(lock('1.0.0', 'renamed'))).toBe(hash);
+    expect(packagesHashOf(lock('1.0.1'))).not.toBe(hash);
+  });
+
+  it.each(['nope', '{}', '{"packages":[]}'])('has none for %s', (text) => {
+    expect(packagesHashOf(text)).toBeUndefined();
   });
 });
 

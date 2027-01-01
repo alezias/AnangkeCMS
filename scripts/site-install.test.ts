@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installedHash } from '../cms-server/src/preview/installed-packages.ts';
 import {
   type InstallDeps,
   installOptions,
@@ -431,6 +432,28 @@ describe('site:install', () => {
     printed = [];
     expect(await installTo(depsWith())).toBe(0);
     expect(printed.join('\n')).not.toContain('scripts');
+  });
+
+  it('records what npm installed: another version is another install, and the same versions are not', async () => {
+    const hashOf = async (version: string) => {
+      const npm: InstallDeps['npm'] = async (_args, folder) => {
+        const astro = join(folder, 'node_modules', 'astro');
+        mkdirSync(astro, { recursive: true });
+        writeFileSync(join(astro, 'package.json'), '{}');
+        writeFileSync(
+          join(folder, 'node_modules', '.package-lock.json'),
+          JSON.stringify({ packages: { 'node_modules/astro': { version } } }),
+        );
+        return 0;
+      };
+      expect(await installTo(depsWith({ npm }))).toBe(0);
+      return installedHash(target);
+    };
+    // The site's package.json is the same each time.
+    const first = await hashOf('7.3.1');
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(await hashOf('7.3.1')).toBe(first);
+    expect(await hashOf('7.3.2')).not.toBe(first);
   });
 
   it('fails when npm ends well and installed nothing, unless the site names no package', async () => {

@@ -29,6 +29,7 @@ import {
   type Installed,
   LOCKFILE,
   MANIFEST,
+  packagesHashOf,
   sourceHash,
 } from '../cms-server/src/preview/installed-packages.ts';
 import { isLocalSpec } from './site-deps.ts';
@@ -36,6 +37,8 @@ import { isLocalSpec } from './site-deps.ts';
 const USAGE =
   'Usage: npm run site:install -- <config file> <site folder> [--allow-scripts], or npm run site:install -- <site folder> --to <folder> [--allow-scripts]';
 const NPMRC = '.npmrc';
+/** The list of the installed packages, which npm leaves in node_modules. */
+const NPM_LIST = '.package-lock.json';
 /** Where the packages that are replaced wait until the new ones are in place. */
 const OLD = 'old';
 const IN_MODULES = 'node_modules/';
@@ -404,9 +407,14 @@ async function install(
       );
     // npm makes no folder for a site that names no package.
     mkdirSync(fresh, { recursive: true });
+    const list = join(fresh, NPM_LIST);
+    const packages = existsSync(list)
+      ? packagesHashOf(readFileSync(list, 'utf8'))
+      : undefined;
     const installed: Installed = {
       source: site.lockfile ? LOCKFILE : MANIFEST,
       hash: sourceHash(site.source),
+      ...(packages === undefined ? {} : { packages }),
     };
     writeFileSync(
       join(fresh, INSTALLED_FILE),

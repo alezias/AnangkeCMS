@@ -112,12 +112,14 @@ The command installs the packages of your site from its own `package-lock.json`,
 - **Run it again when your site's packages change.** Stop the CMS first: it can hold the old packages open. When a build fails and the lockfile of the commit is not the one that was installed, the status bar says `Build failed: The site's packages have changed since they were installed.` and names the command. The old preview keeps serving. At its next start, the CMS builds the preview again on the packages you installed.
 - **A failed install changes nothing.** The new packages are installed beside the old ones and take their place only when the install worked.
 - **Install scripts are off.** Add `--allow-scripts` for a site with a package that needs its own. The site's own install scripts (`preinstall`, `install` and `postinstall` in its `package.json`) are never run, and the command names them.
-- **No `package-lock.json`** (pnpm, yarn or no lockfile): the packages are installed from the ranges in `package.json`, with a warning that their versions can differ from those of your site's own build. When you run the command again and `package.json` has not changed, newer versions can be installed but the CMS does not see a change: stop it and delete `.cms/<site>/bundles/` and `.cms/<site>/state.json`, then start it again.
+- **No `package-lock.json`** (pnpm, yarn or no lockfile): the packages are installed from the ranges in `package.json`, with a warning that their versions can differ from those of your site's own build.
 - **It reads your site's `.npmrc`,** and hides its tokens and passwords in what it prints.
 - **It refuses packages from another folder:** a package named as `file:`, `link:` or `workspace:`, and `workspaces` in a `package.json` without an npm lockfile. It also refuses a site whose only lockfile, of any kind, is in a folder above it. The message says which.
 - **`npm run site:install -- <site folder> --to <folder>`** installs into `<folder>/node_modules` and reads no config. The folder must be above the site's clone and its bundles.
 
 Without this command, a site takes its packages from this repository, as before. `npm run site:deps -- <site folder>` still adds the ones this repository lacks, and goes away in the next version. To move such a site to its own packages, stop the CMS, run `site:install`, and start it again. It builds the preview on them once, and the old preview serves until then.
+
+**Do not move this repository's folder with a built preview in it:** the preview holds the full path of the CMS's packages. After a move, remove `.cms/<site>/bundles/` and `.cms/<site>/state.json`, and the next start builds it again.
 
 Check: the last line says `Installed the site's packages in`, and the command exits with 0.
 
