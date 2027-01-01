@@ -1,5 +1,5 @@
 // The accounts of one site and who is signed in: `.cms/<site>/auth.db`, a SQLite file on the server. It holds no
-// session id and no setup token, only their SHA-256, so a copy of the file opens no session.
+// session id and no link token, only their SHA-256, so a copy of the file opens no session.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,7 +19,11 @@ const IDLE_MS = 8 * HOUR_MS;
 const ABSOLUTE_MS = 14 * 24 * HOUR_MS;
 // The time of last use is written at most this often, so that not every request writes the file.
 const USE_WRITE_MS = 5 * MINUTE_MS;
-const SETUP_LINK_MS = 24 * HOUR_MS;
+// How long a link works, by what it is for.
+const LINK_MS: Readonly<Record<LinkPurpose, number>> = {
+  setup: 24 * HOUR_MS,
+  emergency: 15 * MINUTE_MS,
+};
 
 /**
  * One SQL script per schema version, in order. A released one never changes: a new version is a new entry.
@@ -42,11 +46,13 @@ const MIGRATIONS: readonly string[] = [
   CREATE TABLE sessions (
     token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     used_at INTEGER NOT NULL
   ) STRICT;
-  CREATE TABLE setup_links (
+  CREATE TABLE sign_in_links (
     token_hash TEXT PRIMARY KEY,
+    purpose TEXT NOT NULL UNIQUE CHECK (purpose IN ('setup', 'emergency')),
     expires_at INTEGER NOT NULL
   ) STRICT;
   `,
@@ -69,6 +75,12 @@ interface NewUser {
   readonly role: User['role'];
 }
 
+/** How someone signed in. It is kept for the log: nothing is decided by it. */
+type SignInMethod = 'link' | 'oidc';
+
+/** `setup` makes the owner account. `emergency` signs the owner in when the usual way does not work. */
+type LinkPurpose = 'setup' | 'emergency';
+
 export interface AuthStore {
   /** The email is kept in lower case. Throws when another user has it. */
   createUser(user: NewUser): User;
@@ -79,7 +91,7 @@ export interface AuthStore {
   linkIdentity(issuer: string, subject: string, userId: string): void;
   userByIdentity(issuer: string, subject: string): User | undefined;
   /** A new session of the user, as the id that the cookie carries. It is not kept. */
-  createSession(userId: string): string;
+  createSession(userId: string, method: SignInMethod): string;
   /**
    * The user of a session, or undefined when it has ended, by 8 hours without use or 14 days after it began. The
    * call counts as use unless `use` is false, as for a request that a page repeats by itself.
@@ -90,10 +102,13 @@ export interface AuthStore {
   ): User | undefined;
   endSession(sessionId: string): void;
   endSessionsOf(userId: string): void;
-  /** A new token for a setup link, good once and for 24 hours. Every earlier one stops working. */
-  createSetupLink(): string;
-  /** Uses up the link of the token. False when the token opens no setup. */
-  useSetupLink(token: string): boolean;
+  /**
+   * A new token for a link, good once: for 24 hours to set up, for 15 minutes in an emergency. The earlier link of
+   * the same purpose stops working.
+   */
+  createSignInLink(purpose: LinkPurpose): string;
+  /** Uses up the link of the token. False, and nothing is used up, when the token opens no link of this purpose. */
+  useSignInLink(token: string, purpose: LinkPurpose): boolean;
   close(): void;
 }
 
@@ -208,7 +223,7 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
           )
           .get(issuer, subject),
       ),
-    createSession(userId) {
+    createSession(userId, method) {
       const time = now();
       // Ended sessions are cleared here, so the table does not grow without end.
       database
@@ -217,9 +232,9 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
       const sessionId = newToken();
       database
         .prepare(
-          'INSERT INTO sessions (token_hash, user_id, created_at, used_at) VALUES (?, ?, ?, ?)',
+          'INSERT INTO sessions (token_hash, user_id, method, created_at, used_at) VALUES (?, ?, ?, ?, ?)',
         )
-        .run(hashOf(sessionId), userId, time, time);
+        .run(hashOf(sessionId), userId, method, time, time);
       return sessionId;
     },
     sessionUser(sessionId, { use = true } = {}) {
@@ -246,25 +261,23 @@ function createStore(database: DatabaseSync, now: () => number): AuthStore {
     endSessionsOf(userId) {
       database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     },
-    createSetupLink() {
+    createSignInLink(purpose) {
       const token = newToken();
-      inTransaction(database, () => {
-        database.exec('DELETE FROM setup_links');
-        database
-          .prepare(
-            'INSERT INTO setup_links (token_hash, expires_at) VALUES (?, ?)',
-          )
-          .run(hashOf(token), now() + SETUP_LINK_MS);
-      });
+      // One link for each purpose: the new row takes the place of the old one.
+      database
+        .prepare(
+          'INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, expires_at) VALUES (?, ?, ?)',
+        )
+        .run(hashOf(token), purpose, now() + LINK_MS[purpose]);
       return token;
     },
-    useSetupLink(token) {
+    useSignInLink(token, purpose) {
       // One statement, so of two uses at once only one is told yes.
       const { changes } = database
         .prepare(
-          'DELETE FROM setup_links WHERE token_hash = ? AND expires_at > ?',
+          'DELETE FROM sign_in_links WHERE token_hash = ? AND purpose = ? AND expires_at > ?',
         )
-        .run(hashOf(token), now());
+        .run(hashOf(token), purpose, now());
       return changes > 0;
     },
     close() {

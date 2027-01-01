@@ -89,7 +89,7 @@ describe('openAuthStore', () => {
     ).toEqual([
       { name: 'identities' },
       { name: 'sessions' },
-      { name: 'setup_links' },
+      { name: 'sign_in_links' },
       { name: 'users' },
     ]);
   });
@@ -111,7 +111,7 @@ describe('openAuthStore', () => {
   it('keeps what it holds from one start to the next, and a second close does nothing', async () => {
     const { store, folder, clock } = await newStore();
     const user = editor(store);
-    const sessionId = store.createSession(user.id);
+    const sessionId = store.createSession(user.id, 'link');
     store.close();
     store.close();
     const again = await openIn(folder, { now: () => clock.time });
@@ -202,8 +202,8 @@ describe('users', () => {
     const { store } = await newStore();
     const gone = editor(store);
     const kept = editor(store, 'kept@example.org');
-    const goneSession = store.createSession(gone.id);
-    const keptSession = store.createSession(kept.id);
+    const goneSession = store.createSession(gone.id, 'link');
+    const keptSession = store.createSession(kept.id, 'link');
     store.linkIdentity('https://issuer.example', 'g-1', gone.id);
     expect(store.removeUser(gone.id)).toBe(true);
     expect(store.sessionUser(goneSession)).toBeUndefined();
@@ -240,8 +240,8 @@ describe('sessions', () => {
   it('keeps only the SHA-256 of a session id of 256 random bits', async () => {
     const { store, folder } = await newStore();
     const user = editor(store);
-    const first = store.createSession(user.id);
-    const second = store.createSession(user.id);
+    const first = store.createSession(user.id, 'link');
+    const second = store.createSession(user.id, 'link');
     expect(first).toMatch(/^[\w-]{43}$/);
     expect(second).not.toBe(first);
     expect(
@@ -252,9 +252,19 @@ describe('sessions', () => {
     expect(file.includes(first)).toBe(false);
   });
 
+  it('keeps how the user signed in', async () => {
+    const { store, folder } = await newStore();
+    const user = editor(store);
+    store.createSession(user.id, 'link');
+    store.createSession(user.id, 'oidc');
+    expect(
+      rowsOf(folder, 'SELECT method FROM sessions ORDER BY rowid'),
+    ).toEqual([{ method: 'link' }, { method: 'oidc' }]);
+  });
+
   it('opens nothing for a made-up id or the hash of a real one', async () => {
     const { store } = await newStore();
-    const sessionId = store.createSession(editor(store).id);
+    const sessionId = store.createSession(editor(store).id, 'link');
     expect(store.sessionUser('made-up')).toBeUndefined();
     expect(store.sessionUser('')).toBeUndefined();
     expect(store.sessionUser(sha256(sessionId))).toBeUndefined();
@@ -262,7 +272,7 @@ describe('sessions', () => {
 
   it('refuses a session for a user that is not there', async () => {
     const { store } = await newStore();
-    expect(() => store.createSession('no-one')).toThrow(
+    expect(() => store.createSession('no-one', 'link')).toThrow(
       'FOREIGN KEY constraint failed',
     );
   });
@@ -273,7 +283,7 @@ describe('sessions', () => {
   ])('ends after 8 hours without use: %s', async (_name, later, open) => {
     const { store, clock } = await newStore();
     const user = editor(store);
-    const sessionId = store.createSession(user.id);
+    const sessionId = store.createSession(user.id, 'link');
     clock.time += later;
     expect(store.sessionUser(sessionId)).toEqual(open ? user : undefined);
   });
@@ -281,7 +291,7 @@ describe('sessions', () => {
   it('starts the 8 hours again at each use', async () => {
     const { store, clock } = await newStore();
     const user = editor(store);
-    const sessionId = store.createSession(user.id);
+    const sessionId = store.createSession(user.id, 'link');
     for (let use = 0; use < 3; use++) {
       clock.time += 7 * HOUR;
       expect(store.sessionUser(sessionId)).toEqual(user);
@@ -291,7 +301,7 @@ describe('sessions', () => {
   it('does not count a call with use false', async () => {
     const { store, clock } = await newStore();
     const user = editor(store);
-    const sessionId = store.createSession(user.id);
+    const sessionId = store.createSession(user.id, 'link');
     clock.time += 7 * HOUR;
     expect(store.sessionUser(sessionId, { use: false })).toEqual(user);
     clock.time += HOUR;
@@ -305,7 +315,7 @@ describe('sessions', () => {
     'writes the time of use only 5 minutes after the last one: %s',
     async (_name, later, written) => {
       const { store, folder, clock } = await newStore();
-      const sessionId = store.createSession(editor(store).id);
+      const sessionId = store.createSession(editor(store).id, 'link');
       clock.time += later;
       store.sessionUser(sessionId);
       expect(rowsOf(folder, 'SELECT used_at FROM sessions')).toEqual([
@@ -320,7 +330,7 @@ describe('sessions', () => {
   ])('ends 14 days after it began, used or not: %s', async (_n, age, open) => {
     const { store, clock } = await newStore();
     const user = editor(store);
-    const sessionId = store.createSession(user.id);
+    const sessionId = store.createSession(user.id, 'link');
     while (clock.time + 7 * HOUR < START + age) {
       clock.time += 7 * HOUR;
       store.sessionUser(sessionId);
@@ -332,11 +342,11 @@ describe('sessions', () => {
   it('clears ended sessions when a new one begins', async () => {
     const { store, folder, clock } = await newStore();
     const user = editor(store);
-    store.createSession(user.id);
+    store.createSession(user.id, 'link');
     clock.time += HOUR;
-    const live = store.createSession(user.id);
+    const live = store.createSession(user.id, 'link');
     clock.time = START + 8 * HOUR;
-    const newest = store.createSession(user.id);
+    const newest = store.createSession(user.id, 'link');
     expect(
       rowsOf(folder, 'SELECT token_hash FROM sessions ORDER BY rowid'),
     ).toEqual([{ token_hash: sha256(live) }, { token_hash: sha256(newest) }]);
@@ -346,10 +356,10 @@ describe('sessions', () => {
     const { store } = await newStore();
     const user = editor(store);
     const other = editor(store, 'other@example.org');
-    const first = store.createSession(user.id);
-    const second = store.createSession(user.id);
-    const third = store.createSession(user.id);
-    const others = store.createSession(other.id);
+    const first = store.createSession(user.id, 'link');
+    const second = store.createSession(user.id, 'link');
+    const third = store.createSession(user.id, 'link');
+    const others = store.createSession(other.id, 'link');
     store.endSession(first);
     expect(store.sessionUser(first)).toBeUndefined();
     expect(store.sessionUser(second)).toEqual(user);
@@ -363,7 +373,7 @@ describe('sessions', () => {
     const folder = await newFolder();
     const store = await openIn(folder);
     const before = Date.now();
-    store.createSession(editor(store).id);
+    store.createSession(editor(store).id, 'link');
     const [row] = rowsOf(folder, 'SELECT created_at FROM sessions') as {
       created_at: number;
     }[];
@@ -372,47 +382,67 @@ describe('sessions', () => {
   });
 });
 
-describe('setup links', () => {
-  it('uses a link once', async () => {
-    const { store } = await newStore();
-    const token = store.createSetupLink();
-    expect(store.useSetupLink(token)).toBe(true);
-    expect(store.useSetupLink(token)).toBe(false);
-  });
+describe('sign-in links', () => {
+  it.each(['setup', 'emergency'] as const)(
+    'uses a %s link once',
+    async (purpose) => {
+      const { store } = await newStore();
+      const token = store.createSignInLink(purpose);
+      expect(store.useSignInLink(token, purpose)).toBe(true);
+      expect(store.useSignInLink(token, purpose)).toBe(false);
+    },
+  );
 
   it('keeps only the SHA-256 of the token', async () => {
     const { store, folder } = await newStore();
-    const token = store.createSetupLink();
+    const token = store.createSignInLink('setup');
     expect(token).toMatch(/^[\w-]{43}$/);
-    expect(rowsOf(folder, 'SELECT token_hash FROM setup_links')).toEqual([
-      { token_hash: sha256(token) },
-    ]);
+    expect(
+      rowsOf(folder, 'SELECT token_hash, purpose FROM sign_in_links'),
+    ).toEqual([{ token_hash: sha256(token), purpose: 'setup' }]);
   });
 
   it('opens nothing for a made-up token or the hash of a real one, and keeps the link', async () => {
     const { store } = await newStore();
-    const token = store.createSetupLink();
-    expect(store.useSetupLink('made-up')).toBe(false);
-    expect(store.useSetupLink('')).toBe(false);
-    expect(store.useSetupLink(sha256(token))).toBe(false);
-    expect(store.useSetupLink(token)).toBe(true);
+    const token = store.createSignInLink('setup');
+    expect(store.useSignInLink('made-up', 'setup')).toBe(false);
+    expect(store.useSignInLink('', 'setup')).toBe(false);
+    expect(store.useSignInLink(sha256(token), 'setup')).toBe(false);
+    expect(store.useSignInLink(token, 'setup')).toBe(true);
   });
 
-  it('ends the earlier link with a new one', async () => {
+  it('does not take a link for the other purpose, and keeps it', async () => {
     const { store } = await newStore();
-    const first = store.createSetupLink();
-    const second = store.createSetupLink();
-    expect(store.useSetupLink(first)).toBe(false);
-    expect(store.useSetupLink(second)).toBe(true);
+    const setup = store.createSignInLink('setup');
+    const emergency = store.createSignInLink('emergency');
+    expect(store.useSignInLink(setup, 'emergency')).toBe(false);
+    expect(store.useSignInLink(emergency, 'setup')).toBe(false);
+    expect(store.useSignInLink(setup, 'setup')).toBe(true);
+    expect(store.useSignInLink(emergency, 'emergency')).toBe(true);
+  });
+
+  it('ends the earlier link of the same purpose with a new one', async () => {
+    const { store } = await newStore();
+    const other = store.createSignInLink('emergency');
+    const first = store.createSignInLink('setup');
+    const second = store.createSignInLink('setup');
+    expect(store.useSignInLink(first, 'setup')).toBe(false);
+    expect(store.useSignInLink(second, 'setup')).toBe(true);
+    expect(store.useSignInLink(other, 'emergency')).toBe(true);
   });
 
   it.each([
-    ['just before 24 hours', DAY - 1, true],
-    ['at 24 hours', DAY, false],
-  ])('works for 24 hours: %s', async (_name, later, good) => {
-    const { store, clock } = await newStore();
-    const token = store.createSetupLink();
-    clock.time += later;
-    expect(store.useSetupLink(token)).toBe(good);
-  });
+    ['setup', 'just before 24 hours', DAY - 1, true],
+    ['setup', 'at 24 hours', DAY, false],
+    ['emergency', 'just before 15 minutes', 15 * MINUTE - 1, true],
+    ['emergency', 'at 15 minutes', 15 * MINUTE, false],
+  ] as const)(
+    'ends a %s link in time: %s',
+    async (purpose, _n, later, good) => {
+      const { store, clock } = await newStore();
+      const token = store.createSignInLink(purpose);
+      clock.time += later;
+      expect(store.useSignInLink(token, purpose)).toBe(good);
+    },
+  );
 });
