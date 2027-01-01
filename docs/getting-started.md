@@ -89,11 +89,11 @@ If you hit something not on this list, report it (next section).
 
 ## 7. Report a problem
 
-Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `anangkecms-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
+Press **?** at the right end of the status bar, then **Report a problem**. The browser downloads `anangkecms-diagnostics.json`. It holds the setup of this CMS (versions, operating system, the remote without its sign-in, the state of the build and the sync) and the first line of each error. When Astro's log names the page that broke, the file also holds its address beside the first line of that failed build, such as `/blog/page/2`, and nothing else. A remote of an unclear form is hidden. It is meant to hold no content and no secret, but an error's first line can still show some text, so read it before you share it.
 
-Then [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file. The file is optional: if the editor does not start, the form says what to write instead.
+Send the file to your site's developer first. When the CMS is at fault, [open an issue](https://github.com/alezias/AnangkeCMS/issues/new/choose) and choose **Problem report**. The form asks for what happened, the operating system and the browser, and the diagnostics file. The file is optional: if the editor does not start, the form says what to write instead.
 
-**Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share.
+**Issues in this repository are public.** Read the downloaded file before you attach it, and remove anything you do not want to share. The file can hold the address of a page, so check that too.
 
 ## 8. License
 

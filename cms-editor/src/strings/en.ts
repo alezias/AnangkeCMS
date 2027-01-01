@@ -436,7 +436,7 @@ export const en: Strings = {
   darkMode: 'Dark mode',
   lightMode: 'Light mode',
   reportProblemHint:
-    'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
+    "Downloads a file with the setup of this CMS and its last errors. Send it to your site's developer. Read it before you post it in public.",
   languageLabel: 'Language',
   languageLoadFailed: 'Could not load that language.',
   showOnSite: 'Show on the site',
@@ -451,6 +451,8 @@ export const en: Strings = {
     'Discard your changes to bring this page back. If you save and publish them, this page will be removed from the site.',
   pageMissingUndo:
     'To bring this page back, open the document that removed it and undo that change.',
+  pageMissingQuiet:
+    'This page is not in the preview. It may have been deleted, or it will appear once the site finishes updating.',
   goHomePage: 'Go to the home page',
   choosePage: 'Choose a page',
   typeAddress: 'Or type an address',

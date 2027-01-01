@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 export interface BuildError {
   readonly file: string | null;
   readonly message: string;
+  /** The address of the page that broke, when the build's log names it (a URL path, see build-commit.ts). */
+  readonly page?: string;
 }
 
 /**

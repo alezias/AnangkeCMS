@@ -55,6 +55,8 @@ export interface FrameProps {
   readonly firstBuild?: boolean | undefined;
   /** The line that takes the preview's place while a new page cannot be shown. */
   readonly newPageLine?: string | undefined;
+  /** True with nothing unsaved and nothing waiting to be published: the cover of a removed page then names no change. */
+  readonly quietMissing?: boolean | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -213,6 +215,7 @@ export function Frame({
   note,
   question,
   newPageLine,
+  quietMissing = false,
 }: FrameProps) {
   const { change } = preview;
   const settings = preview.settings.value;
@@ -512,11 +515,13 @@ export function Frame({
           {view.pageMissing && newPageLine === undefined && (
             <PreviewCover>
               <p role="status">
-                {openDocument.showAgain === undefined
-                  ? strings.pageMissing
-                  : strings.pageHidden}
+                {openDocument.showAgain !== undefined
+                  ? strings.pageHidden
+                  : quietMissing
+                    ? strings.pageMissingQuiet
+                    : strings.pageMissing}
               </p>
-              {openDocument.showAgain === undefined && (
+              {openDocument.showAgain === undefined && !quietMissing && (
                 <p>
                   {openDocument.offersDiscard
                     ? strings.pageMissingDiscard

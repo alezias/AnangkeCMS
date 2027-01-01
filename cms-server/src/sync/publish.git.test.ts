@@ -1472,6 +1472,7 @@ describe('publish with a candidate build against a bare remote', () => {
       build: () => ({
         kind: 'failed',
         error: 'src/pages/a.astro: boom',
+        page: null,
       }),
     });
     await saveAna(rig, 'Ana T.');

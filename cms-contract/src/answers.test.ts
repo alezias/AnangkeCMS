@@ -48,6 +48,7 @@ const DIAGNOSTICS = {
   renderSpares: null,
   errors: {
     build: null,
+    buildPage: null,
     sync: null,
     publish: null,
     swap: null,

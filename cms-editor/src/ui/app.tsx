@@ -1101,6 +1101,12 @@ export function App({
     (pageKey === undefined ||
       openKey === pageKey ||
       openKey.startsWith('data:'));
+  // Nothing unsaved and nothing saved waiting to be published: the cover of a removed page then names no change. Saved
+  // changes count only once the server has answered the list.
+  const quietMissing =
+    changedKeys.length === 0 &&
+    workflow?.changesState.value === 'known' &&
+    savedCount === 0;
   // The open document's own page is missing because the document is switched off: the cover offers to show it again.
   const showAgain =
     openKey !== undefined && openKey === pageKey && session.hidden.value
@@ -1712,6 +1718,7 @@ export function App({
               }
         }
         firstBuild={view.firstBuild}
+        quietMissing={quietMissing}
         newPageLine={
           newPage.cover === undefined
             ? undefined

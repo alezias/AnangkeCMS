@@ -36,8 +36,11 @@ export interface StatusSource {
 export interface Status extends StatusSource {
   /** Sets the builder's state: building, idle, or failed. */
   setBuildState(state: BuildState): void;
-  /** Sets the error of the last failed build, or clears it with null. */
-  setBuildError(error: string | null): void;
+  /**
+   * Sets the error of the last failed build, or clears it with null. `page` is the address of the page that broke, when
+   * the build's log named it; it is cleared with the error.
+   */
+  setBuildError(error: string | null, page?: string | null): void;
   /** Sets the commit of the last failed build, or clears it with null. */
   setFailedCommit(commit: string | null): void;
   /** Sets the error of the last failed swap, or clears it with null. */
@@ -115,6 +118,7 @@ function keptCount(count: () => Promise<number>): KeptCount {
 interface Values {
   buildState: BuildState;
   buildError: string | null;
+  buildPage: string | null;
   buildFailedCommit: string | null;
   swapError: string | null;
   protocolMismatch: string | null;
@@ -139,6 +143,7 @@ export function createStatus(options: StatusOptions): Status {
   const values: Values = {
     buildState: builder === 'off' ? 'off' : 'idle',
     buildError: null,
+    buildPage: null,
     buildFailedCommit: null,
     swapError: null,
     protocolMismatch: null,
@@ -157,8 +162,9 @@ export function createStatus(options: StatusOptions): Status {
     setBuildState(state) {
       values.buildState = state;
     },
-    setBuildError(error) {
+    setBuildError(error, page = null) {
       values.buildError = error;
+      values.buildPage = page;
     },
     setFailedCommit(commit) {
       values.buildFailedCommit = commit;
@@ -201,6 +207,7 @@ export function createStatus(options: StatusOptions): Status {
         build: {
           state: values.buildState,
           error: values.buildError,
+          page: values.buildPage,
           failedCommit: values.buildFailedCommit,
         },
         node: {

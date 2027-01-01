@@ -121,6 +121,8 @@ export const statusBodySchema = z.object({
   build: z.object({
     state: z.enum(['off', 'idle', 'building', 'failed']),
     error: z.string().nullable(),
+    // The address of the page that broke in the last failed build, when its log names it (a URL path), or null. Additive.
+    page: z.string().nullable().optional(),
     failedCommit: z.string().nullable(),
   }),
   node: z.object({
@@ -154,9 +156,14 @@ export const statusBodySchema = z.object({
   renderSpares: z.number().int().min(0).max(2).nullable(),
   errors: z.object({
     protocolMismatch: z.string().nullable(),
-    // The origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
+    // The origin tip that does not build, its first error (the shape of PublishFailure's firstError) and the address of
+    // its page when its log names it (a URL path, or null), or null.
     upstreamBuildFailed: z
-      .object({ sha: z.string(), firstError: z.string() })
+      .object({
+        sha: z.string(),
+        firstError: z.string(),
+        page: z.string().nullable().optional(),
+      })
       .nullable(),
     swap: z.string().nullable(),
   }),
@@ -209,7 +216,8 @@ export type SiteBody = z.infer<typeof siteAnswerSchema>;
 
 // GET /api/diagnostics: what a problem report needs, and no content and no secrets. Every path in it is relative to the
 // site, and the remote has no credentials or query. `errors.build` is the first line of the build's
-// error; the other errors are the status fields as they are.
+// error, and `errors.buildPage` the address of the page that broke beside it, when its log names one; the other errors
+// are the status fields as they are.
 export const diagnosticsAnswerSchema = z.object({
   site: z.string(),
   versions: versionsSchema,
@@ -242,6 +250,7 @@ export const diagnosticsAnswerSchema = z.object({
   renderSpares: statusBodySchema.shape.renderSpares,
   errors: z.object({
     build: z.string().nullable(),
+    buildPage: z.string().nullable(),
     sync: z.string().nullable(),
     publish: z.string().nullable(),
     swap: z.string().nullable(),

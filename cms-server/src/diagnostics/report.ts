@@ -85,6 +85,10 @@ export async function diagnosticsOf(
   const lineOf = (text: string): string => firstLineOf(scrub(safe(text)));
   // For a line that can carry what git or ssh printed about the remote.
   const gitLineOf = shown === undefined ? () => HIDDEN : lineOf;
+  // The address of a page is a URL path that the build's log named (build-commit.ts checks its shape); a known secret is
+  // masked in it too, since it is text from a log.
+  const pageOf = (page: string): string =>
+    redactText(page, [...input.secrets, ...signInValuesOf(input.remote)]);
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),
@@ -108,6 +112,7 @@ export async function diagnosticsOf(
     renderSpares: status.renderSpares,
     errors: {
       build: nullableOf(status.build.error, gitLineOf),
+      buildPage: nullableOf(status.build.page ?? null, pageOf),
       sync: nullableOf(status.syncError, gitLineOf),
       publish: nullableOf(status.publish.error, gitLineOf),
       swap: nullableOf(status.errors.swap, lineOf),
@@ -118,6 +123,7 @@ export async function diagnosticsOf(
           : {
               sha: upstream.sha,
               firstError: gitLineOf(upstream.firstError),
+              page: nullableOf(upstream.page ?? null, pageOf),
             },
     },
   };
