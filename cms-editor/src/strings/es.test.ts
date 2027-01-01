@@ -321,6 +321,10 @@ describe('es', () => {
     );
     expect(es.discardChanges).toBe('Descartar cambios');
     expect(es.discardedLine).toBe('Cambios descartados.');
+    expect(es.undoing).toBe('Deshaciendo…');
+    expect(es.calculatedBySite).toBe(
+      'No se edita aquí: el sitio lo pone solo.',
+    );
     expect(es.undoDiscard).toBe('Deshacer');
   });
 

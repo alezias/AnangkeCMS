@@ -405,6 +405,8 @@ describe('en', () => {
     expect(en.saveWithCount(12345)).toBe('Save (12,345)');
     expect(en.discardChanges).toBe('Discard changes');
     expect(en.discardedLine).toBe('Changes discarded.');
+    expect(en.undoing).toBe('Undoing…');
+    expect(en.calculatedBySite).toBe('Not edited here: the site fills it in.');
     expect(en.undoDiscard).toBe('Undo');
   });
 });

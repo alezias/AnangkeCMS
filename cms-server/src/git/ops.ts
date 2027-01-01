@@ -467,9 +467,13 @@ export function openRepo({
 
   // A changeset reader that reads origin's tip once, now, so its reads cannot mix two tips. A locked save calls it under the lock.
   async function changesetReader(): Promise<ChangesetRepo> {
-    const upstream = (await git(['rev-parse', `origin/${branch}`])).trim();
+    return readerAt((await git(['rev-parse', `origin/${branch}`])).trim());
+  }
+
+  function readerAt(upstream: string): ChangesetRepo {
     return {
-      changedPaths: () => changedPaths(upstream),
+      changedPaths: (from) =>
+        from === undefined ? changedPaths(upstream) : changedSince(from),
       mergeBase: () => mergeBase(upstream),
       showAtBytes,
       overwrittenSince: () => overwrittenSince(upstream),
@@ -500,13 +504,7 @@ export function openRepo({
     const older = await overwrittenSince(upstream);
     const { changeset, tombstones } = await changesetWithTombstones({
       bundle,
-      repo: {
-        changedPaths: () => changedPaths(upstream),
-        mergeBase: () => mergeBase(upstream),
-        showAtBytes,
-        overwrittenSince: () => overwrittenSince(upstream),
-        committedFiles,
-      },
+      repo: readerAt(upstream),
       siteFolder: state.siteFolder,
     });
     const base = await mergeBase(upstream);

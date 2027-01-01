@@ -1,7 +1,7 @@
 // The overlay of GET /api/overlay: what the working copy changes against the bundle, in
 // the render request's shape (preview-contract's RenderRequest), so the editor sends it to the render route unconverted.
-// A document is compared by revision with the bundle's documents.json, and a document the CMS created (the changeset's
-// createdRecords) is added. A document with no value to give (not editable, or a file that does not parse) is left out,
+// A document is compared by revision with the bundle's documents.json, and a document the bundle lacks
+// (recordsBundleLacks) is added. A document with no value to give (not editable, or a file that does not parse) is left out,
 // so the preview keeps its bundle version rather than a broken one. Keys come from content: the documents object is built
 // with Object.fromEntries, never by assignment.
 import type { RenderRequest } from 'preview-contract';
@@ -10,7 +10,11 @@ import type { Logger } from '../log.ts';
 import { type NamingDocument, sourceMediaOf } from '../media/source-images.ts';
 import type { MediaFiles } from '../save/context.ts';
 import { mediaMapOf } from '../save/validate.ts';
-import { type ChangesetRepo, changesetOf } from './changeset.ts';
+import {
+  type ChangesetRepo,
+  changesetOf,
+  recordsBundleLacks,
+} from './changeset.ts';
 import type { FileReads } from './read.ts';
 import { revisionOfDocument } from './revision.ts';
 
@@ -34,7 +38,8 @@ interface OverlayInput {
  */
 export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
   const { bundle, repo, siteFolder, media, mediaFolder, log } = input;
-  const { createdRecords } = await changesetOf({ bundle, repo, siteFolder });
+  const working = { bundle, repo, siteFolder };
+  const added = await recordsBundleLacks(working, await changesetOf(working));
   // One memo for the request: a file shared by several entries is read once.
   const reads: FileReads = new Map();
   const entries: [string, unknown][] = [];
@@ -59,7 +64,7 @@ export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
     );
     if (entry !== undefined) add(document, entry);
   }
-  for (const record of createdRecords) {
+  for (const record of added) {
     const entry = await overlayEntry(siteFolder, record, reads, undefined);
     if (entry !== undefined) add(record, entry);
   }

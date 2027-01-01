@@ -6,7 +6,7 @@
 import { apiError } from 'cms-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
 import { codecFor } from '../codecs/by-format.ts';
-import { changesetOf } from '../documents/changeset.ts';
+import { changesetOf, recordsBundleLacks } from '../documents/changeset.ts';
 import { revisionOfDocument } from '../documents/revision.ts';
 import {
   type CollectionSchemaOf,
@@ -57,7 +57,7 @@ export function createDeleteGuard({
   }
 
   // The recheck after a sync. The deleted documents of the changeset are looked up in the index of the working copy
-  // as it is now (after the re-apply). The documents it holds are the bundle's and the ones the changeset added, less the
+  // as it is now (after the re-apply). The documents it holds are the bundle's and the ones it lacks, less the
   // deleted ones, whose files are gone. The first deleted key in sort order that a document still points at answers 409.
   async function recheck({
     bundle,
@@ -74,9 +74,9 @@ export function createDeleteGuard({
     if (deleted.length === 0) return undefined;
     const documents = new Map<string, DocumentEntry>([
       ...bundle.documents,
-      ...changeset.createdRecords.map(
-        (record) => [record.key, record] as const,
-      ),
+      ...(
+        await recordsBundleLacks({ bundle, repo, siteFolder }, changeset)
+      ).map((record) => [record.key, record] as const),
     ]);
     for (const key of deleted) documents.delete(key);
     const index = await indexOf({
