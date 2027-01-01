@@ -107,7 +107,7 @@ Before a publish pushes, it may build the candidate commit.
 
 - `always`: builds every time.
 - `never`: never builds before the push.
-- `auto` (default): builds when the changeset needs it: an MDX body changed, a build-time field changed, a schema refinement threw, code changed upstream, or a page that reads a changed document failed to render in the editor. A changeset the check cannot judge (a failed sync, a broken file, a document that cannot be read) also builds. Otherwise nothing is built.
+- `auto` (default): builds when the changeset needs it: an MDX body changed, a build-time field changed, a schema refinement threw, code changed upstream, a page that reads a changed document failed to render in the editor, or a document (or an entry of a shared file) was created or deleted. So a publish that adds or removes a document takes one build longer than one with edits only. A changeset the check cannot judge (a failed sync, a broken file, a document that cannot be read) also builds. Otherwise nothing is built.
 
 ## 4. Logs and state
 

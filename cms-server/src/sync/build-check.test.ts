@@ -231,37 +231,121 @@ describe('decideBuild under auto: changes that must not build', () => {
     ).toStrictEqual({ build: false });
   });
 
-  it('skips the build for a created document with no configured build-time fields', () => {
+  it('builds as unknown for a document the bundle lacks when the bundle has no build-time.json', () => {
     expect(
       decide({
         changeset: changeset(
-          [changed(AUTHOR, 'created', { name: 'Ana' })],
-          [recordOf(AUTHOR, 'json')],
-        ),
-        configured: {},
-      }),
-    ).toStrictEqual({ build: false });
-  });
-
-  it('builds as unknown for a created document when the bundle has no build-time.json', () => {
-    expect(
-      decide({
-        changeset: changeset(
-          [changed(AUTHOR, 'created', { name: 'Ana' })],
+          [changed(AUTHOR, 'modified', { name: 'Ana' })],
           [recordOf(AUTHOR, 'json')],
         ),
       }),
     ).toStrictEqual({ build: true, reason: 'unknown' });
   });
+});
 
-  it('skips the build for a deleted document with no build-time fields', () => {
+// The pages that list or link a new or removed document were never rendered with that change.
+describe('decideBuild under auto: a document created or deleted', () => {
+  it('builds for a created document, also one with only a title', () => {
+    expect(
+      decide({
+        changeset: changeset(
+          [changed(AUTHOR, 'created', { title: 'Ana' })],
+          [recordOf(AUTHOR, 'md')],
+        ),
+        configured: {},
+      }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
+  });
+
+  it('builds for a deleted document', () => {
     expect(
       decide({
         changeset: changeset([changed(AUTHOR, 'deleted')]),
         bundled: new Map([[AUTHOR, recordOf(AUTHOR, 'json')]]),
         before: new Map([[AUTHOR, { name: 'Ana' }]]),
       }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
+  });
+
+  it('builds when one of several changed documents is new', () => {
+    expect(
+      decide({
+        ...contentOnly(),
+        changeset: changeset(
+          [
+            changed(AUTHOR, 'modified', { name: 'Ana Maria' }),
+            changed(SITE, 'created', {}),
+          ],
+          [recordOf(SITE, 'json')],
+        ),
+        configured: {},
+      }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
+  });
+
+  // The entries of a shared file are documents of their own, whose record names the entry.
+  const entry: DocumentEntry = {
+    ...recordOf('terms/tide', 'json'),
+    file: 'src/content/terms.json',
+    entryKey: 'tide',
+  };
+
+  it('builds for an entry added to a shared file', () => {
+    expect(
+      decide({
+        changeset: changeset(
+          [changed('terms/tide', 'created', { word: 'tide' })],
+          [entry],
+        ),
+        configured: {},
+      }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
+  });
+
+  it('builds for an entry removed from a shared file', () => {
+    expect(
+      decide({
+        changeset: changeset([changed('terms/tide', 'deleted')]),
+        bundled: new Map([['terms/tide', entry]]),
+      }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
+  });
+
+  it('does not build for an edit of an entry of a shared file', () => {
+    expect(
+      decide({
+        changeset: changeset([
+          changed('terms/tide', 'modified', { word: 'ebb' }),
+        ]),
+        bundled: new Map([['terms/tide', entry]]),
+        before: new Map([['terms/tide', { word: 'tide' }]]),
+      }),
     ).toStrictEqual({ build: false });
+  });
+
+  it('does not build for a created document under never', () => {
+    expect(
+      decide({
+        mode: 'never',
+        changeset: changeset(
+          [changed(AUTHOR, 'created', {})],
+          [recordOf(AUTHOR, 'json')],
+        ),
+      }),
+    ).toStrictEqual({ build: false });
+  });
+
+  it('gives an earlier reason first, and comes before unknown', () => {
+    const created = changeset(
+      [changed(AUTHOR, 'created', {})],
+      [recordOf(AUTHOR, 'json')],
+    );
+    expect(
+      decide({ changeset: created, configured: {}, renderFailed: [] }),
+    ).toStrictEqual({ build: true, reason: 'failed-render' });
+    expect(
+      decide({ changeset: created, configured: {}, sync: failedSync }),
+    ).toStrictEqual({ build: true, reason: 'created-or-deleted' });
   });
 });
 
@@ -432,9 +516,9 @@ describe('decideBuild under auto: each reason', () => {
     ).toStrictEqual({ build: true, reason: 'unknown' });
   });
 
-  it('builds as unknown when a deleted document has no record to read its fields from', () => {
+  it('builds as unknown when a changed document has no record to read its fields from', () => {
     expect(
-      decide({ changeset: changeset([changed('authors/gone', 'deleted')]) }),
+      decide({ changeset: changeset([changed('authors/gone', 'modified')]) }),
     ).toStrictEqual({ build: true, reason: 'unknown' });
   });
 
@@ -442,7 +526,7 @@ describe('decideBuild under auto: each reason', () => {
     'builds as unknown for a document %s that the bundle does not hold',
     (key) => {
       expect(
-        decide({ changeset: changeset([changed(key, 'deleted')]) }),
+        decide({ changeset: changeset([changed(key, 'modified')]) }),
       ).toStrictEqual({ build: true, reason: 'unknown' });
     },
   );
@@ -520,11 +604,11 @@ describe('decideBuild: a created document the site configures', () => {
     ).toStrictEqual({ build: true, reason: 'build-time-field' });
   });
 
-  it('does not build for a created document whose configured field is absent', () => {
+  it('does not build for a document the bundle lacks whose configured field is absent', () => {
     expect(
       decide({
         changeset: changeset(
-          [changed(SITE, 'created', { site: {} })],
+          [changed(SITE, 'modified', { site: {} })],
           [recordOf(SITE, 'json')],
         ),
         configured: { [SITE]: ['site.base_url'] },
@@ -532,11 +616,11 @@ describe('decideBuild: a created document the site configures', () => {
     ).toStrictEqual({ build: false });
   });
 
-  it('does not treat a created document as configured when its key is only a prototype key', () => {
+  it('does not treat a document the bundle lacks as configured when its key is only a prototype key', () => {
     expect(
       decide({
         changeset: changeset(
-          [changed('constructor', 'created', { site: {} })],
+          [changed('constructor', 'modified', { site: {} })],
           [recordOf('constructor', 'json')],
         ),
         configured: {},

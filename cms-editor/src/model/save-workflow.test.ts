@@ -3586,6 +3586,157 @@ describe('save workflow: a save the preview could not check', () => {
   });
 });
 
+describe('save workflow: a publish whose build fails names what is new or deleted', () => {
+  const documents = [
+    {
+      key: 'blog/new',
+      status: 'created',
+      baseRevision: null,
+      revision: 'r1',
+      value: { data: { title: 'New walk' }, body: '' },
+    },
+    {
+      key: 'blog/old-walk',
+      status: 'deleted',
+      baseRevision: 'r0',
+      revision: null,
+    },
+    {
+      key: 'blog/edit',
+      status: 'modified',
+      baseRevision: 'r0',
+      revision: 'r2',
+      value: 1,
+    },
+  ];
+  const failed = () =>
+    Response.json(
+      { error: 'build-failed', message: 'no build', firstError: 'boom' },
+      { status: 424 },
+    );
+
+  /** A workflow whose list of saved changes is what `listing` gives, and whose publish fails to build. */
+  function rig(
+    listing: () => unknown[],
+    extra: Partial<Parameters<typeof createSaveWorkflow>[0]> = {},
+    during: () => Promise<void> = async () => undefined,
+  ) {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) => {
+        if (init === undefined)
+          return Response.json({
+            documents: listing(),
+            createdRecords: [],
+            fileErrors: [],
+          });
+        await during();
+        return failed();
+      }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      ...extra,
+    });
+    return workflow;
+  }
+
+  it('names them from the saved changes, after their lists are read', async () => {
+    const titles = new Map<string, string>();
+    const readNames = vi.fn(async () => {
+      titles.set('blog/new', 'Listed walk');
+    });
+    const workflow = rig(() => documents, {
+      readNames,
+      nameOf: (key) => titles.get(key),
+    });
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(readNames).toHaveBeenCalledWith(['blog/new', 'blog/old-walk']);
+    expect(workflow.messages.value[0]?.check?.names).toStrictEqual([
+      { name: 'Listed walk', key: 'blog/new' },
+      { name: 'Old walk' },
+    ]);
+  });
+
+  it('names a new document no list holds by its saved title', async () => {
+    const workflow = rig(() => documents);
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.check?.names[0]).toStrictEqual({
+      name: 'New walk',
+      key: 'blog/new',
+    });
+  });
+
+  it('names a document deleted here as it was named before it went', async () => {
+    const store = createDraftStore();
+    store.open('blog/old-walk', { revision: 'r0', value: 1 });
+    let deleted = false;
+    let listed = true;
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (url, init) => {
+        if (init === undefined)
+          return Response.json({
+            documents: deleted ? [documents[1]] : [],
+            createdRecords: [],
+            fileErrors: [],
+          });
+        if (url === '/api/publish') return failed();
+        deleted = true;
+        return Response.json({ revisions: {}, warnings: [], rebuild: false });
+      }),
+      persist: vi.fn(),
+      // The lists are read again after the delete, and then none holds the document.
+      refresh: vi.fn(async () => {
+        listed = false;
+      }),
+      nameOf: () => (listed ? 'The walk by the mill' : undefined),
+    });
+    await workflow.remove('blog/old-walk');
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.check?.names).toStrictEqual([
+      { name: 'The walk by the mill' },
+    ]);
+  });
+
+  it('names what it sent, not what was saved elsewhere while it ran', async () => {
+    let listing: unknown[] = documents;
+    const workflow = rig(
+      () => listing,
+      {},
+      async () => {
+        listing = [
+          {
+            key: 'blog/later',
+            status: 'created',
+            baseRevision: null,
+            revision: 'r2',
+          },
+        ];
+        await workflow.refreshChanges();
+      },
+    );
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.changes.value).toHaveLength(1);
+    expect(
+      workflow.messages.value[0]?.check?.names.map(({ name }) => name),
+    ).toStrictEqual(['New walk', 'Old walk']);
+  });
+
+  it('keeps the plain refusal when the publish held edits only', async () => {
+    const workflow = rig(() => [documents[2]]);
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: `${en.publishBuildFailed}\nboom` },
+    ]);
+  });
+});
+
 describe('save workflow: what an undo shows while it runs', () => {
   const row = (key: string) => ({
     key,

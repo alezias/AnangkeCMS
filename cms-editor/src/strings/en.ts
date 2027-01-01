@@ -255,9 +255,13 @@ export const en: Strings = {
   publishRenamed: (key, from, to) =>
     `${key} was renamed from ${from} to ${to}. Check it before you publish again: a rename duplicate would be pushed.`,
   publishBuildCheckSkipped:
-    "The site's code has an error, so this was published without checking it. Tell the site's developer.",
+    "The site has an error, and your changes may not show until it is fixed. Tell the site's developer.",
   publishInvalid: 'The publish did not happen: a document is invalid.',
   publishBuildFailed: 'The publish did not happen. The site says:',
+  publishCheckNewOrDeleted:
+    'The publish did not happen. Check what is new or deleted first:',
+  publishMoreNames: (count) => `and ${count} more`,
+  publishSiteSays: (error) => `The site says: ${error}`,
   publishPushFailed:
     "The publish did not happen: the changes did not reach the repository. Try again. If it happens again, tell the site's developer.",
   publishPushRejected:

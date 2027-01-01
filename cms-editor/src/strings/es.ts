@@ -262,9 +262,12 @@ export const es: Strings = {
   publishRenamed: (key, from, to) =>
     `${key} se renombró de ${from} a ${to}. Revísalo antes de volver a publicar: se enviaría un duplicado por el cambio de nombre.`,
   publishBuildCheckSkipped:
-    'El código del sitio tiene un error, así que se publicó sin comprobarlo. Avisa a quien desarrolla el sitio.',
+    'El sitio tiene un error, y tus cambios podrían no verse hasta que se corrija. Avisa a quien desarrolla el sitio.',
   publishInvalid: 'No se publicó: hay un documento no válido.',
   publishBuildFailed: 'No se publicó. El sitio dice:',
+  publishCheckNewOrDeleted: 'No se publicó. Revisa primero lo nuevo o borrado:',
+  publishMoreNames: (count) => `y ${count} más`,
+  publishSiteSays: (error) => `El sitio dice: ${error}`,
   publishPushFailed:
     'No se publicó: los cambios no llegaron al repositorio. Inténtalo de nuevo. Si se repite, avisa al desarrollador del sitio.',
   publishPushRejected:
