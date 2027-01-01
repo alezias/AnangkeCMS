@@ -3,7 +3,8 @@
 // finds the site's packages by the normal walk up, and nothing is written in the site. With `--to <folder>` they go into
 // that folder, and no config is read. The install is made beside the old one and then takes its place, so a failed
 // install changes nothing. Only node_modules reaches the target: a package.json of the site there would set the module
-// type of the config files beside it.
+// type of the config files beside it. The site's own scripts are left out of the install: the files they use are not in
+// the folder that npm runs in.
 import { spawn } from 'node:child_process';
 import {
   copyFileSync,
@@ -11,11 +12,13 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { constants } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -36,6 +39,19 @@ const NPMRC = '.npmrc';
 /** Where the packages that are replaced wait until the new ones are in place. */
 const OLD = 'old';
 const IN_MODULES = 'node_modules/';
+/** The start of the name of the folder an install is made in. */
+const STAGING = '.site-install-';
+/** The lockfiles of npm, yarn, pnpm and Bun. Only the first is installed from. */
+const LOCKFILES = [
+  LOCKFILE,
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lock',
+  'bun.lockb',
+];
+/** The scripts of a package.json that exist to run at an install. `prepare` is for the site's own work in its folder. */
+const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const TABLES = ['dependencies', 'devDependencies', 'optionalDependencies'];
 
 export interface InstallOptions {
@@ -132,14 +148,22 @@ export function localPackages(
   return [...found].map(([name, spec]) => `${name} (${spec})`);
 }
 
-/** The npm lockfile of the nearest folder above the site that has one, inside the site's repository. */
+/** The first lockfile of any kind in `folder`, by its path. */
+function lockfileIn(folder: string): string | undefined {
+  return LOCKFILES.map((name) => join(folder, name)).find((file) =>
+    existsSync(file),
+  );
+}
+
+/** The lockfile of the nearest folder above the site that has one, inside the site's repository. */
 function lockfileAbove(siteFolder: string): string | undefined {
   let folder = siteFolder;
   while (!existsSync(join(folder, '.git'))) {
     const parent = dirname(folder);
     if (parent === folder) return undefined;
     folder = parent;
-    if (existsSync(join(folder, LOCKFILE))) return join(folder, LOCKFILE);
+    const found = lockfileIn(folder);
+    if (found !== undefined) return found;
   }
   return undefined;
 }
@@ -158,6 +182,9 @@ export function npmArguments(
     allowScripts ? '--no-ignore-scripts' : '--ignore-scripts',
     // The links of a linked install name the folder they were made in, and the packages are moved.
     '--install-strategy=hoisted',
+    // A setting of the user or of the site's .npmrc can turn these on, and then npm installs nothing here.
+    '--dry-run=false',
+    '--global=false',
     '--no-audit',
     '--no-fund',
   ];
@@ -240,34 +267,55 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function namesWorkspaces(manifest: Record<string, unknown>): boolean {
+  const { workspaces } = manifest;
+  return Array.isArray(workspaces)
+    ? workspaces.length > 0
+    : isRecord(workspaces);
+}
+
+/** True when package.json names a package that an install brings. */
+function namesPackages(manifest: Record<string, unknown>): boolean {
+  return TABLES.some((table) => {
+    const entries = manifest[table];
+    return isRecord(entries) && Object.keys(entries).length > 0;
+  });
+}
+
 /** The site's files that npm reads. Throws a `RefusedError` for a site that cannot be installed alone. */
 function readSite(siteFolder: string): {
+  manifest: Record<string, unknown>;
   lockfile: boolean;
   source: Buffer;
 } {
   const manifestFile = join(siteFolder, MANIFEST);
   if (!existsSync(manifestFile))
     throw new RefusedError(`No package.json in ${siteFolder}. ${USAGE}`);
-  const manifest = readFileSync(manifestFile);
+  const bytes = readFileSync(manifestFile);
+  const manifest = objectIn(bytes.toString('utf8'), manifestFile);
   const lockfile = join(siteFolder, LOCKFILE);
   const hasLockfile = existsSync(lockfile);
-  const source = hasLockfile ? readFileSync(lockfile) : manifest;
+  const source = hasLockfile ? readFileSync(lockfile) : bytes;
   const local = localPackages(
-    objectIn(manifest.toString('utf8'), manifestFile),
+    manifest,
     hasLockfile ? objectIn(source.toString('utf8'), lockfile) : undefined,
   );
   if (local.length > 0)
     throw new RefusedError(
       `These packages of the site come from a local path, which this command does not install: ${local.join(', ')}. Nothing was installed.`,
     );
-  if (!hasLockfile) {
+  if (!hasLockfile && namesWorkspaces(manifest))
+    throw new RefusedError(
+      `The site's package.json has "workspaces": packages in other folders, which this command does not install. Nothing was installed.`,
+    );
+  if (lockfileIn(siteFolder) === undefined) {
     const above = lockfileAbove(siteFolder);
     if (above !== undefined)
       throw new RefusedError(
-        `The site has no ${LOCKFILE} of its own, and one is in a folder above it: ${above}. This command installs only a site with its own lockfile. Nothing was installed.`,
+        `The site has no lockfile of its own, and one is in a folder above it: ${above}. This command installs only a site with its own lockfile. Nothing was installed.`,
       );
   }
-  return { lockfile: hasLockfile, source };
+  return { manifest, lockfile: hasLockfile, source };
 }
 
 /** Refuses a node_modules in the target that this command did not make, such as the one of this repository. */
@@ -320,9 +368,14 @@ async function install(
 
   mkdirSync(target, { recursive: true });
   // Beside the target's node_modules, so that the packages are moved and not copied.
-  const staging = mkdtempSync(join(target, '.site-install-'));
+  const staging = mkdtempSync(join(target, STAGING));
+  const stopListening = onStop(() =>
+    rmSync(join(staging, NPMRC), { force: true }),
+  );
   try {
-    for (const file of [MANIFEST, LOCKFILE, NPMRC])
+    const { scripts: siteScripts, ...manifest } = site.manifest;
+    writeFileSync(join(staging, MANIFEST), JSON.stringify(manifest, null, 2));
+    for (const file of [LOCKFILE, NPMRC])
       if (existsSync(join(siteFolder, file)))
         copyFileSync(join(siteFolder, file), join(staging, file));
     const npmrc = join(staging, NPMRC);
@@ -345,6 +398,10 @@ async function install(
       return code;
     }
     const fresh = join(staging, 'node_modules');
+    if (!existsSync(fresh) && namesPackages(manifest))
+      throw new RefusedError(
+        'npm ended without an error but installed no package, and nothing was changed. Read the lines above, and check the settings of npm.',
+      );
     // npm makes no folder for a site that names no package.
     mkdirSync(fresh, { recursive: true });
     const installed: Installed = {
@@ -362,12 +419,48 @@ async function install(
         `The new packages could not take the place of ${nodeModules} (${messageOf(error)}). Stop the CMS, which can hold the old ones open, and run the command again.`,
       );
     }
+    removeOlderStaging(target, staging);
+    const notRun = INSTALL_SCRIPTS.filter(
+      (name) => isRecord(siteScripts) && name in siteScripts,
+    );
+    if (notRun.length > 0)
+      deps.print(
+        `The site's own install scripts were not run: ${notRun.join(', ')}.`,
+      );
     deps.print(
       `Installed the site's packages in ${nodeModules}. Start the CMS again to use them.`,
     );
     return 0;
   } finally {
+    stopListening();
     removeStaging(staging, nodeModules, deps);
+  }
+}
+
+/** Runs `clean` and ends the process when it is told to stop. Returns what takes that back. */
+function onStop(clean: () => void): () => void {
+  const stop = (signal: NodeJS.Signals): void => {
+    clean();
+    process.exit(128 + constants.signals[signal]);
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return () => {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+  };
+}
+
+/** Deletes what earlier installs left in the target when they were killed. One that cannot be deleted is left. */
+function removeOlderStaging(target: string, staging: string): void {
+  for (const name of readdirSync(target)) {
+    const folder = join(target, name);
+    if (!name.startsWith(STAGING) || folder === staging) continue;
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // The next install tries again.
+    }
   }
 }
 
@@ -431,6 +524,11 @@ function runNpm(
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
+    // A command that is told to stop leaves no npm at work.
+    const kill = (): void => {
+      child.kill();
+    };
+    process.once('exit', kill);
     // Whole lines, so that no secret is cut in two.
     for (const stream of [child.stdout, child.stderr])
       createInterface({ input: stream }).on('line', print);
@@ -438,7 +536,10 @@ function runNpm(
       print(error.message);
       done(1);
     });
-    child.once('close', (code) => done(code ?? 1));
+    child.once('close', (code) => {
+      process.off('exit', kill);
+      done(code ?? 1);
+    });
   });
 }
 

@@ -3,6 +3,8 @@
   "private": true,
   "type": "commonjs",
   "dependencies": {
-    "astro": "7.5.2"
+    "astro": "7.5.2",
+    "debug": "2.6.9",
+    "zod": "3.25.76"
   }
 }

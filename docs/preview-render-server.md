@@ -715,7 +715,7 @@ preview-render-server/
 │  ├─ cli-options.ts       the flags of build.ts and start.ts (--root, --out, --port, --bundle-id)
 │  ├─ bundle.ts, bundle-folder.ts   bundle identity (id, commit); finds the manifest folder
 │  ├─ site-astro.ts        the site's Astro: resolved from the site folder, checked against the range, linked into the bundle
-│  ├─ build-packages.ts    which copy of the Node adapter and of the Markdown renderer a build takes
+│  ├─ build-packages.ts    which copy of a package a build takes for the CMS's own code
 │  ├─ stdin-exit.ts        exits the node when its stdin closes (it leaves with cms-server)
 │  ├─ preview-config.ts, preview-config-route.ts   GET /__preview/config
 │  ├─ serve/               the front server: front-server.ts, gate.ts (token, cookie, bearer),
@@ -940,10 +940,10 @@ silently to another copy. `src/site-astro.ts` is the one resolver.
   removes only the link. The front process loads no Astro package: its request
   check uses the `zod` package that the front process declares itself (the same range as `preview-contract`, so one copy is installed).
 - **Record:** `bundle.json`'s `astroVersion` is the site's Astro.
-- **Two packages of the CMS meet the site's Astro** (`build-packages.ts`):
-  - `@astrojs/node` is always the CMS's copy, with its own dependencies, also when the site has an adapter. Only its `astro` imports go to the site.
+- **The CMS's own packages come from the CMS** (`build-packages.ts`). In a build, a plain import stays outside the bundle when it resolves from the site's folder, whichever module has it, so a site with Zod 3 would give it to the CMS's code. An import by the CMS's source, or by a package that was answered with the CMS's copy, gets the CMS's copy, by its file address. An import that the site resolves to the same file is left alone. Two exceptions:
+  - `astro` and `astro/...` are always the site's, and so is `astro/zod`. `@astrojs/node` is always the CMS's, also when the site has an adapter.
   - `@astrojs/markdown-remark`, which renders Markdown drafts, is the one the site resolves, then the one the site's Astro resolves, else the CMS's. Only the renderer's own import gets the CMS's copy. An import by Astro or by the site finds what the site's real build finds, so the preview does not draw what the live site cannot.
-- **Shared packages:** a bundle below the site's own packages loads `vite`, `shiki`, `zod` and `unstorage` from there, as the site's build does. When a bundle does not reach the site's Astro, `package-versions.ts` compares the versions with the workspace's, and the build log prints one `Warning:` line that names the differences (`npm run doctor`: a `WARN package versions` line). It only warns; the build runs either way.
+- **Shared packages:** the site's code and its Astro load `vite`, `shiki`, `zod` and `unstorage` from the site's own packages, as the site's build does, when the bundle is below them. When a bundle does not reach the site's Astro, `package-versions.ts` compares the versions with the workspace's, and the build log prints one `Warning:` line that names the differences (`npm run doctor`: a `WARN package versions` line). It only warns; the build runs either way.
 - **One check differs between 7.3 and 7.4:** Astro 7.3 refuses a POST that has
   no content type and no `Origin` as a cross-site form submission, and 7.4 does
   not. The render workers' warm-up call is a JSON POST, which both accept.

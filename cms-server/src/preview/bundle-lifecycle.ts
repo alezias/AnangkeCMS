@@ -6,7 +6,8 @@
 // new bundle carries the count, so a mismatch on it is only reported. A count holds for one pair of those versions, so an
 // upgrade rebuilds once again. A commit whose build failed is not built again by the same lifecycle:
 // a restart is the retry. Each entry records the hash of the CMS code that built it; a start on another hash, or on an entry
-// without one, builds once while the old bundle serves.
+// without one, builds once while the old bundle serves. The same holds for the site's own packages: an install after the
+// build changes what the files of the bundle import, so each entry records the install it was built on.
 import { join } from 'node:path';
 import { SCHEMA_VERSION } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
@@ -40,7 +41,8 @@ export type TriggerReason =
   | 'sync-code'
   | 'publish'
   | 'invalid-bundle'
-  | 'cms-upgrade';
+  | 'cms-upgrade'
+  | 'packages-changed';
 
 /** How a trigger ended. `swap-failed` says whether the supervisor rolled back to the bundle it served before. */
 type TriggerOutcome =
@@ -111,6 +113,11 @@ export interface LifecycleOptions {
   readonly readFiles?: ((manifestDir: string) => Promise<void>) | undefined;
   /** The hash of the CMS code a build compiles in, read once. Default: that of this workspace (code-hash.ts). */
   readonly readCodeHash?: (() => Promise<string>) | undefined;
+  /**
+   * The hash of the install that the site's own packages come from, read once, or undefined when they are the workspace's.
+   * Default: undefined.
+   */
+  readonly readPackagesHash?: (() => Promise<string | undefined>) | undefined;
   /** The id of each new bundle, as the build runner takes it. Default: a random UUID. */
   readonly newBundleId?: (() => string) | undefined;
 }
@@ -119,7 +126,7 @@ export interface LifecycleOptions {
 export interface BundleLifecycle {
   /**
    * Start-up: starts the node on the current bundle and checks it, or builds the first bundle when there is none. A bundle
-   * that other CMS code built is built again.
+   * that other CMS code built, or that was built on other packages, is built again.
    */
   start(): Promise<void>;
   /**
@@ -159,6 +166,15 @@ export interface BundleLifecycle {
 
 // The error a build gets when it is asked for after stop.
 const STOPPING = 'The preview is stopping, so no build starts';
+const PACKAGES_CHANGED =
+  "The site's packages were installed or removed after the bundle was built, so it is rebuilt";
+
+/** Why a bundle of other CMS code is rebuilt. */
+function upgradeText(entry: BundleEntry): string {
+  return entry.codeHash === undefined
+    ? 'The bundle does not record which CMS code built it, so it is rebuilt'
+    : 'The bundle was built by other CMS code, so it is rebuilt';
+}
 
 /** Makes the lifecycle over `options`. Nothing runs until start() or trigger() is called. */
 export function createBundleLifecycle(
@@ -178,6 +194,7 @@ export function createBundleLifecycle(
     readFiles = readFilesOf,
     newBundleId,
     readCodeHash = () => codeHashOf(),
+    readPackagesHash = async () => undefined,
   } = options;
   // Read once, and not waited for here. A hash that cannot be read is not recorded, and no upgrade is looked for.
   const codeHash = readCodeHash().catch((error: unknown) => {
@@ -186,6 +203,8 @@ export function createBundleLifecycle(
     });
     return undefined;
   });
+  // Read once as well. An install while the server runs is then seen at the next start, whichever packages a build used.
+  const packagesHash = readPackagesHash();
   let stopped = false;
   // The base each commit was read with, under the lock, by the trigger that asked for it.
   const baseOfCommit = new Map<string, string>();
@@ -294,23 +313,25 @@ export function createBundleLifecycle(
   }
 
   /**
-   * Builds once when other CMS code built the served bundle, or none is recorded; true when it did. A protocol mismatch
+   * Builds once when other CMS code built the served bundle, or none is recorded, or when the site's packages are of another
+   * install than the one it was built on; true when it did. A protocol mismatch
    * of that bundle is shown meanwhile and asks for no second build: the new bundle takes its count.
    */
   async function checkUpgrade(entry: BundleEntry): Promise<boolean> {
     const running = await codeHash;
-    if (running === undefined || entry.codeHash === running) return false;
+    const upgraded = running !== undefined && entry.codeHash !== running;
+    if (!upgraded && entry.packagesHash === (await packagesHash)) return false;
     const problem = await protocolProblem(entry.bundleId);
     // A bundle served meanwhile was built by this code.
     if (state.get().current?.bundleId !== entry.bundleId) return true;
     status.setProtocolMismatch(problem);
-    log.warn(
-      entry.codeHash === undefined
-        ? 'The bundle does not record which CMS code built it, so it is rebuilt'
-        : 'The bundle was built by other CMS code, so it is rebuilt',
-      { bundle: entry.bundleId },
+    log.warn(upgraded ? upgradeText(entry) : PACKAGES_CHANGED, {
+      bundle: entry.bundleId,
+    });
+    await runBuild(
+      upgraded ? 'cms-upgrade' : 'packages-changed',
+      problem === null ? undefined : 1,
     );
-    await runBuild('cms-upgrade', problem === null ? undefined : 1);
     return true;
   }
 
@@ -320,10 +341,12 @@ export function createBundleLifecycle(
     baseCommit: string,
   ): Promise<BundleEntry> {
     const hash = await codeHash;
+    const packages = await packagesHash;
     return {
       bundleId,
       baseCommit,
       ...(hash === undefined ? {} : { codeHash: hash }),
+      ...(packages === undefined ? {} : { packagesHash: packages }),
     };
   }
 

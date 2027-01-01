@@ -585,8 +585,7 @@ describe('previewRenderServer', () => {
       'preview-render-server:data-modules',
       'preview-render-server:server-only-tripwire',
       'preview-render-server:middleware-probe',
-      'preview-render-server:cms-adapter',
-      'preview-render-server:draft-markdown',
+      'preview-render-server:cms-packages',
     ]);
   });
 });
@@ -1825,8 +1824,7 @@ describe('previewRenderServer setup', () => {
       'preview-render-server:data-modules',
       'preview-render-server:server-only-tripwire',
       'preview-render-server:middleware-probe',
-      'preview-render-server:cms-adapter',
-      'preview-render-server:draft-markdown',
+      'preview-render-server:cms-packages',
     ]);
     hooks['astro:build:done']!({ logger: { warn: vi.fn() } });
     const schema = JSON.parse(

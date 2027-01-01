@@ -55,6 +55,7 @@ import {
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
 import {
+  installedHash,
   packageChangeText,
   packagesChanged,
 } from './preview/installed-packages.ts';
@@ -470,6 +471,8 @@ async function start(
       bundlesDir,
       deleteFolder: siteUser?.deleteFolder,
       log: deps.logger,
+      // The bundles are below the packages, as the clone is.
+      readPackagesHash: () => installedHash(bundlesDir),
     });
   }
   // One delete guard per app: the saves and the sync share its index, so a sync's invalidate reaches the next save.

@@ -4,11 +4,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cmsAdapter, draftMarkdown } from './build-packages.ts';
+import { cmsPackages } from './build-packages.ts';
+
+const MARKDOWN = '@astrojs/markdown-remark';
 
 let root: string;
 let site: string;
-let cmsFile: string;
 
 beforeEach(() => {
   // The real path: on macOS and on some Windows machines the temp folder is reached through another name.
@@ -16,14 +17,18 @@ beforeEach(() => {
     fs.mkdtempSync(path.join(os.tmpdir(), 'build-packages-')),
   );
   site = path.join(root, 'site', 'repo');
-  cmsFile = path.join(root, 'cms', 'src', 'build-packages.ts');
+  fs.mkdirSync(site, { recursive: true });
+  for (const name of ['renderer', 'contract'])
+    fs.mkdirSync(path.join(root, 'cms', name, 'src', 'overlay'), {
+      recursive: true,
+    });
 });
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-/** Writes a package with an `index.js` and a `server.js`, and returns its folder. */
+/** Writes a package with an `index.js`, an `index.cjs` for `require` and a `server.js`, and returns its folder. */
 function writePackage(nodeModules: string, name: string): string {
   const folder = path.join(nodeModules, name);
   fs.mkdirSync(folder, { recursive: true });
@@ -32,155 +37,182 @@ function writePackage(nodeModules: string, name: string): string {
     JSON.stringify({
       name,
       exports: {
-        '.': './index.js',
+        '.': { require: './index.cjs', import: './index.js' },
         './server.js': './server.js',
-        './package.json': './package.json',
       },
     }),
   );
-  fs.writeFileSync(path.join(folder, 'index.js'), '');
-  fs.writeFileSync(path.join(folder, 'server.js'), '');
+  for (const file of ['index.js', 'index.cjs', 'server.js'])
+    fs.writeFileSync(path.join(folder, file), '');
   return folder;
 }
 
 const cmsModules = () => path.join(root, 'cms', 'node_modules');
 const siteModules = () => path.join(root, 'site', 'node_modules');
+const siteAstro = () => path.join(siteModules(), 'astro');
+const sources = () =>
+  ['renderer', 'contract'].map((name) => path.join(root, 'cms', name, 'src'));
+const ofRenderer = () =>
+  path.join(root, 'cms', 'renderer', 'src', 'overlay', 'markdown.ts');
+const ofContract = () => path.join(root, 'cms', 'contract', 'src', 'json.ts');
+
+const plugin = () => cmsPackages(site, siteAstro(), sources());
 
 /** What the plugin answers, called as Vite calls it. */
-function answer(plugin: Plugin, source: string, importer?: string): unknown {
-  const hook = plugin.resolveId;
+function answer(made: Plugin, source: string, importer?: string): unknown {
+  const hook = made.resolveId;
   if (typeof hook !== 'function') throw new Error('resolveId is no function');
   return hook.call({} as never, source, importer, {} as never);
 }
 
-describe('cmsAdapter', () => {
-  it("answers the adapter's files from the CMS, also when the site has an adapter of its own", () => {
-    const ours = writePackage(cmsModules(), '@astrojs/node');
-    const plugin = cmsAdapter(site, cmsFile);
-    const files = {
-      '@astrojs/node': path.join(ours, 'index.js'),
-      '@astrojs/node/server.js': path.join(ours, 'server.js'),
-    };
-    for (const [source, file] of Object.entries(files))
-      expect(answer(plugin, source)).toBe(file);
-    writePackage(siteModules(), '@astrojs/node');
-    for (const [source, file] of Object.entries(files))
-      expect(answer(plugin, source)).toBe(file);
+/** The answer for a copy in `folder`: outside the bundle, by its address. */
+const at = (folder: string, file = 'index.js') => ({
+  id: pathToFileURL(path.join(folder, file)).href,
+  external: true,
+});
+const compiledIn = (folder: string, file: string) =>
+  path.join(folder, file).replaceAll('\\', '/');
+
+describe('an import of the CMS', () => {
+  it("gets the CMS's copy, whether the site has another one or none", () => {
+    const ours = writePackage(cmsModules(), 'zod');
+    for (const importer of [ofRenderer(), ofContract(), `${ofContract()}?v=1`])
+      expect(answer(plugin(), 'zod', importer)).toEqual(at(ours));
+    writePackage(siteModules(), 'zod');
+    expect(answer(plugin(), 'zod', ofContract())).toEqual(at(ours));
+    expect(answer(plugin(), 'zod/server.js', ofContract())).toEqual(
+      at(ours, 'server.js'),
+    );
   });
 
-  it("answers the adapter's own dependencies from the CMS, and leaves astro to the site", () => {
-    const adapter = writePackage(cmsModules(), '@astrojs/node');
-    const helpers = writePackage(cmsModules(), '@astrojs/internal-helpers');
-    writePackage(siteModules(), '@astrojs/internal-helpers');
+  it('gets the copy beside its importer first', () => {
+    writePackage(cmsModules(), 'zod');
+    const nested = writePackage(
+      path.join(root, 'cms', 'contract', 'node_modules'),
+      'zod',
+    );
+    expect(answer(plugin(), 'zod', ofContract())).toEqual(at(nested));
+  });
+
+  it('is left alone when it is no installed package, or is astro', () => {
     writePackage(cmsModules(), 'astro');
     writePackage(siteModules(), 'astro');
-    const plugin = cmsAdapter(site, cmsFile);
-    const importer = path.join(adapter, 'server.js');
-    const helper = '@astrojs/internal-helpers/server.js';
-    const file = path.join(helpers, 'server.js');
-    expect(answer(plugin, helper, importer)).toBe(file);
-    expect(answer(plugin, helper, `${importer}?v=1`)).toBe(file);
+    const contract = path.join(root, 'cms', 'contract');
+    fs.writeFileSync(
+      path.join(contract, 'package.json'),
+      '{"name":"contract","exports":"./src/json.js"}',
+    );
+    fs.writeFileSync(path.join(contract, 'src', 'json.js'), '');
+    fs.symlinkSync(contract, path.join(cmsModules(), 'contract'), 'junction');
     for (const source of [
       'astro',
       'astro/server.js',
-      './index.js',
+      'contract',
+      './json.ts',
       'node:fs',
       'fs',
-      'virtual:astro-node:config',
+      'virtual:preview-site',
       'not-installed',
     ])
-      expect(answer(plugin, source, importer)).toBeUndefined();
+      expect(answer(plugin(), source, ofRenderer())).toBeUndefined();
   });
 
-  it('leaves every import of another module alone', () => {
-    writePackage(cmsModules(), '@astrojs/node');
-    writePackage(cmsModules(), '@astrojs/internal-helpers');
-    const beside = writePackage(cmsModules(), '@astrojs/node-other');
-    const plugin = cmsAdapter(site, cmsFile);
-    const source = '@astrojs/internal-helpers';
-    expect(answer(plugin, source)).toBeUndefined();
-    expect(
-      answer(plugin, source, path.join(beside, 'index.js')),
-    ).toBeUndefined();
-    expect(answer(plugin, '@astrojs/node-other')).toBeUndefined();
+  it('is left alone when the site resolves the same copy', () => {
+    writePackage(path.join(root, 'node_modules'), 'zod');
+    expect(answer(plugin(), 'zod', ofContract())).toBeUndefined();
   });
 
-  it('leaves the imports alone when the site resolves the same copies', () => {
-    const adapter = writePackage(
-      path.join(root, 'node_modules'),
-      '@astrojs/node',
-    );
-    writePackage(path.join(root, 'node_modules'), 'send');
-    const plugin = cmsAdapter(site, cmsFile);
-    expect(answer(plugin, '@astrojs/node/server.js')).toBeUndefined();
-    expect(
-      answer(plugin, 'send', path.join(adapter, 'server.js')),
-    ).toBeUndefined();
-  });
-
-  it("finds this workspace's adapter when no file of the CMS is given", () => {
-    expect(answer(cmsAdapter(site), '@astrojs/node/server.js')).toMatch(
-      /[\\/]node_modules[\\/]@astrojs[\\/]node[\\/]dist[\\/]server\.js$/,
-    );
+  it('is not an import of the site, of a package or of a folder beside the source', () => {
+    writePackage(cmsModules(), 'zod');
+    writePackage(siteModules(), 'zod');
+    for (const importer of [
+      undefined,
+      path.join(site, 'src', 'pages', 'index.astro'),
+      path.join(siteAstro(), 'dist', 'index.js'),
+      path.join(root, 'cms', 'contract', 'src-other', 'json.ts'),
+    ])
+      expect(answer(plugin(), 'zod', importer)).toBeUndefined();
   });
 });
 
-describe('draftMarkdown', () => {
-  const NAME = '@astrojs/markdown-remark';
-  const source = () => path.join(root, 'cms', 'src');
-  const renderer = () => path.join(source(), 'overlay', 'markdown.ts');
-  const siteAstro = () => path.join(siteModules(), 'astro');
-  const plugin = () => draftMarkdown(site, siteAstro(), source());
-  /** The answer for a copy in `folder`: outside the bundle, by its address. */
-  const at = (folder: string) => ({
-    id: pathToFileURL(path.join(folder, 'index.js')).href,
-    external: true,
+describe('the Node adapter', () => {
+  it("is the CMS's for every importer, and is compiled in", () => {
+    const ours = writePackage(cmsModules(), '@astrojs/node');
+    writePackage(siteModules(), '@astrojs/node');
+    for (const importer of [undefined, path.join(site, 'astro.config.mjs')]) {
+      expect(answer(plugin(), '@astrojs/node', importer)).toBe(
+        compiledIn(ours, 'index.js'),
+      );
+      expect(answer(plugin(), '@astrojs/node/server.js', importer)).toBe(
+        compiledIn(ours, 'server.js'),
+      );
+    }
   });
 
-  it("gives the CMS's copy when neither the site nor its Astro has one", () => {
-    const ours = writePackage(cmsModules(), NAME);
-    expect(answer(plugin(), NAME, renderer())).toEqual(at(ours));
+  it("has its own dependencies from the CMS, and the site's astro", () => {
+    const adapter = writePackage(cmsModules(), '@astrojs/node');
+    const ours = writePackage(cmsModules(), 'send');
+    writePackage(siteModules(), 'send');
+    writePackage(siteModules(), 'astro');
+    const importer = path.join(adapter, 'server.js');
+    expect(answer(plugin(), 'send', importer)).toEqual(at(ours));
+    expect(answer(plugin(), 'astro/server.js', importer)).toBeUndefined();
+    const beside = writePackage(cmsModules(), '@astrojs/node-other');
+    expect(
+      answer(plugin(), 'send', path.join(beside, 'index.js')),
+    ).toBeUndefined();
+  });
+});
+
+describe('the renderer of Markdown drafts', () => {
+  it("is the copy of the site, then of the site's Astro, then the CMS's", () => {
+    const ours = writePackage(cmsModules(), MARKDOWN);
+    fs.mkdirSync(siteAstro(), { recursive: true });
+    expect(answer(plugin(), MARKDOWN, ofRenderer())).toEqual(at(ours));
+    const nested = writePackage(
+      path.join(siteAstro(), 'node_modules'),
+      MARKDOWN,
+    );
+    expect(answer(plugin(), MARKDOWN, ofRenderer())).toEqual(at(nested));
+    writePackage(siteModules(), MARKDOWN);
+    // Left alone: the bundle finds the site's copy by itself.
+    expect(answer(plugin(), MARKDOWN, ofRenderer())).toBeUndefined();
   });
 
-  it("gives the copy of the site's Astro before the CMS's", () => {
-    writePackage(cmsModules(), NAME);
-    const nested = writePackage(path.join(siteAstro(), 'node_modules'), NAME);
-    expect(answer(plugin(), NAME, renderer())).toEqual(at(nested));
-  });
-
-  it("leaves the import alone when the site has a copy, so the bundle finds the site's", () => {
-    writePackage(cmsModules(), NAME);
-    writePackage(path.join(siteAstro(), 'node_modules'), NAME);
-    writePackage(siteModules(), NAME);
-    expect(answer(plugin(), NAME, renderer())).toBeUndefined();
-  });
-
-  it("answers no import of Astro, of the site or of a folder beside the CMS's source", () => {
-    writePackage(cmsModules(), NAME);
+  it('is not given to Astro or to the site', () => {
+    writePackage(cmsModules(), MARKDOWN);
     for (const importer of [
-      undefined,
       path.join(siteAstro(), 'dist', 'core', 'config', 'validate.js'),
       path.join(site, 'astro.config.mjs'),
-      path.join(root, 'cms', 'src-other', 'markdown.ts'),
     ])
-      expect(answer(plugin(), NAME, importer)).toBeUndefined();
+      expect(answer(plugin(), MARKDOWN, importer)).toBeUndefined();
+  });
+});
+
+describe('cmsPackages', () => {
+  it("knows this workspace's own source folders", () => {
+    const made = cmsPackages(site, siteAstro());
+    const workspace = path.resolve(import.meta.dirname, '../..');
+    for (const name of [
+      'preview-render-server',
+      'preview-contract',
+      'preview-protocol',
+      'cms-contract',
+    ])
+      expect(
+        answer(made, 'zod', path.join(workspace, name, 'src', 'x.ts')),
+      ).toEqual({
+        id: expect.stringMatching(
+          /^file:\/\/\/.*\/node_modules\/zod\/index\.js$/,
+        ),
+        external: true,
+      });
   });
 
-  it('answers no other package, and nothing when no copy is installed', () => {
-    expect(answer(plugin(), NAME, renderer())).toBeUndefined();
-    writePackage(cmsModules(), NAME);
-    writePackage(cmsModules(), `${NAME}-other`);
-    for (const specifier of [`${NAME}-other`, `${NAME}/server.js`])
-      expect(answer(plugin(), specifier, renderer())).toBeUndefined();
-  });
-
-  it("finds this workspace's copy when no source folder is given", () => {
-    const importer = path.join(import.meta.dirname, 'overlay', 'markdown.ts');
-    expect(answer(draftMarkdown(site, siteAstro()), NAME, importer)).toEqual({
-      id: expect.stringMatching(
-        /^file:\/\/\/.*\/node_modules\/@astrojs\/markdown-remark\/dist\/index\.js$/,
-      ),
-      external: true,
-    });
+  it('answers only in the environments of the server', () => {
+    const { applyToEnvironment } = plugin();
+    const applies = (consumer: string) =>
+      applyToEnvironment?.({ config: { consumer } } as never);
+    expect([applies('server'), applies('client')]).toEqual([true, false]);
   });
 });

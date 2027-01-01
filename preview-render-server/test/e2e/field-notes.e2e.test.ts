@@ -1,5 +1,5 @@
 // End-to-end: a site on its own packages, with an Astro newer than the workspace's, neither the Node adapter nor the
-// Markdown renderer among them, and a package.json that says "commonjs". A draft of a Markdown body is rendered, and the
+// Markdown renderer among them, an old Zod and an old `debug`, and a package.json that says "commonjs". A draft of a Markdown body is rendered, and the
 // site's schemas and refusals are the same as when it is built on the workspace's packages.
 // The fixture's packages come from its own lock file: `npm run fixture:deps` installs them.
 import fs from 'node:fs';
@@ -45,11 +45,41 @@ async function post(
 const manifest = (site: BuiltSite, name: string): unknown =>
   JSON.parse(fs.readFileSync(path.join(site.bundle, 'manifest', name), 'utf8'));
 
+const serverFiles = (site: BuiltSite): string[] =>
+  fs
+    .readdirSync(path.join(site.bundle, 'server'), {
+      recursive: true,
+      withFileTypes: true,
+    })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+
 describe('a site with neither the Node adapter nor the Markdown renderer', () => {
   it('has neither among its packages, so the CMS brings both', () => {
     const packages = path.join(own.root, 'node_modules', '@astrojs');
     expect(fs.existsSync(path.join(packages, 'node'))).toBe(false);
     expect(fs.existsSync(path.join(packages, 'markdown-remark'))).toBe(false);
+  });
+
+  it("has a Zod and a debug that the CMS's code cannot use, and the CMS's code gets its own", () => {
+    const versionOf = (name: string): unknown =>
+      JSON.parse(
+        fs.readFileSync(
+          path.join(own.root, 'node_modules', name, 'package.json'),
+          'utf8',
+        ),
+      ).version;
+    expect(versionOf('zod')).toMatch(/^3\./);
+    expect(versionOf('debug')).toMatch(/^2\./);
+    const text = serverFiles(own)
+      .map((file) => fs.readFileSync(file, 'utf8'))
+      .join('\n');
+    // By address, so that each finds its own dependencies beside it: `send` is the adapter's, and it imports debug.
+    for (const name of ['zod', 'send'])
+      expect(text).toMatch(
+        new RegExp(`"file:///[^"]*/node_modules/${name}/index\\.js"`),
+      );
+    expect(text).not.toMatch(/from ?"(?:zod|send|debug|parse5)"/);
   });
 
   it("is built with the site's Astro, and with no warning", () => {
@@ -68,11 +98,7 @@ describe('a site with neither the Node adapter nor the Markdown renderer', () =>
       astro.replaceAll('\\', '/'),
       astro.replaceAll('\\', '\\\\'),
     ];
-    const server = path.join(own.bundle, 'server');
-    const files = fs
-      .readdirSync(server, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.join(entry.parentPath, entry.name));
+    const files = serverFiles(own);
     expect(files.length).toBeGreaterThan(0);
     expect(
       files.filter((file) => {

@@ -184,6 +184,8 @@ describe('npmArguments', () => {
       '--include=dev',
       '--ignore-scripts',
       '--install-strategy=hoisted',
+      '--dry-run=false',
+      '--global=false',
       '--no-audit',
       '--no-fund',
     ]);
@@ -271,7 +273,11 @@ describe('site:install', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]?.args[0]).toBe('ci');
     expect(runs[0]?.files).toStrictEqual({
-      'package.json': readFileSync(join(site, 'package.json'), 'utf8'),
+      'package.json': JSON.stringify(
+        { type: 'commonjs', dependencies: { astro: '^7' } },
+        null,
+        2,
+      ),
       'package-lock.json': LOCK,
       '.npmrc': 'legacy-peer-deps=true\n',
     });
@@ -357,9 +363,124 @@ describe('site:install', () => {
     inSite('package-lock.json', LOCK);
     expect(await run()).toBe(1);
     expect(printed).toStrictEqual([
-      `The site has no package-lock.json of its own, and one is in a folder above it: ${join(site, 'package-lock.json')}. This command installs only a site with its own lockfile. Nothing was installed.`,
+      `The site has no lockfile of its own, and one is in a folder above it: ${join(site, 'package-lock.json')}. This command installs only a site with its own lockfile. Nothing was installed.`,
     ]);
   });
+
+  it.each([
+    'npm-shrinkwrap.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'bun.lock',
+    'bun.lockb',
+  ])(
+    'refuses a site below a %s, and takes one that has its own',
+    async (name) => {
+      const app = join(site, 'web');
+      mkdirSync(app);
+      writeFileSync(join(app, 'package.json'), '{}');
+      inSite(name, '');
+      const run = () => runSiteInstall([app, '--to', target], depsWith());
+      expect(await run()).toBe(1);
+      expect(printed).toStrictEqual([
+        `The site has no lockfile of its own, and one is in a folder above it: ${join(site, name)}. This command installs only a site with its own lockfile. Nothing was installed.`,
+      ]);
+      writeFileSync(join(app, 'yarn.lock'), '');
+      expect(await run()).toBe(0);
+      expect(printed[1]).toContain(
+        'Warning: the site has no package-lock.json',
+      );
+    },
+  );
+
+  it.each([
+    [['ui'], undefined, 1],
+    [{ packages: ['ui'] }, undefined, 1],
+    [[], undefined, 0],
+    [['ui'], LOCK, 0],
+  ])(
+    'with "workspaces" %j and the lockfile %s, ends with %i',
+    async (workspaces, lockfile, code) => {
+      inSite('package.json', JSON.stringify({ workspaces }));
+      if (lockfile !== undefined) inSite('package-lock.json', lockfile);
+      expect(await installTo(depsWith())).toBe(code);
+      if (code === 0) return;
+      expect(printed).toStrictEqual([
+        'The site\'s package.json has "workspaces": packages in other folders, which this command does not install. Nothing was installed.',
+      ]);
+    },
+  );
+
+  it("leaves the site's own scripts out, also with --allow-scripts, and names those of an install", async () => {
+    const scripts = {
+      build: 'astro build',
+      prepare: 'husky',
+      postinstall: 'node tools/after-install.js',
+      preinstall: 'node tools/check.js',
+    };
+    inSite('package.json', JSON.stringify({ name: 'site', scripts }));
+    const { npm, runs } = fakeNpm('1');
+    expect(await installTo(depsWith({ npm }), '--allow-scripts')).toBe(0);
+    expect(JSON.parse(runs[0]?.files['package.json'] ?? '')).toStrictEqual({
+      name: 'site',
+    });
+    expect(printed.at(-2)).toBe(
+      "The site's own install scripts were not run: preinstall, postinstall.",
+    );
+    inSite('package.json', '{"scripts":{"prepare":"husky"}}');
+    printed = [];
+    expect(await installTo(depsWith())).toBe(0);
+    expect(printed.join('\n')).not.toContain('scripts');
+  });
+
+  it('fails when npm ends well and installed nothing, unless the site names no package', async () => {
+    await installTo(depsWith({ npm: fakeNpm('old').npm }));
+    printed = [];
+    const npm = () => Promise.resolve(0);
+    expect(await installTo(depsWith({ npm }))).toBe(1);
+    expect(printed.at(-1)).toBe(
+      'npm ended without an error but installed no package, and nothing was changed. Read the lines above, and check the settings of npm.',
+    );
+    expect(installedVersion()).toBe('old');
+    inSite('package.json', '{"dependencies":{}}');
+    expect(await installTo(depsWith({ npm }))).toBe(0);
+  });
+
+  it('deletes what killed installs left, but only after an install that worked', async () => {
+    const left = join(target, '.site-install-abc');
+    mkdirSync(join(left, 'old'), { recursive: true });
+    await installTo(depsWith({ npm: fakeNpm('1', 1).npm }));
+    expect(readdirSync(target)).toStrictEqual(['.site-install-abc']);
+    await installTo(depsWith());
+    expect(readdirSync(target)).toStrictEqual(['node_modules']);
+  });
+
+  it.each([
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ] as const)(
+    'on %s deletes the copy of the .npmrc and ends',
+    async (signal, code) => {
+      inSite('.npmrc', '//r.example/:_authToken=s3cret-token\n');
+      const before = process.listenerCount(signal);
+      const exit = vi
+        .spyOn(process, 'exit')
+        .mockImplementation(() => undefined as never);
+      try {
+        const npm: InstallDeps['npm'] = async (_args, folder) => {
+          expect(existsSync(join(folder, '.npmrc'))).toBe(true);
+          process.emit(signal, signal);
+          expect(existsSync(join(folder, '.npmrc'))).toBe(false);
+          expect(exit).toHaveBeenCalledExactlyOnceWith(code);
+          return 1;
+        };
+        expect(await installTo(depsWith({ npm }))).toBe(1);
+        expect(process.listenerCount(signal)).toBe(before);
+      } finally {
+        exit.mockRestore();
+      }
+    },
+  );
 
   it.each([
     ['not json', 'is not valid JSON.'],

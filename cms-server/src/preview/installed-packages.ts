@@ -1,6 +1,7 @@
 // What a site's own packages were installed from. `npm run site:install` puts them in a node_modules folder above the
 // site's clone and leaves a small file in it with the hash of the lockfile. When a build fails, the server compares that
-// hash with the lockfile of the commit: a difference explains the failure better than the import the build names.
+// hash with the lockfile of the commit: a difference explains the failure better than the import the build names. A bundle
+// records the hash too, so an install after its build is seen at the next start.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -51,6 +52,13 @@ async function installedFor(
   } catch {
     return undefined;
   }
+}
+
+/** The hash of the install that the packages seen from `folder` come from, or undefined when the command made none. */
+export async function installedHash(
+  folder: string,
+): Promise<string | undefined> {
+  return (await installedFor(folder))?.hash;
 }
 
 const CHANGED = "The site's packages have changed since they were installed.";

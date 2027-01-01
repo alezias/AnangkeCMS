@@ -413,19 +413,19 @@ describe('checkSitePackages', () => {
   it('fails naming a missing dependency, and says how to install it', () => {
     expect(checkSitePackages(pkg, (name) => name !== 'a')).toEqual({
       level: 'fail',
-      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>.",
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:install -- <config file> <site folder>.",
     });
   });
-  it('warns naming a missing devDependency, and says to add --dev when the build needs it', () => {
+  it('warns naming a missing devDependency, and says how to install it when the build needs it', () => {
     expect(checkSitePackages(pkg, (name) => name !== 'b')).toEqual({
       level: 'warn',
-      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. Add --dev to npm run site:deps -- <site folder> if the build needs them.",
+      fix: "The site's clone cannot resolve 1 devDependencies package(s): b. If the build needs them, run npm run site:install -- <config file> <site folder>.",
     });
   });
   it('fails on a missing dependency, and names the missing devDependencies too', () => {
     expect(checkSitePackages(pkg, () => false)).toEqual({
       level: 'fail',
-      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:deps -- <site folder>. The devDependencies b are missing too: add --dev to npm run site:deps -- <site folder> if the build needs them.",
+      fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: a. Install them with npm run site:install -- <config file> <site folder>. The devDependencies b are missing too: the same command installs them.",
     });
   });
 });
@@ -488,7 +488,7 @@ describe('checkSitePackages on a site clone', () => {
     }
   });
 
-  it('fails, naming the package and the site:deps command, when no folder has it', () => {
+  it('fails, naming the package and the site:install command, when no folder has it', () => {
     const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
     try {
       expect(
@@ -497,7 +497,7 @@ describe('checkSitePackages on a site clone', () => {
         ),
       ).toEqual({
         level: 'fail',
-        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:deps -- <site folder>.",
+        fix: "The site's clone cannot resolve 1 package(s) the site names in dependencies: absent. Install them with npm run site:install -- <config file> <site folder>.",
       });
     } finally {
       rmSync(clone, { recursive: true, force: true });

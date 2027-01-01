@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   INSTALLED_FILE,
   type Installed,
+  installedHash,
   packageChangeText,
   packagesChanged,
   sourceHash,
@@ -55,6 +56,17 @@ describe('sourceHash', () => {
   it('is the same for the line endings of Windows, and for nothing else', () => {
     expect(hashOf('{\r\n}\r\n')).toBe(hashOf('{\n}\n'));
     expect(hashOf('{\r}\n')).not.toBe(hashOf('{\n}\n'));
+  });
+});
+
+describe('installedHash', () => {
+  it('is the recorded hash, seen from a folder below that need not exist', async () => {
+    const bundles = path.join(root, 'bundles');
+    expect(await installedHash(bundles)).toBeUndefined();
+    await installed(undefined);
+    expect(await installedHash(bundles)).toBeUndefined();
+    await installed({ source: 'package-lock.json', hash: 'abc' });
+    expect(await installedHash(bundles)).toBe('abc');
   });
 });
 
