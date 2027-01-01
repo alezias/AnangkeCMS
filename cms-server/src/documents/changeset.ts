@@ -7,6 +7,7 @@ import { posix } from 'node:path';
 import {
   type CollectionSchemaJson,
   type DocumentRecord,
+  hiddenBySettings,
   revisionOf,
 } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
@@ -230,15 +231,21 @@ export async function recordsBundleLacks(
     bundle,
     repo,
     siteFolder,
-  }: ChangesetInput & { readonly bundle: Pick<Bundle, 'identity'> },
+  }: ChangesetInput & {
+    readonly bundle: Pick<Bundle, 'identity' | 'settings'>;
+  },
   { createdRecords }: Pick<Changeset, 'createdRecords'>,
 ): Promise<DocumentEntry[]> {
   const found = new Map<string, DocumentEntry>();
   // Two changed files can name one key (the same frontmatter slug): the first one has it.
+  const hidden = new Set(hiddenBySettings(bundle.settings?.settings).documents);
   const add = (records: readonly DocumentEntry[]): void => {
     for (const record of records)
       if (!found.has(record.key))
-        found.set(record.key, asABuildMarks(record, bundle.collections));
+        found.set(
+          record.key,
+          asABuildMarks(record, bundle.collections, hidden),
+        );
   };
   add(createdRecords);
   const base = bundle.identity.siteCommit;
@@ -267,16 +274,17 @@ export async function recordsBundleLacks(
 }
 
 /**
- * A build marks the documents of a read-only collection. A record for a document it does not hold yet says the same, so
- * that a save of it is refused until then too.
+ * A build marks the documents of a read-only collection, and those the settings file hides. A record for a document it
+ * does not hold yet says the same, so that a save of it is refused until then too.
  */
 function asABuildMarks(
   record: DocumentEntry,
   collections: ReadonlyMap<string, CollectionSchemaJson>,
+  hidden: ReadonlySet<string>,
 ): DocumentEntry {
   const collection = collectionOf(record.key);
-  return collection !== undefined &&
-    collections.get(collection)?.readOnly === true
+  return hidden.has(record.key) ||
+    (collection !== undefined && collections.get(collection)?.readOnly === true)
     ? { ...record, editable: false }
     : record;
 }

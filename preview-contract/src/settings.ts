@@ -141,6 +141,8 @@ interface Shape {
   readonly kind: 'object';
   readonly fields: Readonly<Record<string, Node>>;
   readonly short?: Leaf;
+  /** An empty object is refused: the value must say something. */
+  readonly filled?: boolean;
 }
 
 /** An object whose keys are names. */
@@ -206,6 +208,22 @@ const label: Shape = {
         ? labelProblem(value)
         : 'must be a name or { one, many, new }',
     labelText.json,
+  ),
+};
+
+const DECIMAL_SIGNS = ['.', ','] as const;
+
+/** The page of an address: the key of its document, or that and the page's own name, either part alone. */
+const page: Shape = {
+  kind: 'object',
+  fields: { document: text, label: labelText },
+  filled: true,
+  short: leaf(
+    (value) =>
+      typeof value === 'string' && value !== ''
+        ? undefined
+        : 'must be a document or { document, label }',
+    { type: 'string', minLength: 1 },
   ),
 };
 
@@ -292,6 +310,7 @@ const collection: Shape = {
     shared: flag,
     fixed: flag,
     readOnly: flag,
+    hidden: flag,
     visibility,
     body: oneOf(BODY),
     newEntryFormat: oneOf(FORMATS),
@@ -313,9 +332,13 @@ const FILE: Shape = {
       { type: 'integer', minimum: SETTINGS_VERSION },
     ),
     collections: { kind: 'table', value: collection },
+    documents: {
+      kind: 'table',
+      value: { kind: 'object', fields: { label: labelText, hidden: flag } },
+    },
     pages: {
       kind: 'table',
-      value: text,
+      value: page,
       key: (name) => address.check(name),
       propertyNames: address.json,
     },
@@ -332,6 +355,7 @@ const FILE: Shape = {
       },
     },
     extraLanguages: { kind: 'list', item: text },
+    decimalSign: oneOf(DECIMAL_SIGNS),
     placeholders: {
       kind: 'table',
       value: placeholder,
@@ -380,6 +404,8 @@ function walk(
   if (node.kind === 'object' && node.short !== undefined && !isObject(value))
     return walk(node.short, value, path, warnings);
   if (!isObject(value)) return fail('must be an object');
+  if (node.kind === 'object' && node.filled === true)
+    if (Object.keys(value).length === 0) return fail('must not be empty');
   const entries: Array<[string, unknown]> = [];
   for (const [name, item] of Object.entries(value)) {
     const at = below(path, name);
@@ -425,13 +451,34 @@ const siteSettingsSchema = z.object({
         shared: z.boolean().optional(),
         fixed: z.boolean().optional(),
         readOnly: z.boolean().optional(),
+        hidden: z.boolean().optional(),
         visibility: visibilityValue.optional(),
         body: z.enum(BODY).optional(),
         newEntryFormat: z.enum(FORMATS).optional(),
       }),
     )
     .optional(),
-  pages: z.record(z.string(), z.string()).optional(),
+  documents: z
+    .record(
+      z.string(),
+      z.object({
+        label: z.string().optional(),
+        hidden: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  pages: z
+    .record(
+      z.string(),
+      z.union([
+        z.string(),
+        z.object({
+          document: z.string().optional(),
+          label: z.string().optional(),
+        }),
+      ]),
+    )
+    .optional(),
   reload: z.array(z.string()).optional(),
   buildTimeFields: z.record(z.string(), z.array(z.string())).optional(),
   uiHints: z
@@ -445,6 +492,7 @@ const siteSettingsSchema = z.object({
     )
     .optional(),
   extraLanguages: z.array(z.string()).optional(),
+  decimalSign: z.enum(DECIMAL_SIGNS).optional(),
   placeholders: z
     .record(
       z.string(),
@@ -454,6 +502,32 @@ const siteSettingsSchema = z.object({
 });
 
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+
+/** What `pages` says about each address: its document, its own name, or both. */
+export function pageEntriesOf(
+  settings: Pick<SiteSettings, 'pages'> | undefined,
+): Array<[string, { document?: string; label?: string }]> {
+  return Object.entries(settings?.pages ?? {}).map(([address, value]) => [
+    address,
+    typeof value === 'string' ? { document: value } : value,
+  ]) as Array<[string, { document?: string; label?: string }]>;
+}
+
+/** The collections, folders of data files and documents the file keeps out of the editor. */
+export function hiddenBySettings(
+  settings: Pick<SiteSettings, 'collections' | 'documents'> | undefined,
+): { collections: string[]; documents: string[] } {
+  const hidden = (
+    table: Record<string, { hidden?: boolean | undefined }> | undefined,
+  ): string[] =>
+    Object.entries(table ?? {})
+      .filter(([, entry]) => entry.hidden === true)
+      .map(([name]) => name);
+  return {
+    collections: hidden(settings?.collections),
+    documents: hidden(settings?.documents),
+  };
+}
 
 /** settings.json of a bundle: the file's settings, and what the build had to say about them. */
 export const settingsManifestSchema = z.object({
@@ -520,9 +594,8 @@ function jsonOf(node: Node): JsonSchema {
       Object.entries(node.fields).map(([name, field]) => [name, jsonOf(field)]),
     ),
   };
-  return node.short === undefined
-    ? object
-    : { anyOf: [node.short.json, object] };
+  const sized = node.filled === true ? { ...object, minProperties: 1 } : object;
+  return node.short === undefined ? sized : { anyOf: [node.short.json, sized] };
 }
 
 /** The published JSON Schema of the file (docs/anangke.schema.json), for a site's editor. Unknown keys are left open, as

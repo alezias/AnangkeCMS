@@ -16,6 +16,7 @@ export interface DocumentDeleteProps {
   readonly documentKey: string;
   /** What names the document, as for its heading. */
   readonly nameOf?: DocumentHeadingProps['nameOf'];
+  readonly nameFrom?: DocumentHeadingProps['nameFrom'];
   readonly fields?: unknown;
   readonly typed?: DocumentHeadingProps['typed'];
   /** Deletes the document, once the user confirms. */
@@ -31,6 +32,7 @@ export interface DocumentDeleteProps {
 export function DocumentDelete({
   documentKey,
   nameOf,
+  nameFrom,
   fields,
   typed,
   onRemove,
@@ -41,7 +43,7 @@ export function DocumentDelete({
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [places, setPlaces] = useState<UsageButtons | undefined>(undefined);
-  const name = headingName(documentKey, nameOf, fields, typed);
+  const name = headingName(documentKey, nameOf, fields, typed, nameFrom);
   const block = useRef<HTMLDivElement>(null);
   // The question, and the list of places, open with their buttons in view.
   useLayoutEffect(() => {

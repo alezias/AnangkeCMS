@@ -1228,6 +1228,7 @@ describe('recordsBundleLacks', () => {
     created = [],
     siteCommit = 'built',
     readOnly,
+    hidden,
   }: {
     files?: Record<string, string>;
     since?: ChangedPath[] | Error;
@@ -1235,6 +1236,7 @@ describe('recordsBundleLacks', () => {
     created?: DocumentEntry[];
     siteCommit?: string | null;
     readOnly?: string;
+    hidden?: string;
   }) {
     const { documents, collections: built } = bundleOf();
     const collections = new Map(
@@ -1254,7 +1256,18 @@ describe('recordsBundleLacks', () => {
     const fake = fakeBundleOf([...documents.values()], collections);
     const records = await recordsBundleLacks(
       {
-        bundle: { ...fake, identity: { ...fake.identity, siteCommit } },
+        bundle: {
+          ...fake,
+          identity: { ...fake.identity, siteCommit },
+          ...(hidden === undefined
+            ? {}
+            : {
+                settings: {
+                  settings: { documents: { [hidden]: { hidden: true } } },
+                  warnings: [],
+                },
+              }),
+        },
         repo: { ...emptyChangeset(), changedPaths, showAtBytes },
         siteFolder: await tempWorkingCopy(files),
       },
@@ -1285,6 +1298,15 @@ describe('recordsBundleLacks', () => {
       files: { [NEW]: POST_A },
       since: [{ path: NEW, status: 'created' }],
       readOnly: 'blog',
+    });
+    expect(marked.records).toStrictEqual([{ ...NEW_RECORD, editable: false }]);
+  });
+
+  it('marks a record the settings file hides as read-only', async () => {
+    const marked = await recordsOf({
+      files: { [NEW]: POST_A },
+      since: [{ path: NEW, status: 'created' }],
+      hidden: 'blog/new',
     });
     expect(marked.records).toStrictEqual([{ ...NEW_RECORD, editable: false }]);
   });

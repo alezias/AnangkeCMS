@@ -5,6 +5,7 @@
 import {
   type ChangedDocument,
   collectionName,
+  collectionOfKey,
   type DocumentListBody,
   type SchemaBody,
 } from 'cms-contract';
@@ -70,6 +71,25 @@ export interface ContentTreeProps {
   readonly reveal?: ContentReveal | undefined;
 }
 
+/** The place of each document the settings file names, among those of a fixed set: a fixed collection, or a folder of data
+ *  files, which the CMS never adds to. */
+function namedOrderOf({
+  collections,
+  documents = {},
+}: SchemaBody): ReadonlyMap<string, number> {
+  const fixed = new Set(
+    collections.filter((entry) => entry.fixed === true).map(({ name }) => name),
+  );
+  return new Map(
+    Object.keys(documents)
+      .filter(
+        (key) =>
+          key.startsWith('data:') || fixed.has(collectionOfKey(key) ?? ''),
+      )
+      .map((key, at) => [key, at] as const),
+  );
+}
+
 type SchemaState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
@@ -84,6 +104,8 @@ type SchemaState =
       readonly rootTypes: ReadonlyMap<string, readonly string[]>;
       /** The label the site config gives each collection that has one, by its name. */
       readonly labels: ReadonlyMap<string, string>;
+      /** The place of each document of a fixed set that the settings file names. */
+      readonly order: ReadonlyMap<string, number>;
     }
   | { readonly kind: 'failed' };
 
@@ -92,6 +114,8 @@ const NO_COLLECTIONS: readonly string[] = [];
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 const NO_CHANGES: ReadonlyMap<string, boolean> = new Map();
+
+const NO_ORDER: ReadonlyMap<string, number> = new Map();
 
 function withList(
   lists: ReadonlyMap<string, ListState>,
@@ -158,6 +182,7 @@ export function ContentTree({
   const collections =
     schema.kind === 'ready' ? schema.collections : NO_COLLECTIONS;
   const labels = schema.kind === 'ready' ? schema.labels : NO_LABELS;
+  const order = schema.kind === 'ready' ? schema.order : NO_ORDER;
 
   const model = useMemo(
     () =>
@@ -170,8 +195,9 @@ export function ContentTree({
           empty: strings.contentEmpty,
         },
         labels,
+        order,
       ),
-    [collections, lists, query, strings, labels],
+    [collections, lists, query, strings, labels, order],
   );
 
   // While a search runs, every row that holds a match is open, as the search draws it. A row the user opens or closes
@@ -224,6 +250,7 @@ export function ContentTree({
                     : [[entry.name, entry.label] as const],
                 ),
               ),
+              order: namedOrderOf(answer.body),
             }
           : { kind: 'failed' },
       );

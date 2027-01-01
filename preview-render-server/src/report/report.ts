@@ -1,5 +1,7 @@
 // The report on a bundle: the level of each collection and what is missing for the next one, what the pages read, and
 // what is not known. The levels are those of docs/own-site.md.
+import { collectionOfKey } from 'cms-contract';
+import { hiddenBySettings } from 'preview-contract';
 import type { BundleFacts } from './bundle.ts';
 import type { Counted, Coverage } from './coverage.ts';
 import { entriesOf, isComplete, onDemandRoutes, siteAddress } from './facts.ts';
@@ -25,6 +27,8 @@ export interface SiteReport {
   bundle: { id: string; commit: string | null };
   /** `none`: the site has no settings file. */
   settings: 'none' | 'read';
+  /** The files the settings file keeps out of the editor. */
+  hiddenFiles: number;
   collections: CollectionReport[];
   /** Names in the settings file that match nothing in the site. */
   unmatched: string[];
@@ -146,6 +150,21 @@ function setNotes(facts: BundleFacts): string[] {
   });
 }
 
+/** How many files hold a document the settings file keeps out of the editor. */
+function hiddenFileCount({ documents, settings }: BundleFacts): number {
+  const hidden = hiddenBySettings(settings?.settings);
+  const collections = new Set(hidden.collections);
+  const single = new Set(hidden.documents);
+  return new Set(
+    documents
+      .filter(
+        ({ key }) =>
+          single.has(key) || collections.has(collectionOfKey(key) ?? ''),
+      )
+      .map(({ key, file }) => file ?? key),
+  ).size;
+}
+
 function coverageByRoute(
   { book }: Observed,
   { coverage }: Counted,
@@ -200,6 +219,7 @@ export function siteReport(
   return {
     bundle: { id: facts.bundleId, commit: facts.siteCommit },
     settings: facts.settings ? 'read' : 'none',
+    hiddenFiles: hiddenFileCount(facts),
     collections: Object.keys(facts.collections)
       .sort()
       .map((name) => collectionReport(facts, name, unmatched, owned)),

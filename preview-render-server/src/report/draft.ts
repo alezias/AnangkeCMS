@@ -5,6 +5,7 @@ import path from 'node:path';
 import { collectionName, withoutTrailingSlash } from 'cms-contract';
 import {
   addressProblem,
+  pageEntriesOf,
   parseSettings,
   permalinkProblem,
   SETTINGS_FILE,
@@ -189,11 +190,20 @@ export function draftSettings(
   return { collections, pages, guesses };
 }
 
-/** What the draft would add to a file that has these settings, or undefined when nothing. */
+/** What goes in `pages` for an address: its document, with the name the file already gives the address when it has one. */
+type PageEntry = string | { document: string; label: string };
+
+interface Additions {
+  collections: Draft['collections'];
+  pages: Record<string, PageEntry>;
+}
+
+/** What the draft would add to a file that has these settings, or undefined when nothing. An address the file only names
+ *  still lacks its document. */
 export function additionsTo(
   settings: SiteSettings,
   draft: Draft,
-): Pick<Draft, 'collections' | 'pages'> | undefined {
+): Additions | undefined {
   const known = new Map(Object.entries(settings.collections ?? {}));
   const collections = Object.entries(draft.collections).flatMap(
     ([name, entry]) => {
@@ -206,11 +216,21 @@ export function additionsTo(
         : [[name, Object.fromEntries(missing) as DraftCollection] as const];
     },
   );
-  const addresses = new Set(
-    Object.keys(settings.pages ?? {}).map(withoutTrailingSlash),
+  const addresses = new Map(
+    pageEntriesOf(settings).map(([address, entry]) => [
+      withoutTrailingSlash(address),
+      { address, ...entry },
+    ]),
   );
-  const pages = Object.entries(draft.pages).filter(
-    ([address]) => !addresses.has(withoutTrailingSlash(address)),
+  const pages = Object.entries(draft.pages).flatMap(
+    ([address, document]): [string, PageEntry][] => {
+      const has = addresses.get(withoutTrailingSlash(address));
+      if (has === undefined) return [[address, document]];
+      // Under the file's own spelling of the address, so that its entry is replaced and not repeated.
+      return has.document === undefined && has.label !== undefined
+        ? [[has.address, { document, label: has.label }]]
+        : [];
+    },
   );
   return collections.length === 0 && pages.length === 0
     ? undefined
@@ -221,10 +241,7 @@ export function additionsTo(
 }
 
 /** The draft as the text of a settings file. */
-function fileText({
-  collections,
-  pages,
-}: Pick<Draft, 'collections' | 'pages'>): string {
+function fileText({ collections, pages }: Additions): string {
   const file = {
     $schema: SETTINGS_SCHEMA_URL,
     version: 1,
