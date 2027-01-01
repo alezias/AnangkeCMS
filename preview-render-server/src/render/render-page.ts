@@ -20,6 +20,8 @@ export interface PageModule {
   default: unknown;
   getStaticPaths?: (args: {
     paginate: ReturnType<typeof createPaginate>;
+    /** The pattern of the route, as Astro passes it in a build. */
+    routePattern: string;
   }) => StaticPath[] | Promise<StaticPath[]>;
 }
 
@@ -82,7 +84,10 @@ export async function staticPathsOf(
   const { getStaticPaths } = page;
   if (typeof getStaticPaths !== 'function') return undefined;
   return runStaticPaths(pathCollections, async () =>
-    getStaticPaths({ paginate: createPaginate(route, rules) }),
+    getStaticPaths({
+      paginate: createPaginate(route, rules),
+      routePattern: route.pattern,
+    }),
   );
 }
 

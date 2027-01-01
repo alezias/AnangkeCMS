@@ -88,6 +88,20 @@ describe('renderPage', () => {
     expect(result.pathsMs).toBeGreaterThanOrEqual(0);
     expect(getStaticPaths).toHaveBeenCalledWith({
       paginate: expect.any(Function),
+      routePattern: '/p/[slug]',
+    });
+  });
+
+  it('gives getStaticPaths the pattern of its route, so a view injected at two addresses can tell them apart', async () => {
+    const getStaticPaths = vi.fn(async () => [{ params: { slug: 'a' } }]);
+    const { deps } = setup(
+      { '/notes/[slug]': { default: 'n', getStaticPaths } },
+      [route('/notes/[slug]', ['slug'])],
+    );
+    await renderPage(deps, new URL('http://x/notes/a'));
+    expect(getStaticPaths).toHaveBeenCalledWith({
+      paginate: expect.any(Function),
+      routePattern: '/notes/[slug]',
     });
   });
 

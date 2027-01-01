@@ -1,0 +1,13 @@
+---
+// The section is the first segment of the address the view is injected at.
+export async function getStaticPaths({ routePattern }) {
+  const section = routePattern.split('/')[1];
+  return [{ params: { slug: 'one' }, props: { section } }];
+}
+const { section } = Astro.props;
+---
+<html lang="en">
+  <body>
+    <h1>{section}</h1>
+  </body>
+</html>
