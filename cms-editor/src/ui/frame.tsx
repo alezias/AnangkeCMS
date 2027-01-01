@@ -55,6 +55,8 @@ export interface FrameProps {
   readonly firstBuild?: boolean | undefined;
   /** The line that takes the preview's place while a new page cannot be shown. */
   readonly newPageLine?: string | undefined;
+  /** True when the page on screen is its own document's and the site hides that document, yet still renders the page. */
+  readonly hiddenPage?: boolean | undefined;
 }
 
 /** A click in the page, in the frame's viewport coordinates. `id` tells two clicks at one place apart. */
@@ -213,6 +215,7 @@ export function Frame({
   note,
   question,
   newPageLine,
+  hiddenPage = false,
 }: FrameProps) {
   const { change } = preview;
   const settings = preview.settings.value;
@@ -504,6 +507,13 @@ export function Frame({
               )}
             </div>
           )}
+          {/* The corner of the page the site hides and renders. It is drawn here, outside the page, and takes no press. */}
+          {hiddenPage &&
+            drawn &&
+            !view.pageMissing &&
+            newPageLine === undefined && (
+              <p class="preview-hidden-tag">{strings.hiddenPageTag}</p>
+            )}
           {newPageLine !== undefined && (
             <PreviewCover>
               <p role="status">{newPageLine}</p>

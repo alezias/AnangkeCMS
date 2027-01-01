@@ -1722,6 +1722,8 @@ export function App({
                 ? strings.pageHidden
                 : strings.newPageAfterPublish
         }
+        // The page on screen is its own document's, which the site hides while it still renders the page: the frame marks it.
+        hiddenPage={pageKey !== undefined && hiddenOf?.(pageKey) === true}
         note={note}
         question={
           question === undefined

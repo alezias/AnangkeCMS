@@ -1038,6 +1038,25 @@ button.see-page::after {
   min-height: 2.75rem;
 }
 
+/* The tag of a page the site hides and still renders: a small chip in the corner of the box, over the page's top right, outside
+   it. It takes no press, so the page under it stays clickable. Under the cover and the wait, which are above it. */
+.preview-hidden-tag {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  margin: 0;
+  padding: 0.125rem 0.5rem;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--field);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* The wait while the site opens: the shape of a page, its blocks pulsing slowly, the moving line of the status bar on top, and
    a pill that says what is waited for. The pill sits at the top, where a narrow window still shows it. The wait covers the frame
    until the page is drawn, then fades out. Under reduced motion the blocks stay still, and the line behaves as the bar's. */
