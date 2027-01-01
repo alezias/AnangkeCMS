@@ -447,10 +447,10 @@ describe('createBuilder', () => {
     'C:/site/page',
     '/blog/a:b',
     '/blog/a\\b',
-    '/café',
+    '/blog/a\u0007b',
     `/${'a'.repeat(200)}`,
   ])(
-    'keeps no page for the address %j, which is not a plain URL path of at most 200 characters',
+    'keeps no page for the address %j, which is not a URL path of at most 200 characters made of letters, marks, digits and URL characters',
     async (address) => {
       const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
       const outcome = await builderWith({
@@ -461,6 +461,18 @@ describe('createBuilder', () => {
         file: null,
         message: `[ERROR] [build] Caught error rendering ${address}: Error: boom`,
       });
+    },
+  );
+
+  it.each(['/blog/diseño', '/blog/ページ'])(
+    'keeps the address %j, with letters of its own script',
+    async (address) => {
+      const output = `[ERROR] [build] Caught error rendering ${address}: Error: boom\n`;
+      expect(
+        await builderWith({
+          spawn: fakeSpawn({ code: 1, signal: null, output }),
+        })(JOB),
+      ).toMatchObject({ firstError: { page: address } });
     },
   );
 

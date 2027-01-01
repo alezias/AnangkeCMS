@@ -107,9 +107,11 @@ const COLOUR_CODE = /\u001b\[[0-9;]*m/g;
 // A location in the output: `path:line:col`, after an optional `[plugin ...]` tag. The message may follow on the same line.
 const LOCATION = /^(?:\[[^\]]*\]\s*)?(.+?):\d+:\d+(?::\s*(.*))?$/;
 // The line Astro prints when a page fails to render: `Caught error rendering /blog/page/2: <the error>`. Its address is kept
-// only when it is a plain URL path of at most PAGE_CHARACTERS characters; any other address is dropped, never cut.
+// only when it is a URL path of at most PAGE_CHARACTERS characters, made of letters, marks and digits of any script and the
+// URL characters (spaces and control characters are not among them); any other address is dropped, never cut.
 const RENDER_FAILURE = /\bCaught error rendering (\S+):(?:\s|$)/;
-const PAGE_PATH = /^\/(?:[A-Za-z0-9\-._~!$&'()*+,;=/]|%[0-9A-Fa-f]{2})*$/;
+const PAGE_PATH =
+  /^\/(?:[\p{L}\p{M}\p{N}\-._~!$&'()*+,;=/]|%[0-9A-Fa-f]{2})*$/u;
 const PAGE_CHARACTERS = 200;
 
 /** The result of the child, before it becomes a `BuildResult`. */
