@@ -35,9 +35,8 @@ jobs:
           path: reports/coverage
           retention-days: 14
           if-no-files-found: ignore
-  # The memory budget of cms-server (measured as commit charge since 2026-11-25):
-  # fails when commit charge grows more than 30 MB from save 10 to save 50, or is over 450 MB at save 50. Its own job, so
-  # a red unit run does not hide its result.
+  # The memory budget of cms-server (commit charge): fails when it still grows late in a run of 200 saves, or is over
+  # 450 MB there (scripts/lib/memory-budget.ts). Its own job, so a red unit run does not hide its result.
   memory:
     name: cms-server memory budget on Windows
     runs-on: windows-latest
@@ -66,5 +65,5 @@ jobs:
           key: astro-fonts-fixtures-${{ hashFiles('sample-site/src/config/theme.json', 'sample-site/astro.config.mjs', 'package-lock.json') }}
       - name: Build the editor (cms-server serves it and refuses to start without it)
         run: npm run build -w cms-editor
-      - name: Memory of cms-server after 50 saves
+      - name: Memory of cms-server over 200 saves
         run: npm run measure:cms-memory

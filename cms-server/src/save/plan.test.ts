@@ -290,3 +290,27 @@ describe('planChanges', () => {
     });
   });
 });
+
+describe('planChanges: a document the settings file hides', () => {
+  it('refuses a create at its key', async () => {
+    const siteFolder = await tempWorkingCopy({ [ANA]: ANA_TEXT });
+    const ctx = contextFor(siteFolder, [
+      {
+        document: 'authors/lee',
+        baseRevision: null,
+        deleted: false,
+        data: { name: 'Lee' },
+      },
+    ]);
+    const bundle = {
+      ...ctx.bundle,
+      settings: {
+        settings: { documents: { 'authors/lee': { hidden: true } } },
+        warnings: [],
+      },
+    };
+    expect(await planChanges({ ...ctx, bundle })).toMatchObject({
+      body: { error: 'read-only', key: 'authors/lee' },
+    });
+  });
+});

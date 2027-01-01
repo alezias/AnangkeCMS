@@ -5,6 +5,7 @@
 import {
   collectionName,
   type DocumentListItem,
+  plainName,
   type SchemaBody,
 } from 'cms-contract';
 import { foldText } from './fold-text.ts';
@@ -62,6 +63,11 @@ export interface ContentTreeModel {
 
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
+/** The place of each document the settings file names, in the order it names them. */
+export type NamedOrder = ReadonlyMap<string, number>;
+
+const NO_ORDER: NamedOrder = new Map();
+
 /** The id of a collection's row. */
 export function collectionIdOf(name: string): string {
   return `collection:${name}`;
@@ -107,13 +113,15 @@ function sameNameNotes(
   return notes;
 }
 
-/** Whether a document matches a search (its title or its key, folded). `needle` is already folded. */
+/** Whether a document matches a search: its name as shown, its own text as written and without its Markdown marks, or its
+ *  key, folded. `needle` is already folded. */
 export function matchesDocument(
   item: DocumentListItem,
   needle: string,
 ): boolean {
-  return (
-    foldText(item.title).includes(needle) || foldText(item.key).includes(needle)
+  const written = item.writtenTitle ?? '';
+  return [item.title, written, plainName(written), item.key].some((text) =>
+    foldText(text).includes(needle),
   );
 }
 
@@ -143,8 +151,15 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** The rows under a collection's branch: its folders in name order, then its documents in key order. */
-function rowsOf(collection: string, branch: Branch): ContentNode[] {
+/** The rows under a collection's branch: its folders in name order, then its documents, those `order` places first in its
+ *  order and the rest in key order. */
+function rowsOf(
+  collection: string,
+  branch: Branch,
+  order: NamedOrder,
+): ContentNode[] {
+  const placeOf = (key: string): number =>
+    order.get(key) ?? Number.MAX_SAFE_INTEGER;
   const folders = [...branch.folders.entries()]
     .sort(([a], [b]) => compareText(a, b))
     .map(
@@ -152,11 +167,15 @@ function rowsOf(collection: string, branch: Branch): ContentNode[] {
         id: `folder:${collection}/${folder.path}`,
         kind: 'folder',
         label: name,
-        children: rowsOf(collection, folder),
+        children: rowsOf(collection, folder, order),
       }),
     );
   const documents = [...branch.documents]
-    .sort((a, b) => compareText(a.item.key, b.item.key))
+    .sort(
+      (a, b) =>
+        placeOf(a.item.key) - placeOf(b.item.key) ||
+        compareText(a.item.key, b.item.key),
+    )
     .map(({ name, item }): ContentNode => documentNode(item, name));
   return [...folders, ...documents];
 }
@@ -175,6 +194,7 @@ function documentNode(item: DocumentListItem, name: string): ContentNode {
 function rowsOfDocuments(
   collection: string,
   documents: readonly DocumentListItem[],
+  order: NamedOrder,
 ): ContentNode[] {
   const root = branchAt('');
   for (const item of documents) {
@@ -191,7 +211,7 @@ function rowsOfDocuments(
     }
     at.documents.push({ name, item });
   }
-  return rowsOf(collection, root);
+  return rowsOf(collection, root, order);
 }
 
 function statusNode(collection: string, text: string): ContentNode {
@@ -210,6 +230,8 @@ export function contentTreeOf(
   query: string,
   texts: ContentTexts,
   labels: ReadonlyMap<string, string> = NO_LABELS,
+  /** Applies only to the documents of a fixed set: a collection that grows keeps its key order. */
+  order: NamedOrder = NO_ORDER,
 ): ContentTreeModel {
   const notes = sameNameNotes(collections, labels);
   const needle = foldText(query.trim());
@@ -233,7 +255,7 @@ export function contentTreeOf(
       children =
         shown.length === 0
           ? [statusNode(name, texts.empty)]
-          : rowsOfDocuments(name, shown);
+          : rowsOfDocuments(name, shown, order);
     }
     const note = notes.get(name);
     roots.push({

@@ -499,3 +499,51 @@ describe('typedName', () => {
     expect(typedName('notes/a-b', inherited).name).toBe('A b');
   });
 });
+
+describe('names with what the schema and the settings file say', () => {
+  const read = () =>
+    Promise.resolve({ ok: true as const, body: { documents: [] } });
+  const contextOf = (key: string) =>
+    key === 'a/labelled' || key === 'data:src/menu.json'
+      ? { label: 'Given' }
+      : {
+          entry: {
+            schema: {
+              type: 'object',
+              properties: { kind: { type: 'string', enum: ['wide'] } },
+            },
+          },
+        };
+
+  it('names a data document and a document no list has', () => {
+    const names = createDocumentNames(read, contextOf);
+    expect(names.nameOf('data:src/menu.json')).toBe('Given');
+    expect(names.nameFrom?.('a/labelled', { title: 'Own' })).toBe('Given');
+    expect(names.nameFrom?.('a/b', { kind: 'wide' })).toBe('B');
+    expect(createDocumentNames(read).nameFrom?.('a/b', { kind: 'wide' })).toBe(
+      'wide',
+    );
+  });
+
+  it('names a message by the label', () => {
+    expect(
+      shownName('a/labelled', undefined, {}, contextOf('a/labelled')),
+    ).toBe('Given');
+  });
+
+  it('keeps the label while a new document is typed, whatever its fields hold', () => {
+    const first = typedName('a/labelled', { title: 'Given' }, undefined, {
+      label: 'Given',
+    });
+    expect(first).toStrictEqual({ name: 'Given', field: undefined });
+    expect(
+      typedName('a/labelled', { title: '' }, first, { label: 'Given' }).name,
+    ).toBe('Given');
+  });
+
+  it('keeps the last name when the field with marks that gave it is emptied', () => {
+    const first = typedName('a/b', { title: '**Big**', body: 'x' });
+    expect(first).toStrictEqual({ name: 'Big', field: 'title' });
+    expect(typedName('a/b', { title: '', body: 'x' }, first)).toBe(first);
+  });
+});

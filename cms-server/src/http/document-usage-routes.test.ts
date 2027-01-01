@@ -115,6 +115,20 @@ describe('GET /api/documents/usage', () => {
     });
   });
 
+  it("names a place's document by the settings file's label", async () => {
+    await put(BLOG_1, POST);
+    const bundle = await bundleFolder({
+      'settings.json': JSON.stringify({
+        settings: { documents: { 'blog/blog-1': { label: 'First post' } } },
+        warnings: [],
+      }),
+    });
+    const body = (await (
+      await appOf({ bundle }).request('/api/documents/usage?key=authors%2Fana')
+    ).json()) as { places: { title: string }[] };
+    expect(body.places.map(({ title }) => title)).toStrictEqual(['First post']);
+  });
+
   it('answers no places for a document that nothing names', async () => {
     await put(BLOG_1, POST);
     const response = await appOf().request(

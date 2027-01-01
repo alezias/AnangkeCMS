@@ -18,6 +18,8 @@ export interface DocumentHeadingProps {
   readonly documentKey: string;
   /** The readable name of a document, or undefined while it is not known: the heading then names the document from `fields`. */
   readonly nameOf?: ((key: string) => string | undefined) | undefined;
+  /** Names a document from its fields, with what the schema and the settings file say of it. */
+  readonly nameFrom?: ((key: string, fields: unknown) => string) | undefined;
   /** The data of the document as it was opened, which names it until `nameOf` knows its name (its title, else its id made
    *  readable). Without it the id alone names the document. */
   readonly fields?: unknown;
@@ -41,13 +43,15 @@ export function headingName(
   nameOf: DocumentHeadingProps['nameOf'],
   fields: unknown,
   typed: DocumentHeadingProps['typed'],
+  nameFrom: DocumentHeadingProps['nameFrom'] = documentName,
 ): string {
-  return typed?.value ?? nameOf?.(key) ?? documentName(key, fields);
+  return typed?.value ?? nameOf?.(key) ?? nameFrom(key, fields);
 }
 
 export function DocumentHeading({
   documentKey,
   nameOf,
+  nameFrom,
   fields,
   typed,
   bar,
@@ -56,7 +60,7 @@ export function DocumentHeading({
   strings,
   children,
 }: DocumentHeadingProps) {
-  const name = headingName(documentKey, nameOf, fields, typed);
+  const name = headingName(documentKey, nameOf, fields, typed, nameFrom);
   return (
     <>
       {bar?.(name)}

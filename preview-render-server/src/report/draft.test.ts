@@ -342,6 +342,17 @@ describe('additionsTo', () => {
     });
   });
 
+  it('offers the document of an address the file only names, under that name', () => {
+    expect(
+      additionsTo(
+        {
+          pages: { '/about': { label: 'About us' }, '/': { document: 'x/y' } },
+        },
+        draft(),
+      )?.pages,
+    ).toStrictEqual({ '/about': { document: 'blog/a', label: 'About us' } });
+  });
+
   it('gives all of it to empty settings', () => {
     const { collections, pages } = draft();
     expect(additionsTo({}, draft())).toStrictEqual({ collections, pages });

@@ -52,6 +52,15 @@ export function singularOf(
     : {};
 }
 
+/** The settings file's name for one document, undefined when it gives none. */
+export function documentLabelOf(
+  { settings }: Pick<Bundle, 'settings'>,
+  key: string,
+): string | undefined {
+  const documents = settings?.settings.documents ?? {};
+  return Object.hasOwn(documents, key) ? documents[key]?.label : undefined;
+}
+
 /** A warning for each setting that the file and cms.config.ts both have. */
 export function settingsOverridden(
   configured: Collections,

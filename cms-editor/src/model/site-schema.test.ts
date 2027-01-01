@@ -207,3 +207,31 @@ describe('loadWhenReady', () => {
     expect(reads).toBe(1);
   });
 });
+
+describe('contextOf', () => {
+  it('gives the label of the settings file and the entry of the collection', async () => {
+    const body = schemaAnswerSchema.parse({
+      collections: [{ name: 'posts', label: 'Posts', schema: {} }],
+      documents: { 'posts/a': { label: 'First' }, 'posts/b': { hidden: true } },
+    });
+    const schema = createSiteSchema(() => Promise.resolve({ ok: true, body }));
+    expect(schema.contextOf('posts/a')).toStrictEqual({
+      label: undefined,
+      collectionLabel: undefined,
+      entry: undefined,
+    });
+    await schema.load();
+    const entry = body.collections[0];
+    expect(schema.contextOf('posts/a')).toStrictEqual({
+      label: 'First',
+      collectionLabel: 'Posts',
+      entry,
+    });
+    expect(schema.contextOf('posts/b').label).toBeUndefined();
+    expect(schema.contextOf('loose')).toStrictEqual({
+      label: undefined,
+      collectionLabel: undefined,
+      entry: undefined,
+    });
+  });
+});
