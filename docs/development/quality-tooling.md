@@ -541,7 +541,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
 | Browser tests | `npm run test:browser -w preview-render-server` (one file: append `-- <file>`) | ~32 s (10 files, 25 tests; measured 2026-11-02: 31.0 to 33.4 s) |
 | Browser tests, cms-server | `npm run test:browser -w cms-server` (Chromium on `cms.localhost` drives the editor and its preview iframe on `preview.localhost`; one file: append `-- <file>`) | ~91 s (1 file, 2 tests, measured 2026-11-22; includes the sample-site build of the global setup) |
 | Memory of one preview process (manual) | `npm run measure:memory` (see [Memory metric](#memory-metric)) | ~21 s |
-| Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~2.5 min |
+| Memory of cms-server (manual) | `npm run measure:cms-memory` (see [Memory metric](#memory-metric)) | ~3 min |
 | Publish timing of cms-server (manual) | `npm run measure:cms-publish`, by hand only (not in CI): after a change to publish, build or swap | the last line of the output gives the total time |
 | Re-apply time on a 200-post site (manual) | `npm run measure:reapply`, by hand only (not in CI): after a change to the re-apply | ~1 min |
 | Typing latency (manual) | `npm run measure:typing` (`scripts/measure-typing.mjs`; needs `npm run build -w cms-editor` first). Five sequential undisturbed runs on `landing/long`; reports the median and p95 of keystroke-to-patched-preview lag. Not in CI; fails when the median of the five p95s is over the budget of 250 ms | median of the medians 133 ms, median of the p95s 159 ms, worst p95 163 ms (five runs, 2026-12-20, development machine, shared mode) |
