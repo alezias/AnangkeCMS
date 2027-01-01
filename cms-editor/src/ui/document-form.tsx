@@ -178,6 +178,9 @@ export interface DocumentFormProps {
   ) => void;
   /** The size of the preview, for a field that shows only at another one. Without it the form offers no other size. */
   readonly preview?: PreviewControl;
+  /** The last click in the preview, a new value for each: one ends the search for another size, whether or not it finds a
+   *  field. */
+  readonly previewClick?: ReadonlySignal<unknown>;
   /** Tells the page that a list item of the document moved. */
   readonly onMoved?: (
     document: string,
@@ -264,6 +267,7 @@ export function DocumentForm({
   onScrollTo,
   onHighlight,
   preview,
+  previewClick,
   onMoved,
   onAdded,
   otherTab,
@@ -399,6 +403,11 @@ export function DocumentForm({
     document.addEventListener('pointerdown', press, true);
     return () => document.removeEventListener('pointerdown', press, true);
   }, [search]);
+  // A press in the page never reaches this document.
+  useLayoutEffect(
+    () => previewClick?.subscribe(() => search?.drop()),
+    [search, previewClick],
+  );
   const size = preview?.settings.value.size;
   // What the page answered holds for the size it had. A search that ends brings that size back.
   const answeredSize = useRef(size);

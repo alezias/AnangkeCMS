@@ -1516,6 +1516,7 @@ export function App({
                 onScrollTo={shell.scrollTo}
                 onHighlight={shell.highlight}
                 preview={preview}
+                previewClick={shell.click}
                 onMoved={shell.moved}
                 onAdded={shell.added}
                 previewOrigin={originOf(view.frameSrc)}
