@@ -584,6 +584,91 @@ describe('the two drawers, on the sample site', () => {
     });
   }, 180_000);
 
+  it('shows that an undo runs until the answer, and takes its rows away at the yes, before the reads', async () => {
+    await withEditor({}, async (page) => {
+      await changePosts(page, POSTS.slice(0, 2));
+      await saveButton(page).click();
+      await browserExpect(saved(page)).toContainText(
+        'Saved, not published (2)',
+        { timeout: 30_000 },
+      );
+      const answer = Promise.withResolvers<void>();
+      const reads = Promise.withResolvers<void>();
+      await page.route('**/api/changes/undo', async (route) => {
+        await answer.promise;
+        await route.continue();
+      });
+      await page.route('**/api/documents?key=*', async (route) => {
+        await reads.promise;
+        await route.continue();
+      });
+      await toggleOf(page, 'saved').click();
+      const first = POSTS[0] as string;
+      const second = POSTS[1] as string;
+      await saved(page).locator(`li[data-key="${first}"] .drawer-link`).click();
+      await red(page).click();
+      await browserExpect(red(page)).toHaveText('Undoing…');
+      await page.keyboard.press('Escape');
+      await browserExpect(cancel(page)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      answer.resolve();
+      // The undo is a git commit: on a busy machine it takes more than the default wait.
+      await browserExpect(page.locator('.drawer-ask')).toHaveCount(0, {
+        timeout: 60_000,
+      });
+      expect(await rowsOf(page, 'saved')).toStrictEqual([second]);
+      await browserExpect(page.locator('.drawers [role="status"]')).toHaveText(
+        'Saved changes undone.',
+      );
+      await browserExpect(
+        saved(page).locator(`li[data-key="${second}"] .drawer-link`),
+      ).toBeFocused();
+      reads.resolve();
+      await browserExpect(
+        saved(page).locator(`li[data-key="${second}"] .drawer-link`),
+      ).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  }, 240_000);
+
+  it('leaves an open page menu as it is when an undo that was running ends', async () => {
+    await withEditor({}, async (page) => {
+      await changePosts(page, POSTS.slice(0, 1));
+      await saveButton(page).click();
+      await browserExpect(saved(page)).toContainText(
+        'Saved, not published (1)',
+        { timeout: 30_000 },
+      );
+      const answer = Promise.withResolvers<void>();
+      await page.route('**/api/changes/undo', async (route) => {
+        await answer.promise;
+        await route.continue();
+      });
+      await toggleOf(page, 'saved').click();
+      await saved(page).locator('li .drawer-link').click();
+      await red(page).click();
+      await page.getByRole('tab', { name: 'By page' }).click();
+      await page.locator('.page-button').click();
+      // A row the menu has on every page: a post, where the preview may be by now, is not in its list.
+      const row = page.locator('.page-menu button[data-page="/"]');
+      await row.focus();
+      await browserExpect(row).toBeFocused();
+      const read = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/changes') &&
+          response.request().method() === 'GET',
+        { timeout: 60_000 },
+      );
+      answer.resolve();
+      await read;
+      await browserExpect(saved(page)).toContainText(
+        'Nothing waiting to publish',
+      );
+      await browserExpect(row).toBeFocused();
+    });
+  }, 240_000);
+
   it('shows in one tab what was saved in another, without a reload', async () => {
     await withEditor({}, async (page) => {
       const other = await page.context().newPage();
