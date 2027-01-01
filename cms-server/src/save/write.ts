@@ -159,7 +159,8 @@ async function readIfExists(file: string): Promise<Buffer | undefined> {
 }
 
 // Whether the save makes something again at the key of a removed document that the bundle no longer holds. With the
-// published text nothing is left to publish, so no other build may come, and until one does it is listed nowhere.
+// published text nothing is left to publish, so no other build may come. Until one does, it is listed only while git has the
+// commit of the bundle.
 function remadeUnbuilt({
   changes,
   documents,

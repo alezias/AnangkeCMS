@@ -13,13 +13,28 @@ import {
   makeTestRoot,
   removeTestRoot,
 } from '../../test/helpers/git.ts';
-import { AUTHOR } from '../../test/helpers/save-context.ts';
+import {
+  AUTHOR,
+  emptyChangeset,
+  bundleOf as fakeBundleOf,
+} from '../../test/helpers/save-context.ts';
+import {
+  removeWorkingCopies,
+  tempWorkingCopy,
+} from '../../test/helpers/working-copy.ts';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
 import { parseConfig } from '../config/schema.ts';
+import { GitError } from '../git/exec.ts';
 import { openRepo, type Repo } from '../git/ops.ts';
 import { ensureRepo } from '../git/repo.ts';
+import type { ChangedPath } from '../git/sync.ts';
 import type { Logger } from '../log.ts';
-import { beforeOf, changesetOf, changesetWithTombstones } from './changeset.ts';
+import {
+  beforeOf,
+  changesetOf,
+  changesetWithTombstones,
+  recordsBundleLacks,
+} from './changeset.ts';
 import { planWrite } from './plan-write.ts';
 
 // Each test makes its own remote and clone, so one test takes a few git calls.
@@ -40,6 +55,7 @@ const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => removeTestRoot(root)));
+  await removeWorkingCopies();
 });
 
 function silentLog(): Logger {
@@ -1189,6 +1205,134 @@ describe('beforeOf: the values of the changed documents at the merge base', () =
     ]);
     expect(await beforeOf({ bundle, repo: h.repo, changeset })).toStrictEqual(
       new Map(),
+    );
+  });
+});
+
+describe('recordsBundleLacks', () => {
+  const NEW = 'src/content/blog/new.md';
+  const NEW_RECORD: DocumentEntry = {
+    key: 'blog/new',
+    file: NEW,
+    format: 'md',
+    buildTime: false,
+    revision: revisionOf(POST_A),
+  };
+
+  // The records of a working copy with `files`, where `since` is what differs from the commit of the bundle. `old` holds
+  // the files of that commit.
+  async function recordsOf({
+    files = {},
+    since = [],
+    old = {},
+    created = [],
+    siteCommit = 'built',
+  }: {
+    files?: Record<string, string>;
+    since?: ChangedPath[] | Error;
+    old?: Record<string, string>;
+    created?: DocumentEntry[];
+    siteCommit?: string | null;
+  }) {
+    const { documents, collections } = bundleOf();
+    const changedPaths = vi.fn(async () => {
+      if (since instanceof Error) throw since;
+      return since;
+    });
+    const showAtBytes = vi.fn(async (_ref: string, path: string) => {
+      const text = new Map(Object.entries(old)).get(path);
+      return text === undefined ? null : Buffer.from(text);
+    });
+    const fake = fakeBundleOf([...documents.values()], collections);
+    const records = await recordsBundleLacks(
+      {
+        bundle: { ...fake, identity: { ...fake.identity, siteCommit } },
+        repo: { ...emptyChangeset(), changedPaths, showAtBytes },
+        siteFolder: await tempWorkingCopy(files),
+      },
+      { createdRecords: created },
+    );
+    return { records, changedPaths, showAtBytes };
+  }
+
+  it('gives the saved ones, then a file that differs from the commit of the bundle, without its older version', async () => {
+    const saved = { ...NEW_RECORD, key: 'blog/saved' };
+    const { records, changedPaths, showAtBytes } = await recordsOf({
+      files: { [NEW]: POST_A, [BLOG_A]: POST_B },
+      since: [
+        { path: NEW, status: 'created' },
+        { path: BLOG_A, status: 'modified' },
+        { path: 'src/content/blog/gone.md', status: 'deleted' },
+        { path: 'src/pages/index.astro', status: 'modified' },
+      ],
+      created: [saved],
+    });
+    expect(records).toStrictEqual([saved, NEW_RECORD]);
+    expect(changedPaths.mock.calls).toStrictEqual([['built']]);
+    expect(showAtBytes).not.toHaveBeenCalled();
+  });
+
+  it('keeps the first record of a key', async () => {
+    const saved = { ...NEW_RECORD, revision: 'saved' };
+    const { records } = await recordsOf({
+      files: { [NEW]: POST_A },
+      since: [{ path: NEW, status: 'created' }],
+      created: [saved, { ...saved, revision: 'second' }],
+    });
+    expect(records).toStrictEqual([saved]);
+  });
+
+  it('gives the new entry of a shared file, and not one that the bundle left out of the same file', async () => {
+    const old = '[{"id":"ana"},{"id":"kofi"},{"id":"left-out"}]';
+    const { records } = await recordsOf({
+      files: { [PEOPLE]: old.replace(']', ',{"id":"new","name":"New"}]') },
+      since: [{ path: PEOPLE, status: 'modified' }],
+      old: { [PEOPLE]: old },
+    });
+    expect(records).toStrictEqual([
+      {
+        key: 'people/new',
+        file: PEOPLE,
+        format: 'json',
+        entryKey: 'new',
+        buildTime: false,
+        revision: revisionOfEntry({ id: 'new', name: 'New' }),
+      },
+    ]);
+  });
+
+  it('does not ask git for a shared file whose entries the bundle has', async () => {
+    const { records, showAtBytes } = await recordsOf({
+      files: { [PEOPLE]: '[{"id":"ana","name":"Other"}]' },
+      since: [{ path: PEOPLE, status: 'modified' }],
+      old: { [PEOPLE]: PEOPLE_TEXT },
+    });
+    expect(records).toStrictEqual([]);
+    expect(showAtBytes).not.toHaveBeenCalled();
+  });
+
+  it('gives the saved ones alone when git does not have the commit', async () => {
+    const { records } = await recordsOf({
+      since: new GitError('failed', 'bad object'),
+      created: [NEW_RECORD],
+    });
+    expect(records).toStrictEqual([NEW_RECORD]);
+  });
+
+  it('does not ask git when the bundle names no commit', async () => {
+    const { records, changedPaths } = await recordsOf({
+      siteCommit: null,
+      files: { [NEW]: POST_A },
+      since: [{ path: NEW, status: 'created' }],
+      created: [NEW_RECORD],
+    });
+    expect(records).toStrictEqual([NEW_RECORD]);
+    expect(changedPaths).not.toHaveBeenCalled();
+  });
+
+  it('throws an error that is not of git', async () => {
+    await expect(recordsOf({ since: new Error('boom') })).rejects.toThrow(
+      'boom',
     );
   });
 });
