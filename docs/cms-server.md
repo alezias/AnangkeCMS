@@ -494,5 +494,5 @@ The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSi
 ## What is not here
 
 - **No login, one site per process.** The server is single-user and local. Every request has an `actor`: one middleware sets it from `git.author`, and save and publish commit with its author.
-- **Saves during a publish**, **a backup ref for saves** (`refs/cms/work`) and **sites that carry their own packages** are not built.
+- **Saves during a publish** are not built.
 - **Windows is the platform it was built and run on** (Node 26). CI runs the main jobs on Linux, a weekly Windows job, and a weekly macOS smoke job.
