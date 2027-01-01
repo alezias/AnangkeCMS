@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after `v0.1.1`, and what will happen with its [known limitations](releases/v0.1.1.md#known-limitations). The order can change, and there are no dates. To ask for something, open a [feature request](https://github.com/alezias/AnangkeCMS/issues/new/choose).
+What comes after `v0.1.2`, and what will happen with its [known limitations](releases/v0.1.2.md#known-limitations). The order can change, and there are no dates. To ask for something, open a [feature request](https://github.com/alezias/AnangkeCMS/issues/new/choose).
 
 ## Next
 
