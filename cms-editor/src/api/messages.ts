@@ -22,7 +22,29 @@ export interface Message {
   readonly name?: string;
   /** The tooltip of the message: the full text of a short one (the commit of a publish). */
   readonly title?: string;
+  /** A refused publish that names what is new or deleted: how the words of `text` are drawn. */
+  readonly check?: PublishCheck;
 }
+
+interface PublishCheck {
+  readonly lead: string;
+  /** The first names. One with a `key` is a link that opens that document. */
+  readonly names: readonly { readonly name: string; readonly key?: string }[];
+  /** How many more there are, in words. */
+  readonly more?: string;
+  /** The error of the build, when it gave one. */
+  readonly says?: string;
+}
+
+/** A document that a publish creates or deletes, with its name. */
+export interface NewOrDeleted {
+  readonly key: string;
+  readonly name: string;
+  readonly deleted: boolean;
+}
+
+/** How many names the refusal of a publish gives before it counts the rest. */
+const NAMES_SHOWN = 3;
 
 function at(level: MessageLevel, text: string, field?: string): Message {
   return field === undefined ? { level, text } : { level, text, field };
@@ -338,15 +360,17 @@ export function publishWarnings(
   return [...overwritten, ...renamed, ...skipped];
 }
 
-/** The messages of a failed publish. A code of the publish stage has its own text; an answer with no code gets its status and text. */
+/** The messages of a failed publish. A code of the publish stage has its own text; an answer with no code gets its status and
+ *  text. `newOrDeleted` are the documents that the publish created or deleted: a failed build names them. */
 export function publishFailureMessages(
   failure: ApiFailure,
   strings: Strings = en,
   nameOf: NameOf = byKey,
+  newOrDeleted: readonly NewOrDeleted[] = [],
 ): Message[] {
   if (failure.code === undefined)
     return [at('error', plainPublishText(failure, strings))];
-  return codedPublishMessages(failure, strings, nameOf);
+  return codedPublishMessages(failure, strings, nameOf, newOrDeleted);
 }
 
 /** The text of a failed publish with no code: no answer, an answer that is not the contract's, or another answer. */
@@ -361,11 +385,38 @@ function plainPublishText(failure: ApiFailure, strings: Strings): string {
   }
 }
 
+/** The refusal of a build that failed on a publish with new or deleted documents. */
+function checkMessage(
+  newOrDeleted: readonly NewOrDeleted[],
+  error: string,
+  strings: Strings,
+): Message {
+  const names = newOrDeleted
+    .slice(0, NAMES_SHOWN)
+    .map(({ key, name, deleted }) => (deleted ? { name } : { name, key }));
+  const rest = newOrDeleted.length - names.length;
+  const check: PublishCheck = {
+    lead: strings.publishCheckNewOrDeleted,
+    names,
+    ...(rest > 0 ? { more: strings.publishMoreNames(rest) } : {}),
+    ...(error ? { says: strings.publishSiteSays(error) } : {}),
+  };
+  const listed = names.map(({ name }) => name).join(', ');
+  const more = check.more === undefined ? '' : ` ${check.more}`;
+  const says = check.says === undefined ? '' : `\n${check.says}`;
+  return {
+    level: 'error',
+    text: `${check.lead} ${listed}${more}.${says}`,
+    check,
+  };
+}
+
 /** The messages of a publish answer with a code of the table. Each code of the publish stage is listed, then a default. */
 function codedPublishMessages(
   failure: CodedFailure,
   strings: Strings,
   nameOf: NameOf,
+  newOrDeleted: readonly NewOrDeleted[],
 ): Message[] {
   switch (failure.code) {
     case 'referenced-by':
@@ -384,6 +435,8 @@ function codedPublishMessages(
     case 'build-failed': {
       // A thrown error's class name stays; only a plain "Error: " prefix is dropped.
       const error = failure.body.firstError.replace(/^Error: /, '');
+      if (newOrDeleted.length > 0)
+        return [checkMessage(newOrDeleted, error, strings)];
       return [
         at(
           'error',

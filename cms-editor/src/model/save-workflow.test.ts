@@ -3585,3 +3585,325 @@ describe('save workflow: a save the preview could not check', () => {
     expect(texts(workflow)).toStrictEqual(['too long']);
   });
 });
+
+describe('save workflow: a publish whose build fails names what is new or deleted', () => {
+  const documents = [
+    {
+      key: 'blog/new',
+      status: 'created',
+      baseRevision: null,
+      revision: 'r1',
+      value: { data: { title: 'New walk' }, body: '' },
+    },
+    {
+      key: 'blog/old-walk',
+      status: 'deleted',
+      baseRevision: 'r0',
+      revision: null,
+    },
+    {
+      key: 'blog/edit',
+      status: 'modified',
+      baseRevision: 'r0',
+      revision: 'r2',
+      value: 1,
+    },
+  ];
+  const failed = () =>
+    Response.json(
+      { error: 'build-failed', message: 'no build', firstError: 'boom' },
+      { status: 424 },
+    );
+
+  /** A workflow whose list of saved changes is what `listing` gives, and whose publish fails to build. */
+  function rig(
+    listing: () => unknown[],
+    extra: Partial<Parameters<typeof createSaveWorkflow>[0]> = {},
+    during: () => Promise<void> = async () => undefined,
+  ) {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) => {
+        if (init === undefined)
+          return Response.json({
+            documents: listing(),
+            createdRecords: [],
+            fileErrors: [],
+          });
+        await during();
+        return failed();
+      }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      ...extra,
+    });
+    return workflow;
+  }
+
+  it('names them from the saved changes, after their lists are read', async () => {
+    const titles = new Map<string, string>();
+    const readNames = vi.fn(async () => {
+      titles.set('blog/new', 'Listed walk');
+    });
+    const workflow = rig(() => documents, {
+      readNames,
+      nameOf: (key) => titles.get(key),
+    });
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(readNames).toHaveBeenCalledWith(['blog/new', 'blog/old-walk']);
+    expect(workflow.messages.value[0]?.check?.names).toStrictEqual([
+      { name: 'Listed walk', key: 'blog/new' },
+      { name: 'Old walk' },
+    ]);
+  });
+
+  it('names a new document no list holds by its saved title', async () => {
+    const workflow = rig(() => documents);
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.check?.names[0]).toStrictEqual({
+      name: 'New walk',
+      key: 'blog/new',
+    });
+  });
+
+  it('names a document deleted here as it was named before it went', async () => {
+    const store = createDraftStore();
+    store.open('blog/old-walk', { revision: 'r0', value: 1 });
+    let deleted = false;
+    let listed = true;
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (url, init) => {
+        if (init === undefined)
+          return Response.json({
+            documents: deleted ? [documents[1]] : [],
+            createdRecords: [],
+            fileErrors: [],
+          });
+        if (url === '/api/publish') return failed();
+        deleted = true;
+        return Response.json({ revisions: {}, warnings: [], rebuild: false });
+      }),
+      persist: vi.fn(),
+      // The lists are read again after the delete, and then none holds the document.
+      refresh: vi.fn(async () => {
+        listed = false;
+      }),
+      nameOf: () => (listed ? 'The walk by the mill' : undefined),
+    });
+    await workflow.remove('blog/old-walk');
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.check?.names).toStrictEqual([
+      { name: 'The walk by the mill' },
+    ]);
+  });
+
+  it('names what it sent, not what was saved elsewhere while it ran', async () => {
+    let listing: unknown[] = documents;
+    const workflow = rig(
+      () => listing,
+      {},
+      async () => {
+        listing = [
+          {
+            key: 'blog/later',
+            status: 'created',
+            baseRevision: null,
+            revision: 'r2',
+          },
+        ];
+        await workflow.refreshChanges();
+      },
+    );
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.changes.value).toHaveLength(1);
+    expect(
+      workflow.messages.value[0]?.check?.names.map(({ name }) => name),
+    ).toStrictEqual(['New walk', 'Old walk']);
+  });
+
+  it('keeps the plain refusal when the publish held edits only', async () => {
+    const workflow = rig(() => [documents[2]]);
+    await workflow.refreshChanges();
+    await workflow.publish();
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: `${en.publishBuildFailed}\nboom` },
+    ]);
+  });
+});
+
+describe('save workflow: what an undo shows while it runs', () => {
+  const row = (key: string) => ({
+    key,
+    status: 'modified',
+    baseRevision: 'r1',
+    revision: 'r2',
+  });
+  const listed = (documents: unknown[]) =>
+    Response.json({ documents, createdRecords: [], fileErrors: [] });
+  const documentAt = (key: string) =>
+    Response.json({
+      key,
+      revision: 'r1',
+      format: 'json',
+      editable: true,
+      buildTime: false,
+      value: 1,
+    });
+  function held() {
+    let answer: (response: Response) => void = () => undefined;
+    const response = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    return { response, answer };
+  }
+  /** A workflow over a server whose answers the test gives, with these documents open and changed. */
+  function started(
+    answers: (url: string, method: string) => Promise<Response> | Response,
+    open: readonly string[] = [],
+  ) {
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) =>
+      answers(url, init?.method ?? 'GET'),
+    );
+    const store = createDraftStore();
+    for (const key of open) {
+      store.open(key, { revision: 'r1', value: 1 });
+      store.set(key, [], 2);
+    }
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    return { workflow, store, fetchImpl };
+  }
+
+  it('takes the undone rows from the list at the yes, before the published values are read', async () => {
+    const read = held();
+    let reads = 0;
+    const { workflow } = started(
+      (url, method) => {
+        if (method === 'POST') return Response.json({ rebuild: false });
+        if (url === '/api/changes') {
+          reads += 1;
+          return listed(
+            reads === 1 ? [row('blog/a'), row('blog/b')] : [row('blog/b')],
+          );
+        }
+        return read.response;
+      },
+      ['blog/a'],
+    );
+    await workflow.refreshChanges();
+    const accepted = vi.fn(() =>
+      workflow.changes.peek().map((change) => change.key),
+    );
+    const done = workflow.undo(['blog/a'], accepted);
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledOnce());
+    expect(accepted.mock.results[0]?.value).toStrictEqual(['blog/b']);
+    expect(workflow.changesState.value).toBe('known');
+    expect(reads).toBe(1);
+    read.answer(documentAt('blog/a'));
+    expect(await done).toBe(true);
+    expect(accepted).toHaveBeenCalledOnce();
+  });
+
+  it('brings no row back with a read of the list that started before the yes', async () => {
+    const early = held();
+    const read = held();
+    let reads = 0;
+    const { workflow } = started(
+      (url, method) => {
+        if (method === 'POST') return Response.json({ rebuild: false });
+        if (url === '/api/changes') {
+          reads += 1;
+          if (reads === 2) return early.response;
+          return listed(reads === 1 ? [row('blog/a')] : []);
+        }
+        return read.response;
+      },
+      ['blog/a'],
+    );
+    await workflow.refreshChanges();
+    const late = workflow.refreshChanges();
+    const done = workflow.undo('all');
+    await vi.waitFor(() => expect(workflow.changes.value).toStrictEqual([]));
+    early.answer(listed([row('blog/a')]));
+    await late;
+    expect(workflow.changes.value).toStrictEqual([]);
+    expect(workflow.changesState.value).toBe('known');
+    read.answer(documentAt('blog/a'));
+    await done;
+  });
+
+  it('reads the open documents side by side, and applies each', async () => {
+    const reading = new Map<string, ReturnType<typeof held>>();
+    const { workflow, store } = started(
+      (url, method) => {
+        if (method === 'POST') return Response.json({ rebuild: false });
+        if (url === '/api/changes')
+          return listed([row('blog/a'), row('blog/b')]);
+        const read = held();
+        reading.set(url, read);
+        return read.response;
+      },
+      ['blog/a', 'blog/b'],
+    );
+    await workflow.refreshChanges();
+    const done = workflow.undo('all');
+    await vi.waitFor(() => expect(reading.size).toBe(2));
+    reading.get('/api/documents?key=blog%2Fb')?.answer(documentAt('blog/b'));
+    reading.get('/api/documents?key=blog%2Fa')?.answer(documentAt('blog/a'));
+    expect(await done).toBe(true);
+    for (const key of ['blog/a', 'blog/b'])
+      expect(store.entry(key)?.peek()).toStrictEqual({
+        baseRevision: 'r1',
+        value: 1,
+        dirty: false,
+      });
+  });
+
+  it('forgets a new document at the yes, and leaves one made again while the others are read', async () => {
+    const read = held();
+    const { workflow, store } = started(
+      (url, method) => {
+        if (method === 'POST') return Response.json({ rebuild: false });
+        if (url === '/api/changes')
+          return listed([
+            row('blog/a'),
+            { ...row('blog/b'), status: 'created', baseRevision: null },
+          ]);
+        return read.response;
+      },
+      ['blog/a', 'blog/b'],
+    );
+    await workflow.refreshChanges();
+    const accepted = vi.fn(() => store.entry('blog/b'));
+    const done = workflow.undo('all', accepted);
+    await vi.waitFor(() => expect(accepted).toHaveBeenCalledOnce());
+    expect(accepted.mock.results[0]?.value).toBeUndefined();
+    store.open('blog/b', { revision: null, value: 3 });
+    read.answer(documentAt('blog/a'));
+    await done;
+    expect(store.entry('blog/b')?.peek().value).toBe(3);
+  });
+
+  it('does not call accepted for a refusal', async () => {
+    const { workflow } = started((_url, method) =>
+      method === 'POST'
+        ? Response.json({ error: 'publish-running' }, { status: 409 })
+        : listed([row('blog/a')]),
+    );
+    await workflow.refreshChanges();
+    const accepted = vi.fn();
+    expect(await workflow.undo(['blog/a'], accepted)).toBe(false);
+    expect(accepted).not.toHaveBeenCalled();
+  });
+});

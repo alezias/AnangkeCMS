@@ -10,6 +10,7 @@ import {
   revisionOf,
 } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
+import { GitError } from '../git/exec.ts';
 // The types come from sync.ts, not ops.ts: ops.ts imports this file (the re-apply), so importing it back is a cycle.
 import type { ChangedPath, ChangeStatus } from '../git/sync.ts';
 import {
@@ -36,7 +37,8 @@ import { type DocumentError, entryRevision, errorOf } from './revision.ts';
  * (git/ops.ts) has these, with the same shapes.
  */
 export interface ChangesetRepo {
-  changedPaths(): Promise<ChangedPath[]>;
+  /** The paths that cms/work changes from the merge base, or with `from` the paths that differ from that commit. */
+  changedPaths(from?: string): Promise<ChangedPath[]>;
   mergeBase(): Promise<string>;
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
   overwrittenSince(): Promise<ReadonlyMap<string, string>>;
@@ -66,9 +68,9 @@ interface FileError {
 export interface Changeset {
   readonly documents: readonly ChangedDocument[];
   /**
-   * A record for each changed document the bundle does not hold: the saves created it, or upstream added it after
-   * the bundle was built. The save pipeline's `ctx.documents` finds its file here. A document the bundle holds has no record, and a
-   * document the save deleted has a tombstone instead (`changesetWithTombstones`).
+   * A record for each changed document the bundle does not hold. A document the bundle holds has no record, and a
+   * document the save deleted has a tombstone instead (`changesetWithTombstones`). A published document has no change, so
+   * it is not here while the bundle still lacks it: `recordsBundleLacks` gives both.
    */
   readonly createdRecords: readonly DocumentEntry[];
   /** Changed shared files that fail to parse and hold no bundle document. Without this, a broken new file is not listed. */
@@ -217,6 +219,88 @@ export async function changesetWithTombstones({
   };
 }
 
+/**
+ * A record for each document of the working copy that the bundle lacks, one per key: those of the saved changes, then
+ * those that differ from the commit the bundle was built from. The second ones are published or came from upstream, so
+ * they are in no changeset, and no build holds them yet (it runs, or it failed). When git does not have the bundle's
+ * commit, the records are those of the saved changes alone.
+ */
+export async function recordsBundleLacks(
+  {
+    bundle,
+    repo,
+    siteFolder,
+  }: ChangesetInput & { readonly bundle: Pick<Bundle, 'identity'> },
+  { createdRecords }: Pick<Changeset, 'createdRecords'>,
+): Promise<DocumentEntry[]> {
+  const found = new Map<string, DocumentEntry>();
+  // Two changed files can name one key (the same frontmatter slug): the first one has it.
+  const add = (records: readonly DocumentEntry[]): void => {
+    for (const record of records)
+      if (!found.has(record.key))
+        found.set(record.key, asABuildMarks(record, bundle.collections));
+  };
+  add(createdRecords);
+  const base = bundle.identity.siteCommit;
+  if (base === null) return [...found.values()];
+  let since: ChangedPath[];
+  try {
+    since = await repo.changedPaths(base);
+  } catch (error: unknown) {
+    if (!(error instanceof GitError)) throw error;
+    return [...found.values()];
+  }
+  const env: Env = {
+    base,
+    repo,
+    siteFolder,
+    reads: new Map(),
+    bundled: bundle.documents,
+  };
+  const byFile = documentsByFile(bundle.documents.values());
+  for (const { path, status } of since) {
+    if (status === 'deleted') continue;
+    const unit = unitOf(path, byFile, bundle.collections);
+    if (unit !== undefined) add(await addedRecords(unit, env));
+  }
+  return [...found.values()];
+}
+
+/**
+ * A build marks the documents of a read-only collection. A record for a document it does not hold yet says the same, so
+ * that a save of it is refused until then too.
+ */
+function asABuildMarks(
+  record: DocumentEntry,
+  collections: ReadonlyMap<string, CollectionSchemaJson>,
+): DocumentEntry {
+  const collection = collectionOf(record.key);
+  return collection !== undefined &&
+    collections.get(collection)?.readOnly === true
+    ? { ...record, editable: false }
+    : record;
+}
+
+/** The records of the documents of a file that the bundle lacks. Git is asked only for a shared file with such an entry. */
+async function addedRecords(
+  unit: Unit,
+  env: Env,
+): Promise<readonly DocumentEntry[]> {
+  if (unit.kind === 'record') return [];
+  if (unit.kind === 'glob')
+    // A record says nothing of the file's older version, so that one is not read.
+    return (await globFile(unit, null, env)).createdRecords;
+  const { path, records } = unit;
+  const format = records[0]?.format ?? formatOfPath(path);
+  const now = sideOf(
+    await readFileOnce(env.siteFolder, path, format, env.reads),
+    format,
+  );
+  const held = new Set(records.map(({ entryKey }) => entryKey));
+  if ([...revisionsOf(now).keys()].every((id) => held.has(id))) return [];
+  return (await sharedFile(unit, env)).createdRecords;
+}
+
 /** The documents of each file, by file. A document with no file (a loader that reads no file) is in none. */
 function documentsByFile(
   documents: Iterable<DocumentEntry>,
@@ -273,31 +357,46 @@ async function unitChanges(unit: Unit, env: Env): Promise<Found> {
       unit.path,
       unit.record.format,
       () => unit.record.key,
+      await baseRead(env, unit.path, unit.record.format),
       env,
     );
     return { documents: found.documents, createdRecords: [] };
   }
   if (unit.kind === 'glob')
-    return ownFile(
-      unit.path,
-      formatOfPath(unit.path),
-      (slug) => `${unit.collection}/${globIdOf(unit.relative, slug)}`,
+    return globFile(
+      unit,
+      await baseRead(env, unit.path, formatOfPath(unit.path)),
       env,
     );
   return sharedFile(unit, env);
 }
 
+/** A file that a glob collection would load. `before` is the file at the base, or null when it was not there. */
+function globFile(
+  unit: Extract<Unit, { kind: 'glob' }>,
+  before: FileRead | null,
+  env: Env,
+): Promise<Found> {
+  return ownFile(
+    unit.path,
+    formatOfPath(unit.path),
+    (slug) => `${unit.collection}/${globIdOf(unit.relative, slug)}`,
+    before,
+    env,
+  );
+}
+
 /**
  * A file with a document of its own. Its key comes from `keyOf`, which gets the frontmatter slug of the file (or
- * undefined). The file at the merge base and the file in cms/work are compared by their bytes.
+ * undefined). `before`, the file at the merge base, and the file in cms/work are compared by their bytes.
  */
 async function ownFile(
   path: string,
   format: DocumentRecord['format'],
   keyOf: (slug: unknown) => string,
+  before: FileRead | null,
   env: Env,
 ): Promise<Found> {
-  const before = await baseRead(env, path, format);
   const after = await readFileOnce(env.siteFolder, path, format, env.reads);
   const current = after ?? before;
   if (current === null) return { documents: [], createdRecords: [] };

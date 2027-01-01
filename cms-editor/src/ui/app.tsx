@@ -1177,9 +1177,10 @@ export function App({
    *  one is done. True when the saved changes are undone. */
   const undoAsked = async (
     scope: readonly string[] | 'all',
+    accepted: () => void,
   ): Promise<boolean> => {
     const earlier = undo?.offered.peek();
-    const done = (await workflow?.undo(scope)) ?? false;
+    const done = (await workflow?.undo(scope, accepted)) ?? false;
     if (done && earlier !== undefined) undo?.forget(earlier.documentKey);
     return done;
   };
