@@ -1301,6 +1301,15 @@ describe('Frame, the tag of a hidden page that renders', () => {
     path: '/blog/blog-1',
   };
 
+  const ADDRESS = {
+    parts: [
+      { name: 'Home', page: '/', current: false },
+      { name: 'blog', page: '/blog', current: false },
+      { name: 'blog-1', current: true },
+    ],
+    onPage: vi.fn(),
+  };
+
   function tagOf(root: HTMLElement): HTMLElement | null {
     return root.querySelector<HTMLElement>('.preview-hidden-tag');
   }
@@ -1309,45 +1318,55 @@ describe('Frame, the tag of a hidden page that renders', () => {
     ['English', en, 'Hidden page'],
     ['Spanish', es, 'Página oculta'],
   ])(
-    'shows the tag in the corner of the box, in the %s words',
+    'shows the tag after the name of the page in the address, in the %s words',
     (_language, strings, words) => {
-      const { root } = mount(RENDERED, { hiddenPage: true, strings });
+      const { root } = mount(RENDERED, {
+        hiddenPage: true,
+        strings,
+        address: ADDRESS,
+      });
       const tag = tagOf(root);
       expect(tag?.textContent).toBe(words);
-      expect(tag?.parentElement?.className).toBe('preview-box');
+      expect(tag?.parentElement?.className).toBe('page-trail');
+      expect(tag?.previousElementSibling?.className).toBe('trail-last');
       expect(tag?.closest('iframe')).toBeNull();
     },
   );
 
   it('shows no tag when the site does not hide the page', () => {
-    const { root } = mount(RENDERED, { hiddenPage: false });
+    const { root } = mount(RENDERED, { hiddenPage: false, address: ADDRESS });
+    expect(root.querySelector('.trail-last')).not.toBeNull();
     expect(tagOf(root)).toBeNull();
   });
 
   it('shows no tag on the cover of a page that does not render', () => {
     const { root } = mount(
       { ...RENDERED, pageMissing: true },
-      { hiddenPage: true },
+      { hiddenPage: true, address: ADDRESS },
     );
     expect(root.querySelector('.preview-cover')).not.toBeNull();
     expect(tagOf(root)).toBeNull();
   });
 
   it('shows no tag before any page is drawn', () => {
-    const { root } = mount(EMPTY, { hiddenPage: true });
+    const { root } = mount(EMPTY, { hiddenPage: true, address: ADDRESS });
     expect(tagOf(root)).toBeNull();
   });
 
   it('shows no tag while a line takes the place of a new page', () => {
     const { root } = mount(RENDERED, {
       hiddenPage: true,
+      address: ADDRESS,
       newPageLine: 'Fill in the fields first.',
     });
     expect(tagOf(root)).toBeNull();
   });
 
   it('goes when the page is no longer hidden, and comes back with the switch', () => {
-    const { root, draw } = mount(RENDERED, { hiddenPage: true });
+    const { root, draw } = mount(RENDERED, {
+      hiddenPage: true,
+      address: ADDRESS,
+    });
     expect(tagOf(root)?.textContent).toBe(en.hiddenPageTag);
     draw(RENDERED, undefined, false);
     expect(tagOf(root)).toBeNull();

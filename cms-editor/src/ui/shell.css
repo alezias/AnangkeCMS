@@ -923,6 +923,26 @@ button > svg {
   font-weight: 600;
 }
 
+/* While the tag shows, the group is never narrower than the tag and the parts that do not shrink with it (about 19 rem in
+   English and Spanish). A pane too narrow for that puts the group on a row of its own, so the tag is not cut. */
+.preview-nav:has(.preview-hidden-tag) {
+  min-width: min(21rem, 100%);
+}
+
+/* The tag of a page the site hides and still renders, after its name. It keeps its width: the name gives way to it. */
+.preview-hidden-tag {
+  flex: none;
+  margin-inline-start: 0.5rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--on-tonal);
+  background: var(--tonal);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 /* A button that looks like a link. The pair of classes outranks the rules of every button. */
 button.trail-link,
 button.see-page {
@@ -1036,26 +1056,6 @@ button.see-page::after {
 /* The cover's buttons are 44 px high on any pointer, the size of a touch target. */
 .preview-cover .cover-action {
   min-height: 2.75rem;
-}
-
-/* The tag of a page the site hides and still renders: a small chip in the corner of the box, over the page's top right, outside
-   it. It takes no press, so the page under it stays clickable. Under the cover and the wait, which are above it. */
-.preview-hidden-tag {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  z-index: 1;
-  margin: 0;
-  padding: 0.125rem 0.5rem;
-  border-radius: 5px;
-  /* It lies on the site's page, whose colours the editor's theme says nothing of: dark in both themes. */
-  background: #333;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 /* The wait while the site opens: the shape of a page, its blocks pulsing slowly, the moving line of the status bar on top, and

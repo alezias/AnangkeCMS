@@ -626,9 +626,9 @@ describe('the hidden-page tag in the app', () => {
       shell: shellOf(RENDERED),
       hiddenOf: (key) => key === 'blog/blog-1',
     });
-    expect(root.querySelector('.preview-hidden-tag')?.textContent).toBe(
-      en.hiddenPageTag,
-    );
+    expect(
+      root.querySelector('.page-trail .preview-hidden-tag')?.textContent,
+    ).toBe(en.hiddenPageTag);
   });
 
   it('shows no tag when only another document that the page reads is hidden', async () => {

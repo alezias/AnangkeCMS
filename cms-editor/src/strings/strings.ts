@@ -105,7 +105,7 @@ export interface Strings {
   readonly badgeError: string;
   readonly badgeReadOnly: string;
   readonly badgeHidden: string;
-  /** The tag in the preview's top right corner on a page the site hides that still renders, such as a page built whatever its switch says. */
+  /** The tag after the name of the page in the preview's address, on a page the site hides that still renders, such as a page built whatever its switch says. */
   readonly hiddenPageTag: string;
   readonly badgeBuildTime: string;
   /** The breadcrumb line above the form: its label, the page's word, and the name of a list item. */
