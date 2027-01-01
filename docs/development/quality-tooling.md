@@ -53,7 +53,7 @@ tests for it; the full unit suite runs in `npm run check`, before a large change
 | Memory of cms-server | commit charge (Windows, `PrivateMemorySize64`), rss and private memory of the cms-server process, at rest and after 200 saves, and commit charge after every 10 saves | `scripts/measure-cms-memory.mjs` | budget: fails when the highest commit charge of saves 160 to 200 is more than 15 MB over the highest of saves 60 to 100, or is over 450 MB (`scripts/lib/memory-budget.ts`). The highest of several readings, because a single one can be tens of MB low after garbage collection. In a trial, leaks of 0.25 MB per save or more failed it; smaller ones were not tried. rss is for information only. Not measured off Windows, and then not checked | local; CI `windows` weekly job |
 | Range of sites | the cost of a site with N entries (default 1,000): the render of an entry page with and without the probe, its markers and the 5,000 cap, the listing render, the address book, the editor's content tree and search, and the document list of cms-server | `scripts/measure-range-site.mjs`, `scripts/measure-range-list.mjs` | neither (numbers to record; the CI tests for the cap and the tree are exact, the timings are not asserted) | local, by hand after a change to the render, the probe, the address book or the list |
 | Publish timing of cms-server | publish latency per `buildCheck` mode, rebuild and swap times, highest rss and commit charge after publishes (a local remote) | `scripts/measure-cms-publish.mjs` | neither (a number to record) | local, by hand after a change to publish, build or swap; not in CI (shared runners are too noisy to compare timings) |
-| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (18 shard jobs, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
+| Stryker | whether the tests catch changes to the code | `tooling/stryker/stryker.config.json`, `tooling/stryker/stryker.<group>.config.mjs`, `tooling/mutation-waivers.json` | gate (75 changed set, 80 per changed file) | CI `mutation-diff` (in parallel with `fast` and `e2e`), CI `mutation-full` (21 shard jobs, skipped on a quiet night), CI `mutation-branch` (by hand); local only as an exception |
 
 "Gate" means a failure should stop a change from landing (and fails the
 build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output needs a human reading it.
@@ -753,10 +753,12 @@ that behaviour down).
 - **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before review, not a required check; `mutation-full`
   nightly and by hand before a release); see [ci-pipeline.md](ci-pipeline.md). Locally only through
   `scripts/stryker-run.mjs`, never `npx stryker run`.
-- **Split group in `mutation-full`:** `cms-editor-app` does not fit in one job, so it runs as four shards, its
-  files divided by size (`SHARDS` and `splitPlan` in `scripts/lib/stryker-parts.ts`), with the same config. The verdict
-  fails when a shard has no report, or a file of the group is not in exactly one shard. The per-file baseline still
-  names the group `cms-editor-app`. A new shard needs a line in the workflow's matrix and the new count in `SHARDS`.
+- **Split groups in `mutation-full`:** `renderer`, `cms-server` and `cms-editor-app` do not fit in one job each, so
+  they run as two, three and four shards with the group's config (`SHARDS` and `splitShards` in
+  `scripts/lib/stryker-parts.ts`). The files are divided by estimated time: the measured seconds in `FILE_SECONDS` for
+  the slow files, size for the rest. The verdict fails when a shard has no report, or a file of the group is not in exactly one shard. The
+  score is judged on all reports together, and the per-file baseline still names the group, not the shard. A new shard
+  needs a line in the workflow's matrix and the new count in `SHARDS`.
 
 ### Running Stryker through the script
 
