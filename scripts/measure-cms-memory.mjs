@@ -1,17 +1,23 @@
 // Memory of the cms-server process alone. Builds the sample-site bundle, seeds a local bare
 // repo from sample-site, starts cms-server on that bundle with --bundle (no builder) and reports the memory of its
-// process at three points: at rest after 60 s, after WARM_SAVES single-document saves (the warm-up), and after SAVES
-// saves. Each save is followed by GET /api/changes and GET /api/status. The preview node is a child process and is not
-// counted. The budget (metric changed 2026-11-25 from rss to commit charge): the run fails
-// when the commit charge of cms-server grows by more than GROWTH_LIMIT_MB from the warm-up to SAVES saves (a leak), or is
-// over CEILING_MB at SAVES saves (a backstop). Commit charge is read from outside the process (commitBytes), on Windows
-// only; elsewhere it is not measured and the budget is not checked. rss (the working set, which Windows trims under
-// load) and private memory are printed for information only. The weekly Windows job runs it.
+// process at rest after 60 s and after SAVES single-document saves. Each save is followed by GET /api/changes and
+// GET /api/status. The preview node is a child process and is not counted. The budget is on commit charge, read every
+// READ_EVERY saves and judged by lib/memory-budget.ts: the run fails when the commit charge still grows late in the run
+// (a leak), or is over the ceiling there (a backstop). In a trial, a server that kept 0.25 MB or more per save failed it;
+// smaller leaks were not tried. Commit charge is read from outside the process (commitBytes), on Windows only; elsewhere
+// it is not measured and the budget is not checked. rss (the working set, which Windows trims under load) and private
+// memory are printed for information only. The weekly Windows job runs it.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  judgeMemory,
+  READ_EVERY,
+  SAVES,
+  summaryOf,
+} from './lib/memory-budget.ts';
 import {
   ask,
   childEnv,
@@ -40,11 +46,6 @@ const SITE = 'memory-measure';
 const SITE_DIR = path.join(ROOT, '.cms', SITE);
 const DOCUMENT = 'landing/home-v2';
 const REST_MS = 60_000;
-const WARM_SAVES = 10;
-const SAVES = 50;
-// The budget (2026-11-25): commit charge growth from the warm-up to SAVES saves, and the commit charge ceiling at SAVES.
-const GROWTH_LIMIT_MB = 30;
-const CEILING_MB = 450;
 
 async function measure(stage, pid) {
   return {
@@ -109,7 +110,8 @@ try {
     await ask(`${base}/api/documents?key=${encodeURIComponent(DOCUMENT)}`),
   );
   let revision = doc.revision;
-  let warm;
+  // Commit charge in MB by the number of saves made.
+  const readings = new Map();
   for (let i = 0; i < SAVES; i++) {
     home.blocks[0].title = `Memory save ${i}`;
     const answer = JSON.parse(
@@ -125,13 +127,12 @@ try {
     if (revision === undefined) throw new Error(`save ${i} gave no revision`);
     await ask(`${base}/api/changes`);
     await ask(`${base}/api/status`);
-    if (i === WARM_SAVES - 1) {
-      warm = await measure(`after ${WARM_SAVES} saves (warm-up)`, server.pid);
-      rows.push(warm);
+    if ((i + 1) % READ_EVERY === 0) {
+      const commit = commitBytes(server.pid);
+      if (commit !== null) readings.set(i + 1, commit / MB);
     }
   }
-  const after = await measure(`after ${SAVES} saves`, server.pid);
-  rows.push(after);
+  rows.push(await measure(`after ${SAVES} saves`, server.pid));
 
   console.log(
     `cms-server pid ${server.pid}, ${SITE_CONFIG}, ${process.platform}`,
@@ -153,26 +154,19 @@ try {
     );
   }
   // The budget. Not checked where commit charge is not measured.
-  if (warm.commit === null) {
+  if (readings.size === 0) {
     console.log(
-      'commit charge is not measured here; the R8 budget is not checked',
+      'commit charge is not measured here; the memory budget is not checked',
     );
   } else {
-    const growthMb = (after.commit - warm.commit) / MB;
     console.log(
-      `commit charge growth from save ${WARM_SAVES} to save ${SAVES}: ${growthMb.toFixed(1)} MB (limit ${GROWTH_LIMIT_MB} MB); ceiling ${CEILING_MB} MB at save ${SAVES}`,
+      `commit MB by saves: ${[...readings].map(([saves, value]) => `${saves}=${value.toFixed(1)}`).join(' ')}`,
     );
-    if (growthMb > GROWTH_LIMIT_MB) {
+    const verdict = judgeMemory(readings);
+    console.log(summaryOf(verdict));
+    for (const failure of verdict.failures) {
       process.exitCode = 1;
-      console.error(
-        `commit charge grew ${growthMb.toFixed(1)} MB from save ${WARM_SAVES} to save ${SAVES}, over the ${GROWTH_LIMIT_MB} MB limit (R8)`,
-      );
-    }
-    if (after.commit > CEILING_MB * MB) {
-      process.exitCode = 1;
-      console.error(
-        `commit charge ${(after.commit / MB).toFixed(1)} MB after ${SAVES} saves is over the ${CEILING_MB} MB ceiling (R8)`,
-      );
+      console.error(failure);
     }
   }
 } finally {
