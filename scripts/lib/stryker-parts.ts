@@ -34,8 +34,57 @@ export const MAX_PARTS = 6;
 // Groups too slow for one job of mutation-full.yml, and the number of parallel shards each is split into there. The
 // matrix of that workflow lists the same shards.
 export const SHARDS: ReadonlyMap<string, number> = new Map([
+  ['cms-server', 3],
   ['cms-editor-app', 4],
 ]);
+// Seconds of Stryker for one file of `cms-server` in a full run, from the progress lines of the runs of 2026-12-31 and
+// 2027-01-01 (Stryker tests the mutants file by file, in name order). Size does not predict them: a small file that slow
+// tests cover takes longer than a large one. Only the balance of the shards depends on them, never a score. A file that
+// is not listed counts by size, at SHARD_RATES.
+const FILE_SECONDS: ReadonlyMap<string, number> = new Map(
+  Object.entries({
+    'cms-server/src/abilities.ts': 143,
+    'cms-server/src/bundle/read.ts': 520,
+    'cms-server/src/config/deployment.ts': 193,
+    'cms-server/src/diagnostics/redact-text.ts': 65,
+    'cms-server/src/diagnostics/remote.ts': 145,
+    'cms-server/src/editor/dist.ts': 259,
+    'cms-server/src/fs/atomic.ts': 279,
+    'cms-server/src/fs/read-inside.ts': 881,
+    'cms-server/src/http/app.ts': 1116,
+    'cms-server/src/http/bundle-routes.ts': 359,
+    'cms-server/src/http/changes-routes.ts': 301,
+    'cms-server/src/http/document-page-routes.ts': 461,
+    'cms-server/src/http/editor-routes.ts': 297,
+    'cms-server/src/http/media.ts': 69,
+    'cms-server/src/http/preview-proxy.ts': 128,
+    'cms-server/src/http/public-file-routes.ts': 210,
+    'cms-server/src/http/site-image-routes.ts': 143,
+    'cms-server/src/media/measure.ts': 114,
+    'cms-server/src/media/public-images.ts': 193,
+    'cms-server/src/media/site-image.ts': 142,
+    'cms-server/src/media/source-images.ts': 316,
+    'cms-server/src/media/strip/avif.ts': 68,
+    'cms-server/src/run.ts': 1118,
+    'cms-server/src/server-lock.ts': 311,
+    'cms-server/src/site/settings.ts': 131,
+    'cms-server/src/sync/build-check.ts': 138,
+    'cms-server/src/sync/poll.ts': 106,
+    'cms-server/src/sync/publish.ts': 704,
+    'cms-server/src/sync/sync.ts': 159,
+  }),
+);
+// Seconds per KB in a shard for a file with no measured time: less than in RATES, as the slow files are listed above.
+const SHARD_RATES: Readonly<Record<string, number>> = { 'cms-server': 6 };
+
+// The estimated seconds of one file from its size.
+function secondsBySize(
+  group: string,
+  bytes: number,
+  rate = RATES[group] ?? DEFAULT_RATE,
+): number {
+  return (bytes / 1024) * rate;
+}
 
 /** Splits the plan by file. The longest file goes first, each to the part that then ends soonest. No file, no part.
  *  `fixed` asks for that many parts instead of as many as the estimated time needs. */
@@ -43,13 +92,15 @@ export function splitPlan(
   plan: Plan,
   bytesOf: (file: string) => number,
   fixed?: number,
+  secondsOf = (group: string, file: string): number =>
+    secondsBySize(group, bytesOf(file)),
 ): Part[] {
   const jobs = Object.entries(plan.groups)
     .flatMap(([group, files]) =>
       files.map((file) => ({
         group,
         file,
-        seconds: (bytesOf(file) / 1024) * (RATES[group] ?? DEFAULT_RATE),
+        seconds: secondsOf(group, file),
       })),
     )
     .sort((a, b) => b.seconds - a.seconds || (a.file < b.file ? -1 : 1));
@@ -80,6 +131,22 @@ export function splitPlan(
       id: index + 1,
       groups: Object.fromEntries(bin.groups),
     }));
+}
+
+/** The shards of a split group in a full run, balanced by the measured time of each file where there is one. */
+export function splitShards(
+  plan: Plan,
+  group: string,
+  bytesOf: (file: string) => number,
+): Part[] {
+  return splitPlan(
+    plan,
+    bytesOf,
+    SHARDS.get(group),
+    (name, file) =>
+      FILE_SECONDS.get(file) ??
+      secondsBySize(name, bytesOf(file), SHARD_RATES[name]),
+  );
 }
 
 /** Reads the value of a parts file. Throws on any other shape. */

@@ -6,7 +6,9 @@ import {
   type Part,
   parseParts,
   reuseKey,
+  SHARDS,
   splitPlan,
+  splitShards,
 } from './stryker-parts.ts';
 
 const KB = 1024;
@@ -84,6 +86,60 @@ describe('splitPlan', () => {
       { 'cms-editor-app': ['c', 'f'] },
       { 'cms-editor-app': ['d', 'e'] },
     ]);
+  });
+});
+
+describe('splitShards', () => {
+  const shardsOf = (
+    group: string,
+    sizes: Record<string, number>,
+  ): (string[] | undefined)[] =>
+    splitShards(
+      { groups: { [group]: Object.keys(sizes) }, dropped: [] },
+      group,
+      (file) => (sizes[file] ?? 0) * KB,
+    ).map((part) => part.groups[group]);
+
+  it('keeps the three slowest files of cms-server apart, whatever their size', () => {
+    const slow = [
+      'cms-server/src/fs/read-inside.ts',
+      'cms-server/src/http/app.ts',
+      'cms-server/src/run.ts',
+    ];
+    const shards = shardsOf('cms-server', {
+      ...Object.fromEntries(slow.map((file) => [file, 1])),
+      'cms-server/src/large-a.ts': 40,
+      'cms-server/src/large-b.ts': 40,
+      'cms-server/src/large-c.ts': 40,
+    });
+    expect(shards).toHaveLength(SHARDS.get('cms-server') ?? 0);
+    for (const file of slow)
+      expect(
+        shards
+          .filter((files) => files?.includes(file))
+          .map((files) => files?.filter((name) => slow.includes(name))),
+      ).toEqual([[file]]);
+  });
+
+  it('counts a cms-server file with no measured time by its size', () => {
+    // 100 KB at 6 seconds is less than the 1116 seconds measured for app.ts, and 200 KB is more.
+    const app = 'cms-server/src/http/app.ts';
+    expect(shardsOf('cms-server', { [app]: 1, a: 100, b: 90 })).toEqual([
+      [app],
+      ['a'],
+      ['b'],
+    ]);
+    expect(shardsOf('cms-server', { [app]: 1, a: 200, b: 90 })).toEqual([
+      ['a'],
+      [app],
+      ['b'],
+    ]);
+  });
+
+  it('splits a group with no measured time by size alone', () => {
+    expect(
+      shardsOf('cms-editor-app', { a: 50, b: 40, c: 30, d: 20, e: 10, f: 10 }),
+    ).toEqual([['a'], ['b'], ['c', 'f'], ['d', 'e']]);
   });
 });
 

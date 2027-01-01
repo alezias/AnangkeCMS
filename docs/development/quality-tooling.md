@@ -753,10 +753,12 @@ that behaviour down).
 - **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before review, not a required check; `mutation-full`
   nightly and by hand before a release); see [ci-pipeline.md](ci-pipeline.md). Locally only through
   `scripts/stryker-run.mjs`, never `npx stryker run`.
-- **Split group in `mutation-full`:** `cms-editor-app` does not fit in one job, so it runs as four shards, its
-  files divided by size (`SHARDS` and `splitPlan` in `scripts/lib/stryker-parts.ts`), with the same config. The verdict
-  fails when a shard has no report, or a file of the group is not in exactly one shard. The per-file baseline still
-  names the group `cms-editor-app`. A new shard needs a line in the workflow's matrix and the new count in `SHARDS`.
+- **Split groups in `mutation-full`:** `cms-server` and `cms-editor-app` do not fit in one job each, so they run as
+  three and four shards with the group's config (`SHARDS` and `splitShards` in `scripts/lib/stryker-parts.ts`). The
+  files are divided by estimated time: by size, or, for the slow files of `cms-server`, by the measured seconds in
+  `FILE_SECONDS`. The verdict fails when a shard has no report, or a file of the group is not in exactly one shard. The
+  score is judged on all reports together, and the per-file baseline still names the group, not the shard. A new shard
+  needs a line in the workflow's matrix and the new count in `SHARDS`.
 
 ### Running Stryker through the script
 

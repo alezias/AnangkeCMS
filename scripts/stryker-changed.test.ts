@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARDS } from './lib/stryker-parts.ts';
-import type { Plan } from './lib/stryker-plan.ts';
+import { GROUP_NAMES, type Plan } from './lib/stryker-plan.ts';
 import { computePlan, parseOptions, runGroups } from './stryker-changed.ts';
 
 type Planned = Plan & { base: string; mergeBase: string | undefined };
@@ -96,10 +96,13 @@ describe('parseOptions', () => {
 
   it.each([
     [['--base'], '--base needs a value'],
-    [['--shard', '1'], '--shard needs --group, one of cms-editor-app'],
+    [
+      ['--shard', '1'],
+      '--shard needs --group, one of cms-server, cms-editor-app',
+    ],
     [
       ['--all', '--group', 'protocol', '--shard', '1'],
-      '--shard needs --group, one of cms-editor-app',
+      '--shard needs --group, one of cms-server, cms-editor-app',
     ],
     [
       ['--all', '--group', 'cms-editor-app', '--shard', '5'],
@@ -141,6 +144,37 @@ describe('computePlan of a split group', () => {
     // Each plan lists and reads every source file of the repository.
     60_000,
   );
+});
+
+describe('the matrix of mutation-full.yml', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/mutation-full.yml', import.meta.url),
+    'utf8',
+  );
+
+  it('has one job per shard of each split group', () => {
+    const listed = [
+      ...workflow.matchAll(/- \{ group: ([\w-]+), shard: (\d+), of: (\d+) \}/g),
+    ].map(([, group, shard, of]) => `${group} ${shard} of ${of}`);
+    const expected = [...SHARDS].flatMap(([group, shards]) =>
+      Array.from(
+        { length: shards },
+        (_, index) => `${group} ${index + 1} of ${shards}`,
+      ),
+    );
+    expect(listed.sort()).toEqual(expected.sort());
+  });
+
+  it('runs every other group as one job, and no split group as one', () => {
+    const list = /group:\s*\[([^\]]*)\]/.exec(workflow)?.[1] ?? '';
+    const whole = list
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean);
+    expect(whole.sort()).toEqual(
+      GROUP_NAMES.filter((name) => !SHARDS.has(name)).sort(),
+    );
+  });
 });
 
 describe('runGroups', () => {
