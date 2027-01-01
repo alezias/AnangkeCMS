@@ -27,7 +27,7 @@ import {
   createBuildRunner,
 } from './build-runner.ts';
 import { removeBundle } from './bundles.ts';
-import { codeHashOf } from './code-hash.ts';
+import { builderHashOf } from './code-hash.ts';
 import type { DeleteFolder } from './site-user.ts';
 import type { BundleEntry, StateStore } from './state.ts';
 import type { Status } from './status.ts';
@@ -111,7 +111,7 @@ export interface LifecycleOptions {
    * that is missing or invalid is not counted here: the protocol check reports it. Default: the bundle reader.
    */
   readonly readFiles?: ((manifestDir: string) => Promise<void>) | undefined;
-  /** The hash of the CMS code a build compiles in, read once. Default: that of this workspace (code-hash.ts). */
+  /** The hash of the CMS code a build compiles in and of the folder it is in, read once. Default: that of this workspace (code-hash.ts). */
   readonly readCodeHash?: (() => Promise<string>) | undefined;
   /**
    * The hash of the install that the site's own packages come from, read once, or undefined when they are the workspace's.
@@ -169,11 +169,11 @@ const STOPPING = 'The preview is stopping, so no build starts';
 const PACKAGES_CHANGED =
   "The site's packages were installed or removed after the bundle was built, so it is rebuilt";
 
-/** Why a bundle of other CMS code is rebuilt. */
+/** Why a bundle of other CMS code, or of this code in another folder, is rebuilt. */
 function upgradeText(entry: BundleEntry): string {
   return entry.codeHash === undefined
     ? 'The bundle does not record which CMS code built it, so it is rebuilt'
-    : 'The bundle was built by other CMS code, so it is rebuilt';
+    : 'The bundle was built by other CMS code or in another folder, so it is rebuilt';
 }
 
 /** Makes the lifecycle over `options`. Nothing runs until start() or trigger() is called. */
@@ -193,7 +193,7 @@ export function createBundleLifecycle(
     readBundle = (manifestDir) => directoryBundleSource(manifestDir).current(),
     readFiles = readFilesOf,
     newBundleId,
-    readCodeHash = () => codeHashOf(),
+    readCodeHash = () => builderHashOf(),
     readPackagesHash = async () => undefined,
   } = options;
   // Read once, and not waited for here. A hash that cannot be read is not recorded, and no upgrade is looked for.

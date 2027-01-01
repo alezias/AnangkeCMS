@@ -32,6 +32,7 @@ import {
   type TriggerReason,
 } from './bundle-lifecycle.ts';
 import { collectBundles } from './bundles.ts';
+import { builderHashOf, codeHashOf } from './code-hash.ts';
 import { emptyState, type PreviewState, type StateStore } from './state.ts';
 import { createStatus, type Status } from './status.ts';
 import type { Supervisor } from './supervisor.ts';
@@ -2535,7 +2536,10 @@ describe('the upgrade check at start', () => {
   });
 
   it.each([
-    ['code-before', 'The bundle was built by other CMS code, so it is rebuilt'],
+    [
+      'code-before',
+      'The bundle was built by other CMS code or in another folder, so it is rebuilt',
+    ],
     [
       undefined,
       'The bundle does not record which CMS code built it, so it is rebuilt',
@@ -2554,6 +2558,21 @@ describe('the upgrade check at start', () => {
       protocolAttempts: new Map(),
     });
     await rig.lifecycle.start();
+    expect(rig.build).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds once when the same code is in another folder', async () => {
+    const before = path.resolve('moved', 'before');
+    const now = path.resolve('moved', 'now');
+    // No file is in either folder, so the code is the same.
+    expect(await codeHashOf(before)).toBe(await codeHashOf(now));
+    const rig = await rigOf({
+      state: builtBy(await builderHashOf(before)),
+      readCodeHash: () => builderHashOf(now),
+    });
+    await rig.lifecycle.start();
+    await rig.lifecycle.start();
+    expect(reasons(rig.log)).toStrictEqual([{ reason: 'cms-upgrade' }]);
     expect(rig.build).toHaveBeenCalledTimes(1);
   });
 

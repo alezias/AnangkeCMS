@@ -35,7 +35,7 @@ import type { AppDeps } from './http/app.ts';
 import type { Logger } from './log.ts';
 import type { BuildCommitOptions, Builder } from './preview/build-commit.ts';
 import type { BuildJob, BuildResult } from './preview/build-runner.ts';
-import { codeHashOf } from './preview/code-hash.ts';
+import { builderHashOf } from './preview/code-hash.ts';
 import { missingPackages } from './preview/missing-packages.ts';
 import type { SiteUserFound } from './preview/site-user.ts';
 import { encodeState } from './preview/state.ts';
@@ -1058,7 +1058,7 @@ describe('run', () => {
           current: {
             bundleId: 'broken',
             baseCommit: 'a'.repeat(40),
-            codeHash: await codeHashOf(),
+            codeHash: await builderHashOf(),
           },
           lastGood: null,
           protocolAttempts: new Map(),
@@ -1699,7 +1699,7 @@ describe('run: sync and publish on a real clone', () => {
         baseCommit: (
           await git(clone.state.repoDir, ['rev-parse', 'origin/main'])
         ).trim(),
-        codeHash: await codeHashOf(),
+        codeHash: await builderHashOf(),
       };
       await writeFile(
         join(siteDir, 'state.json'),

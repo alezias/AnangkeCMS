@@ -119,7 +119,7 @@ The command installs the packages of your site from its own `package-lock.json`,
 
 Without this command, a site takes its packages from this repository, as before. `npm run site:deps -- <site folder>` still adds the ones this repository lacks, and goes away in the next version. To move such a site to its own packages, stop the CMS, run `site:install`, and start it again. It builds the preview on them once, and the old preview serves until then.
 
-**Do not move this repository's folder with a built preview in it:** the preview holds the full path of the CMS's packages. After a move, remove `.cms/<site>/bundles/` and `.cms/<site>/state.json`, and the next start builds it again.
+After you move this repository's folder, the next start builds the preview again, and until then there is no preview.
 
 Check: the last line says `Installed the site's packages in`, and the command exits with 0.
 
