@@ -41,6 +41,7 @@ One Node process, single tenant, serves the built editor and a JSON API on the C
   ├─ media.json       image metadata cache
   ├─ state.json       which bundle serves (`current`) and the last good one (`lastGood`)
   ├─ secrets.json     the preview secrets, when they are not in the environment
+  ├─ auth.db          accounts and sessions (SQLite), only when `AUTH_MODE` is set; no session id or link, only hashes
   └─ no-hooks/        an empty hooks folder: git runs none of the repo's hooks
 ```
 
@@ -54,6 +55,7 @@ cms-server/src/
 ├─ server.ts             the HTTP listener on 127.0.0.1; answers 500 `internal_error` for what no route caught
 ├─ config/               cms.config.ts schema (Zod, strict) and loader
 ├─ http/                 the only place that imports Hono: one file per route group, plus guards and the editor page routes
+├─ auth/                 accounts, sessions and sign-in links: the store, the words of the pages, the command that prints a link. Off unless `AUTH_MODE` is set
 ├─ editor/               reads the built editor (`cms-editor/dist/`); `http/` serves it at `/` and `/editor/`
 ├─ diagnostics/          GET /api/diagnostics: the report, its redaction (by value, paths relative to the site) and the remote's URL
 ├─ site/                 the versions GET /api/site and the diagnostics report: the CMS, the protocol, the site's Astro, Node
@@ -355,9 +357,9 @@ When a candidate passes, its bundle becomes the preview bundle, so a checked pub
 
 ## The API
 
-Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes`, `POST /api/changes/undo`, `POST /api/changes/settle` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. There is no login: the `127.0.0.1` bind and these checks are the only protection.
+Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`, `[::1]`, or the host of `origins.cms`, with the CMS port); anything else answers `421 misdirected`. A page that a DNS-rebinding attack serves under its own name is same-origin in the browser's eyes, so this check covers the read routes too. A write (any method but GET and HEAD) whose `Origin` header is present and is not exactly `origins.cms` answers `403 cross-origin`; a request with no `Origin` (curl) passes. `PUT /api/changes`, `POST /api/changes/undo`, `POST /api/changes/settle` and `POST /api/publish` need `Content-Type: application/json`, `POST /api/media` needs `image/*`; another type answers a plain `404`, and a request the browser marks `Sec-Fetch-Site: cross-site` a plain `403`. Unless `AUTH_MODE` is set there is no login: the `127.0.0.1` bind and these checks are the only protection. With it, `http/session.ts` refuses every request without a session with `401 signed-out`, also one from the machine itself, except on the routes of its `OPEN_ROUTES`; the editor's page leads to `/sign-in` instead.
 
-In hosted mode the one port serves both public hosts. `http/host-router.ts` gives a request for the CMS origin to the app and one for the preview origin to `http/preview-proxy.ts`, and answers any other `Host`, none or two of them with `421`; loopback names included, except for `/healthz` and `/readyz`, which a container's own health check asks for on `localhost`, `127.0.0.1` or `[::1]`. It refuses upgrade requests and `CONNECT`. The proxy streams both bodies to the preview node, drops every `Authorization` header, and under `/__preview/` passes only `render` and `config`.
+In hosted mode the one port serves both public hosts. `http/host-router.ts` gives a request for the CMS origin to the app and one for the preview origin to `http/preview-proxy.ts`, and answers any other `Host`, none or two of them with `421`; loopback names included, except for `/healthz` and `/readyz`, which a container's own health check asks for on `localhost`, `127.0.0.1` or `[::1]`. It refuses upgrade requests and `CONNECT`. The proxy streams both bodies to the preview node, drops every `Authorization` header, and under `/__preview/` passes only `render` and `config`. A node that stays silent for 60 s before its answer starts is given up with a `504`; an answer that has started has no limit.
 
 ### Routes
 
@@ -449,6 +451,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | --- | --- | --- | --- |
 | `misdirected` | 421 | `message` | The `Host` is not an address of this CMS |
 | `cross-origin` | 403 | `message`, `cmsOrigin?` | A write whose `Origin` is not `origins.cms`; `GET /api/preview-url` from another host, which sets `cmsOrigin` to the address to open |
+| `signed-out` | 401 | `message` | The server asks for a session (`AUTH_MODE`), and the request has none or one that has ended |
 | `not_found` | 404 | | No such route |
 | `missing-query` | 400 | `message` | `GET /api/documents` with neither `collection` nor `key`; `GET /api/documents/usage` or `GET /api/documents/page` without `key` |
 | `unknown-collection` | 404 | `message` | The bundle has no such collection, or no documents under that `data:` folder |
