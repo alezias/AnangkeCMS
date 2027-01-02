@@ -1,9 +1,11 @@
 // Splits a mutation plan into parts that run as parallel CI jobs, and makes the key under which a finished run is reused.
-// Pure: the caller reads the file sizes and git.
+// Pure: the caller reads the file sizes, the places a file can be cut and git.
 import { createHash } from 'node:crypto';
+import type { Block } from './stryker-cuts.ts';
 import type { Plan } from './stryker-plan.ts';
 
-/** One parallel job: the groups it runs one after another, with their files. A large group can be in several parts. */
+/** One parallel job: the groups it runs one after another, with their files. A large group can be in several parts. A file
+ *  that is divided over parts is listed as `path:from-to` (lines), the form Stryker's `--mutate` takes. */
 export interface Part {
   readonly id: number;
   readonly groups: Record<string, string[]>;
@@ -27,7 +29,8 @@ const RATES: Readonly<Record<string, number>> = {
 const DEFAULT_RATE = 20;
 // Each group of a part starts Stryker once: its export and first test run.
 const GROUP_START_SECONDS = 30;
-// A part aims at this much Stryker time. A single file is never split, so one large file can take longer.
+// A part aims at this much Stryker time. A longer file is divided where it can be (stryker-cuts.ts), so a file with no
+// such place can take longer.
 const PART_SECONDS = 420;
 // GitHub runs 20 jobs at once for the account, and a pull request already uses about 10.
 export const MAX_PARTS = 6;
@@ -38,10 +41,10 @@ export const SHARDS: ReadonlyMap<string, number> = new Map([
   ['cms-server', 3],
   ['cms-editor-app', 4],
 ]);
-// Seconds of Stryker for one file of a split group in a full run, from the progress lines of the runs of 2026-12-31 and
+// Seconds of Stryker for one file, measured in the split groups of a full run, from the progress lines of the runs of 2026-12-31 and
 // 2027-01-01 (Stryker tests the mutants one file after another). Size does not predict them: a small file that slow tests
-// cover takes longer than a large one. Only the balance of the shards depends on them, never a score. A file that is not
-// listed counts by size, at SHARD_RATES.
+// cover takes longer than a large one. Only the balance of the shards and parts depends on them, never a score. A file that
+// is not listed counts by size, at SHARD_RATES in a shard and at RATES in a part.
 const FILE_SECONDS: ReadonlyMap<string, number> = new Map(
   Object.entries({
     'cms-editor/src/model/click-also.ts': 80,
@@ -150,24 +153,104 @@ function secondsBySize(
   return (bytes / 1024) * rate;
 }
 
-/** Splits the plan by file. The longest file goes first, each to the part that then ends soonest. No file, no part.
- *  `fixed` asks for that many parts instead of as many as the estimated time needs. */
+// The seconds of one file of a pull request's split: measured where there is a time, by size where not.
+function secondsInPart(
+  group: string,
+  file: string,
+  bytesOf: (file: string) => number,
+): number {
+  return FILE_SECONDS.get(file) ?? secondsBySize(group, bytesOf(file));
+}
+
+/** The files of the plan that take longer than a part: the ones to look for cuts in. */
+export function longFiles(
+  plan: Plan,
+  bytesOf: (file: string) => number,
+): string[] {
+  return Object.entries(plan.groups).flatMap(([group, files]) =>
+    files.filter((file) => secondsInPart(group, file, bytesOf) > PART_SECONDS),
+  );
+}
+
+const RANGE = /:(\d+)-(\d+)$/;
+
+/** The file of an entry of a part, without the line range. */
+export function fileOfEntry(entry: string): string {
+  return entry.replace(RANGE, '');
+}
+
+/** The line range of an entry of a part, or undefined for a whole file. */
+export function rangeOfEntry(
+  entry: string,
+): { from: number; to: number } | undefined {
+  const found = RANGE.exec(entry);
+  return found === null
+    ? undefined
+    : { from: Number(found[1]), to: Number(found[2]) };
+}
+
+// The entries of one group of one part, sorted, with neighbouring ranges of a file made one.
+function joinRanges(entries: readonly string[]): string[] {
+  const sorted = [...entries].sort((a, b) => {
+    const [fileA, fileB] = [fileOfEntry(a), fileOfEntry(b)];
+    if (fileA !== fileB) return fileA < fileB ? -1 : 1;
+    return (rangeOfEntry(a)?.from ?? 0) - (rangeOfEntry(b)?.from ?? 0);
+  });
+  const joined: string[] = [];
+  for (const entry of sorted) {
+    const last = joined.at(-1);
+    const range = rangeOfEntry(entry);
+    const before = last === undefined ? undefined : rangeOfEntry(last);
+    if (
+      last !== undefined &&
+      range !== undefined &&
+      before !== undefined &&
+      fileOfEntry(last) === fileOfEntry(entry) &&
+      before.to + 1 === range.from
+    )
+      joined[joined.length - 1] =
+        `${fileOfEntry(entry)}:${before.from}-${range.to}`;
+    else joined.push(entry);
+  }
+  return joined;
+}
+
+// A file as one job, or one job per block when it takes longer than a part and has more than one block. The time of a
+// block is the file's, in the share of its mutants.
+function jobsOf(
+  group: string,
+  file: string,
+  seconds: number,
+  blocks: readonly Block[],
+): { group: string; entry: string; seconds: number }[] {
+  if (seconds <= PART_SECONDS || blocks.length < 2)
+    return [{ group, entry: file, seconds }];
+  const mutants = blocks.reduce((sum, block) => sum + block.mutants, 0);
+  return blocks.map((block) => ({
+    group,
+    entry: `${file}:${block.from}-${block.to}`,
+    seconds: (seconds * block.mutants) / mutants,
+  }));
+}
+
+/** Splits the plan. The longest job goes first, each to the part that then ends soonest. No file, no part. A job is a file,
+ *  or a range of a long file that `blocks` has cuts for. `fixed` asks for that many parts instead of as many as the
+ *  estimated time needs. */
 export function splitPlan(
   plan: Plan,
   bytesOf: (file: string) => number,
   fixed?: number,
   secondsOf = (group: string, file: string): number =>
-    secondsBySize(group, bytesOf(file)),
+    secondsInPart(group, file, bytesOf),
+  blocks: ReadonlyMap<string, readonly Block[]> = new Map(),
 ): Part[] {
   const jobs = Object.entries(plan.groups)
     .flatMap(([group, files]) =>
-      files.map((file) => ({
-        group,
-        file,
-        seconds: secondsOf(group, file),
-      })),
+      files.flatMap((file) =>
+        jobsOf(group, file, secondsOf(group, file), blocks.get(file) ?? []),
+      ),
     )
-    .sort((a, b) => b.seconds - a.seconds || (a.file < b.file ? -1 : 1));
+    .sort((a, b) => b.seconds - a.seconds || (a.entry < b.entry ? -1 : 1));
   if (jobs.length === 0) return [];
   const total =
     jobs.reduce((sum, job) => sum + job.seconds, 0) +
@@ -180,20 +263,22 @@ export function splitPlan(
     seconds: 0,
     groups: new Map<string, string[]>(),
   }));
-  for (const { group, file, seconds } of jobs) {
+  for (const { group, entry, seconds } of jobs) {
     const endOf = (bin: (typeof bins)[number]): number =>
       bin.seconds + seconds + (bin.groups.has(group) ? 0 : GROUP_START_SECONDS);
     const bin = bins.reduce((best, next) =>
       endOf(next) < endOf(best) ? next : best,
     );
     bin.seconds = endOf(bin);
-    bin.groups.set(group, [...(bin.groups.get(group) ?? []), file].sort());
+    bin.groups.set(group, [...(bin.groups.get(group) ?? []), entry]);
   }
   return bins
     .filter((bin) => bin.groups.size > 0)
     .map((bin, index) => ({
       id: index + 1,
-      groups: Object.fromEntries(bin.groups),
+      groups: Object.fromEntries(
+        [...bin.groups].map(([group, entries]) => [group, joinRanges(entries)]),
+      ),
     }));
 }
 

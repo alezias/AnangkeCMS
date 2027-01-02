@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fileOfEntry,
   isDocs,
   keyFiles,
+  longFiles,
   MAX_PARTS,
   type Part,
   parseParts,
+  rangeOfEntry,
   reuseKey,
   SHARDS,
   splitPlan,
@@ -162,6 +165,114 @@ describe('splitShards', () => {
     expect(
       shardsOf('cms-editor-app', { a: 50, b: 40, c: 30, d: 20, e: 10, f: 10 }),
     ).toEqual([['a'], ['b'], ['c', 'f'], ['d', 'e']]);
+  });
+});
+
+// A measured file of each kind: one that takes longer than a part, and one that does not.
+const LONG = 'cms-server/src/run.ts';
+const SHORT = 'cms-server/src/http/media.ts';
+
+describe('splitPlan with measured times', () => {
+  it('takes the measured time of a file over its size', () => {
+    // By size run.ts is 18 s and `a` is 900 s; run.ts is measured at 1118 s.
+    const parts = split({ 'cms-server': { [LONG]: 1, a: 50, b: 20, c: 20 } });
+    expect(parts.map((part) => part.groups['cms-server'])).toEqual([
+      [LONG],
+      ['a'],
+      ['b'],
+      ['c'],
+    ]);
+  });
+
+  it('counts a file with no measured time by its size', () => {
+    // 18 KB and 3 KB of cms-server are 324 s and 54 s: together under a part of 420 s, and over it with media.ts (69 s).
+    expect(split({ 'cms-server': { a: 18, b: 3 } })).toHaveLength(1);
+    expect(split({ 'cms-server': { a: 18, b: 3, [SHORT]: 500 } })).toHaveLength(
+      2,
+    );
+  });
+
+  it('knows the files that take longer than a part', () => {
+    const sizes: Record<string, number> = {
+      [LONG]: 1,
+      [SHORT]: 500,
+      a: 24,
+      b: 23,
+    };
+    expect(
+      longFiles(
+        { groups: { 'cms-server': Object.keys(sizes) }, dropped: [] },
+        (file) => (sizes[file] ?? 0) * KB,
+      ),
+    ).toEqual([LONG, 'a']);
+  });
+});
+
+describe('a divided file', () => {
+  const partsOf = (
+    file: string,
+    mutants: number[],
+    others: string[] = [],
+  ): (string[] | undefined)[] =>
+    splitPlan(
+      { groups: { 'cms-server': [file, ...others] }, dropped: [] },
+      () => KB,
+      undefined,
+      undefined,
+      new Map([
+        [
+          file,
+          mutants.map((count, index) => ({
+            from: index * 10 + 1,
+            to: index * 10 + 10,
+            mutants: count,
+          })),
+        ],
+      ]),
+    ).map((part) => part.groups['cms-server']);
+
+  it('goes to several parts by the share of its mutants, each line once', () => {
+    // 1118 s: three parts. The block with half the mutants is alone.
+    expect(partsOf(LONG, [1, 1, 10, 4, 4])).toEqual([
+      [`${LONG}:21-30`],
+      [`${LONG}:1-10`, `${LONG}:31-40`],
+      [`${LONG}:11-20`, `${LONG}:41-50`],
+    ]);
+  });
+
+  it('makes one range of blocks that follow each other in a part', () => {
+    const [part] = splitPlan(
+      { groups: { 'cms-server': [LONG] }, dropped: [] },
+      () => KB,
+      1,
+      undefined,
+      new Map([
+        [
+          LONG,
+          [
+            { from: 1, to: 9, mutants: 1 },
+            { from: 10, to: 90, mutants: 5 },
+            { from: 91, to: 120, mutants: 2 },
+          ],
+        ],
+      ]),
+    );
+    expect(part?.groups['cms-server']).toEqual([`${LONG}:1-120`]);
+  });
+
+  it('stays whole without a place to cut', () => {
+    expect(partsOf(LONG, [200])).toEqual([[LONG]]);
+  });
+
+  it('stays whole when it does not take longer than a part', () => {
+    expect(partsOf(SHORT, [5, 5])).toEqual([[SHORT]]);
+  });
+
+  it('reads the file and the lines of an entry', () => {
+    expect(fileOfEntry('a/b.ts:3-40')).toBe('a/b.ts');
+    expect(rangeOfEntry('a/b.ts:3-40')).toEqual({ from: 3, to: 40 });
+    expect(fileOfEntry('a/b.ts')).toBe('a/b.ts');
+    expect(rangeOfEntry('a/b.ts')).toBeUndefined();
   });
 });
 

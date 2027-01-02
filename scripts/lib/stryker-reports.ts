@@ -10,7 +10,12 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Part, parseParts } from './stryker-parts.ts';
+import {
+  fileOfEntry,
+  type Part,
+  parseParts,
+  rangeOfEntry,
+} from './stryker-parts.ts';
 import { GROUP_NAMES, groupOf, type Plan } from './stryker-plan.ts';
 import {
   countsByFile,
@@ -46,19 +51,31 @@ export function findReports(
   return found.sort((a, b) => a.group.localeCompare(b.group));
 }
 
-// The counts of every file in every group report, and the groups that reported.
-export function loadCounts(root: string): {
+// The counts of every file in every group report, and the groups that reported. A file is in one report, but one that is
+// `divided` over parts has a report per part, and its counts are added up.
+export function loadCounts(
+  root: string,
+  divided: ReadonlySet<string> = new Set(),
+): {
   counts: Map<string, MutantCounts>;
   reported: Set<string>;
 } {
   const counts = new Map<string, MutantCounts>();
   const reported = new Set<string>();
+  const groupOfReport = new Map<string, string>();
   for (const { group, file } of findReports(root)) {
     reported.add(group);
     const report: unknown = JSON.parse(readFileSync(file, 'utf8'));
     for (const [name, tally] of countsByFile(report)) {
-      if (counts.has(name)) throw new Error(`${name} is in two group reports`);
-      counts.set(name, tally);
+      const before = counts.get(name);
+      if (before === undefined) counts.set(name, tally);
+      else if (divided.has(name) && groupOfReport.get(name) === group)
+        counts.set(name, {
+          detected: before.detected + tally.detected,
+          valid: before.valid + tally.valid,
+        });
+      else throw new Error(`${name} is in two group reports`);
+      groupOfReport.set(name, group);
     }
   }
   return { counts, reported };
@@ -74,26 +91,77 @@ export function readParts(file: string): Part[] | undefined {
   return parseParts(JSON.parse(readFileSync(file, 'utf8')));
 }
 
+/** The files that the parts have only ranges of. */
+export function dividedFiles(parts: readonly Part[]): Set<string> {
+  return new Set(
+    parts
+      .flatMap((part) => Object.values(part.groups).flat())
+      .filter((entry) => rangeOfEntry(entry) !== undefined)
+      .map(fileOfEntry),
+  );
+}
+
+/** What the parts of a plan do not cover. Every planned file must be in them once: whole, or as ranges that follow each
+ *  other from its first line to its last. */
+export function coverageFailures(
+  plan: Plan,
+  parts: readonly Part[],
+  linesOf: (file: string) => number,
+): string[] {
+  return Object.entries(plan.groups).flatMap(([group, files]) =>
+    files.flatMap((file) => {
+      const entries = parts
+        .flatMap((part) => part.groups[group] ?? [])
+        .filter((entry) => fileOfEntry(entry) === file);
+      if (entries.length === 0) return [`${file} is in no part`];
+      if (entries.length === 1 && entries[0] === file) return [];
+      const ranges = entries
+        .map((entry) => rangeOfEntry(entry))
+        .filter((range) => range !== undefined)
+        .sort((a, b) => a.from - b.from);
+      const lines = linesOf(file);
+      // Each range starts on the line after the one before it: no gap and no line twice.
+      const follow = ranges.every(
+        ({ from }, index) => from === (ranges[index - 1]?.to ?? 0) + 1,
+      );
+      if (
+        follow &&
+        ranges.length === entries.length &&
+        ranges.at(-1)?.to === lines
+      )
+        return [];
+      return [
+        `${file} is not in the parts once and whole: they have ${entries.join(', ')} of its ${lines} lines`,
+      ];
+    }),
+  );
+}
+
 /** What a split run left out: every group of every part needs its own report. Another part's report of the same group does
- *  not stand for it, and its files would otherwise read "no mutants". */
+ *  not stand for it, and its files would otherwise read "no mutants". A range of a divided file must be in its part's
+ *  report, as the other ranges would otherwise stand for the whole file. */
 export function missingReports(root: string, parts: readonly Part[]): string[] {
   return parts.flatMap(({ id, groups }) =>
-    Object.keys(groups)
-      .filter(
-        (group) =>
-          !existsSync(
-            join(
-              partFolder(root, id),
-              group,
-              'mutation',
-              `triage-${group}.json`,
-            ),
-          ),
-      )
-      .map(
-        (group) =>
+    Object.entries(groups).flatMap(([group, entries]) => {
+      const file = join(
+        partFolder(root, id),
+        group,
+        'mutation',
+        `triage-${group}.json`,
+      );
+      if (!existsSync(file))
+        return [
           `no Stryker report for group ${group} of part ${id}: the run did not finish`,
-      ),
+        ];
+      const ranges = entries.filter(
+        (entry) => rangeOfEntry(entry) !== undefined,
+      );
+      if (ranges.length === 0) return [];
+      const counted = countsByFile(JSON.parse(readFileSync(file, 'utf8')));
+      return ranges
+        .filter((entry) => !counted.has(fileOfEntry(entry)))
+        .map((entry) => `part ${id} has no mutant of ${entry}`);
+    }),
   );
 }
 
@@ -198,8 +266,10 @@ export function judgeRun(options: {
   root: string;
   plan: Plan | undefined;
   waivers: readonly Waiver[];
+  // The files a split run divided over parts.
+  divided?: ReadonlySet<string>;
 }): Verdict {
-  const { counts, reported } = loadCounts(options.root);
+  const { counts, reported } = loadCounts(options.root, options.divided);
   const expected =
     options.mode === 'full'
       ? new Map(

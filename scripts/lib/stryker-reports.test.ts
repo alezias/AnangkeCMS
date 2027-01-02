@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  coverageFailures,
+  dividedFiles,
   findReports,
+  judgeRun,
   loadCounts,
   missingReports,
   partFolder,
@@ -216,5 +219,119 @@ describe('a split group of a full run', () => {
       'c.ts is in 0 shards of group cms-editor-app, not in 1',
       'x.ts is in a shard but not in group cms-editor-app',
     ]);
+  });
+});
+
+describe('a file divided over parts', () => {
+  const file = 'cms-server/src/run.ts';
+  const plan = { groups: { 'cms-server': [file] }, dropped: [] };
+  const parts = [
+    { id: 1, groups: { 'cms-server': [`${file}:11-30`] } },
+    {
+      id: 2,
+      groups: { 'cms-server': [`${file}:1-10`, `${file}:31-40`] },
+    },
+  ];
+
+  // What the job of one part leaves: its report, with the mutants of the file it was given.
+  function writePart(id: number, statuses: string[]): void {
+    const folder = path.join(partFolder(root, id), 'cms-server', 'mutation');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      path.join(folder, 'triage-cms-server.json'),
+      JSON.stringify({
+        files:
+          statuses.length === 0
+            ? {}
+            : { [file]: { mutants: statuses.map((status) => ({ status })) } },
+      }),
+    );
+  }
+
+  const verdict = (): ReturnType<typeof judgeRun> =>
+    judgeRun({
+      mode: 'diff',
+      root,
+      plan,
+      waivers: [],
+      divided: dividedFiles(parts),
+    });
+
+  it('is judged as one file, on the counts of every part', () => {
+    // 1 of 2 in the first part would fail alone: 9 of 10 passes.
+    writePart(1, ['Killed', 'Survived']);
+    writePart(
+      2,
+      Array.from({ length: 8 }, () => 'Killed'),
+    );
+    expect(verdict().rows).toMatchObject([
+      { file, detected: 9, valid: 10, status: 'pass' },
+    ]);
+    expect(verdict().failures).toEqual([]);
+    expect(missingReports(root, parts)).toEqual([]);
+    expect(coverageFailures(plan, parts, () => 40)).toEqual([]);
+  });
+
+  it('fails against its floor as one file', () => {
+    writePart(1, ['Killed', 'Survived', 'Survived']);
+    writePart(2, ['Killed', 'Killed']);
+    expect(verdict().failures).toContain(
+      `${file} scores 60.00, under its floor of 80`,
+    );
+  });
+
+  it('fails when a part left no report', () => {
+    writePart(2, ['Killed']);
+    expect(missingReports(root, parts)).toEqual([
+      'no Stryker report for group cms-server of part 1: the run did not finish',
+    ]);
+  });
+
+  it('fails when the report of a part has no mutant of its range', () => {
+    writePart(1, []);
+    writePart(2, ['Killed']);
+    expect(missingReports(root, parts)).toEqual([
+      `part 1 has no mutant of ${file}:11-30`,
+    ]);
+  });
+
+  it.each([
+    ['the first', [`${file}:11-30`, `${file}:31-40`]],
+    ['a middle', [`${file}:1-10`, `${file}:31-40`]],
+    ['the last', [`${file}:1-10`, `${file}:11-30`]],
+    ['a line twice', [`${file}:1-20`, `${file}:20-40`]],
+    ['a range inside another', [`${file}:1-40`, `${file}:5-40`]],
+    ['a range past the end', [`${file}:1-41`]],
+    ['the whole file and a range', [file, `${file}:1-40`]],
+    ['the whole file twice', [file, file]],
+  ])('fails when the parts are wrong by %s', (_, entries) => {
+    const wrong = entries.map((entry, index) => ({
+      id: index + 1,
+      groups: { 'cms-server': [entry] },
+    }));
+    const [failure, ...rest] = coverageFailures(plan, wrong, () => 40);
+    expect(rest).toEqual([]);
+    expect(failure).toMatch(`${file} is not in the parts once and whole`);
+  });
+
+  it('fails for a planned file in no part, and takes a whole one', () => {
+    expect(coverageFailures(plan, [], () => 40)).toEqual([
+      `${file} is in no part`,
+    ]);
+    expect(
+      coverageFailures(
+        plan,
+        [{ id: 1, groups: { 'cms-server': [file] } }],
+        () => 40,
+      ),
+    ).toEqual([]);
+  });
+
+  it('is still refused in two groups', () => {
+    writeReport('cms-server', { [file]: ['Killed'] });
+    writeReport('cms-save', { [file]: ['Killed'] });
+    expect(() => loadCounts(root, new Set([file]))).toThrow(
+      `${file} is in two group reports`,
+    );
   });
 });

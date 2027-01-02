@@ -20,8 +20,16 @@ import {
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  type Block,
+  cutBlocks,
+  lineCountOf,
+  mutantSpans,
+} from './lib/stryker-cuts.ts';
+import {
+  fileOfEntry,
   type KeyEntry,
   keyFiles,
+  longFiles,
   reuseKey,
   SHARDS,
   splitPlan,
@@ -379,7 +387,7 @@ export function runGroups(
     }
     const timing = {
       group: job.group,
-      files: job.files.length,
+      files: new Set(job.files.map(fileOfEntry)).size,
       seconds: (Date.now() - started) / 1000,
     };
     timings.push(timing);
@@ -443,13 +451,35 @@ function objectsOf(paths: readonly string[]): KeyEntry[] {
   });
 }
 
+// Where each long file of the plan can be cut. Only these are instrumented.
+async function blocksOfLongFiles(planned: Plan): Promise<Map<string, Block[]>> {
+  const blocks = new Map<string, Block[]>();
+  for (const file of longFiles(planned, sizeOf)) {
+    const content = readFileSync(join(REPO_ROOT, file), 'utf8');
+    blocks.set(
+      file,
+      cutBlocks(
+        await mutantSpans(join(REPO_ROOT, file), content),
+        lineCountOf(content),
+      ),
+    );
+  }
+  return blocks;
+}
+
 // Writes the plan and its parts, and gives CI the part numbers and the key of a finished run that may be reused.
-function split(options: Options): number {
+async function split(options: Options): Promise<number> {
   const planned = plan(options);
   if (planned.mergeBase === undefined) throw new Error('no merge base');
   clean(options);
   writePlan(REPORT_ROOT, planned);
-  const parts = splitPlan(planned, sizeOf);
+  const parts = splitPlan(
+    planned,
+    sizeOf,
+    undefined,
+    undefined,
+    await blocksOfLongFiles(planned),
+  );
   writeFileSync(PARTS_FILE, `${JSON.stringify(parts, null, 2)}\n`);
   for (const { id, groups } of parts) {
     console.log(`part ${id} of ${parts.length}`);
@@ -499,7 +529,7 @@ function runPart(options: Options, id: number): number {
   return run.code;
 }
 
-function main(args: readonly string[]): number {
+async function main(args: readonly string[]): Promise<number> {
   const options = parseOptions(args);
   if (options.split) return split(options);
   if (options.part !== undefined) return runPart(options, options.part);
@@ -530,7 +560,7 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   try {
-    process.exitCode = main(process.argv.slice(2));
+    process.exitCode = await main(process.argv.slice(2));
   } catch (error) {
     console.error(
       `stryker-changed: ${error instanceof Error ? error.message : String(error)}`,
