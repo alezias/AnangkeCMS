@@ -24,6 +24,7 @@ import {
 } from '../../test/helpers/git.ts';
 import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import { AUTHOR } from '../../test/helpers/save-context.ts';
+import { type AuthStore, openAuthStore } from '../auth/store.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import { type Backup, createBackup } from '../git/backup.ts';
@@ -50,7 +51,9 @@ const LEE = 'src/content/authors/lee.json';
 
 const roots: string[] = [];
 const backups: Backup[] = [];
+const stores: AuthStore[] = [];
 afterEach(async () => {
+  for (const store of stores.splice(0)) store.close();
   await Promise.all(backups.splice(0).map((backup) => backup.stop()));
   await removeBundleFolders();
   await Promise.all(roots.splice(0).map((root) => removeTestRoot(root)));
@@ -73,6 +76,8 @@ interface Rig {
   readonly syncNow: () => Promise<unknown>;
   /** Undoes the saved change of Ana. */
   readonly undoAna: () => Promise<Response>;
+  /** The id of the editor of `signedInAs`. */
+  readonly userId: string | undefined;
   readonly pushes: () => number;
   readonly trigger: ReturnType<typeof vi.fn>;
   readonly status: ReturnType<typeof createStatus>;
@@ -111,6 +116,8 @@ interface RigOptions {
   readonly validate?: PreviewClient['validate'];
   /** Backs the saved work up to the remote, as a hosted install does. */
   readonly backup?: boolean;
+  /** The name of an editor: the server has a sign-in, and every request of the app is theirs. */
+  readonly signedInAs?: string;
 }
 
 async function rigOf(options: RigOptions = {}): Promise<Rig> {
@@ -256,12 +263,28 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     gate,
     log: silentLog(),
   });
+  const accounts =
+    options.signedInAs === undefined
+      ? undefined
+      : await openAuthStore(join(root, 'accounts'));
+  if (accounts !== undefined) stores.push(accounts);
+  const user = accounts?.createUser({
+    email: 'private@example.org',
+    name: options.signedInAs ?? '',
+    role: 'editor',
+  });
   const app = createTestApp({
     ...fakeAppDeps(),
     media,
     bundle: bundles,
     workingCopy: state.siteFolder,
     repo: observed,
+    publish: { publish },
+    signIn: accounts && {
+      store: accounts,
+      log: silentLog(),
+      siteName: 'Test site',
+    },
     save: {
       config,
       preview,
@@ -272,6 +295,15 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
       },
     },
   });
+  if (accounts !== undefined && user !== undefined) {
+    const cookie = `__Host-cms_session=${accounts.createSession(user.id, 'link')}`;
+    const request = app.request;
+    app.request = (input, init) =>
+      request(input, {
+        ...init,
+        headers: { ...Object.fromEntries(new Headers(init?.headers)), cookie },
+      });
+  }
   const devClone = await cloneRemote(remote, join(root, 'dev'));
   const seed = (await git(remote, ['rev-parse', 'main'])).trim();
   const built: Rig = {
@@ -281,6 +313,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     siteFolder: state.siteFolder,
     repoDir: state.repoDir,
     seed,
+    userId: user?.id,
     publish: (author = AUTHOR) => publish(author),
     syncNow: () => sync.syncNow(),
     undoAna: async () =>
@@ -916,6 +949,45 @@ describe('answering an open field', () => {
       status: 200,
       body: { commit: null },
     });
+  });
+
+  it('signs each commit of a signed-in user with their name and no address of theirs', async () => {
+    const rig = await twoOpen({
+      signedInAs: 'Eve\nauthor Mallory <mallory@example.org> 1 +0000',
+    });
+    const head = async (folder: string, ref: string) =>
+      (
+        await git(folder, ['log', '-1', '--format=%s|%an <%ae>|%cn <%ce>', ref])
+      ).trim();
+    const people = `Eve author Mallory mallory@example.org 1 +0000 <${rig.userId}@users.noreply.cms.localhost>|AnangkeCMS <cms@localhost>`;
+    // The sync has made one commit of the save and the other side's push: nobody asked for that one.
+    expect(await head(rig.repoDir, 'cms/work')).toMatch(
+      /\|AnangkeCMS <cms@localhost>\|AnangkeCMS <cms@localhost>$/,
+    );
+    await post(rig, await answerFrom(rig, 'saved', [['name']]));
+    expect(await head(rig.repoDir, 'cms/work')).toBe(
+      `CMS settle: 1 document(s)|${people}`,
+    );
+    expect((await rig.undoAna()).status).toBe(200);
+    expect(await head(rig.repoDir, 'cms/work')).toBe(
+      `CMS undo: 1 document(s)|${people}`,
+    );
+    await saveAna(rig, 'Ana T.');
+    expect(await head(rig.repoDir, 'cms/work')).toBe(
+      `CMS save: 1 document(s)|${people}`,
+    );
+    const published = await rig.app.request('/api/publish', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(published.status).toBe(200);
+    expect(await head(rig.remote, 'main')).toBe(
+      `cms: publish 1 documents|${people}`,
+    );
+    expect(await git(rig.remote, ['log', '--format=raw', 'main'])).not.toMatch(
+      /private@|<mallory/,
+    );
   });
 
   it('gives an empty list once a save has put every open field back', async () => {

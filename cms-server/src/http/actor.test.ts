@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { type Actor, actorMiddleware } from './actor.ts';
+import { type Actor, actorMiddleware, authorOf } from './actor.ts';
 
+const CMS = 'https://cms.example.org:8443';
 const AUTHOR: Actor = { name: 'AnangkeCMS', email: 'cms@localhost' };
 
 /** An app whose only route answers the actor its handler reads. `middleware` is the seam, or none. */
 function appReading(middleware?: Actor): Hono {
   const app = new Hono();
-  if (middleware !== undefined) app.use('*', actorMiddleware(middleware));
+  if (middleware !== undefined) app.use('*', actorMiddleware(middleware, CMS));
   app.get('/who', (c) => c.json({ actor: c.get('actor') ?? null }));
   return app;
 }
@@ -39,9 +40,55 @@ describe('actorMiddleware', () => {
 
   it('runs the route after it, so the route is still answered', async () => {
     const app = new Hono();
-    app.use('*', actorMiddleware(AUTHOR));
+    app.use('*', actorMiddleware(AUTHOR, CMS));
     app.get('/ok', (c) => c.text('answered'));
     const response = await app.request('/ok');
     expect(await response.text()).toBe('answered');
+  });
+});
+
+describe('the actor of a signed-in user', () => {
+  it('is the user, with a no-reply address and never their own', async () => {
+    const app = new Hono();
+    app.use('*', async (c, next) => {
+      c.set('user', {
+        id: 'u-1',
+        name: 'Ada Lovelace',
+        email: 'ada@example.org',
+        role: 'editor',
+      });
+      await next();
+    });
+    app.use('*', actorMiddleware(AUTHOR, CMS));
+    app.get('/who', (c) => c.json(c.get('actor')));
+    expect(await (await app.request('/who')).json()).toStrictEqual({
+      name: 'Ada Lovelace',
+      email: 'u-1@users.noreply.cms.example.org',
+    });
+  });
+
+  it.each([
+    ['Ana Torres', 'Ana Torres'],
+    ['  Ana \t  Torres ', 'Ana Torres'],
+    [
+      'Ana\nauthor Eve <eve@example.org> 1 +0000',
+      'Ana author Eve eve@example.org 1 +0000',
+    ],
+    ['Ana\r\nTorres\u0000\u007f\u0085\u2028x', 'Ana Torres x'],
+    ['Eve <eve@example.org>', 'Eve eve@example.org'],
+    ['><', 'CMS'],
+    ['   ', 'CMS'],
+    ['', 'CMS'],
+    ['\n\n', 'CMS'],
+    ['.,:;"\'\\', 'CMS'],
+    ['\u200b\u00a0', 'CMS'],
+    ['7', '7'],
+    ['\u{1f642}', '\u{1f642}'],
+    ['J. "Jo" O\'Neil', 'J. "Jo" O\'Neil'],
+  ])('signs %j as %j', (name, expected) => {
+    expect(authorOf({ id: 'u-1', name }, CMS, 'CMS')).toStrictEqual({
+      name: expected,
+      email: 'u-1@users.noreply.cms.example.org',
+    });
   });
 });
