@@ -179,6 +179,14 @@ describe('fieldTree: the node kind of each schema shape', () => {
   it.each<[string, unknown, { textless: true }?]>([
     ['a node with no type', {}],
     ['a null only', { type: 'null' }, { textless: true }],
+    ['a constant with no type', { const: { a: 1 } }, { textless: true }],
+    ['parts that all take a text', { allOf: [{ type: 'string' }, {}] }],
+    [
+      'a part that takes no text',
+      { allOf: [{ type: 'number' }, {}] },
+      { textless: true },
+    ],
+    ['items and no type', { items: { type: 'string' } }, { textless: true }],
     ['two types that are not null', { type: ['string', 'number'] }],
     ['a $ref that names nothing', { $ref: '#/$defs/missing' }],
     [

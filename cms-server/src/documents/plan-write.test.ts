@@ -1763,6 +1763,16 @@ describe('planWrite: a create that names its file', () => {
     },
   );
 
+  it('is refused for a named file of a format that cannot be written', async () => {
+    const blog = globLoader('**/*.{md,toml}', 'src/content/blog');
+    await expect(
+      planWrite(
+        [create('a', 'src/content/blog/a.toml')],
+        ctxOf({}, [], { blog }),
+      ),
+    ).rejects.toMatchObject({ code: 'unwritable', key: 'blog/a' });
+  });
+
   it('is refused at the key of a removed document that had another file', async () => {
     const ctx: PlanContext = {
       ...ctxOf({}, [], notes),

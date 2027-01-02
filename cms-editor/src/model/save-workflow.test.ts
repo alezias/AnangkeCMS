@@ -2052,6 +2052,44 @@ describe('save workflow: delete, and a create whose id is taken', () => {
     );
   }
 
+  it('sends the file a draft names, and none for a draft that names none', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    store.set('blog/a', ['title'], 'B');
+    store.open(
+      'blog/b',
+      { revision: null, value: undefined },
+      {
+        baseRevision: null,
+        value: { title: 'New' },
+        file: 'src/content/blog/b/index.md',
+      },
+    );
+    const fetchImpl = serverAnswering(
+      Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    const sent = fetchImpl.mock.calls.find(([, init]) => init !== undefined);
+    expect(JSON.parse(String(sent?.[1]?.body))).toStrictEqual({
+      changes: [
+        { document: 'blog/a', baseRevision: 'r1', data: { title: 'B' } },
+        {
+          document: 'blog/b',
+          baseRevision: null,
+          data: { title: 'New' },
+          file: 'src/content/blog/b/index.md',
+        },
+      ],
+    });
+  });
+
   it('deletes a saved document at once, drops its draft, and tells the form it is gone', async () => {
     const store = createDraftStore();
     store.open('blog/a', { revision: 'r1', value: { title: 'A' } });

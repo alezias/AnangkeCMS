@@ -574,6 +574,37 @@ function attachedApp(
   return { root, shell, state, session };
 }
 
+/** The note on the body of the saved MDX document `blog/a`, open, when the page in view does not show the text of
+ *  `unshown`. */
+async function bodyNoteWith(unshown: string): Promise<string | undefined> {
+  const session = createDocumentSession({
+    fetchImpl: async (url) =>
+      url === '/api/schema'
+        ? formFetch(url)
+        : Response.json({
+            key: 'blog/a',
+            file: 'src/content/blog/a.mdx',
+            format: 'mdx',
+            editable: true,
+            buildTime: false,
+            revision: 'r',
+            value: { data: { title: 'A' }, body: 'Text' },
+          }),
+    store: createDraftStore(),
+    changed: vi.fn(),
+  });
+  await session.open('blog/a');
+  const { root } = attachedApp({
+    session,
+    view: { ...EMPTY, documents: ['blog/a'], unshownText: [unshown] },
+  });
+  await settle();
+  return root
+    .querySelector('[id="body-field"]')
+    ?.closest('.field')
+    ?.querySelector('.note')?.textContent;
+}
+
 /** A session with `blog/a` open, and the App that shows its form. */
 async function appWithOpenForm() {
   const session = createDocumentSession({
@@ -4066,5 +4097,15 @@ describe('the App while signed out', () => {
     expect(account?.textContent).toBe('Sam Rivers · Sign out');
     account?.querySelector('button')?.click();
     expect(onSignOut).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the line under an MDX text', () => {
+  it('shows for the open document when the page does not show its text', async () => {
+    expect(await bodyNoteWith('blog/a')).toBe(en.bodyPreviewAfterPublish);
+  });
+
+  it('does not show when it is the text of another document that is not shown', async () => {
+    expect(await bodyNoteWith('blog/b')).toBeUndefined();
   });
 });
