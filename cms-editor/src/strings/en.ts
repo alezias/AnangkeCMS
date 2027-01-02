@@ -196,6 +196,8 @@ export const en: Strings = {
   publicImageMissingWarning:
     'An image this document uses is not in the public folder',
   warningFallback: (code) => `Warning: ${code}`,
+  referenceMissingIssue: (document) =>
+    `${document} does not exist. Choose another one.`,
   mediaCollisionIssue:
     'Another image already has this name. Pick another image.',
   stagedImageMissingIssue: 'The uploaded image is gone. Upload it again.',

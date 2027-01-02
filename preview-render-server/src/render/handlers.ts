@@ -152,6 +152,7 @@ export async function readEnvelope(
         ...(parsed.booked === undefined ? {} : { booked: parsed.booked }),
         ...(parsed.shows === undefined ? {} : { shows: parsed.shows }),
         ...(parsed.only === undefined ? {} : { only: parsed.only }),
+        ...(parsed.unbuilt === undefined ? {} : { unbuilt: parsed.unbuilt }),
       }
     : new Response(parsed.message, { status: 400 });
 }

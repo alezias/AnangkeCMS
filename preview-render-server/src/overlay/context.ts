@@ -43,6 +43,8 @@ export interface OverlayContext {
   imagePlaceholders: boolean;
   /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value. */
   placeholders: ImagePlaceholder[];
+  /** Keys that exist although the build lacks them, and built keys that are gone: for `reference()` checks only. */
+  unbuilt: { added: ReadonlySet<string>; removed: ReadonlySet<string> };
 }
 
 const storage = new AsyncLocalStorage<OverlayContext>();
@@ -53,6 +55,7 @@ export function createOverlayContext(
     media?: MediaMap;
     probeState?: ProbeState;
     imagePlaceholders?: boolean;
+    unbuilt?: { added: string[]; removed: string[] } | undefined;
   } = {},
 ): OverlayContext {
   return {
@@ -66,6 +69,10 @@ export function createOverlayContext(
     probed: new Map(),
     imagePlaceholders: input.imagePlaceholders ?? false,
     placeholders: [],
+    unbuilt: {
+      added: new Set(input.unbuilt?.added),
+      removed: new Set(input.unbuilt?.removed),
+    },
   };
 }
 

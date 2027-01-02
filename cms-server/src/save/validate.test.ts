@@ -53,7 +53,64 @@ describe('validateChanges', () => {
         [mediaEntry('abc', 'png').url]: mediaEntry('abc', 'png'),
         'src/assets/uploads/abc.png': mediaEntry('abc', 'png'),
       },
+      { added: [], removed: ['authors/old'] },
     );
+  });
+
+  it('tells the preview which documents are there beyond the build, and which built ones are gone', async () => {
+    const preview = previewSays();
+    const ctx = saveContext({
+      changes: [
+        UPDATE,
+        { document: 'authors/dropped', baseRevision: 'r', deleted: true },
+      ],
+      bundle: bundleOf(
+        ['authors/ana', 'authors/dropped', 'authors/undone'].map((key) =>
+          documentOf(key),
+        ),
+      ),
+      documents: new Map(
+        ['authors/ana', 'authors/dropped', 'authors/saved'].map((key) => [
+          key,
+          documentOf(key),
+        ]),
+      ),
+      preview,
+    });
+    expect(await validateChanges(ctx)).toBeUndefined();
+    expect(vi.mocked(preview.validate).mock.calls[0]?.[2]).toStrictEqual({
+      added: ['authors/saved'],
+      removed: ['authors/dropped', 'authors/undone'],
+    });
+  });
+
+  it('answers a missing reference with its code and the key it names', async () => {
+    const ctx = saveContext({
+      changes: [UPDATE],
+      preview: previewSays([
+        {
+          key: 'authors/ana',
+          path: ['mentor'],
+          message: 'authors/bo does not exist',
+          missing: 'authors/bo',
+        },
+      ]),
+    });
+    expect(await validateChanges(ctx)).toStrictEqual({
+      status: 422,
+      body: {
+        error: 'invalid',
+        errors: [
+          {
+            key: 'authors/ana',
+            path: ['mentor'],
+            message: 'authors/bo does not exist',
+            code: 'reference-missing',
+            target: 'authors/bo',
+          },
+        ],
+      },
+    });
   });
 
   it('answers 422 with the errors that block the save, without their kind', async () => {

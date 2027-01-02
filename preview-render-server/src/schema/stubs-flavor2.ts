@@ -60,6 +60,7 @@ export const reference = (collection: string) =>
         ctx.addIssue({
           code: 'custom',
           message: `${collection}/${id} does not exist`,
+          params: { missing: `${collection}/${id}` },
         });
         return z.NEVER;
       }

@@ -3,7 +3,8 @@
 // the save; its key is kept for the build check.
 import { posix } from 'node:path';
 import { apiError } from 'cms-contract';
-import type { FieldError, MediaInfo } from 'preview-protocol';
+import type { MediaInfo } from 'preview-protocol';
+import { unbuiltKeys } from '../documents/unbuilt.ts';
 import type { Logger } from '../log.ts';
 import { readMedia } from '../media/metadata.ts';
 import { sourceMediaOf } from '../media/source-images.ts';
@@ -11,7 +12,12 @@ import {
   PREVIEW_UNAVAILABLE_TEXT,
   PreviewUnavailableError,
 } from '../preview/client.ts';
-import type { MediaFiles, SaveContext, SaveStop } from './context.ts';
+import type {
+  CheckError,
+  MediaFiles,
+  SaveContext,
+  SaveStop,
+} from './context.ts';
 import { holdingFileOf } from './images.ts';
 import { isMarkdownDocument } from './markdown.ts';
 
@@ -41,9 +47,16 @@ export async function validateChanges(
     })),
     ...(await mediaMapOf(ctx.media, ctx.config.media.folder, ctx.log)),
   };
-  let errors: readonly FieldError[];
+  const unbuilt = unbuiltKeys(
+    ctx.bundle.documents,
+    ctx.documents,
+    ctx.changes
+      .filter((change) => change.deleted)
+      .map((change) => change.document),
+  );
+  let errors: readonly CheckError[];
   try {
-    errors = await ctx.preview.validate(documents, media);
+    errors = await ctx.preview.validate(documents, media, unbuilt);
   } catch (error) {
     return previewUnavailableStop(error, ctx.log);
   }
@@ -55,7 +68,7 @@ export async function validateChanges(
  * The keys whose check threw a refinement, once each, in the order of the answer. A refinement that threw does not block
  * a save or a publish. The build check reads these keys from the same answer.
  */
-export function refinementKeysOf(errors: readonly FieldError[]): string[] {
+export function refinementKeysOf(errors: readonly CheckError[]): string[] {
   return [
     ...new Set(
       errors
@@ -90,7 +103,7 @@ export function previewUnavailableStop(error: unknown, log: Logger): SaveStop {
  * A save and a publish both answer with it.
  */
 export function invalidStop(
-  errors: readonly FieldError[],
+  errors: readonly CheckError[],
 ): SaveStop | undefined {
   const blocking = errors.filter((error) => error.kind !== 'refinement-threw');
   if (blocking.length === 0) return undefined;
@@ -99,6 +112,9 @@ export function invalidStop(
       key: error.key,
       path: error.path,
       message: error.message,
+      ...(error.missing === undefined
+        ? {}
+        : { code: 'reference-missing', target: error.missing }),
     })),
   });
 }

@@ -53,6 +53,11 @@ import type { FieldPath } from './paths.ts';
 import { createPreviewWait } from './preview-wait.ts';
 import { refusalLine } from './refusal.ts';
 
+/** The documents that a refused check says are named and not there. */
+const missingTargetsOf = (
+  errors: readonly { readonly target?: string | undefined }[],
+): string[] => errors.flatMap((issue) => issue.target ?? []);
+
 /** How long a finished Save or Publish keeps its past-tense label before its button is idle again. */
 export const CONFIRM_MS = 4000;
 
@@ -484,10 +489,13 @@ export function createSaveWorkflow(deps: {
       // The names stay as the lists have them.
     }
   };
-  /** The documents a refusal says use another may be of a list never read: they are read first, so they have their titles. */
+  /** The documents a refusal names beside its own, as users of one or as a missing reference, may be of a list never read:
+   *  they are read first, so they have their titles. */
   const readReferrers = async (failure: ApiFailure): Promise<void> => {
     if (failure.code === 'referenced-by')
       await readNamed(failure.body.referrers);
+    if (failure.code === 'invalid')
+      await readNamed(missingTargetsOf(failure.body.errors));
   };
   /** The names of the documents deleted here: once one is gone, no list and no draft holds its name. */
   const removedNames = new Map<string, string>();
@@ -516,7 +524,10 @@ export function createSaveWorkflow(deps: {
       return newOrDeletedOf(sent).map((document) => document.key);
     if (failure.code === 'referenced-by') return failure.body.referrers;
     if (failure.code === 'invalid')
-      return failure.body.errors.map((issue) => issue.key);
+      return [
+        ...failure.body.errors.map((issue) => issue.key),
+        ...missingTargetsOf(failure.body.errors),
+      ];
     return [];
   };
   /** The lines of a document the check or the site refused, each naming its field. When the document cannot be described,
@@ -804,6 +815,7 @@ export function createSaveWorkflow(deps: {
           !settled.includes(false);
         if (again && first) return true;
       }
+      await readReferrers(answer.failure);
       if (answer.failure.code === 'invalid')
         deps.onInvalid?.(
           answer.failure.body.errors
@@ -814,10 +826,9 @@ export function createSaveWorkflow(deps: {
               key: issue.key,
               path: [...issue.path],
               // The field says it in the editor's words, as the list of messages does.
-              message: issueText(issue, strings()),
+              message: issueText(issue, strings(), nameOf),
             })),
         );
-      await readReferrers(answer.failure);
       let answered = saveFailureMessages(
         answer.failure,
         created,
@@ -830,7 +841,7 @@ export function createSaveWorkflow(deps: {
       ) {
         const lines: Message[] = [];
         for (const issue of answer.failure.body.errors) {
-          const words = issueText(issue, strings());
+          const words = issueText(issue, strings(), nameOf);
           lines.push(
             ...(await refusedLines(
               issue.key,
@@ -840,7 +851,10 @@ export function createSaveWorkflow(deps: {
                 {
                   path: issue.path,
                   message: words,
-                  ofSchema: issue.code === undefined,
+                  // A missing reference is the schema's own refusal, so its path is one of the schema's.
+                  ofSchema:
+                    issue.code === undefined ||
+                    issue.code === 'reference-missing',
                 },
               ],
               () => ({ level: 'error', field: issue.key, text: words }),

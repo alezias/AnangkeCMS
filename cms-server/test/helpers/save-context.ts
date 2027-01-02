@@ -2,12 +2,13 @@
 // bundle holds the documents the test gives. A stage that reads real files passes its own working copy as siteFolder.
 // Test code only.
 
-import type { FieldError, MediaInfo } from 'preview-protocol';
+import type { MediaInfo } from 'preview-protocol';
 import { vi } from 'vitest';
 import type { Bundle, DocumentEntry } from '../../src/bundle/read.ts';
 import type { ChangesetRepo } from '../../src/documents/changeset.ts';
 import type { RepoTx } from '../../src/git/ops.ts';
 import type {
+  CheckError,
   MediaFiles,
   PreviewClient,
   SaveContext,
@@ -107,7 +108,7 @@ export function fakeTx(overrides: Partial<RepoTx> = {}): RepoTx {
 }
 
 /** A preview node that answers `errors` to every validate. */
-export function previewSays(errors: readonly FieldError[] = []): PreviewClient {
+export function previewSays(errors: readonly CheckError[] = []): PreviewClient {
   return { validate: vi.fn(async () => errors) };
 }
 

@@ -26,7 +26,12 @@ import { createStatus } from '../preview/status.ts';
 import { createPublishGate } from '../sync/publish-gate.ts';
 import type { SaveChange } from './body.ts';
 import { checkRevisions } from './conflicts.ts';
-import type { DeleteGuard, SaveStage, SaveStop } from './context.ts';
+import type {
+  DeleteGuard,
+  PreviewClient,
+  SaveStage,
+  SaveStop,
+} from './context.ts';
 import { checkDeleteGuard, createDeleteGuard } from './delete-guard.ts';
 import { rewriteStagedImages } from './images.ts';
 import {
@@ -561,7 +566,7 @@ describe('a save with a staged image', () => {
       `site/${ANA_FILE}`,
     ]);
     const [documents, media] = vi.mocked(site.preview.validate).mock
-      .calls[0] ?? [{}, {}];
+      .calls[0] as Parameters<PreviewClient['validate']>;
     expect(documents).toMatchObject({
       'authors/ana-torres': { avatar: ref },
     });

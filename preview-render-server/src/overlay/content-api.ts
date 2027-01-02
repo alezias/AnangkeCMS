@@ -85,6 +85,15 @@ function extensionOf(file: string): string {
   return posix.extname(file).slice(1).toLowerCase();
 }
 
+/** The key of the missing document that an issue of `reference()` names. */
+function missingOf(issue: { code?: string; params?: unknown }): {
+  missing?: string;
+} {
+  if (issue.code !== 'custom') return {};
+  const missing = (issue.params as { missing?: unknown } | undefined)?.missing;
+  return typeof missing === 'string' ? { missing } : {};
+}
+
 export function createContentApi(deps: ContentApiDeps) {
   const { real, collections, images, hooks } = deps;
   const placeholder = placeholderOf(images);
@@ -115,7 +124,11 @@ export function createContentApi(deps: ContentApiDeps) {
     hooks.referenceExists = (collection, id) => {
       const key = entryKey(collection, id);
       if (hasDocument(context, key)) return context.documents[key] !== null;
-      return index.get(collection)?.has(id) ?? false;
+      if (context.unbuilt.removed.has(key)) return false;
+      return (
+        context.unbuilt.added.has(key) ||
+        (index.get(collection)?.has(id) ?? false)
+      );
     };
     hooks.resolveImage = (ref) => resolveImage(context, ref);
   }
@@ -218,6 +231,7 @@ export function createContentApi(deps: ContentApiDeps) {
             ),
             message: issue.message,
             kind: 'invalid',
+            ...missingOf(issue),
           }));
           throw new DraftError(key, issues);
         }

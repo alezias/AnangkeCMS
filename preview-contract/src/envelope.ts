@@ -25,6 +25,13 @@ const IMAGE_FORMATS = new Set([
   'avif',
 ]);
 
+/** The keys of the documents that the working copy has and the build does not, and of those the build has and it does
+ *  not. A `reference()` is checked against them. */
+export interface UnbuiltKeys {
+  added: string[];
+  removed: string[];
+}
+
 /** The body of POST /__preview/render and /__preview/validate. */
 export interface RenderRequest {
   documents: Record<string, unknown>;
@@ -34,6 +41,8 @@ export interface RenderRequest {
   probe?: true | ProbeOptions;
   /** Reserved (optional) for the base-URL pass-through; not read yet. */
   base?: string;
+  /** Read by validate only. Absent: the build's documents and the request's are all there is. */
+  unbuilt?: UnbuiltKeys | undefined;
 }
 
 /** Either the parsed request, or the one-line message that names the failing part. */
@@ -74,6 +83,9 @@ const probeSchema = z.union(
   { error: '"probe" must be true or probe options' },
 );
 
+const UNBUILT = '"unbuilt" must list added and removed keys';
+const keyList = z.array(z.string({ error: UNBUILT }), { error: UNBUILT });
+
 /** The envelope as a whole. `media` may be left out; its entries are checked
  *  one by one in `parseRenderRequest`, because `z.record` would drop a
  *  `__proto__` key. */
@@ -83,6 +95,9 @@ export const renderRequestSchema = z.object(
     media: objectOf('"media" must be an object').optional(),
     probe: probeSchema.optional(),
     base: z.string().optional(),
+    unbuilt: z
+      .object({ added: keyList, removed: keyList }, { error: UNBUILT })
+      .optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );
@@ -122,5 +137,8 @@ export function parseRenderRequest(body: unknown): RenderRequestResult {
     media: Object.fromEntries(media),
     ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
+    ...(parsed.data.unbuilt === undefined
+      ? {}
+      : { unbuilt: parsed.data.unbuilt }),
   };
 }

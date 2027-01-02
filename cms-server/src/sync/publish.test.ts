@@ -415,6 +415,7 @@ describe('createPublish: the order of a publish', () => {
     expect(preview.validate).toHaveBeenCalledWith(
       { 'notes/a': { title: 'A' }, 'notes/b': 'text' },
       {},
+      { added: [], removed: [] },
     );
     expect(events.indexOf('squash:cms: publish 2 documents')).toBeGreaterThan(
       events.indexOf('recheck'),
@@ -467,7 +468,11 @@ describe('createPublish: the order of a publish', () => {
       ],
     });
     await publish();
-    expect(preview.validate).toHaveBeenCalledWith({ a: null, b: 0, c: '' }, {});
+    expect(preview.validate).toHaveBeenCalledWith(
+      { a: null, b: 0, c: '' },
+      {},
+      { added: [], removed: [] },
+    );
   });
 });
 
@@ -1377,6 +1382,46 @@ describe('createPublish: a changeset over the body cap', () => {
     await publish();
     expect(preview.validate).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    ['notes/a', 'notes/z'],
+    ['notes/z', 'notes/a'],
+  ])(
+    'sends every batch the keys of the whole publish, with %s first',
+    async (first, second) => {
+      const siteFolder = await tempWorkingCopy({
+        'src/content/notes/kept.json': '{}',
+      });
+      const { publish, preview } = rig({
+        siteFolder,
+        records: [documentOf('notes/kept'), documentOf('notes/dropped')],
+        changesets: [
+          {
+            ...changesetOf(
+              changed(first, 'x', { status: 'created' }),
+              changed(second, 'y', { status: 'created' }),
+              changed('notes/dropped', undefined, { status: 'deleted' }),
+            ),
+            createdRecords: [documentOf(first), documentOf(second)],
+          },
+        ],
+        maxBatchBytes: 1,
+      });
+      await publish();
+      const unbuilt = { added: [first, second], removed: ['notes/dropped'] };
+      expect(
+        vi
+          .mocked(preview.validate)
+          .mock.calls.map(([documents, , keys]) => [
+            Object.keys(documents),
+            keys,
+          ]),
+      ).toStrictEqual([
+        [[first], unbuilt],
+        [[second], unbuilt],
+      ]);
+    },
+  );
 
   it('answers 503 when a later batch cannot be checked', async () => {
     let calls = 0;

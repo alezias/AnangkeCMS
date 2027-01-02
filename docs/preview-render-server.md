@@ -493,7 +493,7 @@ example `src/lib/content.ts`), or wrap the plugin's data access in such a module
   - `413`: the body is over the cap (4 MiB, D16), checked before parsing;
   - `422`: the overlay doesn't fit a schema (field paths in `errors`);
   - `500`: a render error, with the message for the editor.
-- **`POST /__preview/validate`**: the same body, no render. `200` or `422`, with the refusals of render for the body (`400`, `403`, `404`, `413`) and `500` when the check throws.
+- **`POST /__preview/validate`**: the same body, no render. `200` or `422`, with the refusals of render for the body (`400`, `403`, `404`, `413`) and `500` when the check throws. The body may also have `unbuilt: { added, removed }`, two lists of document keys: those that exist although the build does not have them, and those that the build has and that are gone. A `reference()` is checked against the documents of the body first, then these lists, then the built ones. An error of a reference that names a missing document has `missing`, the key.
 - **`POST /__preview/warm`**: loads the Markdown pipeline and the code
   languages ahead of the first render (about 700 ms, +100 MB), on a site
   whose collections may hold Markdown or MDX bodies. Only that pipeline loads the

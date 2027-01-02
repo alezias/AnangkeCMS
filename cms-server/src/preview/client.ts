@@ -83,6 +83,7 @@ const fieldErrorSchema = z.object({
   path: z.array(z.union([z.string(), z.number()])),
   message: z.string(),
   kind: z.enum(['invalid', 'refinement-threw']).default('invalid'),
+  missing: z.string().optional(),
 });
 
 /** The 200 answer of POST /__preview/validate: the values are valid. */
@@ -167,10 +168,10 @@ export function createPreviewClient(
   }
 
   return {
-    async validate(documents, media) {
+    async validate(documents, media, unbuilt) {
       const response = await callNode(
         '/__preview/validate',
-        JSON.stringify({ documents, media }),
+        JSON.stringify({ documents, media, unbuilt }),
         VALIDATE_TIMEOUT_MS,
         PREVIEW_UNAVAILABLE_TEXT,
       );

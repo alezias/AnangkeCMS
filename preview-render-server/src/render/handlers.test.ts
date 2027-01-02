@@ -388,6 +388,45 @@ describe('handleValidate', () => {
     expect(deps.validate).toHaveBeenCalledOnce();
   });
 
+  it('hands the keys beyond the build of the request body to the check', async () => {
+    const seen: OverlayContext['unbuilt'][] = [];
+    const deps = makeDeps({
+      validate: async (context) => {
+        seen.push(context.unbuilt);
+        return [];
+      },
+    });
+    await handleValidate(
+      validateRequest({
+        documents: {},
+        unbuilt: { added: ['blog/new'], removed: ['blog/a'] },
+      }),
+      deps,
+    );
+    await handleValidate(validateRequest({ documents: {} }), deps);
+    expect(seen).toStrictEqual([
+      { added: new Set(['blog/new']), removed: new Set(['blog/a']) },
+      { added: new Set(), removed: new Set() },
+    ]);
+  });
+
+  it.each([
+    'blog/new',
+    {},
+    { added: [] },
+    { added: [1], removed: [] },
+    { added: [], removed: 'blog/a' },
+  ])('400 for "unbuilt" of %j', async (unbuilt) => {
+    const response = await handleValidate(
+      validateRequest({ documents: {}, unbuilt }),
+      makeDeps(),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(
+      '"unbuilt" must list added and removed keys',
+    );
+  });
+
   it('422 with the errors', async () => {
     const errors = [
       {
