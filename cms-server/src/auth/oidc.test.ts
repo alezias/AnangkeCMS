@@ -133,6 +133,7 @@ describe('finish', () => {
     ['Ana (ANA@Example.org)', ''],
     ['a'.repeat(100), 'a'.repeat(100)],
     ['a'.repeat(101), 'a'.repeat(100)],
+    [` ${'a'.repeat(100)}`, 'a'.repeat(100)],
     [`${'a'.repeat(99)} b`, 'a'.repeat(99)],
     ['\u{1f642}'.repeat(101), '\u{1f642}'.repeat(100)],
   ])('reads the name %j as %j', async (name, expected) => {
