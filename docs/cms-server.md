@@ -331,7 +331,7 @@ The event-order test (curated scenarios plus seeded random runs, with git, the b
 
 ## Builds and the build check
 
-The preview build is a full `astro build` plus the renderer's extras, run on a git worktree of one commit, never on the working copy that saves keep writing. One build runs at a time; a trigger that arrives during a build queues one more, and further triggers merge into it. The log of each build is `.cms/<site>/logs/<bundleId>.log`.
+The preview build is a full `astro build` plus the renderer's extras, run on a git worktree of one commit, never on the working copy that saves keep writing. One build runs at a time. A trigger for the commit that is being built, with no build queued behind it, gets the result of that build, and so does one that comes while that bundle is being swapped in and no build runs or waits; a protocol rebuild never does. Any other trigger during a build queues one more, and further triggers merge into it. The log of each build is `.cms/<site>/logs/<bundleId>.log`.
 
 What a build wrote is not trusted. The server reads only regular files that are inside the bundle or the worktree, up to a size limit, and follows no link there. In the container image the build and the preview node run as [a user of their own](docker.md#the-two-users) (`preview/site-user.ts`): the server makes the folders of the build before it starts, and stops every process the build left when it ends.
 
@@ -345,6 +345,8 @@ What a build wrote is not trusted. The server reads only regular files that are 
 | `sync-code` | A sync saw `origin` move outside content paths (code: markup, CSS, schemas, a new or renamed file, an image, the lockfile). Content-only means every changed path is a modification of the file of a current, non-build-time document |
 | `save-rebuild` | A save or an undo changed a build-time field or removed a document that has one, or an undo brought back a document the bundle does not hold, or a save made a removed document again that the bundle no longer holds |
 | `publish` | After a publish that did not build a candidate (it keeps the overlay small) |
+
+When the build of a `sync-code` trigger fails, the server also finds out whether upstream itself builds: it builds origin's tip once. When the commit that failed to build is that tip and the build ended by itself with an error, that error is taken and nothing more is built; a build that was interrupted (the time limit, a signal or an exit code above 128, or a failure around the build such as a worktree that cannot be made) says nothing about the code, so the tip is built. A tip that fails is `status.errors.upstreamBuildFailed`.
 
 **`publish.buildCheck`** decides whether a publish builds the candidate commit before it pushes:
 

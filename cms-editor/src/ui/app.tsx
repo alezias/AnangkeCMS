@@ -51,6 +51,7 @@ import {
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
+import { folderOfId, newFileOf } from '../model/document-actions.ts';
 import type { DocumentNames } from '../model/document-names.ts';
 import {
   isLocated,
@@ -72,7 +73,7 @@ import { itemChoicesOf } from '../model/item-choices.ts';
 import type { Origin } from '../model/landing.ts';
 import { discriminatorsOf, layoutKept } from '../model/layout-kept.ts';
 import { linkedDocumentOf } from '../model/linked-document.ts';
-import { isKnownAddress } from '../model/new-page.ts';
+import { isKnownAddress, type PageKind } from '../model/new-page.ts';
 import type { OtherTabEdits } from '../model/other-tab-edits.ts';
 import { pageGroupsOf } from '../model/page-groups.ts';
 import {
@@ -1207,6 +1208,88 @@ export function App({
     if (done && earlier !== undefined) undo?.forget(earlier.documentKey);
     return done;
   };
+  const neverSaved = (key: string): boolean =>
+    drafts?.entry(key)?.peek().baseRevision === null;
+  /** Whether a copy of a document is a file of the same kind in the same folder: its file is the one a new document of its
+   *  id gets, so its relative paths hold in the copy. A page never saved has no file yet, and gets such a one. */
+  const copiable = (key: string): boolean => {
+    if (neverSaved(key)) return true;
+    const file = names?.itemOf(key)?.file;
+    const entry = schemaEntries?.get(collectionOfKey(key) ?? '');
+    return file !== undefined && file === newFileOf(entry, key);
+  };
+  /** The kind of the page in view, when New page offers it and its document can be copied. None while a line stands in the
+   *  place of a new page, since the page behind it is not the one in view. */
+  const copied =
+    pageKey === undefined || newPage.cover !== undefined || !copiable(pageKey)
+      ? undefined
+      : newPage.kinds.find(
+          (kind) => kind.collection === collectionOfKey(pageKey),
+        );
+  /** The small form of New page, and of a copy of the document `from`. */
+  const newPageForm = (
+    tree: NonNullable<typeof contentTree>,
+    close: () => void,
+    from?: {
+      readonly key: string;
+      readonly name: string;
+      readonly kind: PageKind;
+    },
+  ) => (
+    <NewPageForm
+      strings={strings}
+      // A copy is of its source's kind and type, so neither is asked.
+      kinds={from === undefined ? newPage.kinds : [{ ...from.kind, types: [] }]}
+      heading={from === undefined ? undefined : strings.copyOf(from.name)}
+      folder={
+        from === undefined
+          ? undefined
+          : folderOfId(from.key.slice(from.kind.collection.length + 1))
+      }
+      base={base?.value}
+      isTaken={(address) =>
+        isKnownAddress(address, {
+          fixed: fixedList ?? [],
+          seen: view.history?.seen ?? [],
+          base: base?.value,
+        })
+      }
+      listCollection={tree.listCollection}
+      openCount={() => session.openCount()}
+      unsavedName={(key) =>
+        neverSaved(key) ? (session.typedName(key).peek() ?? key) : undefined
+      }
+      onCancel={close}
+      onCreate={({ key, title, type, path }) => {
+        close();
+        // A new document waits for the draft restoration, as in All site content.
+        if (!canOpen()) return;
+        invalidateSearch();
+        openedFrom.current = undefined;
+        newPage.start(key, path);
+        void session.create(key, title, type, from?.key);
+      }}
+    />
+  );
+  const pageActions = (tree: NonNullable<typeof contentTree>) => {
+    const add = {
+      id: 'new',
+      label: strings.newPage,
+      panel: (close: () => void) => newPageForm(tree, close),
+    };
+    if (pageKey === undefined || copied === undefined) return [add];
+    const name = nameOf?.(pageKey) ?? pageKey;
+    const from = { key: pageKey, name, kind: copied };
+    return [
+      add,
+      {
+        id: 'duplicate',
+        icon: '⧉',
+        label: strings.duplicatePage(name),
+        panel: (close: () => void) => newPageForm(tree, close, from),
+      },
+    ];
+  };
   /** Opens a place a list of the panel names, as a click in the preview does: the newest click wins, and the form is
    *  revealed. A place with no path is a document that names another no more in its draft: it opens at its top. */
   const openPlace = (target: ClickTarget): void => {
@@ -1430,38 +1513,7 @@ export function App({
                 actions={
                   contentTree === undefined || newPage.kinds.length === 0
                     ? undefined
-                    : [
-                        {
-                          id: 'new',
-                          label: strings.newPage,
-                          panel: (close) => (
-                            <NewPageForm
-                              strings={strings}
-                              kinds={newPage.kinds}
-                              base={base?.value}
-                              isTaken={(address) =>
-                                isKnownAddress(address, {
-                                  fixed: fixedList ?? [],
-                                  seen: view.history?.seen ?? [],
-                                  base: base?.value,
-                                })
-                              }
-                              listCollection={contentTree.listCollection}
-                              openCount={() => session.openCount()}
-                              onCancel={close}
-                              onCreate={({ key, title, type, path }) => {
-                                close();
-                                // A new document waits for the draft restoration, as in All site content.
-                                if (!canOpen()) return;
-                                invalidateSearch();
-                                openedFrom.current = undefined;
-                                newPage.start(key, path);
-                                void session.create(key, title, type);
-                              }}
-                            />
-                          ),
-                        },
-                      ]
+                    : pageActions(contentTree)
                 }
                 onChoose={(path, typed) => {
                   // A chosen page shows that page's list.
