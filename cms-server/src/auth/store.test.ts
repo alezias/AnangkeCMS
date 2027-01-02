@@ -90,10 +90,10 @@ const sha256 = (text: string): string =>
   createHash('sha256').update(text).digest('hex');
 
 describe('openAuthStore', () => {
-  it('makes the folder and auth.db with its tables at version 1', async () => {
+  it('makes the folder and auth.db with its tables at version 2', async () => {
     const { folder } = await newStore();
     expect(rowsOf(folder, 'PRAGMA user_version')).toEqual([
-      { user_version: 1 },
+      { user_version: 2 },
     ]);
     expect(
       rowsOf(
@@ -172,7 +172,7 @@ describe('openAuthStore', () => {
     const before = await readFile(file);
     await expect(openAuthStore(folder)).rejects.toThrow(
       new Error(
-        `${file} has schema version 7, and this version of the CMS knows only up to 1. Start the newer version of the CMS again.`,
+        `${file} has schema version 7, and this version of the CMS knows only up to 2. Start the newer version of the CMS again.`,
       ),
     );
     expect(await readFile(file)).toEqual(before);
@@ -280,6 +280,39 @@ describe('users', () => {
     expect(store.removeUser('no-one')).toBe('no-such-user');
   });
 
+  it('lists everyone by email', async () => {
+    const { store } = await newStore();
+    expect(store.users()).toEqual([]);
+    const second = owner(store);
+    const first = editor(store);
+    expect(store.users()).toEqual([first, second]);
+  });
+
+  it('changes a role, and the open session has it at its next use', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const user = editor(store);
+    const sessionId = store.createSession(user.id, 'link');
+    expect(store.changeRole(user.id, 'owner')).toBe('done');
+    expect(store.sessionUser(sessionId)).toEqual({ ...user, role: 'owner' });
+    expect(store.changeRole(user.id, 'editor')).toBe('done');
+    expect(store.sessionUser(sessionId)).toEqual(user);
+    // Nobody else changed.
+    expect(store.users()).toEqual([user, first]);
+  });
+
+  it('refuses to make the last owner an editor', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const second = owner(store, 'second@example.org');
+    editor(store);
+    expect(store.changeRole(first.id, 'editor')).toBe('done');
+    expect(store.changeRole(second.id, 'editor')).toBe('last-owner');
+    expect(store.owners()).toEqual([second]);
+    expect(store.changeRole(second.id, 'owner')).toBe('done');
+    expect(store.changeRole('no-one', 'editor')).toBe('no-such-user');
+  });
+
   it('removes an editor, also when there is one owner or none', async () => {
     const { store } = await newStore();
     expect(store.removeUser(editor(store).id)).toBe('removed');
@@ -314,6 +347,7 @@ describe('signInWithProvider', () => {
     issuer: `https://${issuer}.example`,
     subject,
     email,
+    name: '',
     emailIsCertain: true,
   });
 
@@ -323,15 +357,53 @@ describe('signInWithProvider', () => {
     const other = editor(store, 'other@example.org');
     const mine = { ...account('s', user.email), emailIsCertain: false };
     for (const signedInAs of [undefined, other.id])
-      expect(store.signInWithProvider(mine, signedInAs)).toEqual({
+      expect(store.signInWithProvider(mine, { signedInAs })).toEqual({
         kind: 'uncertain-email',
         user,
       });
     expect(store.issuersOf(user.id)).toEqual([]);
-    expect(store.signInWithProvider(mine, user.id).kind).toBe('linked');
+    expect(store.signInWithProvider(mine, { signedInAs: user.id }).kind).toBe(
+      'linked',
+    );
     expect(store.signInWithProvider(mine)).toEqual({ kind: 'known', user });
     expect(store.issuersOf(user.id)).toEqual(['https://one.example']);
     expect(store.issuersOf(other.id)).toEqual([]);
+  });
+
+  it('gives a user without a name the one of the first account, and replaces no name', async () => {
+    const { store } = await newStore();
+    const nameless = store.createUser({
+      email: 'new@example.org',
+      name: '',
+      role: 'editor',
+    });
+    // An account that is refused gives nothing.
+    store.signInWithProvider({
+      ...account('s', nameless.email),
+      name: 'Mallory',
+      emailIsCertain: false,
+    });
+    expect(store.userByEmail(nameless.email)).toEqual(nameless);
+    const named = { ...nameless, name: 'Ana Torres' };
+    expect(
+      store.signInWithProvider({
+        ...account('s', nameless.email),
+        name: 'Ana Torres',
+      }),
+    ).toEqual({ kind: 'linked', user: named });
+    store.signInWithProvider({
+      ...account('t', nameless.email, 'two'),
+      name: 'Another',
+    });
+    expect(store.userByEmail(nameless.email)).toEqual(named);
+    const olive = owner(store);
+    expect(
+      store.signInWithProvider({
+        ...account('o', olive.email),
+        name: 'O. Torres',
+      }),
+    ).toEqual({ kind: 'linked', user: olive });
+    expect(store.userByEmail(olive.email)).toEqual(olive);
   });
 
   it('links an account by its email once, and then knows it without', async () => {
@@ -812,5 +884,170 @@ describe('emergency links', () => {
         purpose,
       ),
     ).toThrow('CHECK constraint failed');
+  });
+});
+
+describe('an invite link', () => {
+  function linkFor(store: AuthStore, user: User): string {
+    const token = store.createInviteLink(user.id);
+    if (token === undefined) throw new Error('no link');
+    return token;
+  }
+  /** An account whose email may have changed hands. */
+  const uncertain = (user: User, subject = 's') => ({
+    issuer: 'https://one.example',
+    subject,
+    email: user.email,
+    name: '',
+    emailIsCertain: false,
+  });
+
+  it('lets the account with the email be linked, and is used up by that', async () => {
+    const { store, folder } = await newStore();
+    const user = editor(store);
+    const inviteToken = linkFor(store, user);
+    const { kind } = store.signInWithProvider(uncertain(user), { inviteToken });
+    expect(kind).toBe('linked');
+    expect(store.inviteLinkWorks(inviteToken)).toBe(false);
+    expect(rowsOf(folder, 'SELECT * FROM sign_in_links')).toEqual([]);
+  });
+
+  it('is good for its own user only, and a refused account leaves it good', async () => {
+    const { store } = await newStore();
+    const user = editor(store);
+    const other = editor(store, 'other@example.org');
+    const inviteToken = linkFor(store, user);
+    expect(store.signInWithProvider(uncertain(other), { inviteToken })).toEqual(
+      { kind: 'uncertain-email', user: other },
+    );
+    expect(
+      store.signInWithProvider(
+        { ...uncertain(user), email: 'x@example.org' },
+        { inviteToken },
+      ).kind,
+    ).toBe('unknown-email');
+    expect(store.inviteLinkWorks(inviteToken)).toBe(true);
+    expect(store.issuersOf(other.id)).toEqual([]);
+  });
+
+  it('stays good when the account could not be linked', async () => {
+    const { store, folder } = await newStore();
+    const user = editor(store);
+    const inviteToken = linkFor(store, user);
+    runIn(
+      folder,
+      "CREATE TRIGGER refuse BEFORE DELETE ON sign_in_links BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    );
+    expect(() =>
+      store.signInWithProvider(uncertain(user), { inviteToken }),
+    ).toThrow('refused');
+    expect(store.issuersOf(user.id)).toEqual([]);
+    expect(store.inviteLinkWorks(inviteToken)).toBe(true);
+  });
+
+  it('is used up too when the account needed no link', async () => {
+    const { store } = await newStore();
+    const user = editor(store);
+    const other = editor(store, 'other@example.org');
+    const token = linkFor(store, user);
+    const others = linkFor(store, other);
+    store.signInWithProvider({ ...uncertain(user), emailIsCertain: true });
+    expect(store.inviteLinkWorks(token)).toBe(false);
+    expect(store.inviteLinkWorks(others)).toBe(true);
+  });
+
+  it('keeps only the SHA-256 of a token of 256 random bits', async () => {
+    const { store, folder } = await newStore();
+    const user = editor(store);
+    const token = linkFor(store, user);
+    expect(token).toMatch(/^[\w-]{43}$/);
+    expect(
+      rowsOf(folder, 'SELECT token_hash, purpose, user_id FROM sign_in_links'),
+    ).toEqual([
+      { token_hash: sha256(token), purpose: 'invite', user_id: user.id },
+    ]);
+    store.close();
+    const file = await readFile(join(folder, 'auth.db'));
+    expect(file.includes(token)).toBe(false);
+  });
+
+  it('ends the earlier one of the same user, and no other link', async () => {
+    const { store } = await newStore();
+    const olive = owner(store);
+    const user = editor(store);
+    const emergency = store.createEmergencyLink(olive.id) ?? '';
+    const others = linkFor(store, olive);
+    const first = linkFor(store, user);
+    const second = linkFor(store, user);
+    expect(store.inviteLinkWorks(first)).toBe(false);
+    expect(store.inviteLinkWorks(second)).toBe(true);
+    expect(store.inviteLinkWorks(others)).toBe(true);
+    expect(store.emergencyLinkOwner(emergency)).toEqual(olive);
+  });
+
+  it('opens nothing else, also for an owner, and no other link is an invite', async () => {
+    const { store } = await newStore();
+    const setup = store.createSetupLink() ?? '';
+    const olive = owner(store);
+    const emergency = store.createEmergencyLink(olive.id) ?? '';
+    const invite = linkFor(store, olive);
+    expect(store.emergencyLinkOwner(invite)).toBeUndefined();
+    expect(store.useEmergencyLink(invite)).toBeUndefined();
+    expect(store.setupLinkWorks(invite)).toBe(false);
+    for (const other of [setup, emergency, '', 'made-up', sha256(invite)])
+      expect(store.inviteLinkWorks(other)).toBe(false);
+    expect(store.inviteLinkWorks(invite)).toBe(true);
+  });
+
+  it.each([
+    ['just before 7 days', 7 * DAY - 1, true],
+    ['at 7 days', 7 * DAY, false],
+  ])('works for 7 days: %s', async (_name, later, good) => {
+    const { store, clock } = await newStore();
+    const user = editor(store);
+    const inviteToken = linkFor(store, user);
+    clock.time += later;
+    expect(store.inviteLinkWorks(inviteToken)).toBe(good);
+    expect(
+      store.signInWithProvider(uncertain(user), { inviteToken }).kind,
+    ).toBe(good ? 'linked' : 'uncertain-email');
+  });
+
+  it('goes with its user and with their email, and is made for nobody else', async () => {
+    const { store } = await newStore();
+    const gone = linkFor(store, editor(store));
+    store.removeUser(store.userByEmail('editor@example.org')?.id ?? '');
+    expect(store.inviteLinkWorks(gone)).toBe(false);
+    const user = editor(store);
+    const before = linkFor(store, user);
+    store.changeEmail(user.id, 'new@example.org');
+    expect(store.inviteLinkWorks(before)).toBe(false);
+    expect(store.createInviteLink('no-one')).toBeUndefined();
+  });
+
+  it('keeps the links of a file that an earlier version wrote', async () => {
+    const { store, folder, clock } = await newStore();
+    const olive = owner(store);
+    const token = store.createEmergencyLink(olive.id) ?? '';
+    store.close();
+    // The table and the version as they were before invite links.
+    const database = new DatabaseSync(join(folder, 'auth.db'));
+    database.exec(`
+      CREATE TABLE before_links (
+        token_hash TEXT PRIMARY KEY,
+        purpose TEXT NOT NULL UNIQUE CHECK (purpose IN ('setup', 'emergency')),
+        user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL,
+        CHECK ((purpose = 'emergency') = (user_id IS NOT NULL))
+      ) STRICT;
+      INSERT INTO before_links SELECT * FROM sign_in_links;
+      DROP TABLE sign_in_links;
+      ALTER TABLE before_links RENAME TO sign_in_links;
+      PRAGMA user_version = 1;
+    `);
+    database.close();
+    const again = await openIn(folder, { now: () => clock.time });
+    expect(again.emergencyLinkOwner(token)).toEqual(olive);
+    expect(again.inviteLinkWorks(linkFor(again, olive))).toBe(true);
   });
 });

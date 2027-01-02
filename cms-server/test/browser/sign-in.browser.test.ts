@@ -182,8 +182,7 @@ describe('signing in with a link', () => {
     await browserExpect(
       page.getByRole('heading', { name: 'This link no longer works' }),
     ).toBeVisible();
-    await page.getByRole('link', { name: 'Sign in' }).click();
-    await page.waitForURL(`${cms}/sign-in`);
+    await browserExpect(page.getByRole('link')).toHaveCount(0);
   });
 
   it('says that a setup address without a token does not work', async () => {

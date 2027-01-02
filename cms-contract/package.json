@@ -13,6 +13,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./mark": "./src/mark.ts"
+    "./mark": "./src/mark.ts",
+    "./users": "./src/users.ts"
   }
 }

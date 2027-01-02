@@ -12,6 +12,8 @@ declare module 'hono' {
   interface ContextVariableMap {
     /** Who is signed in. Set on every closed route when the server has a sign-in. */
     user?: User;
+    /** Reads the user of the session again, for a route whose body took its time. Set where `user` is. */
+    readUser?: () => User | undefined;
   }
 }
 
@@ -65,6 +67,10 @@ export function sessionUserOf(
   return sessionId === undefined ? undefined : store.sessionUser(sessionId);
 }
 
+/** The answer to a request whose session is missing or has ended. */
+export const signedOut = (c: Context): Response =>
+  errorJson(c, apiError('signed-out', { message: 'You are signed out.' }));
+
 /** Refuses a request without a session on every route that is not open. */
 export function requireSession({
   store,
@@ -82,12 +88,14 @@ export function requireSession({
       c.header('Cache-Control', 'no-store');
       if (method === 'GET' && EDITOR_PAGES.has(c.req.path))
         return c.redirect('/sign-in');
-      return errorJson(
-        c,
-        apiError('signed-out', { message: 'You are signed out.' }),
-      );
+      return signedOut(c);
     }
     c.set('user', user);
+    c.set('readUser', () =>
+      sessionId === undefined
+        ? undefined
+        : store.sessionUser(sessionId, { use: false }),
+    );
     await next();
     // An answer for one person: no cache on the way may keep it for another.
     const caching = c.res.headers.get('Cache-Control') ?? 'private';

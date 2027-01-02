@@ -22,6 +22,7 @@ const ABSOLUTE_MS = 14 * 24 * HOUR_MS;
 const USE_WRITE_MS = 5 * MINUTE_MS;
 const SETUP_LINK_MS = 24 * HOUR_MS;
 const EMERGENCY_LINK_MS = 15 * MINUTE_MS;
+const INVITE_LINK_MS = 7 * 24 * HOUR_MS;
 
 /**
  * One SQL script per schema version, in order. A released one never changes: a new version is a new entry.
@@ -56,6 +57,21 @@ const MIGRATIONS: readonly string[] = [
     CHECK ((purpose = 'emergency') = (user_id IS NOT NULL))
   ) STRICT;
   `,
+  // An invite link for each user, beside the one setup link and the one emergency link.
+  `
+  ALTER TABLE sign_in_links RENAME TO earlier_links;
+  CREATE TABLE sign_in_links (
+    token_hash TEXT PRIMARY KEY,
+    purpose TEXT NOT NULL CHECK (purpose IN ('setup', 'emergency', 'invite')),
+    user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    CHECK ((purpose = 'setup') = (user_id IS NULL))
+  ) STRICT;
+  CREATE UNIQUE INDEX one_link ON sign_in_links (purpose) WHERE purpose <> 'invite';
+  CREATE UNIQUE INDEX one_invite ON sign_in_links (user_id) WHERE purpose = 'invite';
+  INSERT INTO sign_in_links SELECT token_hash, purpose, user_id, expires_at FROM earlier_links;
+  DROP TABLE earlier_links;
+  `,
 ];
 
 const UserSchema = z.object({
@@ -66,6 +82,7 @@ const UserSchema = z.object({
 });
 const SessionSchema = UserSchema.extend({ used_at: z.number() });
 const IssuerSchema = z.object({ issuer: z.string() });
+const InviteSchema = z.object({ user_id: z.string() });
 const VersionSchema = z.object({ user_version: z.number() });
 
 export type User = Readonly<z.infer<typeof UserSchema>>;
@@ -84,6 +101,8 @@ export interface ProviderAccount {
   readonly issuer: string;
   readonly subject: string;
   readonly email: string;
+  /** What the provider calls the person. Empty when it says nothing. */
+  readonly name: string;
   /** Whether the email is still this person's for certain. False when the address may have changed hands since. */
   readonly emailIsCertain: boolean;
 }
@@ -98,18 +117,23 @@ type ProviderSignIn =
 
 /** `owner` is a role, which several users may have. The last one cannot be removed. */
 type Removal = 'removed' | 'no-such-user' | 'last-owner';
+type RoleChange = 'done' | 'no-such-user' | 'last-owner';
 
 export interface AuthStore {
   /** The email is kept in lower case. Throws when another user has it. */
   createUser(user: NewUser): User;
   userByEmail(email: string): User | undefined;
+  /** Everyone, by email. */
+  users(): User[];
   /** Every owner, by email. */
   owners(): User[];
   /**
-   * Gives the user another email, ends their sessions and drops their linked identities, all or nothing: the earlier
-   * email may have been somebody else's. Throws when another user has the email.
+   * Gives the user another email, ends their sessions and drops their linked identities and invite link, all or
+   * nothing: the earlier email may have been somebody else's. Throws when another user has the email.
    */
   changeEmail(userId: string, email: string): void;
+  /** Gives the user a role, which counts from their next request. The last owner stays one. */
+  changeRole(userId: string, role: User['role']): RoleChange;
   /** Removes the user with their identities, sessions and links. The last owner stays. */
   removeUser(userId: string): Removal;
   /** Throws when the identity is already linked, or when there is no such user. */
@@ -118,11 +142,18 @@ export interface AuthStore {
   /**
    * The user of a provider's account. An account that is not linked yet is linked to the user with its email, unless
    * that user has an account of the same provider: an address can be given to another person, so this one may be new.
-   * When the email is not certain, it is linked only if `signedInAs`, the user of the browser's session, is that user.
+   * When the email is not certain, it is linked only if the browser shows that it is that user's: by its session, or by
+   * the token of the user's invite link. Linking an account uses the invite link up; nothing else does.
+   * It also gives a user who has no name the one of the account, and replaces no name.
    */
   signInWithProvider(
     account: ProviderAccount,
-    signedInAs?: string,
+    browser?: {
+      /** The user of its session. */
+      readonly signedInAs?: string | undefined;
+      /** The token of the invite link that was opened in it. */
+      readonly inviteToken?: string | undefined;
+    },
   ): ProviderSignIn;
   /** The issuers of the provider accounts that are linked to the user. */
   issuersOf(userId: string): string[];
@@ -163,6 +194,13 @@ export interface AuthStore {
   emergencyLinkOwner(token: string): User | undefined;
   /** Uses up the link of the token and returns its owner. Undefined when it opens nothing for an owner. */
   useEmergencyLink(token: string): User | undefined;
+  /**
+   * A new token for a link that lets this user's first account of the provider be linked, for 7 days. It signs nobody
+   * in. The user's earlier invite link stops working. Undefined when there is no such user.
+   */
+  createInviteLink(userId: string): string | undefined;
+  /** Whether the token is of an invite link that is good. It does not use the link up. */
+  inviteLinkWorks(token: string): boolean;
   close(): void;
 }
 
@@ -292,6 +330,12 @@ function createStore(
       )
       .all()
       .map((row) => UserSchema.parse(row));
+  // Why a change that keeps an owner changed nothing.
+  const refusalOf = (userId: string): 'no-such-user' | 'last-owner' =>
+    database.prepare('SELECT 1 FROM users WHERE id = ?').get(userId) ===
+    undefined
+      ? 'no-such-user'
+      : 'last-owner';
   const setupLinkWorks = (token: string): boolean =>
     database
       .prepare(
@@ -302,10 +346,25 @@ function createStore(
     userOf(
       database
         .prepare(
-          "SELECT id, email, name, role FROM users JOIN sign_in_links ON user_id = id WHERE token_hash = ? AND expires_at > ? AND role = 'owner'",
+          "SELECT id, email, name, role FROM users JOIN sign_in_links ON user_id = id WHERE token_hash = ? AND purpose = 'emergency' AND expires_at > ? AND role = 'owner'",
         )
         .get(hashOf(token), now()),
     );
+  const invitedUserId = (token: string): string | undefined => {
+    const row = database
+      .prepare(
+        "SELECT user_id FROM sign_in_links WHERE token_hash = ? AND purpose = 'invite' AND expires_at > ?",
+      )
+      .get(hashOf(token), now());
+    return row === undefined ? undefined : InviteSchema.parse(row).user_id;
+  };
+  const deleteInviteOf = (userId: string): void => {
+    database
+      .prepare(
+        "DELETE FROM sign_in_links WHERE purpose = 'invite' AND user_id = ?",
+      )
+      .run(userId);
+  };
   const deleteLink = (token: string): void => {
     database
       .prepare('DELETE FROM sign_in_links WHERE token_hash = ?')
@@ -328,6 +387,11 @@ function createStore(
 
   return {
     createUser,
+    users: () =>
+      database
+        .prepare('SELECT id, email, name, role FROM users ORDER BY email')
+        .all()
+        .map((row) => UserSchema.parse(row)),
     owners,
     changeEmail(userId, email) {
       inTransaction(database, () => {
@@ -335,12 +399,24 @@ function createStore(
           .prepare('DELETE FROM identities WHERE user_id = ?')
           .run(userId);
         endSessionsOf(userId);
+        deleteInviteOf(userId);
         database
           .prepare('UPDATE users SET email = ? WHERE id = ?')
           .run(emailKey(email), userId);
       });
     },
     userByEmail,
+    changeRole(userId, role) {
+      return inTransaction(database, (): RoleChange => {
+        // The rule is part of the update, as it is of the delete below.
+        const { changes } = database
+          .prepare(
+            "UPDATE users SET role = ?1 WHERE id = ?2 AND (?1 = 'owner' OR role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?2))",
+          )
+          .run(role, userId);
+        return changes > 0 ? 'done' : refusalOf(userId);
+      });
+    },
     removeUser(userId) {
       return inTransaction(database, (): Removal => {
         // The rule is part of the delete, so no other process can make this the last owner in between.
@@ -349,16 +425,15 @@ function createStore(
             "DELETE FROM users WHERE id = ? AND (role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?))",
           )
           .run(userId, userId);
-        if (changes > 0) return 'removed';
-        const kept = database
-          .prepare('SELECT 1 FROM users WHERE id = ?')
-          .get(userId);
-        return kept === undefined ? 'no-such-user' : 'last-owner';
+        return changes > 0 ? 'removed' : refusalOf(userId);
       });
     },
     linkIdentity,
     userByIdentity,
-    signInWithProvider({ issuer, subject, email, emailIsCertain }, signedInAs) {
+    signInWithProvider(
+      { issuer, subject, email, name, emailIsCertain },
+      { signedInAs, inviteToken } = {},
+    ) {
       // Looked at first, so the usual sign-in, and that of a stranger, do not wait for the right to write.
       const known = userByIdentity(issuer, subject);
       if (known !== undefined) return { kind: 'known', user: known };
@@ -371,10 +446,18 @@ function createStore(
           .prepare('SELECT 1 FROM identities WHERE issuer = ? AND user_id = ?')
           .get(issuer, user.id);
         if (other !== undefined) return { kind: 'other-account', user };
-        if (!emailIsCertain && signedInAs !== user.id)
+        const theirs =
+          signedInAs === user.id ||
+          (inviteToken !== undefined && invitedUserId(inviteToken) === user.id);
+        if (!emailIsCertain && !theirs)
           return { kind: 'uncertain-email', user };
         linkIdentity(issuer, subject, user.id);
-        return { kind: 'linked', user };
+        deleteInviteOf(user.id);
+        if (user.name !== '') return { kind: 'linked', user };
+        database
+          .prepare('UPDATE users SET name = ? WHERE id = ?')
+          .run(name, user.id);
+        return { kind: 'linked', user: { ...user, name } };
       });
     },
     issuersOf: (userId) =>
@@ -456,6 +539,17 @@ function createStore(
         return user;
       });
     },
+    createInviteLink(userId) {
+      const token = newToken();
+      // The new row takes the place of the user's earlier one.
+      const { changes } = database
+        .prepare(
+          "INSERT OR REPLACE INTO sign_in_links (token_hash, purpose, user_id, expires_at) SELECT ?, 'invite', id, ? FROM users WHERE id = ?",
+        )
+        .run(hashOf(token), now() + INVITE_LINK_MS, userId);
+      return changes > 0 ? token : undefined;
+    },
+    inviteLinkWorks: (token) => invitedUserId(token) !== undefined,
     close() {
       if (database.isOpen) database.close();
     },

@@ -118,8 +118,31 @@ describe('finish', () => {
         issuer: fake.issuer,
         subject: 'person-1',
         email: 'Ana@Example.org',
+        name: '',
         emailIsCertain: true,
       },
+    });
+  });
+
+  it.each([
+    ['  Ana Torres ', 'Ana Torres'],
+    ['   ', ''],
+    [undefined, ''],
+    [7, ''],
+    ['ana@example.org', ''],
+    ['Ana (ANA@Example.org)', ''],
+    ['ana@another.example', ''],
+    ['Ana @ Example', ''],
+    ['a'.repeat(100), 'a'.repeat(100)],
+    ['a'.repeat(101), 'a'.repeat(100)],
+    [` ${'a'.repeat(100)}`, 'a'.repeat(100)],
+    [`${'a'.repeat(99)} b`, 'a'.repeat(99)],
+    ['\u{1f642}'.repeat(101), '\u{1f642}'.repeat(100)],
+  ])('reads the name %j as %j', async (name, expected) => {
+    fake.person = { ...PERSON, name };
+    expect(await signIn()).toMatchObject({
+      kind: 'account',
+      account: { name: expected },
     });
   });
 
