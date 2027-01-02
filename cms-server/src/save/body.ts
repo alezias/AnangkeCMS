@@ -39,7 +39,7 @@ export type SettleBodyResult =
   | { readonly ok: false; readonly message: string };
 
 /** Reads the text of a body against `schema`. */
-function parseBody<T>(
+export function parseBody<T>(
   text: string,
   schema: z.ZodType<T>,
 ):

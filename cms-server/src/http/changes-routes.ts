@@ -34,6 +34,7 @@ import { withBundle } from './bundle-routes.ts';
 import { errorJson } from './errors.ts';
 import { JSON_CONTENT_TYPE, rejectUnlessContentType } from './guard.ts';
 import type { MediaRouteDeps } from './media.ts';
+import { refusedSince } from './roles.ts';
 
 /** Largest save body, in bytes: 4 MiB, as the render routes' cap (`MAX_BODY_BYTES`). */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -123,13 +124,16 @@ export function changesUnavailable(c: Context, error: unknown): Response {
 }
 
 // The text of a write request's JSON body, or the answer that refuses the request: 404 for another content type, 403
-// for a cross-site request, and 413 for a body over the limit. Exported for POST /api/documents/page-address.
+// for a cross-site request, 413 for a body over the limit, and 401 or 403 when its sender lost the right meanwhile. Exported for POST /api/documents/page-address.
 export async function writeBody(c: Context): Promise<string | Response> {
   const request = c.req.raw;
   const rejection = rejectUnlessContentType(request, JSON_CONTENT_TYPE);
   if (rejection) return rejection;
   try {
-    return new TextDecoder().decode(await readBody(request, MAX_BODY_BYTES));
+    const text = new TextDecoder().decode(
+      await readBody(request, MAX_BODY_BYTES),
+    );
+    return refusedSince(c) ?? text;
   } catch (error) {
     if (!(error instanceof BodyTooLargeError)) throw error;
     return errorJson(

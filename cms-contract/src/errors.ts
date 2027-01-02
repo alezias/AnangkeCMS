@@ -25,6 +25,12 @@ export const errorTable = {
   },
   // A request with no session, or one that has ended, to a server with a sign-in (http/session.ts).
   'signed-out': { status: 401, fields: messageFields },
+  // A signed-in user whose role does not allow the route (http/roles.ts).
+  forbidden: { status: 403, fields: messageFields },
+  // The routes that manage the users (http/users-routes.ts).
+  'unknown-user': { status: 404, fields: messageFields },
+  'user-exists': { status: 409, fields: messageFields },
+  'last-owner': { status: 409, fields: messageFields },
   not_found: { status: 404, fields: noFields },
   'missing-query': { status: 400, fields: messageFields },
   'unknown-collection': { status: 404, fields: messageFields },

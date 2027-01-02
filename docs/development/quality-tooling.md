@@ -517,8 +517,13 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     Publish, reading again what was refused, coming back to the open document,
     signing out and the words in two languages: 1545 B on top of the 154200 B
     before it.
-    It was set to 157478 B, the measured size plus 300 B, when a copy took the
-    shape of its file: 1237 B on top of the 155941 B of origin/main then, for
+    It was set to 156278 B, the measured size plus 300 B, for four error codes of
+    the server (`forbidden`, `unknown-user`, `user-exists`, `last-owner`): 233 B
+    on top of the 155745 B before them. The editor reads every error answer with
+    the one table of `cms-contract`. The schemas of the users routes stay out of
+    the editor: they are in `cms-contract/users`, not in the index.
+    It was set to 157510 B, the measured size plus 300 B, when a copy took the
+    shape of its file: 1232 B on top of the 155978 B of origin/main then, for
     the rules for where a copy goes and which relative paths it can keep, the
     file a draft names, the preview of it, the line under an MDX text, and a
     title that goes only into a field which takes a text.

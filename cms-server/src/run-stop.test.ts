@@ -197,6 +197,45 @@ async function siteIn() {
   return { config, local: { ...config, origins: local } };
 }
 
+/** What a start with the builder needs beside its builder. */
+const BUILDER_DEPS: Partial<RunDeps> = {
+  sweepLeftovers: () =>
+    Promise.resolve({ worktrees: [], bundles: [], temp: [] }),
+  checkAstroResolves: () => 'astro',
+};
+
+/**
+ * Puts a bundle where a start with the builder serves it: built on the tip of the site's branch by this code, so the
+ * start and the sync build nothing. Returns that tip.
+ */
+async function serveBuiltBundle(config: CmsConfig): Promise<string> {
+  const seed = (await git(config.remote, ['rev-parse', 'main'])).trim();
+  const identity = JSON.parse(
+    await readFile(join(FIXTURE_BUNDLE, 'bundle.json'), 'utf8'),
+  ) as { bundleId: string };
+  const siteDir = join(root, '.cms', config.site);
+  const manifest = join(siteDir, 'bundles', identity.bundleId, 'manifest');
+  await cp(FIXTURE_BUNDLE, manifest, { recursive: true });
+  await writeFile(
+    join(manifest, 'bundle.json'),
+    JSON.stringify({ ...identity, siteCommit: seed }),
+  );
+  const entry = {
+    bundleId: identity.bundleId,
+    baseCommit: seed,
+    codeHash: await builderHashOf(),
+  };
+  await writeFile(
+    join(siteDir, 'state.json'),
+    encodeState({
+      current: entry,
+      lastGood: entry,
+      protocolAttempts: new Map(),
+    }),
+  );
+  return seed;
+}
+
 describe('the stop of a started server', () => {
   it('lets a save that runs end and be backed up, refuses the next one, and closes an event stream', async () => {
     const { config } = await siteIn();
@@ -489,36 +528,49 @@ describe('a sync during a stop', () => {
   });
 });
 
+describe('the builds in a stop', () => {
+  it('have ended before the preview node stops and the data folder is freed', async () => {
+    const { config } = await siteIn();
+    await serveBuiltBundle(config);
+    const node = await previewNode();
+    const { lock, lockServer } = fakeLock();
+    const buildsEnded = gate();
+    const builder: Builder = Object.assign(
+      () => Promise.reject(new Error('No build is asked for')),
+      { stop: vi.fn(() => buildsEnded.promise) },
+    );
+    const { running, supervisor } = await start({
+      config: { ...config, origins: { cms: CMS, preview: PREVIEW } },
+      env: HOSTED_ENV,
+      nodePort: node.port,
+      builder: true,
+      deps: { ...BUILDER_DEPS, lockServer, createBuilder: () => builder },
+    });
+    const stopped = running.stop();
+    await vi.waitFor(() => expect(running.server.listening).toBe(false), {
+      timeout: 30_000,
+      interval: 20,
+    });
+    // Time enough for a stop that does not wait for the builds to end.
+    await Promise.race([
+      stopped,
+      new Promise((resolve) => setTimeout(resolve, 1_000)),
+    ]);
+    expect(builder.stop).toHaveBeenCalled();
+    expect(supervisor.stop).not.toHaveBeenCalled();
+    expect(lock.release).not.toHaveBeenCalled();
+    buildsEnded.open();
+    await stopped;
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a publish during a stop', () => {
   it('answers busy while its candidate builds, pushes nothing, and lets the stop end', async () => {
     const { config } = await siteIn();
     const node = await previewNode();
     const repoDir = join(root, '.cms', config.site, 'repo');
-    // The bundle that is served: built on the tip of the site's branch by this code, so the start and the sync build nothing.
-    const seed = (await git(config.remote, ['rev-parse', 'main'])).trim();
-    const identity = JSON.parse(
-      await readFile(join(FIXTURE_BUNDLE, 'bundle.json'), 'utf8'),
-    ) as { bundleId: string };
-    const siteDir = join(root, '.cms', config.site);
-    const manifest = join(siteDir, 'bundles', identity.bundleId, 'manifest');
-    await cp(FIXTURE_BUNDLE, manifest, { recursive: true });
-    await writeFile(
-      join(manifest, 'bundle.json'),
-      JSON.stringify({ ...identity, siteCommit: seed }),
-    );
-    const entry = {
-      bundleId: identity.bundleId,
-      baseCommit: seed,
-      codeHash: await builderHashOf(),
-    };
-    await writeFile(
-      join(siteDir, 'state.json'),
-      encodeState({
-        current: entry,
-        lastGood: entry,
-        protocolAttempts: new Map(),
-      }),
-    );
+    const seed = await serveBuiltBundle(config);
     // A build that ends only when the builder is stopped.
     const building = gate();
     let end: () => void = () => undefined;
@@ -550,12 +602,7 @@ describe('a publish during a stop', () => {
       env: HOSTED_ENV,
       nodePort: node.port,
       builder: true,
-      deps: {
-        createBuilder: () => builder,
-        sweepLeftovers: () =>
-          Promise.resolve({ worktrees: [], bundles: [], temp: [] }),
-        checkAstroResolves: () => 'astro',
-      },
+      deps: { ...BUILDER_DEPS, createBuilder: () => builder },
     });
     expect((await saveTitle(ask, 'Not published yet')).status).toBe(200);
     const saved = await git(repoDir, ['rev-parse', 'cms/work']);
