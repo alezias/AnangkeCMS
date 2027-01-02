@@ -916,6 +916,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: {
         file: null,
         message: 'The build did not finish within 20 ms',
@@ -938,6 +939,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: { file: null, message: 'fatal: invalid reference: c1' },
     });
     expect(spawned).toEqual([]);
@@ -1067,6 +1069,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: {
         file: null,
         message: 'The build did not finish within 20 ms',
@@ -1180,6 +1183,7 @@ ${late}
         file: null,
         message: 'The build did not finish within 2000 ms',
       },
+      interrupted: true,
     });
     const grandchild = Number(await readFile(pidFile, 'utf8'));
     expect(await stoppedWithin(grandchild, 5_000)).toBe(true);
@@ -1569,4 +1573,53 @@ describe('a build with a user of its own', () => {
       fields: undefined,
     });
   });
+});
+
+describe('a build that was interrupted', () => {
+  it.each([
+    { name: 'a signal', code: null, signal: 'SIGKILL' as const },
+    { name: 'a child that could not be started', code: null, signal: null },
+    { name: 'exit code 129', code: 129, signal: null },
+    { name: 'exit code 137', code: 137, signal: null },
+  ])('says so for $name', async ({ code, signal }) => {
+    const spawn = fakeSpawn({ code, signal, output: 'Error: boom\n' });
+    expect(await builderWith({ spawn })(JOB)).toMatchObject({
+      ok: false,
+      interrupted: true,
+    });
+  });
+
+  it('says so for a build that runs over its time', async () => {
+    const build = builderWith({ spawn: fakeSpawn('never'), timeoutMs: 20 });
+    expect(await build(JOB)).toMatchObject({ ok: false, interrupted: true });
+  });
+
+  it.each([
+    {
+      name: 'a worktree that cannot be made',
+      repo: () => fakeRepo(new Error('no')),
+    },
+    {
+      name: 'a spawn that throws',
+      spawn: (): never => {
+        throw new Error('no');
+      },
+    },
+  ])('says so for $name', async ({ repo, spawn }) => {
+    const build = builderWith({
+      ...(repo === undefined ? {} : { repo: repo() }),
+      ...(spawn === undefined ? {} : { spawn }),
+    });
+    expect(await build(JOB)).toMatchObject({ ok: false, interrupted: true });
+  });
+
+  it.each([1, 128])(
+    'does not say so for a build that ended by itself with exit code %i',
+    async (code) => {
+      const spawn = fakeSpawn({ code, signal: null, output: 'Error: boom\n' });
+      const result = await builderWith({ spawn })(JOB);
+      expect(result.ok).toBe(false);
+      expect(result).not.toHaveProperty('interrupted');
+    },
+  );
 });

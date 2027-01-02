@@ -20,6 +20,11 @@ export interface BuildResult {
   readonly dir: string;
   readonly ok: boolean;
   readonly firstError: BuildError | null;
+  /**
+   * Set on a failed build that did not end by itself with an error: it ran over its time, was killed, or failed before
+   * or around the child. The same commit may well build when it is tried again.
+   */
+  readonly interrupted?: boolean;
 }
 
 /** One build to run: the commit to build, and the id its bundle gets. */

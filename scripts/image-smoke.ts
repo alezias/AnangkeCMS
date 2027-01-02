@@ -442,31 +442,55 @@ async function checkDoctor(name: string, line: string): Promise<void> {
   );
 }
 
-const BUILD_LINES = [
+const BUILD_MESSAGES = [
   'A build was asked for',
   'A candidate build was asked for',
   'Build started',
   'Build finished',
 ];
 
-// Waits for the builds to end, and checks that no commit was built with success twice since the server started. On a
-// failure the lines of the builds are printed, which give the commit, the bundle and the reason of each.
-async function checkBuiltOnce(name: string): Promise<void> {
-  await probe('settled');
-  const lines = (await serverLogs())
+interface BuildLine {
+  readonly text: string;
+  readonly message: string;
+  readonly bundleId?: string;
+  readonly commit?: string;
+  readonly ok?: boolean;
+}
+
+// The lines of the server's log about its builds, in order.
+function buildLines(logs: string): BuildLine[] {
+  return logs
     .split('\n')
-    .filter((line) =>
-      BUILD_LINES.some((message) => line.includes(`"message":"${message}"`)),
-    );
-  const built = lines
-    .map(
-      (line) =>
-        JSON.parse(line) as { message: string; commit: string; ok: boolean },
+    .filter((text) =>
+      BUILD_MESSAGES.some((message) => text.includes(`"message":"${message}"`)),
     )
-    .filter(({ message, ok }) => message === 'Build finished' && ok)
-    .map(({ commit }) => commit);
-  const passed = built.length > 0 && new Set(built).size === built.length;
-  if (!passed) console.error(lines.join('\n'));
+    .map((text) => ({ ...(JSON.parse(text) as BuildLine), text }));
+}
+
+// The commits that were built with success since the server started, one for each such build.
+const builtCommits = (lines: readonly BuildLine[]): string[] =>
+  lines
+    .filter(({ message, ok }) => message === 'Build finished' && ok === true)
+    .map(({ commit }) => commit ?? '');
+
+// Waits for the builds to end, and checks that no commit was built with success twice since the server started. The
+// commits in `forced` may be built twice: the caller says why. On a failure the lines of the builds are printed,
+// which give the commit, the bundle and the reason of each.
+async function checkBuiltOnce(
+  name: string,
+  forced: readonly string[] = [],
+): Promise<void> {
+  await probe('settled');
+  const lines = buildLines(await serverLogs());
+  const built = builtCommits(lines);
+  const passed =
+    built.length > 0 &&
+    built.every(
+      (commit) =>
+        built.filter((other) => other === commit).length <=
+        (forced.includes(commit) ? 2 : 1),
+    );
+  if (!passed) console.error(lines.map(({ text }) => text).join('\n'));
   check(passed, `${name}: no commit was built twice`, built);
 }
 
@@ -645,6 +669,13 @@ async function smokeOwnAstro(scratch: string): Promise<void> {
     'own Astro: the home page shows',
     home,
   );
+  // The site's code runs as its own user, and reads the commit it builds from a clone that is the server's.
+  const { siteCommit } = await probe<{ siteCommit: string | null }>('bundle');
+  check(
+    /^[0-9a-f]{40}$/.test(siteCommit ?? ''),
+    'own Astro: the bundle names the commit it was built from',
+    siteCommit,
+  );
   const saved = await probe<{ status: number }>('save-post');
   check(saved.status === 200, 'own Astro: a document saves', saved);
   const drawn = await probe<{ status: number; body: string }>(
@@ -656,6 +687,8 @@ async function smokeOwnAstro(scratch: string): Promise<void> {
     'own Astro: a render shows the draft',
     drawn,
   );
+  // A site whose bundles name their commit: nothing here may be built twice.
+  await checkBuiltOnce('own Astro');
 }
 
 async function smoke(scratch: string): Promise<void> {
@@ -819,7 +852,11 @@ async function smoke(scratch: string): Promise<void> {
     `     from the first failure to the last: ${renders.failedForMs} ms`,
   );
   check(renders.last === 200, 'renders work again after the swap', renders);
-  await checkBuiltOnce('a push while the preview renders');
+  // The hostile build of this site plants a repository with no commit in its worktree, so its bundles name no commit,
+  // and a sync cannot tell that such a bundle holds what origin has: it builds the served commit again. That is right,
+  // and it is what may happen to the first commit here (the first sync) and to the served one at the publish below.
+  const [firstCommit = ''] = builtCommits(buildLines(await serverLogs()));
+  await checkBuiltOnce('a push while the preview renders', [firstCommit]);
 
   const built = await probe<{ body: string }>('page', '/attack');
   checkAttacks(built.body, 'a build');
@@ -862,6 +899,8 @@ async function smoke(scratch: string): Promise<void> {
   const clone = await asNode('git', '-C', REPO_DIR, 'status', '--porcelain');
   check(clone === '', 'the clone is as it was', clone);
 
+  const servedCommit =
+    builtCommits(buildLines(await serverLogs())).at(-1) ?? '';
   const published = await probe<{ status: number; body: string }>('publish');
   check(published.status === 200, 'the saved work publishes', published);
   const upstream = await asNode(
@@ -873,6 +912,7 @@ async function smoke(scratch: string): Promise<void> {
     'the published document is in the remote',
     upstream,
   );
+  await checkBuiltOnce('after the publish', [firstCommit, servedCommit]);
 
   await push(
     `sed -i '2a import slugify from "${ABSENT}";' src/pages/extra-package.astro;
@@ -922,7 +962,11 @@ async function smoke(scratch: string): Promise<void> {
   const killedLog = await serverLogs();
   const before = killedLog.length;
   check(
-    !killedLog.includes(`{"bundleId":"${begun[0]?.replace('build-', '')}"`),
+    !buildLines(killedLog).some(
+      ({ message, bundleId }) =>
+        message === 'Build finished' &&
+        bundleId === begun[0]?.replace('build-', ''),
+    ),
     'that build had not ended',
     killedLog.slice(-1000),
   );

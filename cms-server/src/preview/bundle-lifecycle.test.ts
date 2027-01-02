@@ -3115,6 +3115,92 @@ describe('a failed sync-code build of origin’s tip itself', () => {
     });
   });
 
+  /** A builder whose first build is interrupted. Its later ones do what `then` does. */
+  const interruptedOnce = (then: (job: BuildJob) => Promise<BuildResult>) => {
+    let builds = 0;
+    return async (job: BuildJob): Promise<BuildResult> => {
+      builds += 1;
+      if (builds > 1) return then(job);
+      return {
+        ...(await failedBuild('out of time')(job)),
+        interrupted: true,
+      };
+    };
+  };
+  const AGAIN = { sha: HEAD, firstError: 'again', page: null };
+
+  it.each([
+    { name: 'passes', next: okBuild, flag: null },
+    { name: 'fails', next: failedBuild('again'), flag: AGAIN },
+  ])(
+    'builds the tip again when the build was interrupted, and that build $name',
+    async ({ next, flag }) => {
+      const rig = await rigOf({
+        state: oldState(),
+        build: interruptedOnce(next),
+      });
+      await rig.lifecycle.trigger('sync-code', HEAD);
+      expect(rig.build).toHaveBeenCalledTimes(2);
+      expect(rig.status.getUpstreamBuildFailed()).toStrictEqual(flag);
+    },
+  );
+
+  it('builds the tip too when the commit is refused for an interrupted build of before', async () => {
+    const rig = await rigOf({
+      state: oldState(),
+      build: interruptedOnce(okBuild),
+    });
+    await rig.lifecycle.trigger('save-rebuild');
+    await rig.lifecycle.trigger('sync-code', HEAD);
+    expect(rig.build.mock.calls.map(([job]) => job.commit)).toStrictEqual([
+      HEAD,
+      HEAD,
+    ]);
+    expect(rig.status.getUpstreamBuildFailed()).toBe(null);
+  });
+
+  it('takes the error of an earlier build of the tip, when it ended by itself', async () => {
+    const rig = await rigOf({
+      state: oldState(),
+      build: failedBuild('upstream boom'),
+    });
+    await rig.lifecycle.trigger('save-rebuild');
+    await rig.lifecycle.trigger('sync-code', HEAD);
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(rig.status.getUpstreamBuildFailed()?.sha).toBe(HEAD);
+  });
+
+  it('builds the tip when a later save took its place in the queued build, and that one failed', async () => {
+    const TIP = 't'.repeat(40);
+    const held = Promise.withResolvers<void>();
+    const rig = await rigOf({
+      state: oldState(),
+      build: async (job) => {
+        if (job.commit === HEAD) await held.promise;
+        return job.commit === NEXT
+          ? failedBuild('the save breaks it')(job)
+          : okBuild(job);
+      },
+    });
+    const first = rig.lifecycle.trigger('publish');
+    await settle();
+    rig.moveHead(TIP);
+    rig.moveUpstream(TIP);
+    const synced = rig.lifecycle.trigger('sync-code', TIP);
+    await settle();
+    rig.moveHead(NEXT);
+    const saved = rig.lifecycle.trigger('save-rebuild');
+    await settle();
+    held.resolve();
+    await Promise.all([first, synced, saved]);
+    expect(rig.build.mock.calls.map(([job]) => job.commit)).toStrictEqual([
+      HEAD,
+      NEXT,
+      TIP,
+    ]);
+    expect(rig.status.getUpstreamBuildFailed()).toBe(null);
+  });
+
   it('records nothing when stop() killed the build', async () => {
     const build = Promise.withResolvers<void>();
     const rig = await rigOf({

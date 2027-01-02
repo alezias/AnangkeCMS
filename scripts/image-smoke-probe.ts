@@ -27,7 +27,10 @@ interface Options {
 }
 
 interface Status {
-  readonly bundle: { readonly bundleId: string } | null;
+  readonly bundle: {
+    readonly bundleId: string;
+    readonly siteCommit: string | null;
+  } | null;
   readonly build: { readonly state: string; readonly error: string | null };
 }
 
@@ -322,8 +325,13 @@ async function run(step: string, argument: string): Promise<unknown> {
       return upload(argument);
     case 'publish':
       return postJson('/api/publish');
-    case 'bundle':
-      return { bundleId: (await status()).bundle?.bundleId ?? '' };
+    case 'bundle': {
+      const { bundle } = await status();
+      return {
+        bundleId: bundle?.bundleId ?? '',
+        siteCommit: bundle?.siteCommit ?? null,
+      };
+    }
     case 'swapped':
       return until('a new bundle', async () => {
         const id = (await status()).bundle?.bundleId;

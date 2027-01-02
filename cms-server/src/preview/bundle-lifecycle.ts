@@ -137,6 +137,8 @@ export interface BundleLifecycle {
   /**
    * Builds `cms/work` HEAD for `reason`, then serves it. Resolves with how it ended; it does not reject. A `sync-code` names
    * the origin tip its sync integrated (`upstream`): when that build fails, the tip is built once to tell whose fault it is.
+   * No second build runs when the failed one was of the tip itself and ended by itself with an error; an interrupted one
+   * (see `BuildResult`) is no such answer.
    */
   trigger(reason: TriggerReason, upstream?: string): Promise<TriggerOutcome>;
   /** Stops the lifecycle: no new build starts, and the build in flight is killed. */
@@ -244,11 +246,11 @@ export function createBundleLifecycle(
   // Whether the most recent build that ended failed. A nested build (a protocol rebuild) can fail while its outer trigger is
   // still under way, so the state at the end is read from this, not from the outer trigger's own outcome.
   let lastBuildFailed = false;
-  // The commit of the last build that failed, and its first error, recorded by the build wrapper as each build ends. A
+  // The commit of the last build that failed, and how it failed, recorded by the build wrapper as each build ends. A
   // commit with a failure is not built again by this lifecycle.
   let lastFailure: {
     readonly commit: string;
-    readonly firstError: BuildError | null;
+    readonly result: BuildResult;
   } | null = null;
   // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it.
   let adopted: { readonly commit: string; readonly bundleId: string } | null =
@@ -259,6 +261,8 @@ export function createBundleLifecycle(
     build: async (job) => {
       if (stopped) throw new Error(STOPPING);
       arriving = null;
+      // Before any return: every result, a refused one too, has to name the commit it is of.
+      commitOfBundle.set(job.bundleId, job.commit);
       // Checked when the build starts, not when the trigger asks: a queued build for a commit that failed meanwhile does not run.
       const failure = lastFailure;
       if (failure !== null && failure.commit === job.commit) {
@@ -269,19 +273,15 @@ export function createBundleLifecycle(
           },
         );
         return {
+          ...failure.result,
           bundleId: job.bundleId,
           dir: join(bundlesDir, job.bundleId),
-          ok: false,
-          firstError: failure.firstError,
         };
       }
-      commitOfBundle.set(job.bundleId, job.commit);
       const result = await build(job);
       if (result.ok) arriving = { commit: job.commit, result };
       // Recorded before the next queued build starts, so that build sees this failure.
-      lastFailure = result.ok
-        ? null
-        : { commit: job.commit, firstError: result.firstError };
+      lastFailure = result.ok ? null : { commit: job.commit, result };
       status.setFailedCommit(lastFailure?.commit ?? null);
       return result;
     },
@@ -450,7 +450,7 @@ export function createBundleLifecycle(
         }));
       if (!result.ok) {
         if (upstream !== undefined)
-          await checkUpstream(upstream, pair, result.firstError);
+          await checkUpstream(upstream, pair.base, result);
         return buildFailed(
           buildErrorText(result.firstError),
           result.firstError?.page ?? null,
@@ -468,20 +468,22 @@ export function createBundleLifecycle(
   }
 
   /**
-   * After a failed `sync-code` build, builds the origin tip the sync integrated, once, unless `cms/work` is that tip: then
-   * the build that failed was the tip's, and `failure` is its error. A tip that fails is the
+   * After a failed `sync-code` build, builds the origin tip the sync integrated, once. When the commit that `failed` was
+   * built from is that tip and it ended by itself with an error, that error is the tip's and nothing is built. An
+   * interrupted build says nothing about the code, so the tip is built. So is it when a later save took the place of the
+   * tip in the queued build: that failure may be the save's own. A tip that fails is the
    * upstream's fault, and is recorded with its first error. A tip that builds means the changeset is at fault, so the
    * failure of `cms/work` stands alone, and a flag is cleared while origin still reads that tip. The candidate is always
    * discarded. Nothing is recorded once stop() has come.
    */
   async function checkUpstream(
     upstream: string,
-    { head, base }: { readonly head: string; readonly base: string },
-    failure: BuildError | null,
+    base: string,
+    failed: BuildResult,
   ): Promise<void> {
     const tip: CandidateOutcome =
-      head === upstream
-        ? failedOutcome(failure)
+      commitOfBundle.get(failed.bundleId) === upstream && !failed.interrupted
+        ? failedOutcome(failed.firstError)
         : await buildCandidate(upstream);
     if (tip.kind === 'built') {
       await discard(tip.candidate);

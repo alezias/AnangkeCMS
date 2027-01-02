@@ -346,7 +346,7 @@ What a build wrote is not trusted. The server reads only regular files that are 
 | `save-rebuild` | A save or an undo changed a build-time field or removed a document that has one, or an undo brought back a document the bundle does not hold, or a save made a removed document again that the bundle no longer holds |
 | `publish` | After a publish that did not build a candidate (it keeps the overlay small) |
 
-When the build of a `sync-code` trigger fails, the server also finds out whether upstream itself builds: it builds origin's tip once, or, when `cms/work` is that tip, takes the error of the build that failed. A tip that fails is `status.errors.upstreamBuildFailed`.
+When the build of a `sync-code` trigger fails, the server also finds out whether upstream itself builds: it builds origin's tip once. When the commit that failed to build is that tip and the build ended by itself with an error, that error is taken and nothing more is built; a build that was interrupted (the time limit, a signal or an exit code above 128, or a failure around the build such as a worktree that cannot be made) says nothing about the code, so the tip is built. A tip that fails is `status.errors.upstreamBuildFailed`.
 
 **`publish.buildCheck`** decides whether a publish builds the candidate commit before it pushes:
 
