@@ -334,11 +334,11 @@ describe('contentImportRewrite: details', () => {
 
   it('returns the rewritten code with no source map', () => {
     const { result } = run(
-      'import { a } from "astro:content";',
+      'import { render } from "astro:content";',
       path.join(srcDir, 'a.ts'),
     );
     expect(result).toEqual({
-      code: `import { a } from ${JSON.stringify(shim)};`,
+      code: `import { render } from ${JSON.stringify(shim)};`,
       map: null,
     });
   });
@@ -764,5 +764,69 @@ describe('serverOnlyTripwire', () => {
     );
     const sibling = path.join(import.meta.dirname, '..', 'integration.ts');
     expect(() => generateBundle.call(bundle([sibling]))).not.toThrow();
+  });
+});
+
+describe('contentImportRewrite: only a module that reads content is rewritten', () => {
+  const run = (code: string) => {
+    const plugin = contentImportRewrite({ srcDir, shimFile });
+    const transform = plugin.transform as unknown as (
+      this: object,
+      code: string,
+      id: string,
+    ) => { code: string } | undefined;
+    return transform.call(
+      { warn: vi.fn(), environment: serverEnv },
+      code,
+      path.join(srcDir, 'lib/x.ts'),
+    )?.code;
+  };
+
+  it.each([
+    'import { reference, z, defineCollection } from "astro:content";',
+    'export { z } from "astro:content";',
+    'import "astro:content";',
+  ])('leaves %j on the real module', (code) => {
+    expect(run(code)).toBeUndefined();
+  });
+
+  it.each([
+    'import { z, getCollection } from "astro:content";',
+    'import * as content from "astro:content";',
+    'const m = () => import("astro:content");',
+  ])('rewrites %j', (code) => {
+    expect(run(code)).toBe(
+      code.replace('"astro:content"', JSON.stringify(shim)),
+    );
+  });
+
+  it.each([
+    [
+      'a later import()',
+      'import { z } from "astro:content";\nexport const load = () => import("astro:content");',
+    ],
+    [
+      'a JSDoc type',
+      'import { z } from "astro:content";\n/** @type {import("astro:content").CollectionEntry<"posts">} */\nlet post;',
+    ],
+    [
+      'a re-export and a later import()',
+      'export { reference } from "astro:content";\nexport const load = () => import("astro:content");',
+    ],
+  ])('keeps the static import by name beside %s', (_, code) => {
+    expect(run(code)).toBe(
+      code.replace(
+        'import("astro:content")',
+        `import(${JSON.stringify(shim)})`,
+      ),
+    );
+  });
+
+  it('rewrites every import of a module that reads through one of them', () => {
+    const code =
+      'import { z } from "astro:content";\nimport { getEntry } from "astro:content";';
+    expect(run(code)).toBe(
+      code.replaceAll('"astro:content"', JSON.stringify(shim)),
+    );
   });
 });

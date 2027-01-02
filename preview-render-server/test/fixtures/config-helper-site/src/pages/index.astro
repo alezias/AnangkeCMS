@@ -1,0 +1,16 @@
+---
+import { postsWithAuthors } from '../lib/posts.ts';
+import { authorNames } from '../lib/schemas.ts';
+
+const posts = await postsWithAuthors();
+const names = await authorNames();
+---
+<html lang="en">
+  <head><title>Posts</title></head>
+  <body>
+    <ul>
+      {posts.map((post) => <li>{post.title} by {post.author}</li>)}
+    </ul>
+    <p>Authors: {names.join(', ')}</p>
+  </body>
+</html>

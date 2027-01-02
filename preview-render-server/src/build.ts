@@ -10,6 +10,7 @@ import { newBundleId } from './bundle.ts';
 import { parseCliOptions } from './cli-options.ts';
 import previewRenderServer from './integration.ts';
 import { packageVersionWarnings } from './package-versions.ts';
+import { ContentConfigError } from './schema/config-bundle.ts';
 import {
   resolveAstroFromSite,
   resolveSiteAstro,
@@ -75,19 +76,25 @@ const adapterDir = path.dirname(
 resolveAstroFromSite(site.root, adapterDir);
 const { default: node } = await import('@astrojs/node');
 
-await astro.build({
-  root: site.root,
-  outDir: site.outDir,
-  adapter: node({ mode: 'middleware' }),
-  integrations: [
-    previewRenderServer(
-      site,
-      siteAstro,
-      options.bundleId ?? newBundleId(),
-      siteSettings,
-    ),
-  ],
-});
+try {
+  await astro.build({
+    root: site.root,
+    outDir: site.outDir,
+    adapter: node({ mode: 'middleware' }),
+    integrations: [
+      previewRenderServer(
+        site,
+        siteAstro,
+        options.bundleId ?? newBundleId(),
+        siteSettings,
+      ),
+    ],
+  });
+} catch (error) {
+  if (!(error instanceof ContentConfigError)) throw error;
+  console.error(`${error.name}: ${error.message}`);
+  process.exit(1);
+}
 
 console.log(`\nPreview build written to ${site.outDir}`);
 

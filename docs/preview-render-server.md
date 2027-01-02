@@ -445,7 +445,8 @@ CMS server and the editor ([how it works](how-it-works.md)).
 In the preview build only, a Vite plugin rewrites the site's
 `import … from "astro:content"` (in every module under `src/` that Vite
 compiles, except `content.config.*`) to a shim. The shim re-exports everything
-and wraps the read functions:
+and wraps the read functions `getCollection`, `getEntry`, `getEntries` and
+`render`:
 
 - `getEntry` and `getEntries`: the unsaved copy for a key if the overlay has one, the
   built entry otherwise;
@@ -453,6 +454,18 @@ and wraps the read functions:
   removed, then the caller's filter;
 - `render(entry)`: renders a Markdown body at run time with the site's remark
   and rehype plugins and Shiki limited to the languages the site uses (D2).
+
+A module that imports from `astro:content` by name, and none of these four (a
+helper with shared schemas that takes `reference`, `z` or `defineCollection`),
+is not rewritten. Where such a module also calls `import('astro:content')`, only
+the call is rewritten. The content config may import such a helper: Astro loads
+the config before the preview bundle that the shim needs exists. A module that
+imports a read function, the whole module (`import * as …`) or re-exports
+everything (`export * from`), and is reached from the content config, stops the
+build with `ContentConfigError`, which names the file. To use one of these only
+as a type there, write `import type`: Astro's base `tsconfig` keeps other
+imports. A top-level `await import('astro:content')` in a file the config loads
+is not supported.
 
 Data files that components import directly (`src/config/*.json`) are overlaid
 the same way, under `data:<path>` keys (D10). Because the overlay lives in
@@ -960,10 +973,10 @@ Every import of `astro` or `astro/...` under `preview-render-server/`, with the 
 | Specifier | Names | Files |
 | --- | --- | --- |
 | `astro` | types only: `APIRoute`, `AstroIntegration`, `ImageMetadata`. `build` is taken from the site's Astro entry, not imported (`src/build.ts`) | `APIRoute`: `src/dev/memory-route.ts`, `src/dev/astro-route.ts`, `src/preview-config-route.ts`, `src/render-route.ts`, `src/validate-route.ts`, `src/warmup-route.ts`. `AstroIntegration`: `src/integration.ts`. `ImageMetadata`: `src/overlay/content-api.ts`, `src/overlay/media.ts`, `src/virtual.d.ts`, `test/fixtures/virtual-preview-site.ts`. A string only: `src/integration.test.ts` |
-| `astro/zod` | `z` | `src/schema/json-schema.ts`, `src/schema/stubs-flavor1.ts`, `src/schema/stubs-flavor2.ts`. Tests and fixtures: `src/overlay/content-api.test.ts`, `src/overlay/dates.test.ts`, `src/schema/json-schema.test.ts`, `src/schema/stubs-flavor2.test.ts`, `src/schema/config-bundle.test.ts`, `test/fixtures/loaderless-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`, `test/fixtures/schema-site/src/lib/shared.ts`. `src/schema/config-bundle.ts` resolves it to the stub (line 77) |
+| `astro/zod` | `z` | `src/schema/json-schema.ts`, `src/schema/stubs-flavor1.ts`, `src/schema/stubs-flavor2.ts`. Tests and fixtures: `src/overlay/content-api.test.ts`, `src/overlay/dates.test.ts`, `src/schema/json-schema.test.ts`, `src/schema/stubs-flavor2.test.ts`, `src/schema/config-bundle.test.ts`, `test/fixtures/loaderless-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`, `test/fixtures/schema-site/src/lib/shared.ts`. `src/schema/config-bundle.ts` resolves it to the stub (line 80) |
 | `astro/runtime/server/index.js` | `createComponent`, `renderTemplate`, `unescapeHTML`; type `AstroComponentFactory` | `src/overlay/content-shim.ts`, `src/overlay/markdown.ts`, `test/astro-modules.d.ts` (type only) |
 | `astro/container` | `experimental_AstroContainer` | `src/render/runtime.ts` |
-| `astro/loaders` | `glob`, `file` | `test/fixtures/flags-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`. `src/schema/config-bundle.ts` rewrites imports of it to the stub (line 71). `src/schema/config-bundle.test.ts` (strings) |
+| `astro/loaders` | `glob`, `file` | `test/fixtures/flags-site/src/content.config.ts`, `test/fixtures/schema-site/src/content.config.ts`. `test/fixtures/config-helper-site/src/lib/schemas.ts`. `src/schema/config-bundle.ts` rewrites imports of it to the stub (line 74). `src/schema/config-bundle.test.ts` (strings) |
 | `astro/config` | `getViteConfig`, `defineConfig` | `vitest.config.ts` (`getViteConfig`), `test/fixtures/scan-site/astro.config.mjs` (`defineConfig`). `src/manifest/import-scan.test.ts` (a string) |
 | `astro/package.json`, `astro` (entry) | resolved from the site folder (`createRequire`) for the version and the entry | `src/site-astro.ts`, `src/site-astro.test.ts`. `src/build.ts` (the entry it imports). `src/dev/astro-route.ts` (`import.meta.resolve`), `src/dev/astro-route.test.ts`, `test/e2e/own-astro.e2e.test.ts` (strings) |
 | `astro/errors` | a string only, in the import that the resolver test runs in a child process | `src/site-astro.test.ts`. The Node adapter (`@astrojs/node`, not in this folder) imports `astro/errors` and `astro/config` at build time; see "The site's Astro", Build |

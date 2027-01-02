@@ -4,6 +4,9 @@
 // resolve (images, references) become marked strings.
 import { z } from 'astro/zod';
 
+// `astro:content` exports Zod too, and a site may take it from there.
+export { z };
+
 export interface LoaderInfo {
   kind: 'glob' | 'file';
   /** `glob`: the pattern; `file`: the path of the file. */
