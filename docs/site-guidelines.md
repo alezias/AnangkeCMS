@@ -57,6 +57,8 @@ The file cannot name the repository, the branch, the origins, a credential or th
 
 ## Tier 1: build for it
 
+Every rule in this table is optional: a site that follows none of them still works in the CMS. The right column says what an editor misses. One thing is not a choice: [do nothing real from the preview](#do-nothing-real-from-the-preview).
+
 | Rule | Without it |
 | --- | --- |
 | Pass the entry itself in `props` from `getStaticPaths` (not only its `data`), or fetch it with `getEntry` by the route's parameter | The CMS has to guess which document the page shows |
@@ -97,6 +99,35 @@ document.addEventListener("cms:updated", formatPrices);
 ```
 
 See [scripts that run again after an edit](own-site.md#scripts-that-run-again-after-an-edit-cmsupdated).
+
+### Do nothing real from the preview
+
+The scripts of your pages run in the preview as they do for a visitor, in **Edit** as well as in **Browse**, and the CMS blocks none of them. An order sent from there is a real order. Leave out of a preview build what reaches the outside world, or point it at a test address: analytics, orders, payments, forms and messages.
+
+```astro
+{!import.meta.env.CMS_PREVIEW && <Analytics />}
+```
+
+### A state that is not happening now
+
+Some texts are on no page until something happens: an order just sent, an empty cart, a form's error. An editor can open their fields, but the preview has nothing to show. Your script can draw that state with sample data when [`cms:reveal`](own-site.md#scripts-that-open-what-holds-a-field-cmsreveal) names one of its fields:
+
+```js
+document.addEventListener("cms:reveal", (event) => {
+  const { document: key, path, waitUntil } = event.detail;
+  if (key === "site/cart" && path.startsWith("sent.")) {
+    waitUntil(drawSampleOrder());
+  } else {
+    drawVisitorCart();
+  }
+});
+```
+
+- **Choose by `document` and `path`.** `element` is absent until your script has drawn the text.
+- **Draw the sample again each time the event comes.** It comes after every edit, when the page holds the new text.
+- **Mark each text you draw** with `data-cms`. The preview then outlines it at once. Without a mark that can take a second or more.
+- **Never save the sample.** Keep it out of the visitor's cart and storage, and bring their own state back when the event names another field or none.
+- **Its buttons do nothing real.**
 
 ## Good to have
 
