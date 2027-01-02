@@ -143,6 +143,8 @@ export interface BundleLifecycle {
   trigger(reason: TriggerReason, upstream?: string): Promise<TriggerOutcome>;
   /** Stops the lifecycle: no new build starts, and the build in flight is killed. */
   stop(): Promise<void>;
+  /** True from the call of `stop`. */
+  stopped(): boolean;
   /**
    * The bundles the builder keeps when it collects old bundles: those whose swap is queued or running, and
    * the one the node was swapped onto while no state write names it yet.
@@ -836,6 +838,7 @@ export function createBundleLifecycle(
     start,
     trigger,
     stop,
+    stopped: () => stopped,
     pendingSwaps,
     busy,
     waitForIdle,
