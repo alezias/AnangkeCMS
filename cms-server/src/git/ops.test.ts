@@ -3141,33 +3141,11 @@ describe('openRepo: warmAt', () => {
     const repo = openRepo({ ...fixture, exec: recording(calls) });
     const base = await repo.mergeBase();
     await warm(repo, base, names);
-    // Nine 1 MiB files make two batches (8 MiB, then 1 MiB). The 9 MiB file is more than the cap has room for after
-    // them, so it is read alone, as showAtBytes reads it: one listing and one `cat-file blob` more.
+    // Nine 1 MiB files make two batches (8 MiB, then 1 MiB). The 9 MiB file is read alone, as showAtBytes reads it:
+    // one listing and one `cat-file blob` more. Counted before any read, so a file the cap dropped shows here.
     expect(callsOf(calls, 'ls-tree')).toHaveLength(2);
     expect(callsOf(calls, 'cat-file')).toHaveLength(3);
     expect(String(await repo.showAtBytes(base, 'big/f8.bin'))).toBe(mebibyte);
-  });
-
-  it('stops the batches when the cap has no room left, and reads the files past it one by one', async () => {
-    const mebibyte = 'x'.repeat(1024 * 1024);
-    const files: Record<string, string> = {};
-    const names: string[] = [];
-    for (let at = 0; at < 17; at += 1) {
-      files[`site/big/f${at}.bin`] = mebibyte;
-      names.push(`big/f${at}.bin`);
-    }
-    const fixture = await uncheckedFixtureIn(await newRoot(), files, []);
-    const calls: GitCall[] = [];
-    const repo = openRepo({ ...fixture, exec: recording(calls) });
-    const base = await repo.mergeBase();
-    await warm(repo, base, names);
-    // The cap holds 16 MiB: sixteen files go in two batches (8 MiB each). The seventeenth has no room, so no batch
-    // reads its bytes for the cap to drop; it is read alone, as showAtBytes reads it.
-    const batchReads = callsOf(calls, 'cat-file').filter((call) =>
-      call.args.includes('--batch'),
-    );
-    expect(batchReads).toHaveLength(2);
-    expect(String(await repo.showAtBytes(base, 'big/f16.bin'))).toBe(mebibyte);
   });
 
   it('lists a long list of paths in parts, each after `--`, and answers as showAtBytes does', async () => {

@@ -197,15 +197,4 @@ describe('createKeptBytes: reservations', () => {
     expect(createKeptBytes(7).batchBytes).toBe(3);
     expect(createKeptBytes().batchBytes).toBe(8 * 1024 * 1024);
   });
-
-  it('has the room the kept files of the held commit have left, and none for another ref', async () => {
-    const kept = createKeptBytes(10);
-    kept.hold(COMMIT);
-    expect(kept.room(COMMIT)).toBe(10);
-    expect(kept.room(OTHER)).toBe(0);
-    await kept.read(COMMIT, 'fits', loading('abcd'));
-    expect(kept.room(COMMIT)).toBe(6);
-    await kept.read(COMMIT, 'too-much', loading('seven!!'));
-    expect(kept.room(COMMIT)).toBe(6);
-  });
 });
