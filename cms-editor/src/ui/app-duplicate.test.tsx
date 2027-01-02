@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-// Duplicate in the page menu: when the row is offered, what it is called, and the copy that Create opens.
+// Duplicate in the page menu: when the row is offered, what it is called, and the copy that Create opens. And what the three
+// ways to create a document (New page, New document, Duplicate) share: where the title goes, and which ids are taken.
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -15,7 +16,12 @@ import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
 import type { FieldServices } from './fields/field-props.ts';
 
-const glob = (name: string, permalink: string, fixed = false) => ({
+const glob = (
+  name: string,
+  permalink: string,
+  fixed = false,
+  field: Record<string, unknown> = { title: { type: 'string' } },
+) => ({
   name,
   loader: {
     kind: 'glob' as const,
@@ -24,13 +30,23 @@ const glob = (name: string, permalink: string, fixed = false) => ({
   },
   permalink,
   ...(fixed ? { fixed: true } : {}),
-  schema: { type: 'object', properties: { title: { type: 'string' } } },
+  schema: { type: 'object', properties: field },
 });
 
 const ENTRIES = [
   glob('walks', '/walks/{id}'),
   glob('legal', '/legal/{id}', true),
+  glob('people', '/people/{id}', false, { name: { type: 'string' } }),
+  glob('stops', '/stops/{id}', false, { length: { type: 'number' } }),
 ];
+
+/** What a saved document holds, by its key; any other key holds `RIDGE`. */
+const RIDGE = { title: 'Ridge', slug: 'es/ridge', length: 4 };
+const VALUES: Record<string, Record<string, unknown>> = {
+  'walks/blank': { title: null, length: 1 },
+  'people/ana': { name: 'Ana' },
+  'stops/well': { length: 2 },
+};
 
 const fetchImpl: FetchLike = async (url) => {
   if (url === '/api/schema') return Response.json({ collections: ENTRIES });
@@ -41,7 +57,7 @@ const fetchImpl: FetchLike = async (url) => {
     editable: true,
     buildTime: false,
     revision: 'r',
-    value: { title: 'Ridge', slug: 'es/ridge', length: 4 },
+    value: VALUES[key] ?? RIDGE,
   });
 };
 
@@ -180,7 +196,7 @@ function mount(
       contentTree={{
         readSchema: async () => ({
           ok: true,
-          body: { collections: [{ name: 'walks' }] },
+          body: { collections: ENTRIES },
         }),
         listCollection: async () => ({ ok: true, body: { documents: [] } }),
       }}
@@ -314,4 +330,104 @@ describe('App: Duplicate in the page menu', () => {
     );
     expect(view.value.path).toBe('/walks/es/ridge');
   });
+});
+
+type Mounted = ReturnType<typeof mount>;
+
+async function type(root: HTMLElement, selector: string, text: string) {
+  const box = root.querySelector<HTMLInputElement>(selector);
+  if (box === null) throw new Error(`no ${selector}`);
+  await act(async () => {
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function choose(root: HTMLElement, selector: string, value: string) {
+  const list = root.querySelector<HTMLSelectElement>(selector);
+  if (list === null) throw new Error(`no ${selector}`);
+  await act(async () => {
+    list.value = value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+async function pressNamed(root: HTMLElement, text: string): Promise<void> {
+  await act(async () => {
+    const found = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent === text,
+    );
+    if (found === undefined) throw new Error(`no button ${text}`);
+    found.click();
+    await settle();
+  });
+  await act(settle);
+}
+
+const WAYS = {
+  'New page': async ({ root, rows, press }: Mounted, collection: string) => {
+    await rows();
+    await press('.page-action button', 0);
+    await choose(root, '.new-page select', collection);
+    await type(root, '.new-page input', 'Dawn');
+    await press('.new-page button[type="submit"]');
+  },
+  'New document': async ({ root, press }: Mounted, collection: string) => {
+    await pressNamed(root, en.contentHeading);
+    await pressNamed(root, en.newDocument);
+    await choose(root, '.content-create select', collection);
+    await type(root, '.content-create input', 'Dawn');
+    await press('.content-create button[type="submit"]');
+  },
+};
+
+describe('App: the title of a new document', () => {
+  it.each([
+    ['walks', 'named by `title`', { title: 'Dawn' }],
+    ['people', 'named by `name`', { name: 'Dawn' }],
+    ['stops', 'named by neither', {}],
+  ])(
+    'goes where %s, %s, takes it, from New page and New document',
+    async (collection, _named, expected) => {
+      for (const way of Object.values(WAYS)) {
+        const mounted = mount('walks/es/ridge', 'Ridge walk');
+        await way(mounted, collection);
+        expect(mounted.session.current.value?.key).toBe(`${collection}/dawn`);
+        expect(mounted.session.value.value).toStrictEqual(expected);
+      }
+    },
+  );
+
+  it.each([
+    ['walks/es/ridge', 'named by `title`', { title: 'Dawn', length: 4 }],
+    ['people/ana', 'named by `name`', { name: 'Dawn' }],
+    ['stops/well', 'named by neither', { length: 2 }],
+    ['walks/blank', 'with an empty `title:`', { title: 'Dawn', length: 1 }],
+  ])('goes into a copy of %s, %s', async (owner, _named, expected) => {
+    const { root, rows, press, session } = mount(owner, 'Source');
+    await rows();
+    await press('.page-action button', 1);
+    await type(root, '.new-page input', 'Dawn');
+    await press('.new-page button[type="submit"]');
+    expect(session.value.value).toStrictEqual(expected);
+  });
+
+  it.each(Object.entries(WAYS))(
+    'gives %s no id that a document never saved has',
+    async (_way, create) => {
+      const mounted = mount('walks/es/ridge', 'Ridge walk');
+      const { root, session, store } = mounted;
+      await act(async () => {
+        await session.create('walks/dawn', 'First light');
+        session.close();
+        await settle();
+      });
+      await create(mounted, 'walks');
+      expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+        en.documentExists('First light'),
+      );
+      expect(session.current.value).toBeUndefined();
+      expect([...store.entries().keys()]).toEqual(['walks/dawn']);
+    },
+  );
 });

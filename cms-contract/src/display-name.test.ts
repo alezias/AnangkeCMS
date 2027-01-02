@@ -3,6 +3,7 @@ import {
   collectionName,
   collectionOfKey,
   documentName,
+  namingFieldOf,
 } from './display-name.ts';
 
 describe('documentName', () => {
@@ -195,5 +196,28 @@ describe('collectionOfKey', () => {
     ['data:src\\config\\menu.json', 'data:src/config'],
   ])('puts %s in %s', (key, expected) => {
     expect(collectionOfKey(key)).toBe(expected);
+  });
+});
+
+describe('namingFieldOf', () => {
+  it.each<[string, Record<string, unknown>, string | undefined]>([
+    ['the title', { title: 'Ana', name: 'Other' }, 'title'],
+    ['the name when there is no title', { name: 'Kofi' }, 'name'],
+    ['an empty title before a name', { title: null, name: 'Kofi' }, 'title'],
+    ['a blank title', { title: '' }, 'title'],
+    ['the name when the title is no text', { title: {}, name: 'Ana' }, 'name'],
+    ['neither', { heading: 'Shelf' }, undefined],
+  ])('takes %s', (_case, fields, expected) => {
+    expect(namingFieldOf(fields)).toBe(expected);
+  });
+
+  it('passes over a field of fixed values, as a name in a list does', () => {
+    const entry = {
+      schema: {
+        type: 'object',
+        properties: { title: { enum: ['a'] }, name: { type: 'string' } },
+      },
+    };
+    expect(namingFieldOf({ title: 'a', name: 'Ana' }, entry)).toBe('name');
   });
 });

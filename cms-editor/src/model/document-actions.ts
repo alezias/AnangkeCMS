@@ -4,12 +4,16 @@
 // but not created or deleted here. Pure: the session and the tree pass the schema entries in.
 import {
   type DocumentBody,
+  type FieldNode,
   fieldTree,
+  NAMING_FIELDS,
+  namingFieldOf,
   rootUnionOf,
   type SchemaBody,
   type UnionNode,
   visibilityOf,
   visibilityValue,
+  writtenFields,
 } from 'cms-contract';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { newBlockOf, startOfFields } from './new-block.ts';
@@ -61,8 +65,9 @@ export function folderOfId(id: string): string {
 /**
  * The first value of a copy of a document: what the source holds, under a new title. A copy is a file of the source's kind,
  * so its value keeps the source's shape. The frontmatter `slug` is left out: Astro takes it as the id, so the copy would
- * have the source's address. The title is set over a text, and where a new document of the type would have one and the
- * source holds none; any other value (a text for each language, say) is the source's.
+ * have the source's address. The title is written over the source's naming field (`namingFieldOf`), else into the field
+ * where a new document of the type has it, when the source lacks that one. Any other value (a text for each language, say)
+ * is the source's.
  */
 export function copiedValueOf(
   format: DocumentFormat,
@@ -79,18 +84,36 @@ export function copiedValueOf(
     schema,
     typeof type === 'string' ? type : undefined,
   );
-  const titled =
-    root?.discriminator !== 'title' &&
-    (typeof data.title === 'string' ||
-      (data.title === undefined &&
-        Object.hasOwn(recordOf(dataOf(isMarkdown(format), fresh)), 'title')));
+  const added = recordOf(dataOf(isMarkdown(format), fresh));
+  const nodes = fieldNodesOf(format, schema, type);
+  const takes = titleRule(nodes, writtenFields({ schema }, data));
+  // An empty value is written over where a title goes, or where the schema does not describe the field.
+  const takesEmpty = (name: string): boolean =>
+    takes(name) || !nodes.some((node) => node.key === name);
+  const field =
+    namingFieldOf(data, { schema }, takesEmpty) ??
+    NAMING_FIELDS.find(
+      (name) => added[name] === title && !Object.hasOwn(data, name),
+    );
   const kept = Object.fromEntries(
     Object.entries(data).filter(([key]) => key !== 'slug'),
   );
-  const fields = titled ? { ...kept, title } : kept;
+  const fields = field === undefined ? kept : { ...kept, [field]: title };
   if (!isMarkdown(format)) return fields;
   const body = recordOf(source).body;
   return { data: fields, body: typeof body === 'string' ? body : '' };
+}
+
+/** The fields a document of the collection has: those of the type, in a collection whose root is a union. */
+function fieldNodesOf(
+  format: DocumentFormat,
+  schema: Record<string, unknown> | undefined,
+  type: unknown,
+): readonly FieldNode[] {
+  const root = rootUnionOf({ schema });
+  return root === undefined
+    ? fieldTree({ document: { format }, entry: { schema } }).fields
+    : (root.branches.find((item) => item.type === type)?.fields ?? []);
 }
 
 /** A value as a record of its fields; one that is no object has none. */
@@ -210,9 +233,10 @@ export function rootTypesOf(entry: SchemaEntry): readonly string[] {
 
 /**
  * The first value of a new document. In a collection whose root is a discriminated union, it is a block of the chosen
- * type (`type`): its discriminator and required fields, plus `title` when that branch has a `title` field. Otherwise it
- * holds what the schema asks for, as a new item of a list does, plus `title` when the collection's schema has one. A
- * Markdown document keeps its fields under `data`, with an empty body. Undefined when the root is a union and `type` names none of its branches.
+ * type (`type`): its discriminator and required fields. Otherwise it holds what the schema asks for, as a new item of a
+ * list does. The title goes into `title`, else `name`, when the schema (or the branch) has it as a text. A Markdown
+ * document keeps its fields under `data`, with an empty body. Undefined when the root is a union and `type` names none of
+ * its branches.
  *
  * The field that hides a document (`entry` says which) takes the value that shows it when the schema requires the field
  * and gives no default.
@@ -228,7 +252,7 @@ export function newValueOf(
   const own =
     root === undefined
       ? titledFields(format, schema, title)
-      : unionFieldsOf(root, type, title);
+      : unionFieldsOf(schema, root, type, title);
   if (own === undefined) return undefined;
   const rule = visibilityOf({ ...entry, schema }, own);
   // The field that hides a document is the rule's to write: a default of the site's own is not written over.
@@ -240,8 +264,7 @@ export function newValueOf(
   return isMarkdown(format) ? { data: fields, body: '' } : fields;
 }
 
-/** The fields of a new document of a collection whose root is not a union: what its schema asks for, and its `title`,
- *  when the schema has one. */
+/** The fields of a new document of a collection whose root is not a union: what its schema asks for, and its title. */
 function titledFields(
   format: DocumentFormat,
   schema: Record<string, unknown> | undefined,
@@ -252,12 +275,13 @@ function titledFields(
     tree.fields.length === 1 && tree.fields[0]?.key === undefined
       ? {}
       : startOfFields(tree.fields);
-  return hasTitleField(schema) ? { ...asked, title } : asked;
+  const field = titleFieldOf(tree.fields, writtenFields({ schema }, asked));
+  return field === undefined ? asked : { ...asked, [field]: title };
 }
 
-/** The block of a root union's chosen type: `newBlockOf`, with `title` when that branch has a `title` field. Undefined when
- *  `type` names no branch. */
+/** The block of a root union's chosen type: `newBlockOf`, with its title. Undefined when `type` names no branch. */
 function unionFieldsOf(
+  schema: Record<string, unknown> | undefined,
   root: UnionNode,
   type: string | undefined,
   title: string,
@@ -265,21 +289,35 @@ function unionFieldsOf(
   const branch = root.branches.find((item) => item.type === type);
   if (branch === undefined) return undefined;
   const block = newBlockOf(root, branch);
-  // When the title is the discriminator, the block already holds the type in that field, so the title is not written over it.
-  return root.discriminator !== 'title' &&
-    branch.fields.some((child) => child.key === 'title')
-    ? { ...block, title }
-    : block;
+  // The type the block holds is a fixed value, so the title is never written over the discriminator.
+  const field = titleFieldOf(branch.fields, writtenFields({ schema }, block));
+  return field === undefined ? block : { ...block, [field]: title };
 }
 
-/** Whether a JSON schema names a `title` property. */
-function hasTitleField(schema: Record<string, unknown> | undefined): boolean {
-  if (schema === undefined || !Object.hasOwn(schema, 'properties'))
-    return false;
-  const properties = schema.properties;
-  return (
-    typeof properties === 'object' &&
-    properties !== null &&
-    Object.hasOwn(properties, 'title')
-  );
+/** The field a new document's title goes into: the first naming field that takes one. */
+function titleFieldOf(
+  fields: readonly FieldNode[],
+  writes: (field: string) => boolean,
+): string | undefined {
+  return NAMING_FIELDS.find(titleRule(fields, writes));
+}
+
+/**
+ * The one rule for New page, New document and a copy: whether a title goes into the field `name`. The schema has it as a
+ * text, and a person writes it (`writes` is `writtenFields`, which refuses a fixed value or a date that is a text too).
+ */
+function titleRule(
+  fields: readonly FieldNode[],
+  writes: (field: string) => boolean,
+): (name: string) => boolean {
+  return (name) =>
+    writes(name) && fields.some((node) => node.key === name && takesText(node));
+}
+
+/** Whether a field's values are texts. A field of no single type (a text, or one for each language) takes one. */
+function takesText(node: FieldNode): boolean {
+  if (node.kind === 'string') return true;
+  if (node.kind === 'json')
+    return node.jsonType === undefined || node.jsonType === 'string';
+  return node.kind === 'text' || node.kind === 'markdown';
 }

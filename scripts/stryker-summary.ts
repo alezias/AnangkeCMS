@@ -3,15 +3,21 @@
 //   node scripts/stryker-summary.ts --full   every group of a full run; the overall floor blocks, and so does a shard of a
 //                                            split group with no report, or a file of that group not in exactly one shard
 // Writes reports/mutation-diff/summary.json and, in CI, the table to the job summary. Exits 1 on a failure.
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { lineCountOf } from './lib/stryker-cuts.ts';
 import { SHARDS } from './lib/stryker-parts.ts';
 import {
+  coverageFailures,
+  DIVIDED_FILE,
   judgeRun,
   missingReports,
   PARTS_FILE,
   publish,
+  REPO_ROOT,
   REPORT_ROOT,
+  readDivided,
   readParts,
   readPlan,
   readWaivers,
@@ -35,15 +41,27 @@ export function main(args: readonly string[]): number {
     throw new Error(`unknown option: ${unknown.join(' ')}`);
   const mode = full ? 'full' : 'diff';
   const plan = full ? undefined : readPlan(join(REPORT_ROOT, 'plan.json'));
+  const parts = full ? undefined : readParts(PARTS_FILE);
   const judged = judgeRun({
     mode,
     root: REPORT_ROOT,
     plan,
     waivers: readWaivers(WAIVERS_FILE),
+    divided:
+      parts === undefined
+        ? undefined
+        : { parts, mutants: readDivided(DIVIDED_FILE) },
   });
-  const missing = full
-    ? allShardFailures()
-    : missingReports(REPORT_ROOT, readParts(PARTS_FILE) ?? []);
+  let missing: string[];
+  if (plan === undefined) missing = allShardFailures();
+  else if (parts === undefined) missing = [];
+  else
+    missing = [
+      ...coverageFailures(plan, parts, (file) =>
+        lineCountOf(readFileSync(join(REPO_ROOT, file), 'utf8')),
+      ),
+      ...missingReports(REPORT_ROOT, parts),
+    ];
   const verdict = {
     ...judged,
     failures: [...missing, ...judged.failures],
