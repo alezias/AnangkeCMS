@@ -331,6 +331,11 @@ describe('createBuilder', () => {
     expect(logged).toEqual([
       {
         level: 'info',
+        message: 'Build started',
+        fields: { bundleId: 'b1', commit: 'c1' },
+      },
+      {
+        level: 'info',
         message: 'Build finished',
         fields: { bundleId: 'b1', commit: 'c1', ok: true },
       },
@@ -753,6 +758,11 @@ ${late}
     expect(logged).toEqual([
       {
         level: 'info',
+        message: 'Build started',
+        fields: { bundleId: 'b1', commit: 'c1' },
+      },
+      {
+        level: 'info',
         message: 'Build finished',
         fields: {
           bundleId: 'b1',
@@ -770,6 +780,11 @@ ${late}
       spawn: fakeSpawn({ code: 1, signal: null, output }),
     })(JOB);
     expect(logged).toEqual([
+      {
+        level: 'info',
+        message: 'Build started',
+        fields: { bundleId: 'b1', commit: 'c1' },
+      },
       {
         level: 'info',
         message: 'Build finished',
@@ -793,7 +808,7 @@ ${late}
       },
     })(JOB);
     expect(asked).toStrictEqual([worktreeSite()]);
-    expect(logged[0]).toStrictEqual({
+    expect(logged[1]).toStrictEqual({
       level: 'warn',
       message:
         "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
@@ -806,7 +821,7 @@ ${late}
       spawn: fakeSpawn({ code: 1, signal: null, output: 'Error: boom\n' }),
       missingPackages: async () => [],
     })(JOB);
-    expect(logged.map((call) => call.level)).toStrictEqual(['info']);
+    expect(logged.map((call) => call.level)).toStrictEqual(['info', 'info']);
   });
 
   it.each([
@@ -855,6 +870,7 @@ ${late}
       expect(asked).toStrictEqual([worktreeSite()]);
       expect(result.firstError).toStrictEqual({ file: null, message });
       expect(logged.map((call) => call.message)).toStrictEqual([
+        'Build started',
         'Packages changed.',
         "The build failed, and packages that the site's package.json names are not installed. Deploy again, so that the image installs them",
         'Build finished',
@@ -871,7 +887,7 @@ ${late}
       file: null,
       message: 'Error: boom',
     });
-    expect(logged.map((call) => call.level)).toStrictEqual(['info']);
+    expect(logged.map((call) => call.level)).toStrictEqual(['info', 'info']);
   });
 
   it('does not ask about the packages when the build passes', async () => {
@@ -886,7 +902,7 @@ ${late}
     await builderWith({
       spawn: fakeSpawn({ code: 1, signal: null, output }),
     })(JOB);
-    expect(logged[0]?.fields).toEqual({
+    expect(logged[1]?.fields).toEqual({
       bundleId: 'b1',
       commit: 'c1',
       ok: false,
@@ -900,6 +916,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: {
         file: null,
         message: 'The build did not finish within 20 ms',
@@ -922,6 +939,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: { file: null, message: 'fatal: invalid reference: c1' },
     });
     expect(spawned).toEqual([]);
@@ -943,7 +961,7 @@ ${late}
     expect(existsSync(path.join(cmsDir, SITE, 'worktrees', 'build-b1'))).toBe(
       false,
     );
-    expect(logged[0]).toEqual({
+    expect(logged[1]).toEqual({
       level: 'warn',
       message: 'Could not remove the build worktree',
       fields: {
@@ -1051,6 +1069,7 @@ ${late}
       bundleId: 'b1',
       dir: bundleDir('b1'),
       ok: false,
+      interrupted: true,
       firstError: {
         file: null,
         message: 'The build did not finish within 20 ms',
@@ -1164,6 +1183,7 @@ ${late}
         file: null,
         message: 'The build did not finish within 2000 ms',
       },
+      interrupted: true,
     });
     const grandchild = Number(await readFile(pidFile, 'utf8'));
     expect(await stoppedWithin(grandchild, 5_000)).toBe(true);
@@ -1276,12 +1296,12 @@ ${late}
         work({ worktreeAdd: async () => 'bad\0folder', worktreePrune: prune }),
     };
     expect(await builderWith({ repo })(JOB)).toMatchObject({ ok: true });
-    expect(logged[0]).toMatchObject({
+    expect(logged[1]).toMatchObject({
       level: 'warn',
       message: 'Could not remove the build worktree',
       fields: { worktree: 'build-b1' },
     });
-    expect(String(logged[0]?.fields?.error)).toContain('null bytes');
+    expect(String(logged[1]?.fields?.error)).toContain('null bytes');
     expect(prune).not.toHaveBeenCalled();
   });
 
@@ -1295,12 +1315,12 @@ ${late}
       kill: () => undefined,
     });
     expect(await builderWith({ spawn })(JOB)).toMatchObject({ ok: true });
-    expect(logged[0]).toMatchObject({
+    expect(logged[1]).toMatchObject({
       level: 'warn',
       message: 'Could not collect the old bundles',
       fields: { bundleId: 'b1' },
     });
-    expect(typeof logged[0]?.fields?.error).toBe('string');
+    expect(typeof logged[1]?.fields?.error).toBe('string');
   });
 });
 
@@ -1525,7 +1545,7 @@ describe('a build with a user of its own', () => {
     expect(result.ok).toBe(false);
     expect(result.firstError?.message).toContain('boom');
     expect(await readFile(logPath('b1'), 'utf8')).toContain('Error: boom');
-    expect(logged[0]).toStrictEqual({
+    expect(logged[1]).toStrictEqual({
       level: 'warn',
       message: 'Could not remove the bundle of the failed build',
       fields: { bundleId: 'b1', error: 'not empty' },
@@ -1547,10 +1567,59 @@ describe('a build with a user of its own', () => {
   it('says when a process it left would not stop, and the build result stands', async () => {
     const build = builderWith({ siteUser: fakeSiteUser(false) });
     expect(await build(JOB)).toMatchObject({ ok: true });
-    expect(logged[0]).toStrictEqual({
+    expect(logged[1]).toStrictEqual({
       level: 'warn',
       message: 'Some processes that a build left could not be stopped',
       fields: undefined,
     });
   });
+});
+
+describe('a build that was interrupted', () => {
+  it.each([
+    { name: 'a signal', code: null, signal: 'SIGKILL' as const },
+    { name: 'a child that could not be started', code: null, signal: null },
+    { name: 'exit code 129', code: 129, signal: null },
+    { name: 'exit code 137', code: 137, signal: null },
+  ])('says so for $name', async ({ code, signal }) => {
+    const spawn = fakeSpawn({ code, signal, output: 'Error: boom\n' });
+    expect(await builderWith({ spawn })(JOB)).toMatchObject({
+      ok: false,
+      interrupted: true,
+    });
+  });
+
+  it('says so for a build that runs over its time', async () => {
+    const build = builderWith({ spawn: fakeSpawn('never'), timeoutMs: 20 });
+    expect(await build(JOB)).toMatchObject({ ok: false, interrupted: true });
+  });
+
+  it.each([
+    {
+      name: 'a worktree that cannot be made',
+      repo: () => fakeRepo(new Error('no')),
+    },
+    {
+      name: 'a spawn that throws',
+      spawn: (): never => {
+        throw new Error('no');
+      },
+    },
+  ])('says so for $name', async ({ repo, spawn }) => {
+    const build = builderWith({
+      ...(repo === undefined ? {} : { repo: repo() }),
+      ...(spawn === undefined ? {} : { spawn }),
+    });
+    expect(await build(JOB)).toMatchObject({ ok: false, interrupted: true });
+  });
+
+  it.each([1, 128])(
+    'does not say so for a build that ended by itself with exit code %i',
+    async (code) => {
+      const spawn = fakeSpawn({ code, signal: null, output: 'Error: boom\n' });
+      const result = await builderWith({ spawn })(JOB);
+      expect(result.ok).toBe(false);
+      expect(result).not.toHaveProperty('interrupted');
+    },
+  );
 });

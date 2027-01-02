@@ -1975,19 +1975,18 @@ describe('run: sync and publish on a real clone', () => {
       const pushed = await pushAna(real, otherRoot);
       // The first call starts the loop; its sync one interval later finds the change and asks for one build of the new HEAD.
       await fetchLocal(`${base}/api/status`);
-      await vi.waitFor(() => expect(real.builder).toHaveBeenCalledTimes(3), {
+      await vi.waitFor(() => expect(real.builder).toHaveBeenCalledTimes(2), {
         timeout: 5_000,
       });
-      // The new HEAD's build fails too (the builder fails every build here), so the origin tip, the same commit, is built once
-      // after it, to tell whose failure it is. The commit that failed first is not built again.
+      // The new HEAD is origin's tip, so its failure is the tip's and it is not built again to tell. The commit that failed
+      // first is not built again either.
       expect(builds.mock.calls.map(([job]) => job.commit)).toEqual([
         failed,
-        pushed,
         pushed,
       ]);
       // Origin does not move again, so the loop asks for no more builds.
       await new Promise((resolve) => setTimeout(resolve, 1_500));
-      expect(real.builder).toHaveBeenCalledTimes(3);
+      expect(real.builder).toHaveBeenCalledTimes(2);
     } finally {
       await real.stop();
       await removeTestRoot(otherRoot);
@@ -2015,24 +2014,30 @@ describe('run: sync and publish on a real clone', () => {
     }
   });
 
-  it('a content-only upstream change with no node serving: the poll asks for one build of the new HEAD, then the origin tip once after it fails', async () => {
+  it('a content-only upstream change with no node serving: the poll asks for one build of the new HEAD, and records its failure', async () => {
     const real = await started('seeded', 1, 'stopped');
     const otherRoot = await makeTestRoot();
     try {
       const base = `http://127.0.0.1:${portOfServer(real.running.server)}`;
       const pushed = await pushAna(real, otherRoot);
       await fetchLocal(`${base}/api/status`);
-      await vi.waitFor(() => expect(real.builder).toHaveBeenCalledTimes(2), {
-        timeout: 5_000,
-      });
-      // The builder fails every build here, so the new HEAD's build fails and the origin tip, the same commit with no saves,
-      // is built once after it, to tell whose failure it is.
+      // The builder fails every build here. With no saves the new HEAD is origin's tip, so the one build says whose failure
+      // it is.
+      await vi.waitFor(
+        async () => {
+          const status = await fetchLocal(`${base}/api/status`);
+          expect(await status.json()).toMatchObject({
+            errors: { upstreamBuildFailed: { sha: pushed } },
+          });
+        },
+        { timeout: 5_000 },
+      );
       expect(
         vi.mocked(real.builder).mock.calls.map(([job]) => job.commit),
-      ).toEqual([pushed, pushed]);
+      ).toEqual([pushed]);
       // Origin does not move again, so the loop asks for no more builds.
       await new Promise((resolve) => setTimeout(resolve, 1_500));
-      expect(real.builder).toHaveBeenCalledTimes(2);
+      expect(real.builder).toHaveBeenCalledTimes(1);
     } finally {
       await real.stop();
       await removeTestRoot(otherRoot);
