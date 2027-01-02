@@ -104,18 +104,3 @@ export function batchesOf<T extends { readonly size: number }>(
   if (batch.length > 0) batches.push(batch);
   return { batches, alone };
 }
-
-/** The most bytes of paths one `ls-tree` takes on its command line. A longer list lists the whole tree instead. */
-const MAX_PATH_ARG_BYTES = 8 * 1024;
-
-/**
- * The paths to give `ls-tree` after `--`, or none when they are too many for one command line. With none, `ls-tree`
- * lists the whole tree, and the caller picks its own paths out of the answer.
- */
-export function pathArgsOf(paths: readonly string[]): readonly string[] {
-  const bytes = paths.reduce(
-    (sum, path) => sum + Buffer.byteLength(path) + 1,
-    0,
-  );
-  return bytes <= MAX_PATH_ARG_BYTES ? paths : [];
-}

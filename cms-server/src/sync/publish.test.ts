@@ -213,6 +213,7 @@ function rig(options: RigOptions = {}) {
     changesetReader: vi.fn(async () => {
       events.push('reader');
       return {
+        warmAt: () => Promise.resolve(),
         changedPaths: async () => [],
         committedFiles: async () => new Set<string>(),
         mergeBase: baseReads.mergeBase,

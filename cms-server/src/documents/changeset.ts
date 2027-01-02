@@ -45,9 +45,9 @@ export interface ChangesetRepo {
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
   /**
    * Reads the files `paths` name at `ref` ahead of the reads of the changeset, with fewer git processes. The answers of
-   * `showAtBytes` do not change. A reader without it reads each file one at a time.
+   * `showAtBytes` do not change.
    */
-  warmAt?(ref: string, paths: readonly string[]): Promise<void>;
+  warmAt(ref: string, paths: readonly string[]): Promise<void>;
   overwrittenSince(): Promise<ReadonlyMap<string, string>>;
   /** The files in the commit of cms/work, relative to the site folder. */
   committedFiles(): Promise<ReadonlySet<string>>;
@@ -204,7 +204,7 @@ export async function changesetWithTombstones({
   const units = changed.flatMap(
     ({ path }) => unitOf(path, byFile, bundle.collections) ?? [],
   );
-  await repo.warmAt?.(
+  await repo.warmAt(
     base,
     units.map((unit) => unit.path),
   );

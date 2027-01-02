@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { bundleOf, documentOf } from '../../test/helpers/save-context.ts';
 import type { OpenFields } from './asked.ts';
 import type { ChangedDocument, ChangesetRepo } from './changeset.ts';
-import { openFieldsOf } from './open.ts';
+import { atOneBase, openFieldsOf } from './open.ts';
 
 const KEY = 'trails/north';
 const bundle = bundleOf(
@@ -30,6 +30,7 @@ async function openOf(
   change: Partial<ChangedDocument> = {},
 ) {
   const repo: ChangesetRepo = {
+    warmAt: () => Promise.resolve(),
     changedPaths: async () => [],
     committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
@@ -119,5 +120,22 @@ describe('openFieldsOf', () => {
     });
     expect(found.size).toBe(0);
     expect(askedSince).not.toHaveBeenCalled();
+  });
+});
+
+describe('atOneBase', () => {
+  it('passes the reads ahead of the changeset on to the repo, with the ref and the paths', async () => {
+    const warmAt = vi.fn(async () => {});
+    const repo: ChangesetRepo = {
+      warmAt,
+      changedPaths: async () => [],
+      committedFiles: async () => new Set<string>(),
+      mergeBase: async () => 'base',
+      showAtBytes: async () => null,
+      overwrittenSince: async () => new Map(),
+    };
+    const reader = await atOneBase(repo);
+    await reader.warmAt('base', ['notes/a.md', 'notes/b.md']);
+    expect(warmAt).toHaveBeenCalledWith('base', ['notes/a.md', 'notes/b.md']);
   });
 });

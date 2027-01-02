@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  batchesOf,
-  parseCatFileBatch,
-  parseLsTree,
-  pathArgsOf,
-} from './blobs.ts';
+import { batchesOf, parseCatFileBatch, parseLsTree } from './blobs.ts';
 import { GitError } from './exec.ts';
 
 const SHA = 'a'.repeat(40);
@@ -174,27 +169,5 @@ describe('batchesOf', () => {
 
   it('answers nothing for no items', () => {
     expect(batchesOf([], 7)).toStrictEqual({ batches: [], alone: [] });
-  });
-});
-
-describe('pathArgsOf', () => {
-  it('gives the paths back when they fit one command line', () => {
-    const paths = ['notes/a.md', 'notes/b.md'];
-    expect(pathArgsOf(paths)).toBe(paths);
-  });
-
-  it('counts each path with its terminating byte, so a list of exactly the limit still fits', () => {
-    const fits = 'a'.repeat(8 * 1024 - 1);
-    expect(pathArgsOf([fits])).toStrictEqual([fits]);
-  });
-
-  it('gives no paths when the list is one byte over the limit, so the whole tree is listed', () => {
-    expect(pathArgsOf(['a'.repeat(8 * 1024)])).toStrictEqual([]);
-  });
-
-  it('counts bytes, not characters, of a name with non-ASCII letters', () => {
-    const accented = 'é'.repeat(4 * 1024 - 1);
-    expect(pathArgsOf([accented])).toStrictEqual([accented]);
-    expect(pathArgsOf([`${accented}é`])).toStrictEqual([]);
   });
 });

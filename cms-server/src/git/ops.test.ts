@@ -3041,13 +3041,11 @@ const PATHS = [
   'notes/no-newline.md',
 ];
 
-// `warmAt` of a repo from `openRepo`, which always has it (the type marks it optional for the fakes of other tests).
 function warm(
   repo: Repo,
   ref: string,
   paths: readonly string[],
 ): Promise<void> {
-  if (repo.warmAt === undefined) throw new Error('openRepo has no warmAt');
   return repo.warmAt(ref, paths);
 }
 
@@ -3143,11 +3141,154 @@ describe('openRepo: warmAt', () => {
     const repo = openRepo({ ...fixture, exec: recording(calls) });
     const base = await repo.mergeBase();
     await warm(repo, base, names);
-    // Nine 1 MiB files make two batches (8 MiB, then 1 MiB). The 9 MiB file is read alone, as showAtBytes reads it:
-    // one listing and one `cat-file blob` more. Counted before any read, so a file the cap dropped shows here.
+    // Nine 1 MiB files make two batches (8 MiB, then 1 MiB). The 9 MiB file is more than the cap has room for after
+    // them, so it is read alone, as showAtBytes reads it: one listing and one `cat-file blob` more.
     expect(callsOf(calls, 'ls-tree')).toHaveLength(2);
     expect(callsOf(calls, 'cat-file')).toHaveLength(3);
     expect(String(await repo.showAtBytes(base, 'big/f8.bin'))).toBe(mebibyte);
+  });
+
+  it('stops the batches when the cap has no room left, and reads the files past it one by one', async () => {
+    const mebibyte = 'x'.repeat(1024 * 1024);
+    const files: Record<string, string> = {};
+    const names: string[] = [];
+    for (let at = 0; at < 17; at += 1) {
+      files[`site/big/f${at}.bin`] = mebibyte;
+      names.push(`big/f${at}.bin`);
+    }
+    const fixture = await uncheckedFixtureIn(await newRoot(), files, []);
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    const base = await repo.mergeBase();
+    await warm(repo, base, names);
+    // The cap holds 16 MiB: sixteen files go in two batches (8 MiB each). The seventeenth has no room, so no batch
+    // reads its bytes for the cap to drop; it is read alone, as showAtBytes reads it.
+    const batchReads = callsOf(calls, 'cat-file').filter((call) =>
+      call.args.includes('--batch'),
+    );
+    expect(batchReads).toHaveLength(2);
+    expect(String(await repo.showAtBytes(base, 'big/f16.bin'))).toBe(mebibyte);
+  });
+
+  it('lists a long list of paths in parts, each after `--`, and answers as showAtBytes does', async () => {
+    const fixture = await uncheckedFixtureIn(await newRoot(), SITE_FILES, []);
+    // Forty names of about 700 characters take more than one command line's worth of paths, so they are listed in two parts.
+    const long = Array.from(
+      { length: 40 },
+      (_, at) => `long/${'l'.repeat(690)}-${at}.md`,
+    );
+    const paths = ['notes/a.md', ...long, 'notes/b.md'];
+    const plain = repoOf(fixture);
+    const base = await plain.mergeBase();
+    const expected = await Promise.all(
+      paths.map((path) => plain.showAtBytes(base, path)),
+    );
+
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    // The reads are kept only for the commit the repo has asked for its merge base.
+    await repo.mergeBase();
+    await warm(repo, base, paths);
+    const listings = callsOf(calls, 'ls-tree');
+    expect(listings).toHaveLength(2);
+    const listed = listings.flatMap((call) => {
+      const named = call.args.slice(call.args.indexOf('--') + 1);
+      expect(named.length).toBeGreaterThan(0);
+      return named;
+    });
+    expect([...listed].sort()).toStrictEqual(
+      paths.map((path) => `site/${path}`).sort(),
+    );
+    const actual = await Promise.all(
+      paths.map((path) => repo.showAtBytes(base, path)),
+    );
+    expect(actual).toStrictEqual(expected);
+    expect(String(actual[0])).toBe('alpha\n');
+    expect(String(actual[paths.length - 1])).toBe('beta\n');
+  });
+
+  it('keeps the files of the batches that read, and reads again only the batch that failed', async () => {
+    const mebibyte = 'x'.repeat(1024 * 1024);
+    const files: Record<string, string> = {};
+    const names = ['missing.md'];
+    for (let at = 0; at < 9; at += 1) {
+      files[`site/big/f${at}.bin`] = mebibyte;
+      names.push(`big/f${at}.bin`);
+    }
+    const fixture = await uncheckedFixtureIn(await newRoot(), files, []);
+    const calls: GitCall[] = [];
+    const record = recording(calls);
+    let batches = 0;
+    const exec: ExecFn = (file, args, options) => {
+      if (args.includes('--batch')) {
+        batches += 1;
+        if (batches === 2)
+          return Promise.reject(
+            Object.assign(new Error('Command failed'), {
+              code: 128,
+              killed: false,
+              stdout: Buffer.alloc(0),
+              stderr: 'fatal: unexpected EOF\n',
+            }),
+          );
+      }
+      return record(file, args, options);
+    };
+    const repo = openRepo({ ...fixture, exec });
+    const base = await repo.mergeBase();
+    // The first batch holds eight files and reads; the second holds the ninth and fails.
+    await expect(warm(repo, base, names)).rejects.toMatchObject({
+      kind: 'failed',
+      exitCode: 128,
+    });
+    const started = calls.length;
+    expect(await repo.showAtBytes(base, 'missing.md')).toBeNull();
+    for (let at = 0; at < 8; at += 1)
+      expect(String(await repo.showAtBytes(base, `big/f${at}.bin`))).toBe(
+        mebibyte,
+      );
+    // The missing path and the first batch are answered from what was kept: no git call.
+    expect(calls).toHaveLength(started);
+    expect(String(await repo.showAtBytes(base, 'big/f8.bin'))).toBe(mebibyte);
+    expect(calls.length).toBeGreaterThan(started);
+  });
+
+  it('keeps a file bigger than a batch that was read before a batch failed, and reads that batch again', async () => {
+    const files = {
+      'site/huge': 'y'.repeat(9 * 1024 * 1024),
+      'site/small.bin': 'z'.repeat(1024 * 1024),
+    };
+    const fixture = await uncheckedFixtureIn(await newRoot(), files, []);
+    const calls: GitCall[] = [];
+    const record = recording(calls);
+    const exec: ExecFn = (file, args, options) => {
+      if (args.includes('--batch'))
+        return Promise.reject(
+          Object.assign(new Error('Command failed'), {
+            code: 128,
+            killed: false,
+            stdout: Buffer.alloc(0),
+            stderr: 'fatal: unexpected EOF\n',
+          }),
+        );
+      return record(file, args, options);
+    };
+    const repo = openRepo({ ...fixture, exec });
+    const base = await repo.mergeBase();
+    // The huge file is read alone, as its own read, before the one batch (of the small file) fails.
+    await expect(
+      warm(repo, base, ['missing.md', 'huge', 'small.bin']),
+    ).rejects.toMatchObject({ kind: 'failed', exitCode: 128 });
+    const started = calls.length;
+    expect(await repo.showAtBytes(base, 'missing.md')).toBeNull();
+    expect(String(await repo.showAtBytes(base, 'huge'))).toBe(
+      'y'.repeat(9 * 1024 * 1024),
+    );
+    expect(calls).toHaveLength(started);
+    expect(String(await repo.showAtBytes(base, 'small.bin'))).toBe(
+      'z'.repeat(1024 * 1024),
+    );
+    expect(calls.length).toBeGreaterThan(started);
   });
 
   it('fails the call when a batch exits with an error, and reads the files again after', async () => {

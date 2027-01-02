@@ -36,6 +36,8 @@ export interface KeptBytes {
    * is not the held commit.
    */
   reserve(ref: string, paths: readonly string[]): Map<string, Reservation>;
+  /** The bytes the kept files of `ref` may still take. None for a ref that is not the held commit. */
+  room(ref: string): number;
   /** The most bytes one batch of reads may hold. Half the cap: a batch's output and the copies made from it are held together. */
   readonly batchBytes: number;
 }
@@ -102,6 +104,11 @@ export function createKeptBytes(mostBytes: number = MOST_BYTES): KeptBytes {
         });
       }
       return reserved;
+    },
+    room(ref) {
+      const now = held;
+      if (now === undefined || now.commit !== ref) return 0;
+      return mostBytes - now.bytes;
     },
     batchBytes: Math.floor(mostBytes / 2),
   };

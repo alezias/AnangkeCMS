@@ -35,7 +35,6 @@ import {
   batchesOf,
   parseCatFileBatch,
   parseLsTree,
-  pathArgsOf,
 } from './blobs.ts';
 import type { CredentialVariable } from './credential.ts';
 import {
@@ -253,11 +252,8 @@ export interface Repo {
   showAt(ref: string, path: string): Promise<string | null>;
   /** The exact bytes of `path` at `ref`, or `null` as `showAt`. Undecoded, so a hash of them is the file's revision. */
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
-  /**
-   * Reads the files `paths` name at `ref` in batches, and keeps them as `showAtBytes` does. Read without the lock.
-   * Optional only so that a fake `Repo` may omit it; `openRepo` always gives it.
-   */
-  warmAt?(ref: string, paths: readonly string[]): Promise<void>;
+  /** Reads the files `paths` name at `ref` in batches, and keeps them as `showAtBytes` does. Read without the lock. */
+  warmAt(ref: string, paths: readonly string[]): Promise<void>;
   /** The commit `cms/work` and `origin/<branch>` share: the base that `changedPaths` compares with. Read without the lock. */
   mergeBase(): Promise<string>;
   /** The full sha that `ref` names. A missing ref throws. Read without the lock. */
@@ -844,9 +840,10 @@ export function openRepo({
   }
 
   // Reads the files that `paths` name at `ref` before they are read one by one, and keeps them as `showAtBytes` does. One
-  // `ls-tree` tells the blobs and their sizes; `cat-file --batch` reads them in batches no bigger than `batchBytes`, and a
-  // file bigger than that is read alone, as `showAtBytes` reads it. A read that starts meanwhile waits for the one here.
-  // A batch that fails fails the call, and the files it had not read yet are read again by the next read.
+  // `ls-tree` per part of the paths tells the blobs and their sizes. `cat-file --batch` reads the blobs the cap has room
+  // for, in batches no bigger than `batchBytes`. The rest, and a file bigger than a batch, are read one by one as
+  // `showAtBytes` reads them: the cap would drop bytes that a batch read for it. A read that starts meanwhile waits for
+  // the one here. A batch that fails fails the call, and the files it had not read yet are read again by the next read.
   async function warmAt(ref: string, paths: readonly string[]): Promise<void> {
     assertRef(ref);
     const reserved = keptBytes.reserve(
@@ -857,17 +854,20 @@ export function openRepo({
     const open = new Set(reserved.keys());
     try {
       if (open.size === 0) return;
-      const listed = parseLsTree(
-        await git([
+      const listed = new Map<string, BlobEntry>();
+      for (const part of inParts([...open])) {
+        const output = await git([
           'ls-tree',
           '-r',
           '-l',
           '-z',
           ref,
           '--',
-          ...pathArgsOf([...open]),
-        ]),
-      );
+          ...part,
+        ]);
+        for (const [path, entry] of parseLsTree(output))
+          listed.set(path, entry);
+      }
       const blobs: (BlobEntry & { path: string; settle: Reservation })[] = [];
       for (const [path, settle] of reserved) {
         const entry = listed.get(path);
@@ -877,7 +877,17 @@ export function openRepo({
           open.delete(path);
         } else blobs.push({ ...entry, path, settle });
       }
-      const { batches, alone } = batchesOf(blobs, keptBytes.batchBytes);
+      // The blobs the cap has room for, in their order. The first one that does not fit ends them.
+      const fitting: typeof blobs = [];
+      const rest: typeof blobs = [];
+      let room = keptBytes.room(ref);
+      for (const blob of blobs) {
+        if (rest.length === 0 && blob.size <= room) {
+          fitting.push(blob);
+          room -= blob.size;
+        } else rest.push(blob);
+      }
+      const { batches, alone } = batchesOf(fitting, keptBytes.batchBytes);
       for (const blob of alone) {
         blob.settle.settle(await blobBytesAt(ref, blob.path));
         open.delete(blob.path);
@@ -896,6 +906,11 @@ export function openRepo({
           blob.settle.settle(bytes[at] ?? null);
           open.delete(blob.path);
         });
+      }
+      // After the batches, so that the bytes read one by one do not take the room the batches were given.
+      for (const blob of rest) {
+        blob.settle.settle(await blobBytesAt(ref, blob.path));
+        open.delete(blob.path);
       }
     } catch (error: unknown) {
       for (const path of open) reserved.get(path)?.fail(error);
