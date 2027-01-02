@@ -13,9 +13,9 @@ const en = {
   unverified: (provider: string) =>
     `${provider} has not confirmed the email of this account. Confirm it there, then try again.`,
   notFinished:
-    'Sign-in did not finish. Try again. If it keeps happening, ask whoever runs this server for a link.',
+    'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
   providerDown: (provider: string) =>
-    `${provider} does not answer. Try again in a few minutes, or ask whoever runs this server for a link.`,
+    `${provider} does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.`,
   tryAgain: 'Try again',
   createOwner: "Create the owner's account",
   name: 'Name',
@@ -43,9 +43,9 @@ const es: Words = {
   unverified: (provider) =>
     `${provider} no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.`,
   notFinished:
-    'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, pide un enlace a quien administra este servidor.',
+    'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, avisa a quien administra este servidor.',
   providerDown: (provider) =>
-    `${provider} no responde. Vuelve a intentarlo en unos minutos o pide un enlace a quien administra este servidor.`,
+    `${provider} no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.`,
   tryAgain: 'Volver a intentarlo',
   createOwner: 'Crea la cuenta principal',
   name: 'Nombre',

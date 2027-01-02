@@ -145,7 +145,7 @@ async function expectRefusal(
 
 const NOT_FINISHED = [
   400,
-  'Sign-in did not finish. Try again. If it keeps happening, ask whoever runs this server for a link.',
+  'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
   'Try again',
 ] as const;
 const notAdded = (email: string) =>
@@ -209,7 +209,7 @@ describe('GET /sign-in/start', () => {
     expect(down.headers.getSetCookie()).toEqual([]);
     const name = new URL(fake.issuer).host;
     expect(await down.text()).toContain(
-      `<p>${name} no responde. Vuelve a intentarlo en unos minutos o pide un enlace a quien administra este servidor.</p><a class="button" href="/sign-in">Volver a intentarlo</a>`,
+      `<p>${name} no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.</p><a class="button" href="/sign-in">Volver a intentarlo</a>`,
     );
     expect(reasons()).toEqual([
       {

@@ -111,14 +111,14 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
         en: [
           "ana@example.com cannot open this site. Ask the site's owner to add it.",
           'Google has not confirmed the email of this account. Confirm it there, then try again.',
-          'Sign-in did not finish. Try again. If it keeps happening, ask whoever runs this server for a link.',
-          'Google does not answer. Try again in a few minutes, or ask whoever runs this server for a link.',
+          'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
+          'Google does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.',
         ],
         es: [
           'ana@example.com no puede abrir este sitio. Pide que lo añadan a quien administra el sitio.',
           'Google no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.',
-          'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, pide un enlace a quien administra este servidor.',
-          'Google no responde. Vuelve a intentarlo en unos minutos o pide un enlace a quien administra este servidor.',
+          'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, avisa a quien administra este servidor.',
+          'Google no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.',
         ],
       }).map((text) => [text, 'Back']),
     );
