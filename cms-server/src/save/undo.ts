@@ -134,18 +134,19 @@ async function readSaved(
   repo: ChangesetRepo,
 ): Promise<Saved | SaveStop> {
   const { siteFolder, request } = input;
-  const found = await changesetWithTombstones({ bundle, repo, siteFolder });
+  const reading = changesetWithTombstones({ bundle, repo, siteFolder });
+  const [found, lacking] = await Promise.all([
+    reading,
+    recordsBundleLacks(
+      { bundle, repo, siteFolder },
+      reading.then(({ changeset }) => changeset),
+    ),
+  ]);
   const changes = new Map<string, ChangedDocument[]>();
   for (const document of found.changeset.documents)
     changes.set(document.key, [...(changes.get(document.key) ?? []), document]);
   // A tombstone comes last, so a document that has a new file keeps the record of that file.
-  const known = visibleDocuments(bundle, [
-    ...(await recordsBundleLacks(
-      { bundle, repo, siteFolder },
-      found.changeset,
-    )),
-    ...found.tombstones,
-  ]);
+  const known = visibleDocuments(bundle, [...lacking, ...found.tombstones]);
   const seen = new Map(
     request.documents.map(({ document, revision }) => [document, revision]),
   );
