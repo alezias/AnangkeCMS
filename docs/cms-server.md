@@ -551,7 +551,11 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `media-type` | 415 | `message` | An upload whose type is not PNG, JPEG, WebP, AVIF or GIF |
 | `media-size` | 413 | `message` | An upload over 10 MB (`MAX_UPLOAD_BYTES` in cms-contract). The editor refuses such a file before it sends it, so this answer is for other clients |
 | `media-unreadable` | 415 | `message` | Bytes that are not an image the CMS can read: also an empty body, SVG, TIFF and a decompression bomb |
-| `internal_error` | 500 | | An error no route caught (`server.ts`) |
+| `internal_error` | 500 | | An error that no route gave a meaning. The answer holds nothing of it; [the log](#unexpected-errors) does |
+
+### Unexpected errors
+
+An error that a route throws and gives no meaning answers `500 internal_error` (`http/unexpected-errors.ts`), also when what was thrown is not an `Error`. An error that carries its own answer, as Hono's `HTTPException`, keeps it. The log gets one `error` line `Unexpected error`, with the `requestId` of the request's [line](configuration.md#4-logs-and-state), the `route`, and `error`: the stack and the stacks of its causes, and no other property of the error. The server's own secrets (the preview secrets, the credential of the remote, the secret of the sign-in provider) and the user info, query and fragment of every URL are removed from it. Anything else that the message quotes stays, so treat the log as private. When an answer fails after its status was sent, the line is written and the connection is cut.
 
 ## Configuration and secrets
 

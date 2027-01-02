@@ -48,6 +48,7 @@ import {
 import { registerSiteImageRoutes } from './site-image-routes.ts';
 import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
 import { registerSourceMediaRoutes } from './source-media-routes.ts';
+import { answerUnexpected, errorsOnly } from './unexpected-errors.ts';
 import { registerUsersRoutes } from './users-routes.ts';
 
 type PreviewNodeShownAt = NonNullable<
@@ -106,8 +107,11 @@ export interface AppDeps {
 // Hono only routes: the modules behind the routes don't import Hono.
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
+  const secrets = deps.diagnostics?.secrets ?? [];
+  app.onError(answerUnexpected(deps.requestLog ?? logger, secrets));
   // Before the guards, so a refused request has a line too.
   if (deps.requestLog !== undefined) app.use('*', logRequests(deps.requestLog));
+  app.use('*', errorsOnly);
   // Before any route, so every route refuses a Host that is not this CMS's.
   app.use('*', async (c, next) => {
     const refused = rejectUnlessHostAllowed(c.req.raw, deps.cmsOrigin);
