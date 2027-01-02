@@ -35,7 +35,7 @@ An address the site has no page for is answered by the preview node's 404 page, 
 
 ## New page
 
-**＋ New page** (**Nueva página**) is the first row of the page picker. It takes the picker's place with a small form: **Kind** (not asked when there is one), a **Type** for a kind that has types, **Title**, and the address the page will have, with **Change** to edit its last part. **Create** refuses an id that is taken, as **New document** does, and in the same words an address that is already a page's: one of the site's fixed pages, or a page the preview has shown since the editor was opened. Whole addresses are compared, with the site's base, and a trailing slash, an encoded letter or a capital makes no difference. An entry of another collection with the same address is not caught until the preview has shown it.
+**＋ New page** (**Nueva página**) is the first row of the page picker. It takes the picker's place with a small form: **Kind** (not asked when there is one), a **Type** for a kind that has types, **Title**, and the address the page will have, with **Change** to edit its last part. The title goes into the field that names the document in lists: `title`, else `name`, when the schema (or the chosen type) has it as a text that a person writes, which a fixed value or a date is not; so does a title of **New document**. **Create** refuses an id that is taken, as **New document** does, and in the same words an address that is already a page's: one of the site's fixed pages, or a page the preview has shown since the editor was opened. Whole addresses are compared, with the site's base, and a trailing slash, an encoded letter or a capital makes no difference. An entry of another collection with the same address is not caught until the preview has shown it.
 
 The kinds offered are the collections **New document** offers that have a permalink, or entries with a page of their own as the preview node's address book knows them ([the address book](preview-render-server.md#the-address-book-srcbook)). With none to offer the row is not shown. The node builds its book while it has nothing else to do, so just after it starts such a kind can be missing for a while; a kind with no built page yet and no permalink is not offered.
 
@@ -61,9 +61,9 @@ A saved page has the row only when its file is the one a new document of its id 
 
 A page never saved has no file yet and has the row.
 
-The copy holds what the source's draft holds at that moment, unsaved changes included, and its saved value when it has no draft. The `slug` of its frontmatter is left out, as Astro takes it as the id and the copy would have the source's address. The title field takes the new title when it holds a text or nothing; a value of another form, such as a text for each language, stays as it was. A hidden page's copy is hidden. An uploaded image that is not saved yet stays in both, and saving or discarding one leaves the other as it was. The source is not changed. When the source's file does not parse, **Create** opens the source, whose form says what is wrong.
+The copy holds what the source's draft holds at that moment, unsaved changes included, and its saved value when it has no draft. The `slug` of its frontmatter is left out, as Astro takes it as the id and the copy would have the source's address. The new title goes where it does for any new document: over the source's `title`, else its `name`, when that holds a text, or nothing (`title:` alone, say) where a text belongs. A source with neither gets it in the one its schema has; a value of another form, such as a text for each language, stays as it was, and so does a fixed value or a date. A hidden page's copy is hidden. An uploaded image that is not saved yet stays in both, and saving or discarding one leaves the other as it was. The source is not changed. When the source's file does not parse, **Create** opens the source, whose form says what is wrong.
 
-An id that a page never saved already has is taken too, for **New page** and for a copy.
+An id that a page never saved already has is taken too, for **New page**, for **New document** and for a copy.
 
 ## The address and the back arrow
 
