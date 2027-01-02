@@ -230,6 +230,8 @@ export const siteAnswerSchema = z.object({
   // The pages the site marks to reload instead of patch (the `reload` list of the site config). The editor
   // reads them to use a longer pause before it sends a draft on such a page.
   reloadPaths: z.array(z.string()),
+  // The name of who is signed in. Absent from a server that has no sign-in.
+  signedIn: z.object({ name: z.string() }).optional(),
 });
 
 export type SiteBody = z.infer<typeof siteAnswerSchema>;

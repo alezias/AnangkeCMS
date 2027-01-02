@@ -7,6 +7,7 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import {
   type MediaBody,
   type OverlayBody,
+  type SiteBody,
   type StatusAnswerBody,
   samePage,
   withBase,
@@ -218,6 +219,8 @@ export interface ShellDeps {
   ) => void;
   /** The site's `base`, once the schema answered: the preview's paths carry it. */
   readonly base?: () => string | undefined;
+  /** Called with each answer of GET /api/site. */
+  readonly siteRead?: (site: SiteBody) => void;
 }
 
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
@@ -303,6 +306,8 @@ export interface Shell {
   /** A draft changed: the new drafts go to the frame, on top of the overlay the shell last read. */
   draftsChanged(): void;
   refreshOverlay(): Promise<void>;
+  /** Reads GET /api/site again. */
+  readSite?(): Promise<void>;
   /** The Reload preview button: asks for a new URL and loads the frame again, when the node is ready. */
   reload(): void;
   /** Loads a path of the site in the frame, as a link click would: the page's own load resets what belongs to the old page. */
@@ -1226,7 +1231,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (overlay.ok) {
       overlayBody = overlay.body;
       sendDrafts();
-    } else
+    } else if (overlay.failure.code !== 'signed-out')
       update({
         message: messageOf('error', (texts) =>
           overlay.failure.kind === 'network'
@@ -1236,10 +1241,13 @@ export function createShell(deps: ShellDeps): Shell {
       });
   }
 
-  /** Reads the pages the site marks to reload, once. A failed read leaves none, so every page uses the short pause. */
-  async function readReloadPatterns(): Promise<void> {
+  /** Reads the site: the pages it marks to reload (a failed read leaves none, so every page uses the short pause), and
+   *  what `siteRead` takes from it. */
+  async function readSite(): Promise<void> {
     const site = await getSite(fetchImpl);
-    if (site.ok) reloadPaths = site.body.reloadPaths;
+    if (!site.ok) return;
+    reloadPaths = site.body.reloadPaths;
+    deps.siteRead?.(site.body);
   }
 
   /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message.
@@ -1272,11 +1280,13 @@ export function createShell(deps: ShellDeps): Shell {
         return 'applied';
       }
       update({
-        message: messageOf('error', (texts) =>
-          answer.failure.kind === 'network'
-            ? texts.requestFailed
-            : texts.requestAnswerFailed(answer.failure.text),
-        ),
+        ...(answer.failure.code !== 'signed-out' && {
+          message: messageOf('error', (texts) =>
+            answer.failure.kind === 'network'
+              ? texts.requestFailed
+              : texts.requestAnswerFailed(answer.failure.text),
+          ),
+        }),
         loading: false,
       });
       return 'failed';
@@ -1501,7 +1511,7 @@ export function createShell(deps: ShellDeps): Shell {
     },
     start() {
       win.addEventListener('message', onMessage);
-      void readReloadPatterns();
+      void readSite();
       const poll = startStatusPolling({
         fetchImpl,
         schedule,
@@ -1524,6 +1534,7 @@ export function createShell(deps: ShellDeps): Shell {
       sendDrafts();
     },
     refreshOverlay,
+    readSite,
     uploadImage,
     registerImage(ref, info) {
       stagedMedia.set(ref, info);

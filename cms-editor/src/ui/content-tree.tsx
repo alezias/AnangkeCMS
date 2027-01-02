@@ -50,6 +50,8 @@ export interface ContentTreeProps {
   readonly openKey?: string | undefined;
   /** The keys with a dirty draft: each row shows the amber dot. */
   readonly dirty: readonly string[];
+  /** While signed out, the failed reads show no message of their own. */
+  readonly signedOut?: boolean | undefined;
   /** Whether the site hides a document: its row shows "Hidden". Without it, the list item's `hidden` decides. */
   readonly hiddenOf?: ((key: string) => boolean) | undefined;
   /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
@@ -142,6 +144,7 @@ export function ContentTree({
   listCollection,
   openKey,
   dirty,
+  signedOut = false,
   hiddenOf,
   errored,
   onOpen,
@@ -439,7 +442,7 @@ export function ContentTree({
           {live}
         </p>
         {schema.kind === 'loading' ? <p>{strings.contentLoading}</p> : null}
-        {schema.kind === 'failed' ? (
+        {schema.kind === 'failed' && !signedOut ? (
           <p role="alert">
             {strings.contentSchemaFailed}{' '}
             <button type="button" onClick={() => setSchema({ kind: 'idle' })}>
@@ -447,7 +450,7 @@ export function ContentTree({
             </button>
           </p>
         ) : null}
-        {failed.map((name) => (
+        {(signedOut ? [] : failed).map((name) => (
           <p role="alert" key={name}>
             {strings.contentLoadFailed(name)}{' '}
             <button type="button" onClick={() => retryCollection(name)}>

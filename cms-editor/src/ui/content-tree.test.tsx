@@ -1256,3 +1256,36 @@ describe('the order the settings file gives a fixed set', () => {
     ]);
   });
 });
+
+describe('ContentTree while signed out', () => {
+  it('shows no message of a failed read until signed in', async () => {
+    const readSchema = vi.fn(
+      async (): Promise<ApiResult<SchemaBody>> => ({
+        ok: false,
+        failure: { kind: 'network', status: 0, text: 'offline' },
+      }),
+    );
+    const out = mount({ readSchema, signedOut: true });
+    showTree(out.root);
+    await flush();
+    expect(readSchema).toHaveBeenCalledOnce();
+    expect(out.root.querySelector('[role="alert"]')).toBeNull();
+    const back = mount({ readSchema });
+    showTree(back.root);
+    await flush();
+    expect(back.root.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('shows no message of a collection that could not be read', async () => {
+    const { root, listCollection } = mount(
+      { signedOut: true },
+      { blog: 'fail' },
+    );
+    showTree(root);
+    await flush();
+    typeIntoSearch(root, 'a');
+    await flush();
+    expect(listCollection).toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+});

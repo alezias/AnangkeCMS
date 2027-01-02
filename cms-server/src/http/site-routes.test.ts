@@ -139,3 +139,29 @@ describe('GET /api/site with a bundle', () => {
     });
   });
 });
+
+describe('GET /api/site with a sign-in', () => {
+  it('adds the name of who is signed in, and no other part of the account', async () => {
+    const app = new Hono();
+    app.use('*', async (c, next) => {
+      c.set('user', {
+        id: 'u1',
+        email: 'sam@example.org',
+        name: 'Sam Rivers',
+        role: 'owner',
+      });
+      await next();
+    });
+    registerSiteRoutes(app, {
+      site: 'demo',
+      previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+      versions: VERSIONS,
+      reloadPaths: [],
+    });
+    const body: unknown = await (await app.request('/api/site')).json();
+    expect(siteAnswerSchema.parse(body)).toStrictEqual(body);
+    expect(body).toMatchObject({ signedIn: { name: 'Sam Rivers' } });
+    expect(JSON.stringify(body)).not.toMatch(/sam@example|u1|owner/);
+  });
+});

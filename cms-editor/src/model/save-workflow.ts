@@ -68,6 +68,7 @@ export interface PublishedNote {
 
 /** Why Publish is off, or the reasons it can be: the first that applies, in the order the user can act on them. */
 export type PublishBlock =
+  | 'signed-out'
   | 'restoring'
   | 'busy'
   | 'conflict'
@@ -225,6 +226,8 @@ export function createSaveWorkflow(deps: {
   readonly now?: () => number;
   /** Runs `run` after `ms` and returns a function that cancels it. The default is `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => () => void;
+  /** True while the server refuses the editor's requests for lack of a session: Save and Publish then do nothing. */
+  readonly signedOut?: ReadonlySignal<boolean>;
   /** The texts of the messages, read each time a message is made, so a change of language reaches the next one. The default is English. */
   readonly strings?: () => Strings;
 }): SaveWorkflow {
@@ -386,7 +389,7 @@ export function createSaveWorkflow(deps: {
       // Files that differ and cannot be listed are not "nothing to publish".
       changesState.value =
         documents.length === 0 && fileErrors.length > 0 ? 'failed' : 'known';
-    } else {
+    } else if (answer.failure.code !== 'signed-out') {
       changesState.value = 'failed';
       if (!background || alert)
         messages.value = failureMessages(answer.failure, strings());
@@ -619,6 +622,7 @@ export function createSaveWorkflow(deps: {
   const canSave = computed(() => {
     version.value;
     return (
+      !deps.signedOut?.value &&
       deps.ready.value &&
       (deps.restored?.value ?? true) &&
       !busy.value &&
@@ -628,6 +632,7 @@ export function createSaveWorkflow(deps: {
   });
   const publishBlock = computed((): PublishBlock | undefined => {
     version.value;
+    if (deps.signedOut?.value) return 'signed-out';
     if (!(deps.restored?.value ?? true)) return 'restoring';
     if (busy.value) return 'busy';
     if (conflicts.value.length > 0) return 'conflict';

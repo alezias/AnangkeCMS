@@ -6236,3 +6236,47 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     expect(trailOf(h)).toStrictEqual(['/', '/a']);
   });
 });
+
+describe('the shell and the sign-in', () => {
+  const refused: Reply = {
+    status: 401,
+    body: { error: 'signed-out', message: 'You are signed out.' },
+  };
+
+  it('shows no message of its own for a refused overlay or preview URL', async () => {
+    const h = harness({
+      replies: (url) =>
+        url.startsWith('/api/status')
+          ? { status: 200, body: statusBody('ready') }
+          : refused,
+    });
+    h.shell.start();
+    await settle();
+    await settle();
+    expect(h.calls).toContain('/api/preview-url?path=%2F');
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
+  it('gives each answer of the site to who reads the name, and again when asked', async () => {
+    const siteRead = vi.fn();
+    let body: unknown = { nonsense: true };
+    const api = apiWith(() => ({ status: 200, body }));
+    const shell = createShell({
+      ...harness().deps,
+      fetchImpl: api.fetchImpl,
+      siteRead,
+    });
+    await shell.readSite?.();
+    expect(siteRead).not.toHaveBeenCalled();
+    body = {
+      site: 'demo',
+      previewOrigin: ORIGIN,
+      renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+      versions: { avc: '1', protocol: 2, astro: null, node: '26' },
+      reloadPaths: [],
+      signedIn: { name: 'Sam Rivers' },
+    };
+    await shell.readSite?.();
+    expect(siteRead.mock.calls).toStrictEqual([[body]]);
+  });
+});

@@ -27,7 +27,9 @@ export function ReferenceField(props: FieldProps) {
     // An answer for a collection the field no longer shows is dropped.
     let current = true;
     void services.listCollection(collection).then((answer) => {
-      if (!current) return;
+      // Signed out, the field keeps the choices it has, and the line above Save says why.
+      if (!current || (!answer.ok && answer.failure.code === 'signed-out'))
+        return;
       setLoaded(
         answer.ok
           ? {

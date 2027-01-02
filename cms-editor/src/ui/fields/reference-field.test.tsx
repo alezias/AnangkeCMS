@@ -323,3 +323,28 @@ describe('ReferenceField: the reference widget', () => {
     expect(selectOf(root).labels).toEqual(['ana-torres']);
   });
 });
+
+describe('ReferenceField while signed out', () => {
+  it('says nothing under the field when its choices are refused', async () => {
+    const list = vi.fn(() =>
+      Promise.resolve<ApiResult<DocumentListBody>>({
+        ok: false,
+        failure: {
+          kind: 'http',
+          status: 401,
+          text: 'You are signed out.',
+          code: 'signed-out',
+          body: { error: 'signed-out', message: 'You are signed out.' },
+        },
+      }),
+    );
+    const root = document.createElement('div');
+    render(
+      <ReferenceField {...propsOf({ services: servicesWith(list) })} />,
+      root,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(list).toHaveBeenCalledOnce();
+    expect(root.querySelector('p.error')).toBeNull();
+  });
+});

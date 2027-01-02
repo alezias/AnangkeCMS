@@ -52,7 +52,8 @@ export function useFreeKey(
     // the form stays for another submission.
     if (openCount() !== opens) return undefined;
     if (!answer.ok) {
-      setRefusal(strings.contentLoadFailed(collection));
+      if (answer.failure.code !== 'signed-out')
+        setRefusal(strings.contentLoadFailed(collection));
       return undefined;
     }
     const taken = answer.body.documents.find((item) => item.key === key);

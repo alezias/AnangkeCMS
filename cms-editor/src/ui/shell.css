@@ -479,6 +479,29 @@ button.drawer-open {
   border-top: 1px solid var(--rule);
 }
 
+/* The session has ended: one line above Save and Publish. Empty, it takes no place. */
+.signed-out {
+  flex: none;
+}
+
+.signed-out p {
+  margin: 0;
+  padding: 0.5625rem 1rem;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+}
+
+.signed-out a {
+  white-space: nowrap;
+}
+
+/* The line and the buttons read as one strip. */
+.signed-out:not(:empty) + .bar-body {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .bar-body {
   position: relative;
   display: flex;
@@ -1598,6 +1621,19 @@ footer .theme-toggle svg {
     width: 2.5rem;
     height: 2.5rem;
   }
+}
+
+/* Who is signed in, and signing out: the last part of the bar. */
+footer .account {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+footer .account button {
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
 }
 
 /* The language select: at the end of the bar, its label and select wrapping apart rather than widening it. */

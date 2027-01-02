@@ -3900,3 +3900,122 @@ describe('a change from elsewhere in the open form', () => {
     render(null, app.root);
   });
 });
+
+describe('the App while signed out', () => {
+  const draw = (options: {
+    signedOut?: boolean;
+    panelHidden?: boolean;
+    name?: string;
+    onSignOut?: () => void;
+    restoreFailed?: boolean;
+  }) => {
+    const { shell } = shellWith(EMPTY);
+    const signedOut = signal(options.signedOut ?? false);
+    const workflow = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      signedOut,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const restoration: DraftRestoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal(
+        options.restoreFailed
+          ? [{ level: 'error', text: 'not restored', field: 'blog/a' }]
+          : [],
+      ),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    document.body.append(root);
+    onTestFinished(() => {
+      render(null, root);
+      root.remove();
+    });
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        services={servicesStub()}
+        workflow={workflow}
+        restoration={restoration}
+        panelHidden={options.panelHidden ?? false}
+        signedOut={signedOut}
+        signedInAs={signal(options.name)}
+        {...(options.onSignOut && { onSignOut: options.onSignOut })}
+        siteName={signal('Acme')}
+        strings={en}
+      />,
+      root,
+    );
+    const line = () =>
+      root.querySelector('.save-bar > [role="status"].signed-out');
+    return { root, signedOut, line };
+  };
+
+  it('says it above Save and Publish, in a region that was there before, and stops once signed in', async () => {
+    expect(draw({}).line()).toBeNull();
+    const { root, signedOut, line } = draw({ name: 'Sam Rivers' });
+    const region = line();
+    expect(region?.textContent).toBe('');
+    const buttons = () => [...root.querySelectorAll('.save-actions > button')];
+    const focused = must(root.querySelector('button'));
+    focused.focus();
+    await act(() => {
+      signedOut.value = true;
+    });
+    expect(line()).toBe(region);
+    expect(region?.textContent).toBe(
+      'You are signed out. Your changes are kept in this browser. Sign in',
+    );
+    expect(region?.querySelector('a')?.getAttribute('href')).toBe('/sign-in');
+    expect(region?.nextElementSibling?.className).toBe('bar-body');
+    expect(buttons().map((b) => b.getAttribute('aria-disabled'))).toEqual([
+      'true',
+      'true',
+    ]);
+    expect(root.querySelector('#publish-reason')).toBeNull();
+    expect(document.activeElement).toBe(focused);
+    await act(() => {
+      signedOut.value = false;
+    });
+    expect(line()?.textContent).toBe('');
+  });
+
+  it('shows a hidden panel, so the line is seen', async () => {
+    const { root, signedOut } = draw({ panelHidden: true });
+    expect(root.querySelector('main')?.dataset.panel).toBe('hidden');
+    await act(() => {
+      signedOut.value = true;
+    });
+    await settle();
+    expect(root.querySelector('main')?.dataset.panel).toBeUndefined();
+  });
+
+  it('does not show the drafts that could not be restored beside the line', () => {
+    expect(draw({ restoreFailed: true }).root.textContent).toContain(
+      'not restored',
+    );
+    expect(
+      draw({ restoreFailed: true, signedOut: true }).root.textContent,
+    ).not.toContain('not restored');
+  });
+
+  it('names who is signed in, with Sign out, only when there is a sign-in', () => {
+    const onSignOut = vi.fn();
+    expect(
+      draw({ onSignOut }).root.querySelector('footer .account'),
+    ).toBeNull();
+    const account = draw({ name: 'Sam Rivers', onSignOut }).root.querySelector(
+      'footer .account',
+    );
+    expect(account?.textContent).toBe('Sam Rivers · Sign out');
+    account?.querySelector('button')?.click();
+    expect(onSignOut).toHaveBeenCalledOnce();
+  });
+});

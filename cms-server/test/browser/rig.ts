@@ -5,6 +5,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { expect, vi } from 'vitest';
+import type { AuthStore } from '../../src/auth/store.ts';
 import { type CmsConfig, parseConfig } from '../../src/config/schema.ts';
 import { type Running, realDeps, run } from '../../src/run.ts';
 import { instrumentLaunchWithFont } from '../helpers/browser-test-font.ts';
@@ -70,6 +71,8 @@ export async function withRig(
     readonly labels?: Readonly<Record<string, string>>;
     /** The bundle says it was built from the first commit of the test's remote, as one that the CMS built does. */
     readonly builtFromRemote?: boolean;
+    /** Gives the server a sign-in, whose accounts are this store's. */
+    readonly accounts?: AuthStore;
     /** Changes the copied site before the repo starts, so a spec has content the sample site does not. */
     readonly edit?: ((siteFolder: string) => Promise<void>) | undefined;
     /** Another site than sample-site: its folder, its preview config from the preview node's folder, and its permalinks. */
@@ -133,6 +136,21 @@ export async function withRig(
             previewSiteConfig: path.join(RENDERER_DIR, siteConfig),
           }),
         logger,
+        startServer: (deps, port, preview) =>
+          realDeps.startServer(
+            options.accounts === undefined
+              ? deps
+              : {
+                  ...deps,
+                  signIn: {
+                    store: options.accounts,
+                    log: logger,
+                    siteName: config.site,
+                  },
+                },
+            port,
+            preview,
+          ),
       },
     );
     await check({ running, cmsOrigin, previewOrigin, remote });

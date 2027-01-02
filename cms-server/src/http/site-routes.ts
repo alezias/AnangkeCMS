@@ -35,7 +35,10 @@ export function registerSiteRoutes(
 ): void {
   app.get('/api/site', async (c) => {
     const marked = store === undefined ? [] : await markedByBundle(store);
+    // Set by the session check, so only with a sign-in.
+    const user = c.get('user');
     return c.json({
+      ...(user && { signedIn: { name: user.name } }),
       site: deps.site,
       previewOrigin: deps.previewOrigin,
       renderIsolation: deps.renderIsolation,

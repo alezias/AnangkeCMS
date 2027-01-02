@@ -2026,3 +2026,25 @@ describe('createDocumentSession.typedName', () => {
     expect(session.typedName('blog/none').value).toBeUndefined();
   });
 });
+
+describe('createDocumentSession.open while signed out', () => {
+  it.each(['/api/schema', '/api/documents?key=blog%2Fa'])(
+    'shows no failure of its own when %s is refused',
+    async (refusedUrl) => {
+      const documents = fakeFetch();
+      const { session } = sessionWith(
+        vi.fn<FetchLike>(async (...args) =>
+          args[0] === refusedUrl
+            ? Response.json(
+                { error: 'signed-out', message: 'You are signed out.' },
+                { status: 401 },
+              )
+            : documents(...args),
+        ),
+      );
+      await session.open('blog/a');
+      expect(session.current.value).toBeUndefined();
+      expect(session.failure.value).toBeUndefined();
+    },
+  );
+});

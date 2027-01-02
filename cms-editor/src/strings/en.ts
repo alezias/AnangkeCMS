@@ -439,6 +439,9 @@ export const en: Strings = {
   panelSeparator: 'Resize panel',
   contentSearchPlaceholder: 'Search pages and entries',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  signedOut: 'You are signed out. Your changes are kept in this browser.',
+  signIn: 'Sign in',
+  signOut: 'Sign out',
   darkMode: 'Dark mode',
   lightMode: 'Light mode',
   reportProblemHint:
