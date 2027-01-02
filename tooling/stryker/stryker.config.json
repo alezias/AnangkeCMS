@@ -14,6 +14,7 @@
     "cms-server/src/**/*.ts",
     "!cms-server/src/**/*.test.ts",
     "!cms-server/src/main.ts",
+    "!cms-server/src/sign-in-link.ts",
     "cms-editor/src/**/*.ts",
     "!cms-editor/src/**/*.test.ts",
     "cms-editor/src/**/*.tsx",
