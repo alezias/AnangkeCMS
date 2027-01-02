@@ -19,6 +19,7 @@ import { es } from '../strings/es.ts';
 import type { Strings } from '../strings/strings.ts';
 import {
   createShell,
+  OPENING_LIMIT_MS,
   type Shell,
   type ShellDeps,
   scheduleTimeout,
@@ -427,6 +428,7 @@ describe('the shell and the node', () => {
       firstBuild: false,
       unanswered: false,
       loading: false,
+      opening: false,
       path: undefined,
       documents: [],
       pageReads: [],
@@ -4271,21 +4273,24 @@ describe('the shell and the browser check (9.4)', () => {
     expect(h.shell.view.value.unanswered).toBe(false);
   });
 
-  it('fetches the overlay again on each page ready, and not only once per open', async () => {
+  it('reads the overlay once for the page it asks for, and again when that page loads itself again', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.shell.frameLoaded();
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
-    });
-    await vi.waitFor(() =>
-      expect(
-        h.calls.filter((url) => url.startsWith('/api/overlay')),
-      ).toHaveLength(2),
-    );
+    const reads = () => h.calls.filter((url) => url.startsWith('/api/overlay'));
+    const ready = () =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:ready', path: '/', protocol: PROTOCOL_VERSION },
+      });
+    ready();
+    await settle();
+    expect(reads()).toHaveLength(1);
+    ready();
+    await settle();
+    expect(reads()).toHaveLength(2);
   });
 
   it('reloads the page the frame is on, not the homepage', async () => {
@@ -4327,7 +4332,8 @@ describe('the shell and the browser check (9.4)', () => {
     h.fireTimers();
     expect(h.shell.view.value.unanswered).toBe(true);
     h.shell.reload();
-    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    expect(urlCalls(h)).toHaveLength(2);
     expect(h.shell.view.value.unanswered).toBe(false);
     const created = h.timers.length;
     h.shell.frameLoaded();
@@ -4342,7 +4348,7 @@ describe('the shell and the browser check (9.4)', () => {
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
     h.shell.frameLoaded();
     h.shell.reload();
-    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
     h.fireTimers();
     expect(h.shell.view.value.unanswered).toBe(false);
   });
@@ -6031,14 +6037,15 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     arrive('/b');
     h.shell.back();
     h.shell.back();
-    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/']));
+    // Both are asked for; only the newest reaches the frame.
+    await vi.waitFor(() => expect(asked(h)).toStrictEqual(['/a', '/']));
     // The list loses its steps when the page arrives, not before.
     expect(trailOf(h)).toStrictEqual(['/', '/a', '/b']);
     arrive('/');
     expect(trailOf(h)).toStrictEqual(['/']);
     h.shell.back();
     await settle();
-    expect(asked(h)).toStrictEqual(['/']);
+    expect(asked(h)).toStrictEqual(['/a', '/']);
   });
 
   it('adds no step when the page being left announces itself again before the arrow arrives', async () => {
@@ -6234,5 +6241,219 @@ describe('the pages shown, the back arrow and a link of the address', () => {
     await settle();
     expect(asked(h)).toStrictEqual([]);
     expect(trailOf(h)).toStrictEqual(['/', '/a']);
+  });
+});
+
+describe('the shell and a switch to another page', () => {
+  const readyAt = (path: string) => ({
+    type: 'preview:ready',
+    path,
+    protocol: PROTOCOL_VERSION,
+  });
+  const overlayCalls = (h: Harness) =>
+    h.calls.filter((url) => url.startsWith('/api/overlay'));
+  const arrive = (h: Harness, path: string) =>
+    h.deliver({ source: h.frame, origin: ORIGIN, data: readyAt(path) });
+  /** Sends the drafts that wait for their pause, and gives the titles the page was sent last. */
+  const sentTitle = (h: Harness): unknown => {
+    for (const timer of h.timers)
+      if (timer.ms < 1000 && !timer.cancelled && !timer.done) {
+        timer.done = true;
+        timer.run();
+      }
+    const drafts = h.frame.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter((message) => message.type === 'preview:draft');
+    return drafts.at(-1)?.documents['blog/a']?.title;
+  };
+
+  /** A shell on the home page, whose first overlay read is answered and whose next ones are held. */
+  async function onHomePage(
+    urlReply: (url: string) => Reply = () => ({
+      status: 200,
+      body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+    }),
+  ) {
+    const state = {
+      overlay: overlayWith('first'),
+      status: statusBody('ready') as unknown,
+      url: urlReply,
+    };
+    const h = harness({
+      holdOverlay: true,
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: state.status };
+        if (url.startsWith('/api/overlay')) return state.overlay;
+        return state.url(url);
+      },
+    });
+    await startedOnOverlay(h);
+    arrive(h, '/');
+    await settle();
+    return { h, state };
+  }
+
+  it('asks for the page without waiting for the overlay, and reads it once', async () => {
+    const { h, state } = await onHomePage();
+    state.overlay = overlayWith('second');
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    expect(h.overlayAnswers).toHaveLength(2);
+    // The page arrives before the read answers: it asks for no other one.
+    arrive(h, '/a');
+    await settle();
+    expect(overlayCalls(h)).toHaveLength(2);
+    expect(sentTitle(h)).toBe('first');
+    h.overlayAnswers[1]?.();
+    await settle();
+    await vi.waitFor(() => expect(sentTitle(h)).toBe('second'));
+  });
+
+  it('keeps the newest read when pages are asked for one after another', async () => {
+    const { h, state } = await onHomePage();
+    state.overlay = overlayWith('for a');
+    h.shell.openPage('/a');
+    state.overlay = overlayWith('for b');
+    h.shell.openPage('/b');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    // The earlier page, loaded on the way, is read for by the newest switch.
+    h.overlayAnswers[2]?.();
+    await settle();
+    h.overlayAnswers[1]?.();
+    arrive(h, '/b');
+    await settle();
+    expect(overlayCalls(h)).toHaveLength(3);
+    expect(sentTitle(h)).toBe('for b');
+  });
+
+  it('reads again at the page when the read of the switch failed', async () => {
+    const { h, state } = await onHomePage();
+    state.overlay = { status: 500, body: { message: 'bad' } };
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    h.overlayAnswers[1]?.();
+    await settle();
+    arrive(h, '/a');
+    expect(overlayCalls(h)).toHaveLength(3);
+  });
+
+  it('reads again at a page other than the one asked for', async () => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive(h, '/elsewhere');
+    expect(overlayCalls(h)).toHaveLength(3);
+  });
+
+  it('is opening from the request until the page is on screen', async () => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    expect(h.shell.view.value.opening).toBe(true);
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    expect(h.shell.view.value.opening).toBe(true);
+    arrive(h, '/a');
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('stays opening at an earlier page while a newer one is asked for', async () => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    h.shell.openPage('/b');
+    arrive(h, '/a');
+    expect(h.shell.view.value.opening).toBe(true);
+  });
+
+  it.each([
+    ['Reload', (shell: Shell) => shell.reload()],
+    ['the page it is on', (shell: Shell) => shell.openPage('/')],
+  ])('is not opening for %s', async (_name, run) => {
+    const { h } = await onHomePage();
+    run(h.shell);
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('reads at the click, and not again for the page the lookup finds', async () => {
+    const { h } = await onHomePage();
+    const move = h.shell.expectPage();
+    expect(h.shell.view.value.opening).toBe(true);
+    expect(overlayCalls(h)).toHaveLength(2);
+    move.show('/a');
+    move.stay();
+    expect(h.shell.view.value.opening).toBe(true);
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive(h, '/a');
+    await settle();
+    expect(overlayCalls(h)).toHaveLength(2);
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('ends the opening of a click whose page stays, and of that click only', async () => {
+    const { h } = await onHomePage();
+    const first = h.shell.expectPage();
+    const second = h.shell.expectPage();
+    first.stay();
+    expect(h.shell.view.value.opening).toBe(true);
+    second.stay();
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('keeps the wait of a page on its way when a click asks where another document is', async () => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    const move = h.shell.expectPage();
+    move.stay();
+    expect(h.shell.view.value.opening).toBe(true);
+    expect(overlayCalls(h)).toHaveLength(2);
+  });
+
+  it('ends the opening when no URL can be had', async () => {
+    const { h, state } = await onHomePage();
+    state.url = () => ({ status: 500, body: { message: 'no' } });
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.message).toBeDefined());
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it.each([
+    ['there is no page', { type: 'preview:missing', path: '/a' }],
+    ['the page threw', { type: 'preview:failed', path: '/a', message: 'x' }],
+  ])('ends the opening when %s', async (_name, data) => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    h.deliver({ source: h.frame, origin: ORIGIN, data });
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('ends the opening when the page does not answer after its load', async () => {
+    const { h } = await onHomePage();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    h.shell.frameLoaded();
+    [...h.timers]
+      .reverse()
+      .find((timer) => timer.ms === 5000)
+      ?.run();
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('ends the opening when the node stops being ready', async () => {
+    const { h, state } = await onHomePage();
+    h.shell.openPage('/a');
+    state.status = statusBody('restarting');
+    h.fireTimers();
+    await vi.waitFor(() => expect(h.shell.view.value.frameText).toBeDefined());
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('ends an opening that nothing else ends', async () => {
+    const { h } = await onHomePage();
+    h.shell.expectPage();
+    h.timers
+      .find((timer) => timer.ms === OPENING_LIMIT_MS && !timer.cancelled)
+      ?.run();
+    expect(h.shell.view.value.opening).toBe(false);
   });
 });
