@@ -26,6 +26,27 @@ describe('the users of a site', () => {
     ).toEqual({ email: 'a', role: 'editor' });
   });
 
+  it.each([
+    ['an empty name', '', 'must not be empty'],
+    ['a blank name', '   ', 'must not be empty'],
+    [
+      'a name of 101 characters',
+      'a'.repeat(101),
+      'must have at most 100 characters',
+    ],
+  ])('refuses %s', (_what, name, message) => {
+    expect(
+      messageOf(
+        addUserRequestSchema.safeParse({ email: 'a', name, role: 'editor' }),
+      ),
+    ).toEqual([[['name'], message]]);
+  });
+
+  it('takes a name of 100 characters', () => {
+    const user = { email: 'a', name: 'a'.repeat(100), role: 'editor' };
+    expect(addUserRequestSchema.parse(user)).toEqual(user);
+  });
+
   it('names the field that is wrong', () => {
     expect(messageOf(addUserRequestSchema.safeParse({}))).toEqual([
       [['email'], 'must be a string'],

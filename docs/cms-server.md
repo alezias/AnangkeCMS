@@ -52,6 +52,7 @@ Two origins, on purpose. Cookies ignore the port, so `origins.cms` and `origins.
 ```text
 cms-server/src/
 ├─ main.ts, run.ts       start-up: config, clone, builds, the node, the poll loop, the server (run.ts wires every dependency once)
+├─ stop.ts               the order of the stop and its limit
 ├─ server.ts             the HTTP listener on 127.0.0.1, or on every address when `AUTH_MODE` is set; answers 500 `internal_error` for what no route caught
 ├─ config/               cms.config.ts schema (Zod, strict) and loader
 ├─ http/                 the only place that imports Hono: one file per route group, plus guards and the editor page routes
@@ -77,7 +78,7 @@ Rules the dependency checker enforces: only `http/` imports `hono`; only `git/` 
 ## Start-up and the preview node
 
 1. Read and validate `cms.config.ts`. An unknown key is an error.
-2. In hosted mode only: lock the data folder (`.cms/<site>/lock.db`, an exclusive SQLite transaction held until the process ends), then remove the lock files git left in the clone ([configuration](configuration.md#deployment-variables-hosted-mode)).
+2. In hosted mode only: lock the data folder (`.cms/<site>/lock.db`, an exclusive SQLite transaction held until the stop has ended, or the process), then remove the lock files git left in the clone ([configuration](configuration.md#deployment-variables-hosted-mode)).
 3. Clone the remote into `.cms/<site>/repo/` (or reuse it), in hosted mode settle `cms/work` against [its backup](#the-backup-of-the-saved-work-hosted-mode), check out `cms/work`, and check that `astro` resolves from the clone (`dependencies-missing` otherwise: the config must be inside the workspace, see "How a site gets its packages" in [configuration](configuration.md)).
 4. Read `state.json`. If it names a bundle, check that its files are valid; a missing or invalid bundle logs a warning and asks for a build with the reason `invalid-bundle`. With no bundle at all the reason is `first-start`. A bundle that other CMS code built, or that was built on other packages, is built again (the upgrade check below).
 5. Start the preview node on the served bundle and wait until `GET /__preview/config` answers. `--bundle <folder>` serves a built folder instead and turns the builder off.
@@ -91,6 +92,21 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 - **Upgrade check:** each bundle entry of `state.json` records a hash of the CMS code that built it: the version in the root `package.json`, the source of `preview-render-server`, `preview-protocol`, `preview-contract` and `cms-contract` (without tests), `package-lock.json`, and the path of the CMS's folder, which a bundle holds. Line endings and file times do not count. At start, a missing or different hash asks for one build with the reason `cms-upgrade` and logs why; the old bundle serves meanwhile, and stays if the build fails (a restart tries again). After a move of the folder the old bundle cannot start, so there is no preview until the build ends. The start does not wait for the build. Each entry also records the install of the site's own packages it was built on (`packagesHash`, the hash of the installed packages that [`site:install`](own-site.md#install-your-sites-own-packages) leaves, or of the lockfile when npm left no list of them). Another install at start, or one that appeared or is gone, asks for one build in the same way, with the reason `packages-changed`.
 - **Protocol check:** after each build and at start, `bundle.json`'s `protocolVersion` is compared with the server's. A mismatch asks for one build per bundle id and pair of server versions (protocol and schema), so an upgrade rebuilds once again; the reason is `protocol-mismatch`, and if the new bundle still mismatches, `status.errors.protocolMismatch` shows it. When the upgrade check also fails at start, there is one build, with the reason `cms-upgrade`.
 - **Old bundles:** each build collects the folders it no longer needs. It keeps the two newest complete bundles, the served one and `lastGood`, and removes older ones, builds that did not finish, and their `-regions` folders. The start-up sweep removes what a crash leaves: build worktrees (`worktrees/build-<id>`), bundle folders with no `bundle.json`, and temporary index files. A build worktree is deleted as a folder, and then git forgets it (`git worktree prune`): the site's code could write in it, so no git command runs there.
+
+### Stopping
+
+SIGINT and SIGTERM stop the server. The first signal starts the stop, and later ones change nothing: a terminal can send one signal twice. In this order:
+
+1. Every request that could change something (any method but `GET` and `HEAD`, and the sign-in provider's `GET /auth/callback`) is answered `503 busy` with `Retry-After: 5`. Reads are still answered. No new sync starts, and no new build: the build that runs is ended.
+2. The requests that run end and their answers are sent, a save or a publish with its push among them, and the sync that runs ends. An event stream of a previewed page has no end, so it is closed and not waited for.
+3. The port is closed.
+4. The last push of [the backup](#the-backup-of-the-saved-work-hosted-mode) gets up to 5 s.
+5. The preview node is stopped.
+6. In hosted mode the lock of the data folder is freed, and the process exits with code 0. When the backup push or a request that came during the stop still runs, the lock is not freed here: the system frees it when the process ends.
+
+**The whole stop has 8 s** (`STOP_LIMIT_MS` in `stop.ts`), which is below the 10 s that `docker stop` waits by default. A host that waits less by default must be set to wait at least 10 s, or it kills the server before the limit. When the limit passes, the log says what the stop waited for (`waitingFor`) and which requests had not ended (`requests`: method, route and request id), the build and the preview node are ended, and the process exits with code 1. A client that reads or uploads very slowly can hold the stop for the whole limit; the later steps are then skipped.
+
+A publish that still syncs or builds the site when the stop begins answers `503 busy` and publishes nothing: publish again. One whose build has ended goes on to its push. The next start serves the last bundle, and the first sync after someone opens the editor asks for a new build when one is needed.
 
 ### The bundle
 
@@ -436,7 +452,7 @@ An owner makes an invite link for a user with `POST /api/users/:id/invite` and s
 
 A link is good for 7 days and for one user. It is used up in the transaction that links the account, and not by being opened or by a try with another account. A new link for the same user ends the one before, and it goes with the user and with a change of their email. A wrong, used or old link gets the same page.
 
-Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
+Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. While the server [stops](#stopping), every method but `GET` and `HEAD`, and `GET /auth/callback`, answers `503 busy` with `Retry-After`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
 
 ### The page of a document
 
@@ -510,7 +526,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `no-bundle` | 503 | | The site has no bundle yet |
 | `bundle-invalid` | 500 | `message` | A bundle file does not parse (the message names the file and field) |
 | `changes-unavailable` | 500 | `message` | Git failed while the changes were read |
-| `busy` | 503 | `message` | The repo lock stayed busy for 30 s; nothing started |
+| `busy` | 503 | `message` | The repo lock stayed busy for 30 s, or the server is [stopping](#stopping); nothing started |
 | `preview-unavailable` | 503 | `message` | The preview node did not answer a validate (nothing was written), or the address of a draft |
 | `reference-index-failed` | 500 | `message` | The delete guard could not build its index |
 | `save-failed` | 500 | `message` | The write or the commit of a save or an undo failed; the working copy is restored, and the message says if that failed too. When git cannot write its index, nothing is written at all |

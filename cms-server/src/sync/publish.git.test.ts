@@ -239,6 +239,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     status,
     builds: {
       busy: () => rebuilds.length > 0,
+      stopped: () => false,
       waitForIdle: async () => {
         await options.onWait?.(repo);
         return true;
