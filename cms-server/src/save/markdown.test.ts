@@ -100,6 +100,28 @@ describe('isMarkdownDocument: a create gets the format of its new file', () => {
     expect(isMarkdownDocument('blog/new', asJson)).toBe(false);
   });
 
+  it('takes the format of the file a create names', () => {
+    const named = (file: string) =>
+      saveContext({
+        bundle: bundleOf([], blogCollection('**/*.{json,md}')),
+        changes: [
+          {
+            document: 'blog/new',
+            baseRevision: null,
+            data: {},
+            deleted: false,
+            file,
+          },
+        ],
+      });
+    expect(
+      isMarkdownDocument('blog/new', named('src/content/blog/new.md')),
+    ).toBe(true);
+    expect(
+      isMarkdownDocument('blog/new', named('src/content/blog/new.json')),
+    ).toBe(false);
+  });
+
   it('has no format for a key whose collection the bundle does not hold', () => {
     const ctx = saveContext({ bundle: bundleOf([]) });
     expect(isMarkdownDocument('blog/new', ctx)).toBe(false);

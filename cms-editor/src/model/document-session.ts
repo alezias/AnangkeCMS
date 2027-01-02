@@ -643,7 +643,7 @@ export function createDocumentSession(
       current.value = {
         key,
         generation: ++openCount,
-        format,
+        format: doc.format,
         tree,
         file,
         pinned: true,

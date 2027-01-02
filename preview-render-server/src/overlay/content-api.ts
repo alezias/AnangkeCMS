@@ -86,13 +86,14 @@ function formatOf(file: string): 'json' | 'md' | 'mdx' {
 
 /** Whether a path the request gives is a plain one under `base`: relative, with forward slashes and no `.` or `..`. */
 function isInside(base: string, file: string): boolean {
-  const root = posix.normalize(base || '.');
+  // A base may end in a slash, `./` among them.
+  const root = posix.normalize(base || '.').replace(/\/+$/, '');
   return (
     !/[\\:]/.test(file) &&
     file
       .split('/')
       .every((part) => part !== '' && part !== '.' && part !== '..') &&
-    (root === '.' || file.startsWith(`${root.replace(/\/$/, '')}/`))
+    (root === '.' || file.startsWith(`${root}/`))
   );
 }
 

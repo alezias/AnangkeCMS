@@ -1084,3 +1084,49 @@ describe('createReloadMarks: a page with no built file', () => {
     expect(captured.body).toBe(EMPTY);
   });
 });
+
+describe('createReloadMarks: what a draft is', () => {
+  const marksOf = () =>
+    createReloadMarks({
+      paths: ['/landing/home-v2'],
+      builtPage: () => BUILT,
+    });
+  const request = (extra: Record<string, unknown>) =>
+    JSON.stringify({
+      documents: { 'landing/home-v2': { x: 1 } },
+      media: {},
+      ...extra,
+    });
+  const renderTwice = (first: string, second: string) => {
+    const marks = marksOf();
+    render(marks, '/landing/home-v2', '<body>x</body>', first);
+    const { res } = fakeResponse();
+    marks.serve(getRequest('/landing/home-v2', COOKIE_A), res);
+    return render(marks, '/landing/home-v2', '<body>x</body>', second).mode;
+  };
+
+  it('is the same at another send of it, with its count and added items', () => {
+    expect(
+      renderTwice(
+        request({ type: 'preview:draft', draftId: 1, added: [] }),
+        request({
+          type: 'preview:draft',
+          draftId: 2,
+          added: [{ document: 'landing/home-v2', path: ['blocks', 1] }],
+        }),
+      ),
+    ).toBe('same');
+  });
+
+  it('is another one when only a document moves to another file', () => {
+    expect(
+      renderTwice(
+        request({ draftId: 1 }),
+        request({
+          draftId: 1,
+          files: { 'landing/home-v2': 'src/content/landing/home-v2/index.md' },
+        }),
+      ),
+    ).toBe('reload');
+  });
+});

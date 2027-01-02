@@ -8,7 +8,6 @@
 // skips poll ticks, and it asserts that `cms/work` stays at the snapshot of each attempt around the push. With a build
 // decided, the squash is built as a candidate with the lock released, then pushed under the lock. A failed build
 // answers 424 `build-failed`; a push race after a build answers 409 `remote-moved` and is not retried.
-
 import { apiError, type PublishAnswer, type PublishBody } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
 import { type Bundle, BundleError } from '../bundle/read.ts';

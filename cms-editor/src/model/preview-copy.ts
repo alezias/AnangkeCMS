@@ -11,7 +11,7 @@ import { isMarkdown, refusesEmptyText } from './field-values.ts';
 import { type FieldPath, getPath, setPath } from './paths.ts';
 import { withSamples } from './samples.ts';
 
-type Drafts = ReadonlyMap<string, Pick<DraftEntry, 'value' | 'dirty'>>;
+type Drafts = ReadonlyMap<string, Pick<DraftEntry, 'value' | 'dirty' | 'file'>>;
 
 /** Something the site refused: while the draft has `value` at `at`, the copy has `old` at `put`, or nothing (`out`). */
 interface Hold {
@@ -391,7 +391,8 @@ export function createPreviewCopies(deps: {
       for (const kept of [held, good, filled])
         for (const key of kept.keys())
           if (!drafts.get(key)?.dirty) kept.delete(key);
-      for (const [key, { value, dirty }] of drafts) {
+      for (const [key, draft] of drafts) {
+        const { value, dirty } = draft;
         if (!dirty) continue;
         const found = await filledOf(key, value);
         // A later call has begun: what is held is its to say.
@@ -409,7 +410,7 @@ export function createPreviewCopies(deps: {
         const copy = without(found.full, holds);
         copies.set(key, { ...found, sent: copy, holds });
         if (copy === undefined) next.delete(key);
-        else next.set(key, { value: copy, dirty });
+        else next.set(key, { ...draft, value: copy });
       }
       made = copies;
       if (lifted !== undefined) trial = copies;

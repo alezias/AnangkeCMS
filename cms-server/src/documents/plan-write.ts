@@ -454,18 +454,26 @@ async function planCreate(
   // A second file for one id would give two documents one address: a document that has the id, or a file beside this one
   // that the build would give it (`new.md` and `new/index.md`).
   const held = ctx.documents.get(key)?.file;
-  const taken = [
-    ...(held === undefined ? [] : [held]),
-    ...filesOfId(id, loader).filter((other) => other !== path),
-  ];
-  for (const other of taken)
-    if ((await currentText(other, key, ctx, running)) !== null)
-      throw new WritePlanError(
-        'exists',
-        key,
-        `The id "${id}" is taken by "${other}"`,
-        { file: other },
-      );
+  const refuseTaken = (other: string): never => {
+    throw new WritePlanError(
+      'exists',
+      key,
+      `The id "${id}" is taken by "${other}"`,
+      { file: other },
+    );
+  };
+  if (
+    held !== undefined &&
+    (await currentText(held, key, ctx, running)) !== null
+  )
+    refuseTaken(held);
+  for (const other of filesOfId(id, loader)) {
+    if (other.file === path) continue;
+    const text = await currentText(other.file, key, ctx, running);
+    // A `slug` gives a file another id than its path's.
+    if (text !== null && mayHaveId(id, other.rel, text))
+      refuseTaken(other.file);
+  }
   running.set(
     path,
     codecStep(key, path, () =>
@@ -555,18 +563,31 @@ function createdFileOf(
   return { rel: `${id}.${ext}`, format: usual, codec };
 }
 
-/** The files, from the site folder, that the build would give the id `id` by their path alone. */
+/** Whether the build gives the file at `rel`, which holds `text`, the id `id`. One that cannot be read may have it. */
+function mayHaveId(id: string, rel: string, text: string): boolean {
+  const format = formatOfExtension(posix.extname(rel).slice(1));
+  const codec = format === undefined ? null : codecFor(format);
+  if (format === undefined || codec === null) return true;
+  try {
+    return globIdOf(rel, slugOf(codec.parse(text), format)) === id;
+  } catch {
+    return true;
+  }
+}
+
+/** The files that the build would give the id `id` by their path alone: under the loader's base, and from the site
+ *  folder. */
 function filesOfId(
   id: string,
   loader: { readonly base?: string | undefined; readonly pattern: string },
-): string[] {
+): { rel: string; file: string }[] {
   const brace = /\.\{([^}]*)\}$/.exec(loader.pattern)?.[1];
   const first = firstExtension(loader.pattern);
   const extensions = brace?.split(',') ?? (first === undefined ? [] : [first]);
   return extensions
     .flatMap((ext) => [`${id}.${ext.trim()}`, `${id}/index.${ext.trim()}`])
     .filter((rel) => posix.matchesGlob(rel, loader.pattern))
-    .map((rel) => globFilePath(loader.base, rel));
+    .map((rel) => ({ rel, file: globFilePath(loader.base, rel) }));
 }
 
 /** True for the formats whose value is `{ data, body }`. */

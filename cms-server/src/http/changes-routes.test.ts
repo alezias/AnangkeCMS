@@ -1151,6 +1151,21 @@ describe('PUT /api/changes: a new document in a file it names', () => {
     expect(await res.json()).toMatchObject({ error: 'exists', file: FILE });
   });
 
+  it.each([
+    ['has a `slug` of its own', '---\nslug: other\n---\n', 200],
+    ['cannot be parsed', '---\ntitle: [\n---\n', 409],
+  ])(
+    'takes a file beside it that %s as the id it gives',
+    async (_case, text, status) => {
+      const { app, siteFolder } = await saveApp(previewSays());
+      await mkdir(join(siteFolder, 'src/content/blog/night'), {
+        recursive: true,
+      });
+      await writeFile(join(siteFolder, FILE), text);
+      expect((await put(app, create())).status).toBe(status);
+    },
+  );
+
   it('writes nothing through a linked folder', async () => {
     const { app, root, siteFolder } = await saveApp(previewSays());
     const outside = join(root, 'outside');

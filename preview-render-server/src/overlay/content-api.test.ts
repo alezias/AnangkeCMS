@@ -1742,4 +1742,29 @@ describe('the file of a document the build lacks', () => {
     const entry = await entryOf(file, '../../assets/authors/ana.png');
     expect(entry.filePath).toBe('src/content/authors/new.json');
   });
+
+  it('is looked for under a base that ends in a slash', async () => {
+    const rooted = createContentApi({
+      real,
+      collections: {
+        authors: {
+          ...collections.authors,
+          loader: { kind: 'glob', pattern: '**/*.json', base: './' },
+        },
+      },
+      images,
+      hooks,
+      emptyContent: () => 'empty-content',
+    });
+    const context = createOverlayContext({
+      documents: {
+        'authors/new': { name: 'N', avatar: '/src/assets/authors/ana.png' },
+      },
+      files: { 'authors/new': 'new/index.json' },
+    });
+    const entry = await runWithOverlay(context, () =>
+      rooted.getEntry('authors', 'new'),
+    );
+    expect(entry.filePath).toBe('new/index.json');
+  });
 });

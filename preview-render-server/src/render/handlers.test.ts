@@ -1844,3 +1844,24 @@ describe('a render that says which documents the page shows', () => {
     expect(await response.json()).not.toHaveProperty('shows');
   });
 });
+
+describe('the "files" of a request', () => {
+  const files = { 'blog/new': 'src/content/blog/new/index.md' };
+
+  it('reaches the overlay of a render and of a validate', async () => {
+    const seen: (Record<string, string> | undefined)[] = [];
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => {
+        seen.push(currentOverlay()?.files);
+        return page;
+      }),
+      validate: vi.fn(async (context: OverlayContext) => {
+        seen.push(context.files);
+        return [];
+      }),
+    });
+    await handleRender(post({ documents: {}, files }), deps);
+    await handleValidate(post({ documents: {}, files }), deps);
+    expect(seen).toStrictEqual([files, files]);
+  });
+});

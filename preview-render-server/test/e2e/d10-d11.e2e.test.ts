@@ -68,7 +68,7 @@ describe('slash ids and the MDX preview limit', () => {
     expect(json.html).toContain('<h1 id="heading-1">Heading 1');
     expect(json.html).not.toContain('D11 unsaved body marker');
     expect(json.documents).toContain('pages/elements');
-    expect(json.limits).toEqual(['mdx-body']);
+    expect(json.limits).toEqual(['mdx-body', 'mdx-unshown:pages/elements']);
   });
 
   it('a Markdown draft renders its new body and reports no limit (near miss)', async () => {

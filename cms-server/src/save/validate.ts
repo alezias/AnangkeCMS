@@ -1,7 +1,6 @@
 // The validation stage of a save: the new values go to the preview
 // node, with cms-server's own media map, before anything is written. A refinement that threw does not block
 // the save; its key is kept for the build check.
-
 import { posix } from 'node:path';
 import { apiError } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';

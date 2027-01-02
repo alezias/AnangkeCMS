@@ -848,7 +848,7 @@ its render goes to the frame without a `mode`, and the frame patches it, as for 
 is lost there, so a widget may not start until the next build.
 
 For a marked page the render route answers with `mode`: `reload` when the frame must load the page again, `same`
-when it already shows this overlay. The node keeps the newest render per preview session, frame and path for 30 seconds
+when it already shows this overlay: its `documents`, `media` and `files`, and nothing else the request holds. The node keeps the newest render per preview session, frame and path for 30 seconds
 (`src/reload/marks.ts`). The frame's GET of the page gets that render composed with the built page: the built
 `<head>`, the render's `<body>` and the built page's own body scripts (`src/reload/compose.ts`), with
 `Cache-Control: no-store`. A path with no built page uses a built page of its route (`src/reload/built.ts`);

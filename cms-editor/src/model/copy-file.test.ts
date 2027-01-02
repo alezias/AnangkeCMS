@@ -62,6 +62,7 @@ describe('the file of a copy', () => {
     ['its id is in another folder', 'es/first', '2020/first.md'],
     ['its file has no extension', 'first', 'first'],
     ['its folder cannot be read as an id', 'v1/first', 'v.1/first.md'],
+    ['one part of its folder cannot', 'es/v1/first', 'es/v.1/first.md'],
   ])('offers none when %s', (_why, id, file) => {
     expect(copyOf(id, file)).toBeUndefined();
   });
@@ -98,6 +99,7 @@ describe('a relative path in a value', () => {
     './cover.png',
     '../shared/cover.png?w=2',
     '../files/list.pdf',
+    './list.pdf',
     'cover.PNG',
     'pictures/cover.webp',
     'text ![a](cover.png) more',
