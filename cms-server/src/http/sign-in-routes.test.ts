@@ -194,6 +194,14 @@ describe('the setup link', () => {
 });
 
 describe('the emergency link', () => {
+  it('names an owner without a name by their email', async () => {
+    const { post, emergency } = await rig();
+    const { owner, token } = emergency('');
+    expect(await (await post('/sign-in', { token })).text()).toContain(
+      `<h1>Sign in as ${owner.email}</h1>`,
+    );
+  });
+
   it('names the owner, and signs them in at the press, once', async () => {
     const { store, log, post, emergency } = await rig();
     const { owner, token } = emergency('Ana <b>');
@@ -249,7 +257,9 @@ describe('a link that does not work', () => {
       new Set([410]),
     );
     expect(new Set(bodies).size).toBe(1);
-    expect(bodies[0]).toContain('<h1>This link no longer works</h1>');
+    expect(bodies[0]).toContain(
+      '<h1>This link no longer works</h1><p>Ask whoever runs this server for a new one.</p>',
+    );
   });
 
   it('is answered and logged 30 times a minute, and a good link works all the while', async () => {

@@ -127,13 +127,30 @@ describe('signing in with a provider', () => {
     expect(await cookieNames()).toEqual(['__Host-cms_session']);
   });
 
+  it('leads from a dead link to the sign-in page by the keyboard, and by a press near the words', async () => {
+    const words = page.getByRole('link', { name: 'sign in here' });
+    const signInPage = page.getByRole('link', { name: 'Continue with Google' });
+    await page.goto(`${cms}/sign-in#${'x'.repeat(43)}`);
+    await browserExpect(words).toBeVisible();
+    await page.keyboard.press('Tab');
+    await browserExpect(words).toBeFocused();
+    await page.keyboard.press('Enter');
+    await browserExpect(signInPage).toBeVisible();
+    await page.goto(`${cms}/setup`);
+    const box = await words.boundingBox();
+    if (box === null) throw new Error('The link has no box');
+    // A finger is not exact: the area to press is higher than the line.
+    await page.mouse.click(box.x + box.width / 2, box.y - 9);
+    await browserExpect(signInPage).toBeVisible();
+  });
+
   it('links a Google account with another address after a link from the server, in the same browser', async () => {
     fake.person = { ...fake.person, hd: undefined };
     const google = page.getByRole('link', { name: 'Continue with Google' });
     await page.goto(`${cms}/sign-in`);
     await google.click();
     await browserExpect(
-      page.getByText('You need a link to sign in.'),
+      page.getByText('You need a link to sign in the first time.'),
     ).toBeVisible();
     const [owner] = store.owners();
     await page.goto(

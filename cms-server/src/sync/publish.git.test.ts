@@ -1014,6 +1014,16 @@ describe('answering an open field', () => {
     );
   });
 
+  it('signs the commit of a user without a name as the CMS, with no email of theirs', async () => {
+    const rig = await rigOf({ signedInAs: '' });
+    await saveAna(rig, 'Ana T.');
+    expect(
+      (
+        await git(rig.repoDir, ['log', '-1', '--format=%an <%ae>', 'cms/work'])
+      ).trim(),
+    ).toBe(`AnangkeCMS <${rig.userId}@users.noreply.cms.localhost>`);
+  });
+
   it('gives an empty list once a save has put every open field back', async () => {
     const rig = await twoOpen();
     const before = JSON.parse(await anaNow(rig));

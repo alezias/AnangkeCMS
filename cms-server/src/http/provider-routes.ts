@@ -36,6 +36,10 @@ class TooManyAtOnceError extends Error {
 const MAX_AT_ONCE = 10;
 
 const COOKIE = 'cms_sign_in';
+// The token of an invite link that was opened in this browser. It signs nobody in.
+const INVITE_COOKIE = 'cms_invite';
+// Long enough to try another account, or to make one.
+const INVITE_COOKIE_SECONDS = 60 * 60;
 // `Lax`, since the provider's redirect comes from another site.
 const COOKIE_OPTIONS = {
   prefix: 'host',
@@ -44,6 +48,14 @@ const COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: 'Lax',
 } as const;
+
+/** Keeps the token of an invite link in the browser, for when the provider sends it back. */
+export function keepInvite(c: Context, token: string): void {
+  setCookie(c, INVITE_COOKIE, token, {
+    ...COOKIE_OPTIONS,
+    maxAge: INVITE_COOKIE_SECONDS,
+  });
+}
 
 export function registerProviderRoutes(
   app: Hono,
@@ -72,7 +84,10 @@ export function registerProviderRoutes(
   const needsLink = (c: Context) => {
     const context = contextOf(c);
     const { words } = context;
-    return c.html(refusalPage(context, words.needsLink, words.useAnother), 403);
+    return c.html(
+      refusalPage(context, words.needsFirstLink, words.useAnother),
+      403,
+    );
   };
   const failed = (c: Context, error: unknown) => {
     const context = contextOf(c);
@@ -141,10 +156,11 @@ export function registerProviderRoutes(
         return notAdded(c, answer.email);
       }
       const { account } = answer;
-      const found = store.signInWithProvider(
-        account,
-        sessionUserOf(c, deps)?.id,
-      );
+      const inviteToken = getCookie(c, INVITE_COOKIE, 'host');
+      const found = store.signInWithProvider(account, {
+        signedInAs: sessionUserOf(c, deps)?.id,
+        inviteToken,
+      });
       if (found.kind !== 'known' && found.kind !== 'linked') {
         warn(
           found.kind,
@@ -160,6 +176,8 @@ export function registerProviderRoutes(
           user: found.user.id,
           issuer: account.issuer,
         });
+      if (inviteToken !== undefined)
+        deleteCookie(c, INVITE_COOKIE, COOKIE_OPTIONS);
       startSession(c, deps, found.user.id, 'oidc');
       return c.redirect('/');
     } catch (error) {

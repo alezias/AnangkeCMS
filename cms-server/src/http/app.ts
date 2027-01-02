@@ -136,7 +136,7 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
   if (deps.signIn !== undefined) {
     registerSignInRoutes(app, deps.signIn);
-    registerUsersRoutes(app, deps.signIn);
+    registerUsersRoutes(app, { ...deps.signIn, cmsOrigin: deps.cmsOrigin });
   }
   app.route('/', editorRoutes(deps.editor));
   const base = baseOf(deps.bundle);

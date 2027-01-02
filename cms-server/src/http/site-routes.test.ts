@@ -141,13 +141,13 @@ describe('GET /api/site with a bundle', () => {
 });
 
 describe('GET /api/site with a sign-in', () => {
-  it('adds the name of who is signed in, and no other part of the account', async () => {
+  async function siteAs(name: string): Promise<unknown> {
     const app = new Hono();
     app.use('*', async (c, next) => {
       c.set('user', {
         id: 'u1',
         email: 'sam@example.org',
-        name: 'Sam Rivers',
+        name,
         role: 'owner',
       });
       await next();
@@ -159,9 +159,19 @@ describe('GET /api/site with a sign-in', () => {
       versions: VERSIONS,
       reloadPaths: [],
     });
-    const body: unknown = await (await app.request('/api/site')).json();
+    return (await app.request('/api/site')).json();
+  }
+
+  it('adds the name of who is signed in, and no other part of the account', async () => {
+    const body = await siteAs('Sam Rivers');
     expect(siteAnswerSchema.parse(body)).toStrictEqual(body);
     expect(body).toMatchObject({ signedIn: { name: 'Sam Rivers' } });
     expect(JSON.stringify(body)).not.toMatch(/sam@example|u1|owner/);
+  });
+
+  it('gives a person without a name their own email', async () => {
+    expect(await siteAs('')).toMatchObject({
+      signedIn: { name: 'sam@example.org' },
+    });
   });
 });

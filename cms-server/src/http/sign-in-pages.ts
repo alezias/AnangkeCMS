@@ -60,8 +60,13 @@ function landing(
   );
 }
 
-const deadContent = ({ words }: PageContext): Markup =>
-  html`<h1>${words.deadLink}</h1><p>${words.deadLinkHelp}</p><a class="button" href="/sign-in">${words.signIn}</a>`;
+function deadContent({ words }: PageContext, hasProvider: boolean): Markup {
+  const { before, link, after } = words.deadLinkHelp;
+  const help = hasProvider
+    ? html`${before}<a href="/sign-in">${link}</a>${after}`
+    : words.deadLinkAsk;
+  return html`<h1>${words.deadLink}</h1><p>${help}</p>`;
+}
 
 /** What a button needs to know of the sign-in provider. */
 interface ProviderLook {
@@ -112,21 +117,24 @@ export function refusalPage(
   );
 }
 
-export function setupPage(context: PageContext): Markup {
+export function setupPage(context: PageContext, hasProvider: boolean): Markup {
   return landing(
     context,
     '/setup',
     context.words.deadLink,
-    deadContent(context),
+    deadContent(context, hasProvider),
   );
 }
 
 /** The same for a wrong, a used and an old link. */
-export function deadLinkPage(context: PageContext): Markup {
+export function deadLinkPage(
+  context: PageContext,
+  hasProvider: boolean,
+): Markup {
   return page(
     context,
     context.words.deadLink,
-    html`<main>${deadContent(context)}</main>`,
+    html`<main>${deadContent(context, hasProvider)}</main>`,
   );
 }
 
@@ -221,6 +229,16 @@ input {
   font: inherit;
   font-size: 15px;
 }
+/* A link in a sentence. The area to press is 44 px high and covers no other link. */
+p a {
+  position: relative;
+  border-radius: 2px;
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+p a::after { content: ''; position: absolute; inset: -13px -6px; }
 button, .button {
   box-sizing: border-box;
   min-height: 40px;

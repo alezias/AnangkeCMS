@@ -66,6 +66,9 @@ async function rig() {
   return { store, log, app, olive, ed, as };
 }
 
+/** A user as the list has them, here without a provider. */
+const listed = (user: User | undefined) => ({ ...user, linked: false });
+
 describe('GET /api/users', () => {
   it('lists everyone by email, as the contract has it', async () => {
     const { as, olive, ed } = await rig();
@@ -73,7 +76,7 @@ describe('GET /api/users', () => {
     expect(answer.status).toBe(200);
     expect(answer.headers.get('cache-control')).toBe('private');
     const body: unknown = await answer.json();
-    expect(body).toStrictEqual({ users: [ed, olive] });
+    expect(body).toStrictEqual({ users: [listed(ed), listed(olive)] });
     expect(usersAnswerSchema.parse(body)).toStrictEqual(body);
   });
 });
@@ -83,17 +86,18 @@ describe('POST /api/users', () => {
     const { as, store, olive, ed, log } = await rig();
     const answer = await as(olive)('POST', '/api/users', {
       email: ' Ana@Example.org ',
-      name: ' Ana ',
       role: 'editor',
     });
     expect(answer.status).toBe(201);
     const ana = store.userByEmail('ana@example.org');
     expect(ana).toMatchObject({
       email: 'ana@example.org',
-      name: 'Ana',
+      name: '',
       role: 'editor',
     });
-    expect(await answer.json()).toStrictEqual({ users: [ana, ed, olive] });
+    expect(await answer.json()).toStrictEqual({
+      users: [listed(ana), listed(ed), listed(olive)],
+    });
     expect(log.info.mock.calls).toEqual([
       ['A user was added', { user: ana?.id, role: 'editor', by: olive.id }],
     ]);
@@ -103,7 +107,6 @@ describe('POST /api/users', () => {
     const { as, store, olive } = await rig();
     const answer = await as(olive)('POST', '/api/users', {
       email: 'ED@example.org',
-      name: 'Another',
       role: 'owner',
     });
     expect(answer.status).toBe(409);
@@ -114,18 +117,12 @@ describe('POST /api/users', () => {
     expect(store.users()).toHaveLength(2);
   });
 
-  const good = { email: 'ana@example.org', name: 'Ana', role: 'editor' };
+  const good = { email: 'ana@example.org', role: 'editor' };
   it.each([
     ['not json', 'The body is not valid JSON'],
-    [[], 'Body must be a JSON object with "email", "name" and "role"'],
+    [[], 'Body must be a JSON object with "email" and "role"'],
     [{ ...good, email: 7 }, 'email: must be a string'],
     [{ ...good, email: 'ana' }, 'email: must be an email address'],
-    [{ ...good, name: undefined }, 'name: must be a string'],
-    [{ ...good, name: '  ' }, 'name: must not be empty'],
-    [
-      { ...good, name: 'a'.repeat(101) },
-      'name: must have at most 100 characters',
-    ],
     [{ ...good, role: 'admin' }, 'role: must be "owner" or "editor"'],
   ])('refuses the body %j', async (body, message) => {
     const { as, store, olive } = await rig();
@@ -136,15 +133,6 @@ describe('POST /api/users', () => {
       message,
     });
     expect(store.users()).toHaveLength(2);
-  });
-
-  it('takes a name of 100 characters', async () => {
-    const { as, olive } = await rig();
-    const answer = await as(olive)('POST', '/api/users', {
-      ...good,
-      name: 'a'.repeat(100),
-    });
-    expect(answer.status).toBe(201);
   });
 });
 
@@ -159,7 +147,7 @@ describe('PATCH /api/users/:id', () => {
     });
     expect(answer.status).toBe(200);
     expect(await answer.json()).toStrictEqual({
-      users: [{ ...ed, role: 'owner' }, olive],
+      users: [listed({ ...ed, role: 'owner' }), listed(olive)],
     });
     expect((await editor('GET', '/api/users')).status).toBe(200);
     expect(log.info.mock.calls).toEqual([
@@ -195,7 +183,7 @@ describe('DELETE /api/users/:id', () => {
     expect((await editor('GET', '/')).status).toBe(200);
     const answer = await as(olive)('DELETE', `/api/users/${ed.id}`);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toStrictEqual({ users: [olive] });
+    expect(await answer.json()).toStrictEqual({ users: [listed(olive)] });
     expect((await editor('GET', '/api/site')).status).toBe(401);
     expect(log.info.mock.calls).toEqual([
       ['A user was removed', { user: ed.id, by: olive.id }],
@@ -252,11 +240,7 @@ describe('the last owner', () => {
 
 describe('the writes', () => {
   const writes = [
-    [
-      'POST',
-      '/api/users',
-      { email: 'a@example.org', name: 'A', role: 'owner' },
-    ],
+    ['POST', '/api/users', { email: 'a@example.org', role: 'owner' }],
     ['PATCH', '/api/users/ED', { role: 'owner' }],
     ['DELETE', '/api/users/ED', undefined],
   ] as const;

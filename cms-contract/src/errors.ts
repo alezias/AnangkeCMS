@@ -31,6 +31,7 @@ export const errorTable = {
   'unknown-user': { status: 404, fields: messageFields },
   'user-exists': { status: 409, fields: messageFields },
   'last-owner': { status: 409, fields: messageFields },
+  'account-linked': { status: 409, fields: messageFields },
   not_found: { status: 404, fields: noFields },
   'missing-query': { status: 400, fields: messageFields },
   'unknown-collection': { status: 404, fields: messageFields },
