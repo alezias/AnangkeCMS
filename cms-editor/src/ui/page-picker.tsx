@@ -12,6 +12,8 @@ import type { Strings } from '../strings/strings.ts';
 interface PageAction {
   readonly id: string;
   readonly label: string;
+  /** The mark before the label; a plus when absent. */
+  readonly icon?: string;
   /** What takes the popup's place. `close` closes the popup. */
   readonly panel: (close: () => void) => ComponentChildren;
 }
@@ -161,6 +163,7 @@ export function PagePicker({
                   <li key={`action:${action.id}`} class="page-action">
                     <button
                       type="button"
+                      title={action.label}
                       tabIndex={at === active ? 0 : -1}
                       onClick={() => {
                         // The list goes: the focus must stay inside the popup, or it closes.
@@ -168,7 +171,8 @@ export function PagePicker({
                         setChosen(action.id);
                       }}
                     >
-                      <span aria-hidden="true">＋</span> {action.label}
+                      <span aria-hidden="true">{action.icon ?? '＋'}</span>{' '}
+                      <span class="page-action-label">{action.label}</span>
                     </button>
                   </li>
                 ))}

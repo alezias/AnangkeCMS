@@ -29,9 +29,11 @@ import {
 } from '../api/api.ts';
 import type { FailureWording } from '../api/messages.ts';
 import {
+  copiedValueOf,
   createFormatOf,
   entriesOwnFiles,
   isFixedCollection,
+  newFileOf,
   newValueOf,
 } from './document-actions.ts';
 import {
@@ -150,8 +152,14 @@ export interface DocumentSession {
   openCount(): number;
   /** Opens a new document of a collection whose entries are files of their own: its draft holds the title, and it is not
    *  saved until the form's Save. The document is pinned, as one opened from the content tree. `type` is the chosen type of
-   *  a collection whose root is a union; the document is not created when it names no type. */
-  create(key: string, title: string, type?: string): Promise<void>;
+   *  a collection whose root is a union; the document is not created when it names no type. With `from`, the key of a
+   *  document to copy, the draft holds what that one holds now, its unsaved changes included (see `copiedValueOf`). */
+  create(
+    key: string,
+    title: string,
+    type?: string,
+    from?: string,
+  ): Promise<void>;
   /** A document was deleted: its draft is gone, and the form closes when it is the open document. */
   removed(key: string): void;
   /** Closes the open document. Its draft is kept. An open still waiting for its answer is dropped. */
@@ -257,7 +265,14 @@ export function createDocumentSession(
     if (!entriesOwnFiles(entry) || format === undefined) return undefined;
     return {
       ok: true,
-      body: { key, revision: null, format, editable: true, buildTime: false },
+      body: {
+        key,
+        file: newFileOf(entry, key),
+        revision: null,
+        format,
+        editable: true,
+        buildTime: false,
+      },
     };
   };
   const expand = createExpandState();
@@ -493,7 +508,7 @@ export function createDocumentSession(
       current.value = next;
     },
 
-    async create(key, title, type) {
+    async create(key, title, type, from) {
       // The open is reserved before the schema is read: an open that starts meanwhile supersedes this create.
       openStarts += 1;
       const seq = ++openSeq;
@@ -501,8 +516,8 @@ export function createDocumentSession(
       pendingPinned = true;
       const schema = await entriesOf();
       if (seq !== openSeq) return;
-      pendingKey = undefined;
       if (!schema.ok) {
+        pendingKey = undefined;
         failure.value = shownFailure(schema.failure);
         return;
       }
@@ -515,9 +530,35 @@ export function createDocumentSession(
         !entriesOwnFiles(entry) ||
         isFixedCollection(entry) ||
         format === undefined
-      )
+      ) {
+        pendingKey = undefined;
         return;
-      const value = newValueOf(format, title, entry?.schema, type, entry);
+      }
+      let value: Record<string, unknown> | undefined;
+      if (from === undefined)
+        value = newValueOf(format, title, entry?.schema, type, entry);
+      else {
+        const answer =
+          unsavedAnswerOf(from, schema.entries) ??
+          (await getDocument(fetchImpl, from));
+        if (seq !== openSeq) return;
+        if (!answer.ok) {
+          pendingKey = undefined;
+          failure.value = shownFailure(answer.failure);
+          return;
+        }
+        // A file that does not parse has nothing to copy: it is opened, and its form says what is wrong.
+        if (answer.body.error !== undefined) return session.open(from);
+        // The draft is read after the answer, so it is the newest.
+        const draft = store.entry(from)?.peek().value;
+        value = copiedValueOf(
+          format,
+          draft === undefined ? answer.body.value : draft,
+          title,
+          entry?.schema,
+        );
+      }
+      pendingKey = undefined;
       // A root union takes a new document only of one of its types.
       if (value === undefined) return;
       // A draft already held for this key is shown as it is: a new draft never replaces a draft the user wrote.
@@ -534,8 +575,11 @@ export function createDocumentSession(
         changed();
       }
       const shown = store.entry(key)?.peek().value;
+      // The form's thumbnails of relative pictures start from the file the first save will write.
+      const file = newFileOf(entry, key);
       const doc: DocumentBody = {
         key,
+        file,
         revision: null,
         format,
         editable: true,
@@ -551,6 +595,7 @@ export function createDocumentSession(
         generation: ++openCount,
         format,
         tree,
+        file,
         pinned: true,
         removable: true,
         ...visibilityFor(doc, entry, tree, shown),

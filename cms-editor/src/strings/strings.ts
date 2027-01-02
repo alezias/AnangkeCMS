@@ -84,6 +84,9 @@ export interface Strings {
   readonly createDocument: string;
   /** The row of the page menu and the heading of its small form. */
   readonly newPage: string;
+  /** The row of the page menu that copies the page in view, and the heading of its form. */
+  readonly duplicatePage: (name: string) => string;
+  readonly copyOf: (name: string) => string;
   readonly newPageKind: string;
   readonly newPageAddress: (address: string) => string;
   readonly changeAddress: string;

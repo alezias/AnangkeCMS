@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MAX_UPLOAD_BYTES } from 'cms-contract';
 import type { Hono } from 'hono';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { pngWithHeader } from '../../test/helpers/png.ts';
 import { readMedia } from '../media/metadata.ts';
 import type { FormValue } from '../references/public-form.ts';
-import { MAX_BYTES, mediaRoutes } from './media.ts';
+import { mediaRoutes } from './media.ts';
 
 const ORIGIN = 'http://cms.localhost:4400';
 
@@ -309,7 +310,7 @@ describe('POST /api/media: content type', () => {
 
 describe('POST /api/media: size', () => {
   it('has a limit of 10 MB', () => {
-    expect(MAX_BYTES).toBe(10 * 1024 * 1024);
+    expect(MAX_UPLOAD_BYTES).toBe(10 * 1024 * 1024);
   });
 
   it('answers an empty body as an image it cannot read', async () => {
@@ -322,7 +323,10 @@ describe('POST /api/media: size', () => {
   });
 
   it('answers 413 to a body over the limit that declares its length', async () => {
-    const response = await upload(new Uint8Array(MAX_BYTES + 1), 'image/png');
+    const response = await upload(
+      new Uint8Array(MAX_UPLOAD_BYTES + 1),
+      'image/png',
+    );
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({
       error: 'media-size',
@@ -346,7 +350,7 @@ describe('POST /api/media: size', () => {
   it('refuses a declared length over the limit without reading the body', async () => {
     const { stream, state } = countedBody(1, 1024);
     const response = await upload(stream, 'image/png', {
-      'content-length': String(MAX_BYTES + 1),
+      'content-length': String(MAX_UPLOAD_BYTES + 1),
     });
     expect(response.status).toBe(413);
     expect(state.pulled).toBe(0);

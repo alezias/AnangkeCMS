@@ -278,3 +278,73 @@ describe('NewPageForm when the kinds grow while it is open', () => {
     );
   });
 });
+
+describe('NewPageForm: a copy', () => {
+  it('has its own heading and keeps the new id in the folder of the page it copies', async () => {
+    const { root, write, submit, address, onCreate, find } = mount({
+      heading: 'Copy of Ridge',
+      folder: 'es/2026/',
+    });
+    expect(find('h2').textContent).toBe('Copy of Ridge');
+    expect(find('form').getAttribute('aria-label')).toBe('Copy of Ridge');
+    expect(root.querySelector('select')).toBeNull();
+    // No title yet: the folder alone is no address.
+    expect(root.querySelector('.new-page-address')).toBeNull();
+    // A title with no letter or digit gives no id, whatever the folder.
+    write('input:not([aria-label])', '!!');
+    await submit();
+    expect(find('[role="alert"]').textContent).toBe(en.newDocumentNoId);
+    expect(onCreate).not.toHaveBeenCalled();
+    write('input:not([aria-label])', 'Sea walk / north');
+    expect(address()).toBe(
+      en.newPageAddress('/club/walks/es/2026/sea-walk-north'),
+    );
+    await submit();
+    expect(onCreate.mock.calls).toStrictEqual([
+      [
+        {
+          key: 'walks/es/2026/sea-walk-north',
+          title: 'Sea walk / north',
+          type: undefined,
+          path: '/club/walks/es/2026/sea-walk-north',
+        },
+      ],
+    ]);
+  });
+
+  it('refuses the id of a page that was never saved, which no list names', async () => {
+    const { write, submit, onCreate, find } = mount({
+      folder: 'es/',
+      unsavedName: (key) => (key === 'walks/es/ridge' ? 'Ridge' : undefined),
+    });
+    write('input:not([aria-label])', 'Ridge');
+    await submit();
+    expect(find('[role="alert"]').textContent).toBe(en.documentExists('Ridge'));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an id that the folder already has', async () => {
+    const { write, submit, onCreate, find } = mount({
+      folder: 'es/',
+      listCollection: async () => ({
+        ok: true,
+        body: {
+          documents: [
+            {
+              key: 'walks/es/ridge',
+              revision: 'r1',
+              format: 'md',
+              editable: true,
+              buildTime: false,
+              title: 'Ridge',
+            },
+          ],
+        },
+      }),
+    });
+    write('input:not([aria-label])', 'Ridge');
+    await submit();
+    expect(find('[role="alert"]').textContent).toBe(en.documentExists('Ridge'));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+});

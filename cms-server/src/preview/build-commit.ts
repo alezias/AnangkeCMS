@@ -127,6 +127,8 @@ interface Outcome {
   readonly ok: boolean;
   readonly output: string;
   readonly firstError: BuildError | null;
+  /** As in `BuildResult`. */
+  readonly interrupted?: boolean;
 }
 
 /** The function that runs one build, plus `stop`, which kills the build in flight. */
@@ -255,10 +257,12 @@ export function createBuilder(options: BuildCommitOptions): Builder {
     running = undefined;
     await stopLeftovers();
     if (first === 'timeout') {
-      return failure(exit.output, {
-        file: null,
-        message: `The build did not finish within ${timeoutMs} ms`,
-      });
+      return interrupted(
+        failure(exit.output, {
+          file: null,
+          message: `The build did not finish within ${timeoutMs} ms`,
+        }),
+      );
     }
     if (exit.code === 0)
       return { ok: true, output: exit.output, firstError: null };
@@ -267,10 +271,12 @@ export function createBuilder(options: BuildCommitOptions): Builder {
       message: errorLineOf(exit.output) ?? exitMessage(exit),
     };
     // A build that stop() killed failed for no fault of the site.
-    return failure(
+    const failed = failure(
       exit.output,
       stopping ? error : await explained(worktree, error),
     );
+    // No exit code: a signal, or a child that could not be started. Above 128: killed, as when memory runs out.
+    return exit.code === null || exit.code > 128 ? interrupted(failed) : failed;
   }
 
   // Adds the worktree of `commit` under the lock, runs `work` in it, and removes it even when `work` throws.
@@ -332,6 +338,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
   async function build(job: BuildJob): Promise<BuildResult> {
     const { commit, bundleId } = job;
     const dir = path.join(bundlesDir, bundleId);
+    log.info('Build started', { bundleId, commit });
     await mkdir(bundlesDir, { recursive: true, mode: 0o755 });
     // A failure before or around the child (the folders, the worktree, the spawn) is a failed build with its message.
     const outcome = await makeBundleFolders(dir)
@@ -340,7 +347,12 @@ export function createBuilder(options: BuildCommitOptions): Builder {
       )
       .catch(
         (error: unknown): Outcome =>
-          failure(messageOf(error), { file: null, message: messageOf(error) }),
+          interrupted(
+            failure(messageOf(error), {
+              file: null,
+              message: messageOf(error),
+            }),
+          ),
       );
     if (!outcome.ok) await removeFailedBundle(bundleId);
     await mkdir(logsDir, { recursive: true, mode: 0o700 });
@@ -365,6 +377,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
       dir,
       ok: outcome.ok,
       firstError: outcome.firstError,
+      ...(outcome.interrupted ? { interrupted: true } : {}),
     };
   }
 
@@ -403,6 +416,10 @@ function failure(output: string, firstError: BuildError): Outcome {
     output,
     firstError: page === undefined ? firstError : { ...firstError, page },
   };
+}
+
+function interrupted(outcome: Outcome): Outcome {
+  return { ...outcome, interrupted: true };
 }
 
 // The address of the first page that Astro's log names as failing, or undefined when it names none or the address is not a

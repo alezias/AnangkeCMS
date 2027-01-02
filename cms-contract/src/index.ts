@@ -16,4 +16,5 @@ export * from './placeholders.ts';
 export * from './refused-keys.ts';
 export * from './requests.ts';
 export * from './shapes.ts';
+export * from './upload-limit.ts';
 export * from './visibility.ts';

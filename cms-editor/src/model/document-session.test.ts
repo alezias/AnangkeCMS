@@ -2047,4 +2047,165 @@ describe('createDocumentSession.open while signed out', () => {
       expect(session.failure.value).toBeUndefined();
     },
   );
+
+  it.each(['/api/schema', '/api/documents?key=blog%2Fa'])(
+    'shows no failure of its own when a copy is refused %s',
+    async (refusedUrl) => {
+      const documents = fakeFetchWithLoaders();
+      const { session, store } = sessionWith(
+        vi.fn<FetchLike>(async (...args) =>
+          args[0] === refusedUrl
+            ? Response.json(
+                { error: 'signed-out', message: 'You are signed out.' },
+                { status: 401 },
+              )
+            : documents(...args),
+        ),
+      );
+      await session.create('blog/b', 'Copy', undefined, 'blog/a');
+      expect(store.entry('blog/b')).toBeUndefined();
+      expect(session.failure.value).toBeUndefined();
+    },
+  );
+});
+
+describe('createDocumentSession.create: a copy', () => {
+  const STAGED = `http://cms.test/media/staging/${'ab'.repeat(32)}.png`;
+
+  it('holds what the source holds now, unsaved changes included, and leaves the source as it was', async () => {
+    const { session, store, changed, persistDraft } = sessionWith(
+      fakeFetchWithLoaders(),
+    );
+    await session.open('blog/a');
+    session.write(['body'], 'Typed, not saved');
+    session.write(['data', 'cover'], STAGED);
+    changed.mockClear();
+    await session.create('blog/b', 'Copy', undefined, 'blog/a');
+    const copy = {
+      data: { title: 'Copy', cover: STAGED },
+      body: 'Typed, not saved',
+    };
+    expect(session.current.value?.key).toBe('blog/b');
+    expect(session.value.value).toStrictEqual(copy);
+    expect(store.entry('blog/a')?.value.value).toStrictEqual({
+      data: { title: 'Hello', cover: STAGED },
+      body: 'Typed, not saved',
+    });
+    expect(persistDraft).toHaveBeenLastCalledWith('blog/b');
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    // Neither takes the picture from the other: not by a discard, nor by a save.
+    store.discard('blog/a');
+    expect(session.value.value).toStrictEqual(copy);
+    store.saved('blog/b', 'r-b', {
+      data: { title: 'Copy', cover: '../media/abababababababab.png' },
+      body: 'Typed, not saved',
+    });
+    expect(store.entry('blog/a')?.value.value).toStrictEqual({
+      data: { title: 'Hello' },
+      body: 'Text',
+    });
+  });
+
+  it('keeps the picture in the other when either of the two is saved', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    session.write(['data', 'cover'], STAGED);
+    await session.create('blog/b', 'Copy', undefined, 'blog/a');
+    const saved = (title: string, body: string) => ({
+      data: { title, cover: '../media/abababababababab.png' },
+      body,
+    });
+    store.saved('blog/a', 'r-a2', saved('Hello', 'Text'));
+    expect(store.entry('blog/b')?.value.value).toStrictEqual({
+      data: { title: 'Copy', cover: STAGED },
+      body: 'Text',
+    });
+    expect(store.entry('blog/b')?.value.dirty).toBe(true);
+  });
+
+  it('names the file its first save will write, also when it is opened again', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/es/b', 'Copy', undefined, 'blog/a');
+    expect(session.current.value?.file).toBe('src/content/blog/es/b.md');
+    await session.open('blog/a');
+    await session.open('blog/es/b');
+    expect(session.current.value?.file).toBe('src/content/blog/es/b.md');
+  });
+
+  it('names that file for a draft restored with no record of it', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    store.open(
+      'blog/b',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { data: { title: 'B' }, body: '' } },
+    );
+    await session.open('blog/b');
+    expect(session.current.value?.file).toBe('src/content/blog/b.md');
+  });
+
+  it('reads the saved value of a source with no draft', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/b', 'Copy', undefined, 'blog/a');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'Copy' },
+      body: 'Text',
+    });
+  });
+
+  it('copies a source that was never saved, with no read of it', async () => {
+    const fetchImpl = fakeFetchWithLoaders();
+    const { session } = sessionWith(fetchImpl);
+    await session.create('blog/new-post', 'New post');
+    session.write(['body'], 'Draft only');
+    await session.create('blog/b', 'Copy', undefined, 'blog/new-post');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'Copy' },
+      body: 'Draft only',
+    });
+    expect(
+      fetchImpl.mock.calls.some(([url]) =>
+        String(url).includes('blog%2Fnew-post'),
+      ),
+    ).toBe(false);
+  });
+
+  it('creates nothing when the source cannot be read, and says so', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    await session.create('blog/b', 'Copy', undefined, 'blog/gone');
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(store.entry('blog/b')).toBeUndefined();
+    expect(session.failure.value).toBeDefined();
+  });
+
+  it('opens the source in place of a copy when its file does not parse', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    await session.create('blog/b', 'Copy', undefined, 'blog/broken');
+    expect(session.current.value).toMatchObject({
+      key: 'blog/broken',
+      unreadable: 'Unexpected token',
+    });
+    expect(store.entry('blog/b')).toBeUndefined();
+  });
+
+  it('creates nothing when another document is opened while the source is read', async () => {
+    const gate = heldAnswer();
+    const base = fakeFetchWithLoaders();
+    const reading = heldAnswer();
+    const fetchImpl = vi.fn<FetchLike>(async (url, init) => {
+      if (!url.includes('blog%2Fslow')) return base(url, init);
+      reading.resolve(new Response());
+      return gate.answer;
+    });
+    const { session, store } = sessionWith(fetchImpl);
+    const creating = session.create('blog/b', 'Copy', undefined, 'blog/slow');
+    await reading.answer;
+    await session.open('blog/a');
+    gate.resolve(Response.json(DOCUMENTS['blog/a']));
+    await creating;
+    expect(session.current.value?.key).toBe('blog/a');
+    expect(store.entry('blog/b')).toBeUndefined();
+  });
 });

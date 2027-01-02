@@ -159,6 +159,102 @@ describe('createBuildRunner', () => {
   });
 });
 
+describe('a request for the commit being built', () => {
+  it('joins the running build, and a request for another commit queues behind it', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    const first = runner.request('c1');
+    expect(runner.request('c1')).toBe(first);
+    const other = runner.request('c2');
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await first;
+    // The queued build is now the running one, and is joined in turn.
+    expect(runner.request('c2')).toBe(other);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await other;
+    expect(held.started).toEqual([FIRST, SECOND]);
+  });
+
+  it('does not join it while a newer commit waits: the newest request is built last', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    const first = runner.request('c1');
+    expect(runner.request('c1')).toBe(first);
+    const other = runner.request('c2');
+    const back = runner.request('c1');
+    expect(back).toBe(other);
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await first;
+    expect(held.started).toEqual([FIRST, { commit: 'c1', bundleId: 'b2' }]);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await back;
+  });
+
+  it('does not join it when a rebuild is asked for', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    const first = runner.request('c1');
+    expect(runner.request('c1', { rebuild: false })).toBe(first);
+    const rebuild = runner.request('c1', { rebuild: true });
+    expect(rebuild).not.toBe(first);
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await first;
+    expect(held.started).toEqual([FIRST, { commit: 'c1', bundleId: 'b2' }]);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await rebuild;
+  });
+
+  it('does not join a candidate of the same commit, and a candidate does not join a request', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    const candidate = runner.candidate('c1');
+    const request = runner.request('c1');
+    expect(request).not.toBe(candidate);
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await candidate;
+    expect(runner.request('c1')).toBe(request);
+    const again = runner.candidate('c1');
+    expect(again).not.toBe(request);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await request;
+    held.holds[2]?.resolve(resultOf(NEWEST));
+    await again;
+    expect(held.started).toHaveLength(3);
+  });
+});
+
+describe('idle', () => {
+  it('is false while a build runs or waits, and true before and after', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    expect(runner.idle()).toBe(true);
+    const first = runner.request('c1');
+    const second = runner.candidate('c2');
+    expect(runner.idle()).toBe(false);
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await first;
+    expect(runner.idle()).toBe(false);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await second;
+    expect(runner.idle()).toBe(true);
+  });
+});
+
 describe('candidate', () => {
   it('runs the candidate function under a new bundle id, and resolves with its result', async () => {
     const jobs: BuildJob[] = [];

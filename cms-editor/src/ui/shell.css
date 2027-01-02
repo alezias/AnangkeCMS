@@ -1086,6 +1086,48 @@ button.see-page::after {
   min-height: 2.75rem;
 }
 
+/* Another page is opening: the page on screen fades back under a veil that takes its clicks, with a turning ring in the
+   middle of what the stage shows. No words: the wait is meant to be short. Under reduced motion the ring fades instead. */
+.preview-opening {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border-radius: 10px;
+}
+
+.preview-opening-view {
+  position: sticky;
+  left: 0;
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.preview-wheel {
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: progress-turn 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-wheel {
+    animation: progress-fade 1.8s ease-in-out infinite;
+  }
+}
+
+/* The system's colours drop the tints: the ring keeps its gap. */
+@media (forced-colors: active) {
+  .preview-wheel {
+    border-color: Canvas;
+    border-top-color: CanvasText;
+  }
+}
+
 /* The wait while the site opens: the shape of a page, its blocks pulsing slowly, the moving line of the status bar on top, and
    a pill that says what is waited for. The pill sits at the top, where a narrow window still shows it. The wait covers the frame
    until the page is drawn, then fades out. Under reduced motion the blocks stay still, and the line behaves as the bar's. */
@@ -3859,6 +3901,19 @@ dialog.picker p {
   background: color-mix(in srgb, var(--layer) var(--state), var(--fill));
   color: var(--on-tonal);
   font-weight: 600;
+}
+
+/* A long page name in a row above the pages is cut with "…". The list is a grid, whose row would otherwise grow to the whole
+   name. */
+.page-menu li.page-action {
+  min-width: 0;
+}
+
+.page-action-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A check beside the current page, so the choice does not rest on colour alone. */

@@ -100,6 +100,9 @@ export interface ShellView {
   /** True from the start of a load of the frame's page (the first load, Reload preview, a page asked for) until the page is on
    *  screen, or a message or the cover says why it is not. The Reload preview button turns while it is true. */
   readonly loading: boolean;
+  /** True from the click that may take the preview to another page until that page is on screen, the page stays, or an error
+   *  says why. What the page on screen answered says nothing meanwhile. */
+  readonly opening: boolean;
   /** The page the frame showed last, from its `preview:ready`. */
   readonly path: string | undefined;
   /** The pages the preview has shown, for the address above it and its back arrow. Absent before the first page. */
@@ -223,6 +226,14 @@ export interface ShellDeps {
   readonly siteRead?: (site: SiteBody) => void;
 }
 
+/** A move to another page that a click may lead to, while where to is still asked. */
+export interface PageMove {
+  /** `showPage` of the page that was found. */
+  show(path: string): void;
+  /** The page stays where it is. */
+  stay(): void;
+}
+
 /** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
 const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
   entries: () => new Map(),
@@ -320,6 +331,9 @@ export interface Shell {
   /** `openPage`, unless the frame is on that page, or already on its way to it: the newest page asked for is the one
    *  that loads. */
   showPage(path: string): void;
+  /** A click that may move the preview, when the page it goes to is not known yet: the overlay is read now, beside the
+   *  lookup, and `view.opening` holds until `show` or `stay`. */
+  expectPage(): PageMove;
   /** How many times the calls above, the reload apart, set the frame on its way to a page. It goes up at once, while
    *  `view.path` waits for that page's load: who means to move the preview later reads here that another move won. */
   navigations(): number;
@@ -346,6 +360,13 @@ const MOST_CORRECTIONS = 2;
 
 /** How long the drafts rest before what is held back is sent once more as it is: another field may have put it right. */
 const LIFT_PAUSE_MS = 1000;
+
+/** The longest `view.opening` holds: a request that never ends does not keep the preview covered for good. */
+export const OPENING_LIMIT_MS = 30_000;
+
+/** How soon after the frame's `load` a second `ready` of the same load comes. A site with client navigation announces a
+ *  load twice: as it starts, and once the page has loaded. */
+export const REPEAT_READY_MS = 500;
 
 /** A message with its field paths as the page has them: an element that is held back has no place there. */
 function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
@@ -416,6 +437,7 @@ export function createShell(deps: ShellDeps): Shell {
     firstBuild: false,
     unanswered: false,
     loading: false,
+    opening: false,
     path: undefined,
     documents: [],
     pageReads: [],
@@ -443,6 +465,16 @@ export function createShell(deps: ShellDeps): Shell {
   let askedPath = '';
   /** True when that page was asked for as a move of the person's own: it closes what a link of the page closes. */
   let askedAsLink = false;
+  /** The page the editor asked for, not as a link, until that page itself answers or another is asked for. An answer of the
+   *  page before, or the frame's load, can come first: the page still counts as asked when it does arrive. */
+  let awaitedPage: string | undefined;
+
+  /** Whether the editor asked for the page that answered. */
+  function askedFor(address: string): boolean {
+    const own = awaitedPage !== undefined && samePage(awaitedPage, address);
+    if (own) awaitedPage = undefined;
+    return own || (askedForPage && !askedAsLink);
+  }
   /** The page the back arrow asked for, until the preview shows it. The list loses its later steps only then, so a page
    *  being left that announces itself again meanwhile adds none. */
   let goingBack: string | undefined;
@@ -564,15 +596,82 @@ export function createShell(deps: ShellDeps): Shell {
   let hoverNamer: Parameters<Shell['onHover']>[0] | undefined;
   /** The newest refreshOverlay request. An older answer must not install, even when it arrives after a newer one. */
   let overlaySeq = 0;
+  /** The newest of those requests, to wait for it. */
+  let newestRead: Promise<void> | undefined;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
   let overlayBody: OverlayBody | undefined;
   /** The images uploaded in this session, by their staging URL, and the chosen ones the bundle does not hold, by their
    *  path from the site folder: the overlay's media map, which the preview reads. */
   const stagedMedia = new Map<string, OverlayBody['media'][string]>();
+  /** False once the newest overlay read failed or was dropped for a new bundle: it then stands for no page load. */
+  let overlayCurrent = false;
+  /** The bundle the held overlay was read for. */
+  let overlayBundle: string | undefined;
+  /** The page of the load whose overlay read was started with it: its `preview:ready` needs no other read. */
+  let loadRead: string | undefined;
+  /** The page of the first `ready` of such a load, while the second one can still come, and from when the frame is known
+   *  to have loaded. */
+  let firstReady: { readonly path: string; loadedAt?: number } | undefined;
+  /** The move to another page under way. `target` is undefined while the page it goes to is still asked. */
+  let switching: { readonly target: string | undefined } | undefined;
+  let cancelLimit: (() => void) | undefined;
+
+  function startSwitch(target: string | undefined) {
+    switching = { target };
+    cancelLimit?.();
+    cancelLimit = schedule(endSwitch, OPENING_LIMIT_MS);
+    update({ opening: true });
+    return switching;
+  }
+
+  /** Before the frame has loaded the page it was pointed at, an answer for another page than the one a switch goes to can
+   *  be the page before it, still alive, or where the new page redirected. It ends nothing: the frame's `load` does. */
+  let answeredElsewhere = false;
+
+  function elsewhere(address: string): boolean {
+    return (
+      awaitingLoad &&
+      pendingPreview === undefined &&
+      switching?.target !== undefined &&
+      !samePage(switching.target, address)
+    );
+  }
+
+  /** An answer of the frame's page. One for another page is held until the load. */
+  function answeredBy(address: string): { readonly early: boolean } {
+    const early = elsewhere(address);
+    answeredElsewhere = early;
+    if (!early) {
+      answered = true;
+      watch.answered();
+    }
+    return { early };
+  }
+
+  /** The frame loaded, and only another page answered: that was where the new page redirected. */
+  function arrivedElsewhere(): void {
+    answeredElsewhere = false;
+    answered = true;
+    askedForPage = false;
+    loadRead = undefined;
+    void refreshOverlay();
+    endSwitch();
+    update({ loading: false });
+  }
+
+  function endSwitch(): void {
+    if (switching === undefined) return;
+    switching = undefined;
+    cancelLimit?.();
+    update({ opening: false });
+  }
 
   const watch = createAnswerWatch({
     schedule,
-    onUnanswered: () => update({ unanswered: true, loading: false }),
+    onUnanswered: () => {
+      endSwitch();
+      update({ unanswered: true, loading: false });
+    },
   });
 
   /** The pages the site marks to reload, read from GET /api/site. Empty until that read answers (or when it fails). */
@@ -759,8 +858,7 @@ export function createShell(deps: ShellDeps): Shell {
     switch (event.kind) {
       case 'ready': {
         retry.settled();
-        answered = true;
-        watch.answered();
+        const { early } = answeredBy(event.path);
         // A page load is a new bridge: nothing it sends can answer a render it has not made yet.
         latestRender = undefined;
         renderRun = undefined;
@@ -771,10 +869,10 @@ export function createShell(deps: ShellDeps): Shell {
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         const otherPage = event.path !== path;
-        if (otherPage && pageAnnounced)
-          deps.pageChanged?.(askedForPage && !askedAsLink);
+        const asked = askedFor(event.path);
+        if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
         pageAnnounced = true;
-        askedForPage = false;
+        if (!early) askedForPage = false;
         if (otherPage) {
           readsOfPage = [];
           openedFromPage.clear();
@@ -784,8 +882,36 @@ export function createShell(deps: ShellDeps): Shell {
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
-        // Each page answers the overlay again (the page flow): fetch it fresh, not the cached copy.
-        void refreshOverlay();
+        if (!early) {
+          // A load the editor asked for had its overlay read started with it, which also serves its second `ready`. Any other
+          // load (a link of the page, a reload of its own), a redirect, or a read that failed or went with its bundle is
+          // read again. While a newer page is on its way, that page's read serves.
+          const repeated =
+            firstReady?.path === event.path &&
+            (firstReady.loadedAt === undefined ||
+              performance.now() - firstReady.loadedAt < REPEAT_READY_MS);
+          const read =
+            overlayCurrent &&
+            (repeated ||
+              (loadRead !== undefined &&
+                (pendingPreview !== undefined ||
+                  samePage(loadRead, event.path))));
+          firstReady =
+            read && !repeated && pendingPreview === undefined
+              ? {
+                  path: event.path,
+                  ...(awaitingLoad ? {} : { loadedAt: performance.now() }),
+                }
+              : undefined;
+          if (pendingPreview === undefined) loadRead = undefined;
+          if (!read) void refreshOverlay();
+          // The page that was opening is here, unless a newer one is asked for. A page that only loads again is not it.
+          if (
+            pendingPreview === undefined &&
+            (switching?.target !== undefined || otherPage)
+          )
+            endSwitch();
+        }
         // A page the changes removed stays removed across a load of the same page, until its next answer; another page is
         // not the one that was removed. A load of a page that is failing leaves the bar's message: the render's answer
         // says whether it still fails.
@@ -810,7 +936,7 @@ export function createShell(deps: ShellDeps): Shell {
           history: pageShownIn(history, event.path),
           noPage: false,
           unanswered: false,
-          loading: false,
+          ...(early ? {} : { loading: false }),
           renderedPath: undefined,
           ...(otherPage
             ? {
@@ -832,9 +958,8 @@ export function createShell(deps: ShellDeps): Shell {
       case 'broken':
         showBrokenPage(event.path, event.message);
         return;
-      case 'mismatch':
-        answered = true;
-        watch.answered();
+      case 'mismatch': {
+        const { early } = answeredBy(event.path);
         retry.settled();
         shown.value = undefined;
         evidence.value = undefined;
@@ -843,15 +968,20 @@ export function createShell(deps: ShellDeps): Shell {
         renderRun = undefined;
         forgetPending();
         settleScrolls('no');
+        if (!early && pendingPreview === undefined) {
+          loadRead = undefined;
+          endSwitch();
+        }
         update({
           pageMissing: false,
           noPage: false,
-          loading: false,
+          ...(early ? {} : { loading: false }),
           message: messageOf('error', (texts) =>
             event.newer ? texts.previewMismatch : texts.previewOutdated,
           ),
         });
         return;
+      }
       case 'shown':
         acceptShown(event);
         return;
@@ -986,23 +1116,28 @@ export function createShell(deps: ShellDeps): Shell {
   }
 
   /** The frame is on a page with no bridge: nothing it sent before can be answered now. */
-  function frameAnswered(): void {
+  function frameAnswered(address: string): void {
     retry.settled();
-    answered = true;
-    watch.answered();
+    const { early } = answeredBy(address);
     latestRender = undefined;
     renderRun = undefined;
     forgetPending();
     shown.value = undefined;
     settleScrolls('no');
+    if (early) return;
+    if (pendingPreview === undefined) {
+      loadRead = undefined;
+      endSwitch();
+    }
     update({ loading: false });
   }
 
   /** Takes the view to a page with no bridge: it holds nothing of the page before it. */
   function leavePage(address: string): void {
     const otherPage = address !== path;
-    const asked = askedForPage && !askedAsLink;
-    askedForPage = false;
+    const asked = askedFor(address);
+    // The page asked for is still to come after an answer that was held.
+    if (!elsewhere(address)) askedForPage = false;
     if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
     pageAnnounced = true;
     readsOfPage = [];
@@ -1031,7 +1166,7 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** The frame is on an address that shows no page. */
   function showNoPage(address: string): void {
-    frameAnswered();
+    frameAnswered(address);
     // A page to go back to that is no longer one is not waited for.
     if (goingBack !== undefined && samePage(goingBack, address))
       goingBack = undefined;
@@ -1040,7 +1175,8 @@ export function createShell(deps: ShellDeps): Shell {
       update({ history: pageGoneFrom(history, address) });
     // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
     if (address === path && view.peek().pageMissing) {
-      askedForPage = false;
+      askedFor(address);
+      if (!elsewhere(address)) askedForPage = false;
       return;
     }
     leavePage(address);
@@ -1054,7 +1190,7 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** The page threw while it was loaded: it is said as a failed render. What it reads is not known. */
   function showBrokenPage(address: string, error: string): void {
-    frameAnswered();
+    frameAnswered(address);
     leavePage(address);
     markPage(address, []);
     const line = errorLineOf(error);
@@ -1224,21 +1360,33 @@ export function createShell(deps: ShellDeps): Shell {
 
   /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message.
    *  An answer whose request is no longer the newest changes nothing, so a newer read's overlay is never replaced. */
-  async function refreshOverlay(): Promise<void> {
+  function refreshOverlay(): Promise<void> {
+    newestRead = readOverlay();
+    return newestRead;
+  }
+
+  async function readOverlay(): Promise<void> {
     const seq = ++overlaySeq;
+    overlayCurrent = true;
+    const bundleId = nodeBundleId;
     const overlay = await getOverlay(fetchImpl);
     if (seq !== overlaySeq) return;
     if (overlay.ok) {
       overlayBody = overlay.body;
+      overlayBundle = bundleId;
       sendDrafts();
-    } else if (overlay.failure.code !== 'signed-out')
-      update({
-        message: messageOf('error', (texts) =>
-          overlay.failure.kind === 'network'
-            ? texts.requestFailed
-            : texts.requestAnswerFailed(overlay.failure.text),
-        ),
-      });
+    } else {
+      overlayCurrent = false;
+      // Signed out has its own line above Save and Publish.
+      if (overlay.failure.code !== 'signed-out')
+        update({
+          message: messageOf('error', (texts) =>
+            overlay.failure.kind === 'network'
+              ? texts.requestFailed
+              : texts.requestAnswerFailed(overlay.failure.text),
+          ),
+        });
+    }
   }
 
   /** Reads the site: the pages it marks to reload (a failed read leaves none, so every page uses the short pause), and
@@ -1250,20 +1398,38 @@ export function createShell(deps: ShellDeps): Shell {
     deps.siteRead?.(site.body);
   }
 
-  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message.
+  /** Asks for the overlay and a fresh URL side by side, then points the frame at it. The page waits for the overlay only
+   *  when none is held for this bundle: its first draft would lack the saved changes. `reading` is false when the read
+   *  was started with the click. A refusal for another origin shows its one message.
    *  A request still waiting when another starts, or when the status leaves its bundle, returns 'stale' and changes nothing. */
   async function openPreview(
     target: string = path,
     asked = false,
     asLink = false,
+    reading = true,
   ): Promise<'applied' | 'failed' | 'stale'> {
     // The turn starts here, before any read, so that a press shows it at once.
     update({ loading: true });
     const seq = ++previewSeq;
     const request = { bundleId: nodeBundleId, target };
     pendingPreview = request;
-    await refreshOverlay();
-    if (seq !== previewSeq) return 'stale';
+    // A page already on its way elsewhere makes this one a move too, also back to the page on screen.
+    if (
+      pageAnnounced &&
+      (!samePage(target, path) || switching?.target !== undefined)
+    )
+      startSwitch(target);
+    if (reading || !overlayCurrent) void refreshOverlay();
+    loadRead = target;
+    if (overlayBody === undefined || overlayBundle !== nodeBundleId) {
+      // The newest read, also one that started with the click or took its place meanwhile.
+      let read: Promise<void> | undefined;
+      do {
+        read = newestRead;
+        await read;
+      } while (read !== newestRead);
+      if (seq !== previewSeq) return 'stale';
+    }
     const answer = await getPreviewUrl(fetchImpl, target);
     if (seq !== previewSeq) return 'stale';
     pendingPreview = undefined;
@@ -1277,6 +1443,7 @@ export function createShell(deps: ShellDeps): Shell {
           frameText: undefined,
           loading: false,
         });
+        endSwitch();
         return 'applied';
       }
       update({
@@ -1289,15 +1456,20 @@ export function createShell(deps: ShellDeps): Shell {
         }),
         loading: false,
       });
+      loadRead = undefined;
+      endSwitch();
       return 'failed';
     }
     previewOrigin = answer.body.origin;
     answered = false;
     awaitingLoad = true;
+    firstReady = undefined;
+    answeredElsewhere = false;
     watch.answered();
     askedForPage = asked;
     askedAsLink = asLink;
     askedPath = target;
+    awaitedPage = asked && !asLink ? target : undefined;
     frameBundleId = request.bundleId;
     update({
       unanswered: false,
@@ -1322,6 +1494,7 @@ export function createShell(deps: ShellDeps): Shell {
       forgetNegativeClaims();
       // An overlay read that started for the old bundle must not install after the change, even when no new read follows.
       overlaySeq += 1;
+      overlayCurrent = false;
     }
     // Only a read that started after the save reaches here (status.ts restart). The server starts a save's build before it
     // answers the save, so such a read that finds no build running means none runs: the notice ends.
@@ -1344,6 +1517,8 @@ export function createShell(deps: ShellDeps): Shell {
       frameBundleId = undefined;
       pendingPreview = undefined;
       previewSeq += 1;
+      loadRead = undefined;
+      endSwitch();
       update({ loading: false });
       return;
     }
@@ -1382,6 +1557,34 @@ export function createShell(deps: ShellDeps): Shell {
   const heading = (): string =>
     pendingPreview?.target ?? (askedForPage ? askedPath : path);
   let navigations = 0;
+
+  function showPage(target: string, reading = true): void {
+    if (!nodeReady || view.value.originOnly || samePage(heading(), target))
+      return;
+    goingBack = undefined;
+    navigations++;
+    void openPreview(target, true, false, reading);
+  }
+
+  function expectPage(): PageMove {
+    // A page already on its way keeps its own wait.
+    if (
+      !nodeReady ||
+      view.value.originOnly ||
+      !pageAnnounced ||
+      switching?.target !== undefined
+    )
+      return { show: (target) => showPage(target), stay: () => undefined };
+    const move = startSwitch(undefined);
+    void refreshOverlay();
+    return {
+      // A move that another one replaced reads for itself.
+      show: (target) => showPage(target, switching !== move),
+      stay: () => {
+        if (switching === move) endSwitch();
+      },
+    };
+  }
 
   function followPage(target: string): void {
     if (!nodeReady || view.value.originOnly) return;
@@ -1520,12 +1723,16 @@ export function createShell(deps: ShellDeps): Shell {
       restartStatusReads = poll.restart;
       return () => {
         poll.stop();
+        cancelLimit?.();
         retry.settled();
         watch.answered();
         win.removeEventListener('message', onMessage);
       };
     },
     frameLoaded() {
+      if (firstReady !== undefined) firstReady.loadedAt ??= performance.now();
+      // A newer page on its way keeps its wait: its own load comes.
+      if (answeredElsewhere && pendingPreview === undefined) arrivedElsewhere();
       if (!awaitingLoad) return;
       awaitingLoad = false;
       if (!answered) watch.arm();
@@ -1568,13 +1775,8 @@ export function createShell(deps: ShellDeps): Shell {
         if (result === 'failed' && goingBack === target) goingBack = undefined;
       });
     },
-    showPage(target) {
-      if (!nodeReady || view.value.originOnly || samePage(heading(), target))
-        return;
-      goingBack = undefined;
-      navigations++;
-      void openPreview(target, true);
-    },
+    showPage: (target) => showPage(target),
+    expectPage,
     navigations: () => navigations,
   };
 }
