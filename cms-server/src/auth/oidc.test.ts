@@ -310,6 +310,19 @@ describe('whether an email is certain', () => {
       account: { emailIsCertain },
     });
   });
+
+  it.each([
+    [['example.com', 'example.org'], true],
+    [[], false],
+  ])(
+    'Google, an address of the second domain, with %j allowed: %s',
+    async (allowedDomains, emailIsCertain) => {
+      fake.person = { ...PERSON, email: 'ana@example.org', hd: 'example.com' };
+      expect(
+        await signIn(providerOf({ google: true, allowedDomains })),
+      ).toMatchObject({ kind: 'account', account: { emailIsCertain } });
+    },
+  );
 });
 
 it('knows its issuer with or without the last slash', () => {

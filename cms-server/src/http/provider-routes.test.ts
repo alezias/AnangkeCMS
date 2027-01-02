@@ -511,12 +511,28 @@ describe('the first sign-in with a Google account', () => {
 });
 
 describe('an organization with two domains', () => {
-  it('lets a known account with an address of the second in, and links it only after a link from the server', async () => {
+  it('links an address of the second at the first sign-in when both are allowed', async () => {
+    const { fake, olive, signIn, sessionIn, reasons } = await rig({
+      google: true,
+      allowedDomains: ['example.com', 'example.org'],
+    });
+    for (const hd of ['other.example', undefined]) {
+      fake.person = { ...fake.person, hd };
+      await expectRefusal(await signIn(), ...notAdded('Olive@Example.org'));
+    }
+    fake.person = { ...fake.person, hd: 'example.com' };
+    expect(sessionIn(await signIn())).toEqual(olive);
+    expect(sessionIn(await signIn())).toEqual(olive);
+    // A linked account is refused as well once its organization is not allowed.
+    fake.person = { ...fake.person, hd: 'other.example' };
+    await expectRefusal(await signIn(), ...notAdded('Olive@Example.org'));
+    const reason = { reason: 'other-domain' };
+    expect(reasons()).toEqual([reason, reason, reason]);
+  });
+
+  it('links such an address only after a link from the server when no domains are set', async () => {
     const { app, fake, store, olive, reach, signIn, sessionIn, reasons } =
-      await rig({
-        google: true,
-        allowedDomains: ['example.com', 'example.org'],
-      });
+      await rig({ google: true });
     fake.person = { ...fake.person, hd: 'example.com' };
     await expectRefusal(await signIn(), ...NEEDS_LINK);
     const { path, cookie } = await reach();
@@ -526,16 +542,7 @@ describe('an organization with two domains', () => {
     });
     expect(sessionIn(linked)).toEqual(olive);
     expect(sessionIn(await signIn())).toEqual(olive);
-    for (const hd of ['other.example', undefined]) {
-      fake.person = { ...fake.person, hd };
-      await expectRefusal(await signIn(), ...notAdded('Olive@Example.org'));
-    }
-    const reason = { reason: 'other-domain' };
-    expect(reasons()).toEqual([
-      { reason: 'uncertain-email', user: olive.id },
-      reason,
-      reason,
-    ]);
+    expect(reasons()).toEqual([{ reason: 'uncertain-email', user: olive.id }]);
   });
 });
 

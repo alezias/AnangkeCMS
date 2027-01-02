@@ -154,9 +154,13 @@ export function createOidcProvider({
           subject: claims.sub,
           email,
           // Google checks another address once, when the account is made. It runs only the mail of gmail.com, and an
-          // organization (`hd`) the accounts of its own domain.
+          // organization (`hd`) the accounts of its own domain. Whoever set the domains says that they are of one
+          // organization, and both the address and `hd` passed them above.
           emailIsCertain:
-            !google || domain === 'gmail.com' || claims.hd === domain,
+            !google ||
+            allowedDomains.length > 0 ||
+            domain === 'gmail.com' ||
+            claims.hd === domain,
         },
       };
     },
