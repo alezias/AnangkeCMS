@@ -14,6 +14,7 @@ import {
   serve,
   statusOf,
 } from '../test/helpers/raw-http.ts';
+import { openAuthStore } from './auth/store.ts';
 import { createApp } from './http/app.ts';
 import { startServer } from './server.ts';
 
@@ -44,6 +45,28 @@ describe('startServer', () => {
       expect(address.port).toBeGreaterThan(0);
     } finally {
       await close(server);
+    }
+  });
+
+  it('listens on every address with a sign-in, and asks for a session there', async () => {
+    const root = await makeTestRoot();
+    const store = await openAuthStore(root);
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const server = await startServer(
+      { ...fakeAppDeps(), signIn: { store, log, siteName: 'Test site' } },
+      0,
+    );
+    try {
+      const { address, port } = server.address() as AddressInfo;
+      expect(['::', '0.0.0.0']).toContain(address);
+      const answer = await fetchLocal(`http://127.0.0.1:${port}/api/schema`, {
+        headers: { host: 'localhost' },
+      });
+      expect(answer.status).toBe(401);
+    } finally {
+      await close(server);
+      store.close();
+      await removeTestRoot(root);
     }
   });
 

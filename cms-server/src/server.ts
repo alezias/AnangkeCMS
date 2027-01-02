@@ -11,9 +11,9 @@ import { type AppDeps, createApp } from './http/app.ts';
 import { createHostRouter, refuseTunnels } from './http/host-router.ts';
 import { createPreviewProxy } from './http/preview-proxy.ts';
 
-// The server has no auth, so it listens on loopback only.
-// There is deliberately no host setting.
-const HOST = '127.0.0.1';
+// Without a sign-in anyone who reaches the server can edit and publish, so it listens on loopback only.
+// There is deliberately no host setting: only an app that asks for a session is reached from elsewhere.
+const LOOPBACK = '127.0.0.1';
 
 interface FetchApp {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -26,7 +26,7 @@ export interface PreviewSide {
 }
 
 /**
- * Listens on `port` with the app. With `preview`, the port serves both public hosts: the CMS origin gets the
+ * Listens on `port` with the app: on every address when the app has a sign-in, else on loopback. With `preview`, the port serves both public hosts: the CMS origin gets the
  * app, and the preview origin is passed on to the preview node.
  */
 export function startServer(
@@ -54,7 +54,9 @@ export function startServer(
   if (preview !== undefined) refuseTunnels(server);
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, HOST, () => {
+    // With no host Node takes every IPv6 and IPv4 address, or the IPv4 ones on a system without IPv6.
+    const host = deps.signIn === undefined ? LOOPBACK : undefined;
+    server.listen({ port, host }, () => {
       server.off('error', reject);
       resolve(server);
     });
@@ -91,7 +93,7 @@ function toRequest(req: IncomingMessage): Request {
       headers.set(name, value);
     }
   }
-  const url = new URL(req.url ?? '/', `http://${HOST}`);
+  const url = new URL(req.url ?? '/', `http://${LOOPBACK}`);
   const method = req.method ?? 'GET';
   if (method === 'GET' || method === 'HEAD') {
     return new Request(url, { method, headers });
