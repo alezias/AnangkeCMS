@@ -4,6 +4,7 @@
 import type { Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import type { RenderIsolationSettings } from 'preview-contract';
+import { type AuthStore, openAuthStore } from './auth/store.ts';
 import {
   type BundleSource,
   directoryBundleSource,
@@ -12,6 +13,8 @@ import {
 import { createBundleStore } from './bundle/store.ts';
 import { checkDataDir } from './config/data-dir.ts';
 import {
+  type AuthMode,
+  areSameSite,
   type CheckDataDir,
   type ConfigOverrides,
   type HostedDeployment,
@@ -122,6 +125,8 @@ export interface RunDeps {
   /** The second user of the container image, for hosted mode. */
   openSiteUser: (env: Env) => SiteUserFound;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
+  /** Opens the accounts of a site folder, for a server with a sign-in. */
+  openAuthStore: (folder: string) => Promise<AuthStore>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
   openEditorDist: () => Promise<EditorDist>;
@@ -150,6 +155,7 @@ export const realDeps: RunDeps = {
   lockServer,
   openSiteUser: (env) => openSiteUser(env),
   loadSecrets,
+  openAuthStore: (folder) => openAuthStore(folder),
   ensureRepo,
   openEditorDist: () => openEditorDist(),
   directoryBundleSource,
@@ -170,6 +176,9 @@ const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const DEFAULT_CONFIG = 'cms.config.ts';
 const NO_SIGN_IN =
   'There is no sign-in yet: anyone who can reach this server can edit and publish';
+
+const TWO_SITES =
+  'A browser takes the two public addresses for two sites, so the preview cannot show a picture that is not published yet: it asks for it without the session';
 
 /** Reads the start arguments. The config file defaults to cms.config.ts in the working folder. */
 export function parseArgs(argv: readonly string[]): StartArgs {
@@ -216,6 +225,8 @@ interface Hosted {
   readonly port: number;
   /** The folder that holds `.cms/`. */
   readonly dataDir: string;
+  /** How people sign in. Undefined when the server has no sign-in. */
+  readonly authMode: AuthMode | undefined;
   /** The git credential of the variables. Undefined when none is set. */
   readonly credential: GitCredential | undefined;
 }
@@ -246,7 +257,7 @@ async function loadHosted(
   if (signIn !== undefined) lines.push(`remote ${signIn}`);
   const git = readGitCredential(env, refused ? undefined : config?.remote);
   lines.push(...git.problems.map((problem) => problem.message));
-  const { port, dataDir } = deployment;
+  const { port, dataDir, authMode } = deployment;
   if (
     lines.length > 0 ||
     config === undefined ||
@@ -256,7 +267,7 @@ async function loadHosted(
     throw new Error(lines.join('\n'));
   // Resolved, so it has one spelling: a trailing separator would keep the problem report from finding it.
   const credential = git.spec && openGitCredential(git.spec);
-  return { config, port, dataDir: resolve(dataDir), credential };
+  return { config, port, dataDir: resolve(dataDir), authMode, credential };
 }
 
 /**
@@ -274,9 +285,15 @@ export async function run(
     lock = await deps.lockServer(folder);
     return lock;
   };
+  let accounts: AuthStore | undefined;
+  const openAccounts = async (folder: string): Promise<AuthStore> => {
+    accounts = await deps.openAuthStore(folder);
+    return accounts;
+  };
   try {
-    return await start(argv, env, deps, takeLock);
+    return await start(argv, env, deps, takeLock, openAccounts);
   } catch (error) {
+    accounts?.close();
     // A failed start holds nothing: a later one must get the lock.
     lock?.release();
     throw error;
@@ -288,6 +305,7 @@ async function start(
   env: Env,
   deps: RunDeps,
   takeLock: (folder: string) => Promise<ServerLock>,
+  openAccounts: (folder: string) => Promise<AuthStore>,
 ): Promise<Running> {
   const args = parseArgs(argv);
   // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work.
@@ -297,7 +315,7 @@ async function start(
   let hosted: Hosted | undefined;
   if (deployment.hosted) {
     hosted = await loadHosted(deployment, args.configPath, env, deps);
-    deps.logger.warn(NO_SIGN_IN);
+    if (hosted.authMode === undefined) deps.logger.warn(NO_SIGN_IN);
   } else if (deployment.ignored.length > 0)
     deps.logger.warn(
       'These variables are ignored: they count only when CMS_PUBLIC_URL or PREVIEW_PUBLIC_URL is set',
@@ -316,6 +334,14 @@ async function start(
       'origins.cms and origins.preview share a host, so cookies cannot tell the CMS from the preview: use two host names, such as cms.localhost and preview.localhost',
       { cms: config.origins.cms, preview: config.origins.preview },
     );
+  if (
+    hosted?.authMode !== undefined &&
+    !areSameSite(config.origins.cms, config.origins.preview)
+  )
+    deps.logger.warn(TWO_SITES, {
+      cms: config.origins.cms,
+      preview: config.origins.preview,
+    });
   // The paths in the config are relative to its folder. That folder also holds `.cms/`, except in hosted mode,
   // where DATA_DIR does.
   const configDir = dirname(args.configPath);
@@ -327,6 +353,8 @@ async function start(
   // Its files are closed to the site's code before any of that code runs.
   const siteUser = hosted && openedSiteUser(deps, env);
   if (hosted !== undefined) await siteUser?.closeState(hosted.dataDir, siteDir);
+  const accounts =
+    hosted?.authMode === undefined ? undefined : await openAccounts(siteDir);
   const secrets = await deps.loadSecrets(siteDir, env);
   // With a credential, the clone, every fetch and every push go through it.
   const credential = hosted?.credential;
@@ -606,6 +634,11 @@ async function start(
     publicFolder: config.media.publicFolder,
     cmsOrigin: config.origins.cms,
     actor,
+    signIn: accounts && {
+      store: accounts,
+      log: deps.logger,
+      siteName: config.site,
+    },
     // GET /healthz and /readyz. The server listens only after the clone is made ready, so the node is what is left.
     health: { ready: () => supervisor.status().state === 'ready' },
     // GET /api/site: the name, the preview origin, the versions and the pages that reload.
@@ -674,6 +707,9 @@ async function start(
         ),
     },
   };
+  // Until someone has made the first account, each start makes a new link for it. Made before the server listens, so a
+  // start that cannot write it leaves no server behind.
+  const setup = accounts?.createSetupLink();
   const server = await deps.startServer(
     appDeps,
     cmsPort,
@@ -686,7 +722,14 @@ async function start(
     lifecycle,
     backup,
     credential,
+    accounts,
   );
+  // The log is the link's only way out.
+  if (setup !== undefined)
+    deps.logger.info(
+      'This site has no owner yet. Open this link to create the account: it works once, for 24 hours or until the next start',
+      { link: `${config.origins.cms}/setup#${setup}` },
+    );
   // Only once the server listens, so a failed start leaves no push running.
   backup?.start();
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
@@ -813,7 +856,7 @@ async function prepareBuilder(
   return createStateStore(start.stateFile, initial, deps.logger);
 }
 
-/** The stop of a running CMS: the server first, then the poll loop, the builds, the node and the backup. The first call does the work; later calls return the same promise. */
+/** The stop of a running CMS: the server first, then the poll loop, the builds, the node, the backup and the accounts. The first call does the work; later calls return the same promise. */
 function stopOnce(
   server: Server,
   poll: PollLoop,
@@ -821,6 +864,7 @@ function stopOnce(
   lifecycle: BundleLifecycle | undefined,
   backup: Backup | undefined,
   credential: GitCredential | undefined,
+  accounts: AuthStore | undefined,
 ): () => Promise<void> {
   let stopping: Promise<void> | undefined;
   return () => {
@@ -829,7 +873,8 @@ function stopOnce(
       .then(() => lifecycle?.stop())
       .then(() => supervisor.stop())
       .then(() => backup?.stop())
-      .then(() => credential?.close());
+      .then(() => credential?.close())
+      .then(() => accounts?.close());
     return stopping;
   };
 }

@@ -176,6 +176,8 @@ describe('closeState', () => {
       await mkdir(path.join(siteDir, 'repo'));
       for (const file of [
         'secrets.json',
+        'auth.db',
+        'auth.db-journal',
         'lock.db',
         'state.json',
         'media.json',
@@ -187,6 +189,8 @@ describe('closeState', () => {
       await userOf().closeState(root, siteDir);
       for (const file of [
         'secrets.json',
+        'auth.db',
+        'auth.db-journal',
         'lock.db',
         'state.json',
         'media.json',

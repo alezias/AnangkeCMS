@@ -38,6 +38,11 @@ import {
   type PublishRouteDeps,
   registerPublishRoutes,
 } from './publish-routes.ts';
+import { requireSession } from './session.ts';
+import {
+  registerSignInRoutes,
+  type SignInRouteDeps,
+} from './sign-in-routes.ts';
 import { registerSiteImageRoutes } from './site-image-routes.ts';
 import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
 import { registerSourceMediaRoutes } from './source-media-routes.ts';
@@ -56,6 +61,8 @@ export interface AppDeps {
   readonly cmsOrigin: string;
   // The actor of every request (the actor seam): save and publish take the commit author from it. run.ts sets it from git.author.
   readonly actor: Actor;
+  // The sign-in. With it every route needs a session, except the open ones of session.ts. Without it every route is open.
+  readonly signIn?: SignInRouteDeps | undefined;
   // GET /healthz and GET /readyz. Registered whenever it is given.
   readonly health?: HealthRouteDeps | undefined;
   // GET /api/site. Registered whenever it is given.
@@ -104,14 +111,17 @@ export function createApp(deps: AppDeps): Hono {
     if (refused !== null) return refused;
     await next();
   });
-  // After the two guards, so a refused request gets no actor. Save and publish read it.
+  // After the two guards and before any route, so every route is closed unless it is listed as open.
+  if (deps.signIn !== undefined) app.use('*', requireSession(deps.signIn));
+  // After the guards, so a refused request gets no actor. Save and publish read it.
   app.use('*', actorMiddleware(deps.actor));
-  // After the Host check, so a refused request is not activity. Every /api call counts.
+  // After the guards, so a refused request is not activity. Every /api call counts.
   app.use('/api/*', async (_c, next) => {
     deps.activity?.touch();
     await next();
   });
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
+  if (deps.signIn !== undefined) registerSignInRoutes(app, deps.signIn);
   app.route('/', editorRoutes(deps.editor));
   const base = baseOf(deps.bundle);
   const formValue: FormValue | undefined =

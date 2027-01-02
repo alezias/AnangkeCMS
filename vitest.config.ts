@@ -82,6 +82,7 @@ export default defineConfig({
         // Startup and route glue with no unit-level execution (loaded by the process or by URL).
         // Mutation excludes the same files (tooling/stryker/stryker.config.json).
         'cms-server/src/main.ts',
+        'cms-server/src/sign-in-link.ts',
         'preview-render-server/src/dev/memory-route.ts',
         // Import virtual modules only a real build can load (or are bound
         // to them in a line or two): covered by the end-to-end suite.

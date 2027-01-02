@@ -23,6 +23,8 @@ export const errorTable = {
       cmsOrigin: z.string().optional(),
     }),
   },
+  // A request with no session, or one that has ended, to a server with a sign-in (http/session.ts).
+  'signed-out': { status: 401, fields: messageFields },
   not_found: { status: 404, fields: noFields },
   'missing-query': { status: 400, fields: messageFields },
   'unknown-collection': { status: 404, fields: messageFields },

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import {
+  areSameSite,
   type CheckDataDir,
   type DataDirState,
   type HostedDeployment,
@@ -37,6 +38,49 @@ function problems(env: Env, check?: CheckDataDir): string[] {
 
 const pair = (cms: string, preview: string): string[] =>
   problems({ CMS_PUBLIC_URL: cms, PREVIEW_PUBLIC_URL: preview });
+
+describe('AUTH_MODE', () => {
+  it.each([
+    [undefined, undefined],
+    ['', undefined],
+    ['link', 'link'],
+  ])('reads %j', (value, mode) => {
+    const deployment = hosted({ ...URLS, AUTH_MODE: value });
+    expect(deployment.authMode).toBe(mode);
+    expect(deployment.problems).toEqual([]);
+  });
+
+  it.each([
+    ['oidc', 'AUTH_MODE oidc is not in this version: set it to link'],
+    ['none', 'AUTH_MODE must be link, or not set'],
+    ['Link', 'AUTH_MODE must be link, or not set'],
+    [' link', 'AUTH_MODE must be link, or not set'],
+    ['constructor', 'AUTH_MODE must be link, or not set'],
+  ])('refuses %j, so the server does not start open', (value, message) => {
+    expect(problems({ AUTH_MODE: value })).toEqual([message]);
+    expect(hosted({ ...URLS, AUTH_MODE: value }).authMode).toBeUndefined();
+  });
+
+  it('counts only in hosted mode', () => {
+    expect(readDeployment({ AUTH_MODE: 'link' }, writable)).toEqual({
+      hosted: false,
+      ignored: ['AUTH_MODE'],
+    });
+  });
+});
+
+describe('areSameSite', () => {
+  it.each([
+    [CMS, PREVIEW, true],
+    ['http://a.cms.localhost:1', 'http://b.cms.localhost:2', true],
+    ['http://cms.localhost:4400', 'http://preview.localhost:4400', false],
+    ['http://localhost:4400', 'http://preview.localhost:4400', false],
+    ['https://a.fly.dev', 'https://b.fly.dev', false],
+    ['https://a.cms.localhost', 'http://b.cms.localhost', false],
+  ])('%s and %s: %s', (cms, preview, same) => {
+    expect(areSameSite(cms, preview)).toBe(same);
+  });
+});
 
 describe('the switch to hosted mode', () => {
   it('is off without a public URL, and names the variables that are ignored', () => {

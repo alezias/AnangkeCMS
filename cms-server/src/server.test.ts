@@ -1,6 +1,11 @@
 import { once } from 'node:events';
 import fs from 'node:fs';
-import { request as httpRequest, type Server } from 'node:http';
+import {
+  request as httpRequest,
+  type RequestListener,
+  type Server,
+  type ServerOptions,
+} from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,13 +19,26 @@ import {
   serve,
   statusOf,
 } from '../test/helpers/raw-http.ts';
+import { openAuthStore } from './auth/store.ts';
 import { createApp } from './http/app.ts';
+import { readBody } from './http/body.ts';
 import { startServer } from './server.ts';
 
 // createApp is a spy that calls the real one, so a test can hand the server a fake app for one call.
 vi.mock('./http/app.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./http/app.ts')>();
   return { ...actual, createApp: vi.fn(actual.createApp) };
+});
+
+// Node looks for requests that take too long every 30 seconds: here often, so a test need not wait.
+vi.mock('node:http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:http')>();
+  const createServer = (options: ServerOptions, listener: RequestListener) =>
+    actual.createServer(
+      { ...options, connectionsCheckingInterval: 50 },
+      listener,
+    );
+  return { ...actual, createServer };
 });
 
 function close(server: Server): Promise<void> {
@@ -44,6 +62,28 @@ describe('startServer', () => {
       expect(address.port).toBeGreaterThan(0);
     } finally {
       await close(server);
+    }
+  });
+
+  it('listens on every address with a sign-in, and asks for a session there', async () => {
+    const root = await makeTestRoot();
+    const store = await openAuthStore(root);
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const server = await startServer(
+      { ...fakeAppDeps(), signIn: { store, log, siteName: 'Test site' } },
+      0,
+    );
+    try {
+      const { address, port } = server.address() as AddressInfo;
+      expect(['::', '0.0.0.0']).toContain(address);
+      const answer = await fetchLocal(`http://127.0.0.1:${port}/api/schema`, {
+        headers: { host: 'localhost' },
+      });
+      expect(answer.status).toBe(401);
+    } finally {
+      await close(server);
+      store.close();
+      await removeTestRoot(root);
     }
   });
 
@@ -284,6 +324,182 @@ describe('startServer: bridge edge cases', () => {
   });
 });
 
+/** All that the server sends on one connection for `text`, also when it resets the connection at the end. */
+function sentFor(port: number, text: string): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, '127.0.0.1');
+    let received = '';
+    socket.on('data', (chunk) => {
+      received += chunk;
+    });
+    socket.on('error', () => undefined);
+    socket.on('close', () => resolve(received));
+    socket.write(text);
+  });
+}
+
+describe('startServer: a body that no route reads', () => {
+  const LIMIT = 1_000_000;
+  const PREVIEW = { origin: 'http://preview.test', nodePort: 1 };
+  const NEXT = 'GET /b HTTP/1.1\r\nHost: cms.test\r\nConnection: close\r\n\r\n';
+
+  const post = (host: string, size: number, body: string): string =>
+    `POST /a HTTP/1.1\r\nHost: ${host}\r\nContent-Length: ${size}\r\n\r\n${body}`;
+  const statuses = (answers: string) =>
+    [...answers.matchAll(/HTTP\/1\.1 (\d+)/g)].map(([, status]) =>
+      Number(status),
+    );
+
+  /** A server whose app refuses each POST with `refuse`, and answers each GET. */
+  async function refusingServer(
+    refuse: (request: Request) => Promise<number> = async () => 401,
+  ): Promise<{ server: Server; port: number }> {
+    vi.mocked(createApp).mockReturnValueOnce({
+      fetch: async (request: Request) =>
+        new Response(null, {
+          status: request.method === 'POST' ? await refuse(request) : 200,
+        }),
+    } as unknown as ReturnType<typeof createApp>);
+    const server = await startServer(
+      { ...fakeAppDeps(), cmsOrigin: 'http://cms.test' },
+      0,
+      PREVIEW,
+      LIMIT,
+    );
+    return { server, port: (server.address() as AddressInfo).port };
+  }
+
+  const tooLarge = (request: Request): Promise<number> =>
+    readBody(request, 10).then(
+      () => 200,
+      () => 413,
+    );
+
+  it.each([
+    ['by the app', 'cms.test', undefined, 401],
+    ['for its size', 'cms.test', tooLarge, 413],
+    ['for its host', 'other.test', undefined, 421],
+  ])(
+    'answers a body of the largest size that is refused %s, and the next request on the connection',
+    async (_, host, refuse, status) => {
+      const { server, port } = await refusingServer(refuse);
+      try {
+        const text = post(host, LIMIT, 'x'.repeat(LIMIT));
+        expect(statuses(await sentFor(port, text + NEXT))).toEqual([
+          status,
+          200,
+        ]);
+      } finally {
+        await close(server);
+      }
+    },
+  );
+
+  /** A chunked body: it has no Content-Length. */
+  const chunked = (host: string, size: number): string => {
+    const part = 'x'.repeat(0x1_0000);
+    return `POST /a HTTP/1.1\r\nHost: ${host}\r\nTransfer-Encoding: chunked\r\n\r\n${`10000\r\n${part}\r\n`.repeat(size / part.length)}0\r\n\r\n`;
+  };
+  const declared = (host: string, size: number): string =>
+    post(host, size, 'x'.repeat(size));
+
+  it.each([
+    ['a body refused by the app', 'cms.test', declared],
+    ['a chunked body refused by the app', 'cms.test', chunked],
+    ['a body refused for its host', 'other.test', declared],
+    ['a chunked body refused for its host', 'other.test', chunked],
+  ])('cuts the connection when %s is larger', async (_, host, text) => {
+    const { server, port } = await refusingServer();
+    try {
+      const size = 20 * LIMIT;
+      let read = 0;
+      server.once('connection', (socket) => {
+        socket.once('close', () => {
+          read = socket.bytesRead;
+        });
+      });
+      const answers = await sentFor(port, text(host, size) + NEXT);
+      expect(statuses(answers)).not.toContain(200);
+      await vi.waitFor(() => expect(read).toBeGreaterThan(LIMIT));
+      expect(read).toBeLessThan(size / 2);
+    } finally {
+      await close(server);
+    }
+  });
+
+  it.each([
+    ['cms.test', 401],
+    ['other.test', 421],
+  ])(
+    'answers at once when a client of %s stops sending, and cuts it off when its request takes too long',
+    async (host, status) => {
+      const { server, port } = await refusingServer();
+      try {
+        // The default is 5 minutes.
+        expect(server.requestTimeout).toBe(300_000);
+        server.requestTimeout = 1000;
+        server.headersTimeout = 500;
+        const client = net.connect(port, '127.0.0.1');
+        client.on('error', () => undefined);
+        const closed = once(client, 'close');
+        const start = performance.now();
+        client.write(post(host, LIMIT, 'x'.repeat(1000)));
+        const [answer] = await once(client, 'data');
+        expect(statuses(String(answer))).toEqual([status]);
+        expect(performance.now() - start).toBeLessThan(900);
+        await closed;
+        expect(performance.now() - start).toBeGreaterThan(900);
+      } finally {
+        await close(server);
+      }
+    },
+  );
+
+  it('goes on after a client that leaves in the middle of a refused body', async () => {
+    const { server, port } = await refusingServer();
+    try {
+      const gone = new Promise<void>((resolve) => {
+        server.once('connection', (socket) => {
+          socket.once('close', () => resolve());
+        });
+      });
+      const client = net.connect(port, '127.0.0.1');
+      client.on('error', () => undefined);
+      client.write(post('cms.test', LIMIT, 'x'.repeat(LIMIT / 2)));
+      await new Promise((resolve) => client.once('data', resolve));
+      client.resetAndDestroy();
+      await gone;
+      expect(statuses(await sentFor(port, NEXT))).toEqual([200]);
+    } finally {
+      await close(server);
+    }
+  });
+
+  it('keeps the connection after a body that was read, and after a request without one', async () => {
+    const bodies: string[] = [];
+    vi.mocked(createApp).mockReturnValueOnce({
+      fetch: async (request: Request) => {
+        bodies.push(await request.text());
+        return new Response('ok');
+      },
+    } as unknown as ReturnType<typeof createApp>);
+    const server = await startServer(fakeAppDeps(), 0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const head = 'HTTP/1.1\r\nHost: localhost\r\n';
+      const answers = await sentFor(
+        port,
+        `POST /a ${head}Content-Length: 3\r\n\r\nabcPOST /b ${head}Transfer-Encoding: chunked\r\n\r\n2\r\nde\r\n0\r\n\r\nGET /c ${head}\r\nGET /d ${head}Connection: close\r\n\r\n`,
+      );
+      expect(answers.match(/HTTP\/1\.1 200/g)).toHaveLength(4);
+      expect(answers.match(/connection: close/gi)).toHaveLength(1);
+      expect([...bodies].sort()).toEqual(['', '', 'abc', 'de']);
+    } finally {
+      await close(server);
+    }
+  });
+});
+
 describe('startServer: uploads stream through the bridge', () => {
   it('stores a PNG upload and answers 201', async () => {
     const { root, server } = await uploadServer();
@@ -306,7 +522,7 @@ describe('startServer: uploads stream through the bridge', () => {
     }
   });
 
-  it('refuses a body over the cap that has no Content-Length, with 413 or a reset, and stores nothing', async () => {
+  it('refuses a body over the cap that has no Content-Length, with 413, and stores nothing', async () => {
     const { root, stagingDir, server } = await uploadServer();
     try {
       const { port } = server.address() as AddressInfo;
@@ -325,17 +541,13 @@ describe('startServer: uploads stream through the bridge', () => {
         },
         { highWaterMark: 0 },
       );
-      const outcome = await fetchLocal(`http://127.0.0.1:${port}/api/media`, {
+      const response = await fetchLocal(`http://127.0.0.1:${port}/api/media`, {
         method: 'POST',
         headers: { host: 'localhost', 'content-type': 'image/png' },
         body,
         duplex: 'half',
-      } as RequestInit).then(
-        (response) => response.status,
-        () => 'reset',
-      );
-      // Whether the client reads the early 413 or the server resets the connection first.
-      expect([413, 'reset']).toContain(outcome);
+      } as RequestInit);
+      expect(response.status).toBe(413);
       expect(fs.existsSync(stagingDir)).toBe(false);
     } finally {
       await close(server);

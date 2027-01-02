@@ -10,7 +10,15 @@ import {
   type RenderIsolationSettings,
 } from 'preview-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 import { ZodError } from 'zod';
 import { FIXTURE_BUNDLE } from '../test/helpers/bundle.ts';
 import {
@@ -24,6 +32,7 @@ import { fetchLocal } from '../test/helpers/local-fetch.ts';
 import { rawRequest, statusOf } from '../test/helpers/raw-http.ts';
 import { saveRepoIn } from '../test/helpers/repo.ts';
 import { AUTHOR } from '../test/helpers/save-context.ts';
+import { type AuthStore, openAuthStore } from './auth/store.ts';
 import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
 import type { DataDirState } from './config/deployment.ts';
 import { type CmsConfig, parseConfig } from './config/schema.ts';
@@ -160,6 +169,10 @@ function harness(
       (_env: Env) => options.siteUser ?? { user: undefined, refused: false },
     ),
     loadSecrets: vi.fn((_dir: string, _env: Env) => Promise.resolve(SECRETS)),
+    // Only a start with AUTH_MODE opens the accounts, and its tests give them.
+    openAuthStore: vi.fn((_folder: string) =>
+      Promise.reject<AuthStore>(new Error('no accounts in this test')),
+    ),
     ensureRepo: vi.fn((_options: EnsureRepoOptions) =>
       options.repoError === undefined
         ? Promise.resolve<RepoState>(
@@ -351,6 +364,147 @@ describe('run with the deployment variables', () => {
       }),
     );
     expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+  });
+
+  describe('and AUTH_MODE', () => {
+    const LINK_ENV = { ...HOSTED_ENV, AUTH_MODE: 'link' };
+    const SETUP_LOG =
+      'This site has no owner yet. Open this link to create the account: it works once, for 24 hours or until the next start';
+    const withOrigins = (cms: string, preview: string): CmsConfig => ({
+      ...configOf(),
+      origins: { cms, preview },
+    });
+    let root: string;
+    beforeEach(async () => {
+      root = await makeTestRoot();
+    });
+    afterEach(() => removeTestRoot(root));
+
+    /** A harness whose accounts are real, in a folder of the test. */
+    function withAccounts(options: Parameters<typeof harness>[0] = {}) {
+      const h = harness({
+        config: withOrigins(
+          HOSTED_ENV.CMS_PUBLIC_URL,
+          HOSTED_ENV.PREVIEW_PUBLIC_URL,
+        ),
+        ...options,
+      });
+      const opened: AuthStore[] = [];
+      vi.mocked(h.deps.openAuthStore).mockImplementation(async () => {
+        const store = await openAuthStore(root);
+        opened.push(store);
+        return store;
+      });
+      return { ...h, opened };
+    }
+    const setupTokens = (log: { info: Mock }): string[] =>
+      log.info.mock.calls
+        .filter(([message]) => message === SETUP_LOG)
+        .map(([, fields]) => String(fields.link).split('#')[1] ?? '');
+
+    it('has no sign-in when it is not set', async () => {
+      const h = harness();
+      const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
+      await running.stop();
+      expect(h.deps.openAuthStore).not.toHaveBeenCalled();
+      const [appDeps] = vi.mocked(h.deps.startServer).mock.calls[0] ?? [];
+      expect(appDeps?.signIn).toBeUndefined();
+      expect(h.log.warn.mock.calls).toContainEqual([NO_SIGN_IN]);
+    });
+
+    it('closes the server and logs the link that creates the account, a new one at each start', async () => {
+      const first = withAccounts();
+      const running = await run(['cms.config.ts'], LINK_ENV, first.deps);
+      expect(first.deps.openAuthStore).toHaveBeenCalledExactlyOnceWith(
+        join(resolve('/data'), '.cms', 'sample-site'),
+      );
+      expect(first.deps.lockServer).toHaveBeenCalledBefore(
+        vi.mocked(first.deps.openAuthStore),
+      );
+      const [server] = first.servers;
+      if (server === undefined) throw new Error('no server');
+      const answer = await fetchLocal(
+        `http://127.0.0.1:${portOfServer(server)}/api/status`,
+        { headers: { host: 'cms.example.com' } },
+      );
+      expect(answer.status).toBe(401);
+      expect(first.log.info.mock.calls).toContainEqual([
+        SETUP_LOG,
+        {
+          link: expect.stringMatching(
+            /^https:\/\/cms\.example\.com\/setup#[\w-]{43}$/,
+          ),
+        },
+      ]);
+      expect(first.log.warn).not.toHaveBeenCalled();
+      await running.stop();
+      expect(() => first.opened[0]?.owners()).toThrow('database is not open');
+
+      const second = withAccounts();
+      const again = await run(['cms.config.ts'], LINK_ENV, second.deps);
+      const [oldToken = ''] = setupTokens(first.log);
+      const [newToken = ''] = setupTokens(second.log);
+      expect(second.opened[0]?.setupLinkWorks(oldToken)).toBe(false);
+      expect(second.opened[0]?.setupLinkWorks(newToken)).toBe(true);
+      second.opened[0]?.createFirstOwner(newToken, {
+        email: 'olive@example.org',
+        name: 'Olive',
+      });
+      await again.stop();
+
+      const third = withAccounts();
+      await (await run(['cms.config.ts'], LINK_ENV, third.deps)).stop();
+      expect(setupTokens(third.log)).toEqual([]);
+    });
+
+    it('closes the accounts when the start fails, and logs no link', async () => {
+      const h = withAccounts({ repoError: new Error('clone failed') });
+      expect(await failureOf(LINK_ENV, h.deps)).toBe('clone failed');
+      expect(() => h.opened[0]?.owners()).toThrow('database is not open');
+      expect(setupTokens(h.log)).toEqual([]);
+    });
+
+    it('leaves no server behind when the link cannot be written', async () => {
+      const h = withAccounts();
+      vi.mocked(h.deps.openAuthStore).mockImplementation(async () => {
+        const store = await openAuthStore(root);
+        h.opened.push(store);
+        vi.spyOn(store, 'createSetupLink').mockImplementation(() => {
+          throw new Error('database is locked');
+        });
+        return store;
+      });
+      expect(await failureOf(LINK_ENV, h.deps)).toBe('database is locked');
+      expect(h.servers.filter((server) => server.listening)).toEqual([]);
+      expect(h.lock.release).toHaveBeenCalledTimes(1);
+      expect(() => h.opened[0]?.owners()).toThrow('database is not open');
+    });
+
+    it('says that the preview cannot show new pictures when a browser takes the addresses for two sites', async () => {
+      const cms = 'http://cms.localhost:4400';
+      const preview = 'http://preview.localhost:4400';
+      const h = withAccounts({ config: withOrigins(cms, preview) });
+      const running = await run(
+        ['cms.config.ts'],
+        { AUTH_MODE: 'link', CMS_PUBLIC_URL: cms, PREVIEW_PUBLIC_URL: preview },
+        h.deps,
+      );
+      await running.stop();
+      expect(h.log.warn.mock.calls).toEqual([
+        [
+          'A browser takes the two public addresses for two sites, so the preview cannot show a picture that is not published yet: it asks for it without the session',
+          { cms, preview },
+        ],
+      ]);
+    });
+
+    it('does not start with a value it does not know', async () => {
+      const h = harness();
+      expect(
+        await failureOf({ ...HOSTED_ENV, AUTH_MODE: 'oidc' }, h.deps),
+      ).toBe('AUTH_MODE oidc is not in this version: set it to link');
+      expectNothingTouched(h.deps);
+    });
   });
 
   describe('and the lock of the data folder', () => {

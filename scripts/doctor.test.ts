@@ -1388,6 +1388,13 @@ describe('main', () => {
     expect(isPortFree.mock.calls).toEqual([[8080], [4401]]);
   });
 
+  it('does not warn about a missing sign-in when the server has one', async () => {
+    const env = { ...HOSTED_URLS, AUTH_MODE: 'link' };
+    const { lines } = await doctor(FILE, { env });
+    expect(lines.join('\n')).toContain('deployment variables set');
+    expect(lines.join('\n')).not.toContain('there is no sign-in yet');
+  });
+
   it("says whether the site's code runs as its own user, only in hosted mode in the image", async () => {
     const env = { ...HOSTED_URLS, CMS_SITE_USER: 'site' };
     const inImage = await doctor(FILE, {
