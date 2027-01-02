@@ -11,6 +11,7 @@ import type { FormValue } from '../references/public-form.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { errorResponse } from './errors.ts';
 import { rejectUnlessContentType } from './guard.ts';
+import { refusedSince } from './roles.ts';
 
 export interface MediaRouteDeps {
   /** `.cms/<site>/staging`. */
@@ -89,6 +90,8 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
       if (error instanceof BodyTooLargeError) return tooLarge();
       throw error;
     }
+    const refused = refusedSince(c);
+    if (refused !== undefined) return refused;
 
     // An empty body, an SVG, a TIFF or a bomb is refused with 415.
     const source = await measureImage(bytes);

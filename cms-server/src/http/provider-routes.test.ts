@@ -153,7 +153,7 @@ const NOT_FINISHED = [
 ] as const;
 const NEEDS_LINK = [
   403,
-  'You need a link to sign in. Ask whoever runs this server for one.',
+  'You need a link to sign in the first time. Ask whoever runs the site for one.',
   'Use another account',
 ] as const;
 const notAdded = (email: string) =>

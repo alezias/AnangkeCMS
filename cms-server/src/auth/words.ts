@@ -2,9 +2,12 @@
 
 const en = {
   signIn: 'Sign in',
-  /** Where a link is the only way in: on the sign-in page, or for an account whose email is not certain. */
+  /** On the sign-in page without a provider, where a link is the only way in. */
   needsLink:
     'You need a link to sign in. Ask whoever runs this server for one.',
+  /** For an account of the provider whose email is not certain: after the first time it needs no link. */
+  needsFirstLink:
+    'You need a link to sign in the first time. Ask whoever runs the site for one.',
   continueWith: (provider: string) => `Continue with ${provider}`,
   /** The same for everyone who may not sign in, so it does not say who is listed. */
   notAdded: (email: string) =>
@@ -25,9 +28,16 @@ const en = {
   createAccount: 'Create account',
   signInAs: (name: string) => `Sign in as ${name}`,
   worksOnce: 'This link works once.',
+  /** The same for a link of every purpose, so it does not say what the link was for. */
   deadLink: 'This link no longer works',
-  deadLinkHelp:
-    'If you have an account, sign in. If not, restart the CMS: its log will show a new link.',
+  /** With a provider: one sentence, whose middle part is a link to the sign-in page. */
+  deadLinkHelp: {
+    before: 'If you have signed in before, ',
+    link: 'sign in here',
+    after: '. If not, ask the person who sent it for a new one.',
+  },
+  /** Without a provider, where the sign-in page has no way in either. */
+  deadLinkAsk: 'Ask whoever runs this server for a new one.',
   tooMany: 'Too many tries. Wait a minute, then try again.',
   needsScript: 'Turn on JavaScript to open this link.',
 };
@@ -38,6 +48,8 @@ const es: Words = {
   signIn: 'Ingresar',
   needsLink:
     'Necesitas un enlace para ingresar. Pídelo a quien administra este servidor.',
+  needsFirstLink:
+    'Necesitas un enlace para ingresar la primera vez. Pídelo a quien administra el sitio.',
   continueWith: (provider) => `Continuar con ${provider}`,
   notAdded: (email) =>
     `${email} no puede abrir este sitio. Pide a quien administra el sitio que lo añada.`,
@@ -57,8 +69,12 @@ const es: Words = {
   signInAs: (name) => `Ingresar como ${name}`,
   worksOnce: 'Este enlace funciona una sola vez.',
   deadLink: 'Este enlace ya no funciona',
-  deadLinkHelp:
-    'Si tienes una cuenta, ingresa. Si no, reinicia el CMS: su registro mostrará un enlace nuevo.',
+  deadLinkHelp: {
+    before: 'Si ya ingresaste antes, ',
+    link: 'ingresa aquí',
+    after: '. Si no, pide otro enlace a quien te lo envió.',
+  },
+  deadLinkAsk: 'Pide otro a quien administra este servidor.',
   tooMany: 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.',
   needsScript: 'Activa JavaScript para abrir este enlace.',
 };

@@ -79,7 +79,7 @@ export async function signInLink(
     if (token === undefined)
       throw new Error('This user is no longer an owner. Run the command again');
     return [
-      `This link signs ${owner.name} in, once, within 15 minutes. Give it to nobody else:`,
+      `This link signs ${owner.name || owner.email} in, once, within 15 minutes. Give it to nobody else:`,
       `${config.origins.cms}/sign-in#${token}`,
     ].join('\n');
   } finally {

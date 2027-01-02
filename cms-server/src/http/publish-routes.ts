@@ -10,6 +10,7 @@ import type { Hono } from 'hono';
 import type { Identity } from '../git/repo.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { JSON_CONTENT_TYPE, rejectUnlessContentType } from './guard.ts';
+import { refusedSince } from './roles.ts';
 
 /** The largest publish body, in bytes: a list of document keys and collection names. */
 const MAX_PUBLISH_BYTES = 256 * 1024;
@@ -49,11 +50,11 @@ export function registerPublishRoutes(
   app.post('/api/publish', async (c) => {
     const rejection = rejectUnlessContentType(c.req.raw, JSON_CONTENT_TYPE);
     if (rejection) return rejection;
+    const renderFailed = await failedRendersOf(c.req.raw);
+    const refused = refusedSince(c);
+    if (refused !== undefined) return refused;
     // The author of the squash is the request's actor (the actor seam, http/actor.ts).
-    const answer = await publish(
-      c.get('actor'),
-      await failedRendersOf(c.req.raw),
-    );
+    const answer = await publish(c.get('actor'), renderFailed);
     return c.json(answer.body, answer.status);
   });
 }

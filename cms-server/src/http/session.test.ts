@@ -5,10 +5,15 @@ import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { type AuthStore, openAuthStore } from '../auth/store.ts';
 import type { AppDeps } from './app.ts';
+import { ROUTE_ROLES } from './roles.ts';
 import { OPEN_ROUTES } from './session.ts';
 
 const HOUR = 60 * 60_000;
 const SIGNED_OUT = { error: 'signed-out', message: 'You are signed out.' };
+const FORBIDDEN = {
+  error: 'forbidden',
+  message: 'Your role does not allow this.',
+};
 const CMS = 'http://cms.localhost:4400';
 
 /** A provider that no request here reaches. */
@@ -159,6 +164,148 @@ describe('the routes of a server with a sign-in', () => {
         expect(answer.headers.get('cache-control')).toBe('no-store');
       }
   });
+
+  // Anyone may not call a route until it is in the table, so this names the route that was forgotten.
+  it('has a role for every closed route, and for nothing else', async () => {
+    const { store, log } = await rig();
+    const { app, routes } = everyRoute({
+      store,
+      log,
+      siteName: 'Test site',
+      provider: PROVIDER,
+    });
+    const closed = routes
+      .map(({ name }) => name)
+      .filter((name) => !OPEN_ROUTES.includes(name));
+    expect([...ROUTE_ROLES.keys()].sort()).toEqual(closed.sort());
+    // The role check takes a handler for all methods as a middleware: these are all there are.
+    expect(
+      new Set(
+        app.routes
+          .filter(({ method }) => method === 'ALL')
+          .map(({ path }) => path),
+      ),
+    ).toEqual(
+      new Set([
+        '/*',
+        '/api/*',
+        '/',
+        '/editor',
+        '/editor/*',
+        '/sign-in',
+        '/sign-in/*',
+        '/setup',
+        '/setup/*',
+        '/auth/*',
+      ]),
+    );
+  });
+
+  it.each([
+    [
+      'editor',
+      [
+        'DELETE /api/users/:id',
+        'GET /api/users',
+        'PATCH /api/users/:id',
+        'POST /api/users',
+        'POST /api/users/:id/invite',
+      ],
+    ],
+    ['owner', []],
+  ] as const)(
+    'refuses an %s these routes and no others',
+    async (role, refused) => {
+      const { store, log } = await rig();
+      const { app, routes } = everyRoute({
+        store,
+        log,
+        siteName: 'Test site',
+        provider: PROVIDER,
+      });
+      // A handler that was reached finds none of what it reads.
+      app.onError((_error, c) => c.text('reached', 500));
+      const user = store.createUser({
+        email: 'walker@example.org',
+        name: 'Walker',
+        role,
+      });
+      const session = store.createSession(user.id, 'link');
+      const found: string[] = [];
+      for (const { name, method, url } of routes) {
+        if (OPEN_ROUTES.includes(name)) continue;
+        const answer = await app.request(url, {
+          method,
+          headers: {
+            // The address that GET /api/preview-url answers on.
+            host: new URL(CMS).host,
+            // One of the routes ends the session it is called with.
+            ...cookie(
+              name === 'POST /sign-out'
+                ? store.createSession(user.id, 'link')
+                : session,
+            ),
+          },
+        });
+        expect([name, answer.status]).not.toEqual([name, 401]);
+        if (answer.status !== 403) continue;
+        expect(await answer.json()).toEqual(FORBIDDEN);
+        found.push(name);
+      }
+      expect(found.sort()).toEqual(refused);
+    },
+  );
+
+  it.each([
+    ['PUT', '/api/changes', 'application/json'],
+    ['POST', '/api/changes/undo', 'application/json'],
+    ['POST', '/api/changes/settle', 'application/json'],
+    ['POST', '/api/documents/page-address', 'application/json'],
+    ['POST', '/api/publish', 'application/json'],
+    ['POST', '/api/media', 'image/png'],
+  ])(
+    'refuses %s %s of a user who was removed while the body came in',
+    async (method, url, type) => {
+      const { store, log } = await rig();
+      const { app } = everyRoute({ store, log, siteName: 'Test site' });
+      app.onError((_error, c) => c.text('reached', 500));
+      const answerWhen = async (remove: boolean) => {
+        const user = store.createUser({
+          email: `${remove}@example.org`,
+          name: 'Ed',
+          role: 'editor',
+        });
+        let finish: () => void = () => {};
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            finish = () => {
+              controller.enqueue(new TextEncoder().encode('{}'));
+              controller.close();
+            };
+          },
+        });
+        const answer = app.request(url, {
+          method,
+          headers: {
+            'content-type': type,
+            ...cookie(store.createSession(user.id, 'link')),
+          },
+          body,
+          duplex: 'half',
+        } as RequestInit);
+        // The route is waiting for the body by now.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (remove) store.removeUser(user.id);
+        finish();
+        return answer;
+      };
+      const refused = await answerWhen(true);
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toEqual(SIGNED_OUT);
+      // The same request of a user who stayed gets to the route's own work.
+      expect((await answerWhen(false)).status).not.toBe(401);
+    },
+  );
 
   it('refuses another Origin on every route that changes something, with a session or without', async () => {
     const { store, log, session } = await rig();
@@ -317,8 +464,13 @@ describe('a server without a sign-in', () => {
       const [method = '', path = ''] = route.split(' ');
       expect((await app.request(path, { method })).status).toBe(404);
     }
-    expect((await app.request('/sign-out', { method: 'POST' })).status).toBe(
-      404,
-    );
+    for (const [path, method] of [
+      ['/sign-out', 'POST'],
+      ['/api/users', 'GET'],
+      ['/api/users', 'POST'],
+      ['/api/users/x', 'PATCH'],
+      ['/api/users/x', 'DELETE'],
+    ] as const)
+      expect((await app.request(path, { method })).status).toBe(404);
   });
 });

@@ -71,6 +71,14 @@ describe('signInLink', () => {
     expect(store.useEmergencyLink(tokenIn(text))).toBeUndefined();
   });
 
+  it('names an owner without a name by their email', async () => {
+    const { store, command } = await rig();
+    store.createUser({ email: 'new@example.org', name: '', role: 'owner' });
+    expect(await command()).toMatch(
+      /^This link signs new@example\.org in, once/,
+    );
+  });
+
   it('asks for the email when there are several owners, and lists them', async () => {
     const { store, command, addOwner } = await rig();
     addOwner('Olive');

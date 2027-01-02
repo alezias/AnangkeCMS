@@ -8,7 +8,7 @@ import { createRefusalLimit } from '../auth/refusal-limit.ts';
 import { languageOf, WORDS } from '../auth/words.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { rejectUnlessContentType } from './guard.ts';
-import { registerProviderRoutes } from './provider-routes.ts';
+import { keepInvite, registerProviderRoutes } from './provider-routes.ts';
 import { endSession, type SessionDeps, startSession } from './session.ts';
 import {
   deadLinkPage,
@@ -84,7 +84,7 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
   const refuseLink = (c: Context) => {
     if (!refusals.allow()) return c.html(tooManyPage(contextOf(c)), 429);
     log.warn('A sign-in link was refused: it is wrong, used or too old');
-    return c.html(deadLinkPage(contextOf(c)), 410);
+    return c.html(deadLinkPage(contextOf(c), provider !== undefined), 410);
   };
 
   for (const path of [
@@ -106,7 +106,9 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
       c.header('Content-Security-Policy', `${CONTENT_POLICY}; img-src 'self'`);
     return c.html(signInPage(contextOf(c), provider));
   });
-  app.get('/setup', (c) => c.html(setupPage(contextOf(c))));
+  app.get('/setup', (c) =>
+    c.html(setupPage(contextOf(c), provider !== undefined)),
+  );
   app.get('/sign-in/link.js', (c) =>
     c.body(LINK_SCRIPT, 200, {
       'Content-Type': 'text/javascript; charset=utf-8',
@@ -131,8 +133,16 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     if (form instanceof Response) return form;
     const token = form.get('token') ?? '';
     const owner = store.emergencyLinkOwner(token);
-    if (owner === undefined) return refuseLink(c);
-    return c.html(emergencyPage(contextOf(c), token, owner.name));
+    if (owner === undefined) {
+      // An invite link leads to the provider's button, and waits in the browser until an account is linked.
+      if (provider === undefined || !store.inviteLinkWorks(token))
+        return refuseLink(c);
+      keepInvite(c, token);
+      return c.redirect('/sign-in', 303);
+    }
+    return c.html(
+      emergencyPage(contextOf(c), token, owner.name || owner.email),
+    );
   });
 
   app.post('/setup/owner', async (c) => {
