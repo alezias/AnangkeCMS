@@ -200,6 +200,17 @@ export interface AppProps {
   readonly names?: DocumentNames | undefined;
   /** The undo of a discard: without it a discard cannot be undone. */
   readonly undo?: DiscardUndo;
+  /** True while the session has ended: a line above Save and Publish says so. */
+  readonly signedOut?: ReadonlySignal<boolean>;
+  /** The name of who is signed in. Undefined for a server with no sign-in. */
+  readonly signedInAs?: ReadonlySignal<string | undefined>;
+  readonly onSignOut?: () => void;
+  /** Writes what was typed last, which may still wait for its write, so that `persistence` says whether it is kept. */
+  readonly keepDrafts?: () => void;
+}
+
+function isKept(persistence: DraftPersister['status'] | undefined): boolean {
+  return persistence === undefined || persistence.value === 'kept';
 }
 
 export function App({
@@ -233,8 +244,16 @@ export function App({
   otherTab,
   names,
   undo,
+  signedOut: signedOutSignal,
+  signedInAs,
+  onSignOut,
+  keepDrafts,
 }: AppProps) {
   const view = shell.view.value;
+  const signedOut = signedOutSignal?.value === true;
+  /** False when the browser cannot keep the drafts, so leaving this page would lose them. */
+  const draftsKept = isKept(persistence);
+  const userName = signedInAs?.value;
   const ownPreview = useMemo(() => createPreviewControl(), []);
   const preview = kept ?? ownPreview;
   // The Save and Publish confirmations have timers: the teardown of the App clears them.
@@ -336,6 +355,10 @@ export function App({
     changePanel(!panelHidden);
     panelToggle.current?.focus();
   };
+  // The line that says the session has ended is in the panel, so a hidden panel is shown for it. The focus stays.
+  useEffect(() => {
+    if (signedOut) setPanelHidden(false);
+  }, [signedOut]);
   // What a click opens has to be seen and typed in, so it shows a hidden panel. Nothing in a hidden panel takes the focus or
   // scrolls, so the document's heading takes it once the panel is drawn, and a field a reveal asks for takes it from there.
   const panelIsHidden = useRef(panelHidden);
@@ -929,7 +952,7 @@ export function App({
   // A busy button says so itself (its running label and aria-busy), and the line of the saved changes says that there is
   // nothing to publish, so those causes have no line.
   const publishReasons: Record<
-    Exclude<PublishBlock, 'busy' | 'nothing'>,
+    Exclude<PublishBlock, 'busy' | 'nothing' | 'signed-out'>,
     string
   > = {
     restoring: strings.publishNeedsRestore,
@@ -946,6 +969,7 @@ export function App({
     workflow !== undefined &&
     !workflow.canPublish.value &&
     publishBlock !== undefined &&
+    publishBlock !== 'signed-out' &&
     publishBlock !== 'busy' &&
     publishBlock !== 'nothing'
       ? publishBlock === 'restoring' && restoreFailed
@@ -1441,17 +1465,17 @@ export function App({
           {persistence !== undefined && persistence.value !== 'kept' && (
             <p role="alert">{strings.draftsNotKept}</p>
           )}
-          {restoration !== undefined && restoration.errors.value.length > 0 && (
+          {!signedOut && (restoration?.errors.value.length ?? 0) > 0 && (
             <section>
-              {restoration.errors.value.map((message, index) => (
+              {restoration?.errors.value.map((message, index) => (
                 <p role="alert" key={`${index}:${message.text}`}>
                   {message.field}: {message.text}
                 </p>
               ))}
               <button
                 type="button"
-                disabled={restoration.pending.value}
-                onClick={() => void restoration.restore()}
+                disabled={restoration?.pending.value}
+                onClick={() => void restoration?.restore()}
               >
                 {strings.retryDrafts}
               </button>
@@ -1572,6 +1596,7 @@ export function App({
                       }
                     },
                     changes,
+                    signedOut,
                   }
             }
             onOpen={(key) => void openRow(key)}
@@ -1697,6 +1722,31 @@ export function App({
                   }}
                   busy={workflow.busy.value}
                 />
+              </div>
+            )}
+            {/* With a sign-in it is there, empty, before its line, so a screen reader hears the line appear, once. */}
+            {(userName !== undefined || signedOut) && (
+              <div role="status" class="signed-out">
+                {signedOut && (
+                  <p>
+                    {strings.signedOut}
+                    {draftsKept && ` ${strings.signedOutKept}`}{' '}
+                    {/* With drafts that are not kept, this page stays open and the sign-in is made beside it. */}
+                    <a
+                      href="/sign-in"
+                      target={draftsKept ? undefined : '_blank'}
+                      rel={draftsKept ? undefined : 'noopener'}
+                      onClick={(event) => {
+                        keepDrafts?.();
+                        // The line may have promised too early: this page stays when the last write fails.
+                        if (!isKept(persistence))
+                          event.currentTarget.target = '_blank';
+                      }}
+                    >
+                      {strings.signIn}
+                    </a>
+                  </p>
+                )}
               </div>
             )}
             <div class="bar-body">
@@ -1901,6 +1951,15 @@ export function App({
         {...(language === undefined
           ? {}
           : { language: { ...language, label: strings.languageLabel } })}
+        account={
+          userName === undefined || onSignOut === undefined
+            ? undefined
+            : {
+                name: userName,
+                signOutLabel: strings.signOut,
+                signOut: onSignOut,
+              }
+        }
       />
     </main>
   );

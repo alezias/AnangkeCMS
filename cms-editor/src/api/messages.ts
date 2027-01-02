@@ -168,6 +168,8 @@ function codedMessages(
   switch (failure.code) {
     // The page answers a conflict itself: it joins the two changes, or asks in its own notice.
     case 'conflict':
+    // Signed out is one line above the buttons, not a message of the request that found it out.
+    case 'signed-out':
       return [];
     case 'invalid':
       if (failure.body.errors.length === 0)
@@ -285,6 +287,8 @@ export function undoFailureMessages(
 ): Message[] {
   if (failure.code === undefined) return [at('error', strings.undoUnconfirmed)];
   switch (failure.code) {
+    case 'signed-out':
+      return [];
     case 'conflict':
       return [at('error', strings.undoStale)];
     case 'publish-in-progress':
@@ -419,6 +423,8 @@ function codedPublishMessages(
   newOrDeleted: readonly NewOrDeleted[],
 ): Message[] {
   switch (failure.code) {
+    case 'signed-out':
+      return [];
     case 'referenced-by':
       return [
         at('error', referrersText(failure.body, 'publish', strings, nameOf)),
