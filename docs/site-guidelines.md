@@ -8,7 +8,7 @@ Build your site the way the Astro docs show, and the CMS will understand most of
 - **Tier 2, described.** You add one data file, `anangke.json`. No change to your code.
 - **Tier 1, built for it.** Your code also follows the rules below.
 
-**What the CMS cannot edit:** texts written in your templates, live collections, and what only the browser draws (search results, a cart). Move a text to a content collection to make it editable. Collections must use `astro:content` with a glob or file loader.
+**What the CMS cannot edit:** texts written in your templates, live collections, and what only the browser works out (search results, the products in a visitor's cart). Move a text to a content collection to make it editable, also one that a script draws, such as the words of an [empty cart](#a-state-that-is-not-happening-now). Collections must use `astro:content` with a glob or file loader.
 
 ## How to work through it
 
