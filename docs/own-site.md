@@ -493,6 +493,8 @@ In your listener:
 - Make it safe to run again.
 - **Do not move the focus**: no `focus()` and no `showModal()`, and tell a widget not to focus what it shows, as some sliders and tabs do with the slide or panel they switch to. The person is typing in the form. Chrome, Edge and Brave keep the focus there, but in Firefox and Safari a script of the page can still take it.
 
+For a text that is on no page until something happens, such as an order just sent, see [a state that is not happening now](site-guidelines.md#a-state-that-is-not-happening-now).
+
 A listener that throws, and a promise that fails, go to the browser's console and change nothing. After one promise that takes more than 1 s, the console says so once, and the preview does not wait for that field again while it stays marked.
 
 ## Limits today

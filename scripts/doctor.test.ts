@@ -40,6 +40,7 @@ import {
   checkSitePackages,
   checkSiteSettings,
   checkSiteUser,
+  isServerCommand,
   checkSiteVisibility,
   DEFAULT_PORTS,
   type DoctorEffects,
@@ -1176,6 +1177,26 @@ describe('the line of a failed remote', () => {
       level: 'fail',
       fix: 'git ls-remote of SITE_REPO timed out. Check the network and the remote URL.',
     });
+  });
+});
+
+describe('isServerCommand', () => {
+  it.each([
+    'node\0cms-server/src/main.ts\0../cms.config.ts\0',
+    'node\0/cms/cms-server/src/main.ts\0cms.config.ts\0',
+  ])('is true for the server (%j)', (line) => {
+    expect(isServerCommand(line)).toBe(true);
+  });
+
+  it.each([
+    'node\0/cms/old-cms-server/src/main.ts\0',
+    'node\0/cms/cms-server/src/main.ts.bak\0',
+    'node\0/cms/cms-server/src/run.ts\0',
+    'cat\0-n\0/cms/cms-server/src/main.ts\0',
+    'node\0',
+    '',
+  ])('is false for another process (%j)', (line) => {
+    expect(isServerCommand(line)).toBe(false);
   });
 });
 
