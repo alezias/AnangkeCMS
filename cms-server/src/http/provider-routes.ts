@@ -84,7 +84,10 @@ export function registerProviderRoutes(
   const needsLink = (c: Context) => {
     const context = contextOf(c);
     const { words } = context;
-    return c.html(refusalPage(context, words.needsLink, words.useAnother), 403);
+    return c.html(
+      refusalPage(context, words.needsFirstLink, words.useAnother),
+      403,
+    );
   };
   const failed = (c: Context, error: unknown) => {
     const context = contextOf(c);

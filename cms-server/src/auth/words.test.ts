@@ -31,18 +31,18 @@ describe('WORDS', () => {
     const say = (words: typeof WORDS.en) =>
       Object.entries(words).map(([name, text]) => [
         name,
-        typeof text === 'string' ? text : text('X'),
+        typeof text === 'function' ? text('X') : text,
       ]);
     const [en, es] = [say(WORDS.en), say(WORDS.es)];
     expect(es.map(([name]) => name)).toEqual(en.map(([name]) => name));
     for (const [index, entry] of es.entries())
-      expect(entry[1]).not.toBe(en[index]?.[1]);
+      expect(entry[1]).not.toEqual(en[index]?.[1]);
   });
 
   it('never says "Entrar" in Spanish', () => {
     const texts = Object.values(WORDS.es).map((text) =>
-      typeof text === 'string' ? text : text('X'),
+      typeof text === 'function' ? text('X') : text,
     );
-    expect(texts.join(' ')).not.toMatch(/entrar/i);
+    expect(JSON.stringify(texts)).not.toMatch(/entrar/i);
   });
 });

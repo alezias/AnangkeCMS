@@ -257,7 +257,9 @@ describe('a link that does not work', () => {
       new Set([410]),
     );
     expect(new Set(bodies).size).toBe(1);
-    expect(bodies[0]).toContain('<h1>This link no longer works</h1>');
+    expect(bodies[0]).toContain(
+      '<h1>This link no longer works</h1><p>Ask whoever runs this server for a new one.</p>',
+    );
   });
 
   it('is answered and logged 30 times a minute, and a good link works all the while', async () => {

@@ -84,7 +84,7 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
   const refuseLink = (c: Context) => {
     if (!refusals.allow()) return c.html(tooManyPage(contextOf(c)), 429);
     log.warn('A sign-in link was refused: it is wrong, used or too old');
-    return c.html(deadLinkPage(contextOf(c)), 410);
+    return c.html(deadLinkPage(contextOf(c), provider !== undefined), 410);
   };
 
   for (const path of [
@@ -106,7 +106,9 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
       c.header('Content-Security-Policy', `${CONTENT_POLICY}; img-src 'self'`);
     return c.html(signInPage(contextOf(c), provider));
   });
-  app.get('/setup', (c) => c.html(setupPage(contextOf(c))));
+  app.get('/setup', (c) =>
+    c.html(setupPage(contextOf(c), provider !== undefined)),
+  );
   app.get('/sign-in/link.js', (c) =>
     c.body(LINK_SCRIPT, 200, {
       'Content-Type': 'text/javascript; charset=utf-8',

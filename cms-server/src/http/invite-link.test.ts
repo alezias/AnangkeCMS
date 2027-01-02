@@ -18,7 +18,7 @@ const CMS = 'http://cms.localhost:4400';
 const SESSION = '__Host-cms_session';
 const INVITE = '__Host-cms_invite';
 const NEEDS_LINK =
-  'You need a link to sign in. Ask whoever runs this server for one.';
+  'You need a link to sign in the first time. Ask whoever runs the site for one.';
 const JSON_TYPE = { 'content-type': 'application/json' };
 
 const closers: Array<() => unknown> = [];
