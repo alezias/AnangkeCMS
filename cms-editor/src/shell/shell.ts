@@ -460,6 +460,16 @@ export function createShell(deps: ShellDeps): Shell {
   let askedPath = '';
   /** True when that page was asked for as a move of the person's own: it closes what a link of the page closes. */
   let askedAsLink = false;
+  /** The page the editor asked for, not as a link, until that page itself answers or another is asked for. An answer of the
+   *  page before, or the frame's load, can come first: the page still counts as asked when it does arrive. */
+  let awaitedPage: string | undefined;
+
+  /** Whether the editor asked for the page that answered. */
+  function askedFor(address: string): boolean {
+    const own = awaitedPage !== undefined && samePage(awaitedPage, address);
+    if (own) awaitedPage = undefined;
+    return own || (askedForPage && !askedAsLink);
+  }
   /** The page the back arrow asked for, until the preview shows it. The list loses its later steps only then, so a page
    *  being left that announces itself again meanwhile adds none. */
   let goingBack: string | undefined;
@@ -854,8 +864,8 @@ export function createShell(deps: ShellDeps): Shell {
         // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives;
         // a ready for another page starts it fresh.
         const otherPage = event.path !== path;
-        if (otherPage && pageAnnounced)
-          deps.pageChanged?.(askedForPage && !askedAsLink);
+        const asked = askedFor(event.path);
+        if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
         pageAnnounced = true;
         if (!early) askedForPage = false;
         if (otherPage) {
@@ -1120,7 +1130,7 @@ export function createShell(deps: ShellDeps): Shell {
   /** Takes the view to a page with no bridge: it holds nothing of the page before it. */
   function leavePage(address: string): void {
     const otherPage = address !== path;
-    const asked = askedForPage && !askedAsLink;
+    const asked = askedFor(address);
     // The page asked for is still to come after an answer that was held.
     if (!elsewhere(address)) askedForPage = false;
     if (otherPage && pageAnnounced) deps.pageChanged?.(asked);
@@ -1160,6 +1170,7 @@ export function createShell(deps: ShellDeps): Shell {
       update({ history: pageGoneFrom(history, address) });
     // A page the changes removed, loaded again after the site was built without it, stays as it is shown.
     if (address === path && view.peek().pageMissing) {
+      askedFor(address);
       if (!elsewhere(address)) askedForPage = false;
       return;
     }
@@ -1446,6 +1457,7 @@ export function createShell(deps: ShellDeps): Shell {
     askedForPage = asked;
     askedAsLink = asLink;
     askedPath = target;
+    awaitedPage = asked && !asLink ? target : undefined;
     frameBundleId = request.bundleId;
     update({
       unanswered: false,

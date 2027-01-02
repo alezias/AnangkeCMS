@@ -6383,6 +6383,32 @@ describe('the shell and a switch to another page', () => {
     expect(h.shell.view.value.opening).toBe(true);
   });
 
+  it.each([
+    ['before', 'a ready', OTHER_ANSWERS[0][1]],
+    ['after', 'a ready', OTHER_ANSWERS[0][1]],
+    ['before', 'no page', OTHER_ANSWERS[1][1]],
+    ['after', 'no page', OTHER_ANSWERS[1][1]],
+    ['before', 'a broken page', OTHER_ANSWERS[2][1]],
+    ['after', 'a broken page', OTHER_ANSWERS[2][1]],
+  ])(
+    'closes no document when the page before answers late, %s its own load, and the page asked for answers with %s',
+    async (order, _name, answerOf) => {
+      const { h, pageChanged } = await onHomePage();
+      await pointed(h, '/a', 2);
+      arrive(h, '/a');
+      await pointed(h, '/b', 3);
+      // The load of the page before comes after the frame was pointed at the next one.
+      if (order === 'after') h.shell.frameLoaded();
+      arrive(h, '/a');
+      if (order === 'before') h.shell.frameLoaded();
+      h.deliver({ source: h.frame, origin: ORIGIN, data: answerOf('/b') });
+      expect(pageChanged.mock.calls.flat()).not.toContain(false);
+      // A move the person makes from there is still theirs.
+      arrive(h, '/c');
+      expect(pageChanged.mock.lastCall).toStrictEqual([false]);
+    },
+  );
+
   it('asks for no page of a new bundle before the read of the click answers', async () => {
     const { h, state } = await onHomePage();
     state.status = statusBody('ready', {
