@@ -17,8 +17,8 @@ case $data in
     if [ -d "$data" ]; then
       folder=$(realpath "$data")
       case $folder in
-        # Never the whole disk, and never the CMS's own code.
-        / | /app) ;;
+        # Never the whole disk, the CMS's own code, or the site's folder and its packages.
+        / | /cms | /cms/* | /app | /app/node_modules | /app/node_modules/*) ;;
         *)
           volume=$folder
           if [ "$(stat -c %u "$folder")" != "$(id -u node)" ]; then

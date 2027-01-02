@@ -1376,6 +1376,91 @@ describe('recordsBundleLacks', () => {
   });
 });
 
+describe('the reads of a changeset', () => {
+  // Reads that wait until every one of them has started, so that reads made one after another never end.
+  function gate(count: number) {
+    let started = 0;
+    let open: () => void = () => {};
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return async <T>(answer: T): Promise<T> => {
+      started += 1;
+      if (started === count) open();
+      await opened;
+      return answer;
+    };
+  }
+
+  it('asks git for the base, the paths, the trailers and the paths since the bundle together', async () => {
+    const together = gate(4);
+    const repo = {
+      ...emptyChangeset(),
+      mergeBase: () => together('base'),
+      changedPaths: () => together<ChangedPath[]>([]),
+      overwrittenSince: () => together(new Map<string, string>()),
+    };
+    const { documents, collections } = bundleOf();
+    const working = {
+      bundle: fakeBundleOf([...documents.values()], collections),
+      repo,
+      siteFolder: await tempWorkingCopy({}),
+    };
+    expect(
+      await recordsBundleLacks(working, changesetOf(working)),
+    ).toStrictEqual([]);
+  });
+
+  it('reads the changed files side by side and lists them in the order of the paths', async () => {
+    const names = ['a', 'b', 'c'];
+    const path = (name: string) => `src/content/blog/${name}.md`;
+    const together = gate(names.length);
+    const changeset = await changesetOf({
+      bundle: { documents: new Map(), collections: bundleOf().collections },
+      repo: {
+        ...emptyChangeset(),
+        changedPaths: async () =>
+          names.map((name) => ({ path: path(name), status: 'modified' })),
+        // The first path answers last.
+        showAtBytes: async (_ref, file) => {
+          await together(null);
+          if (file === path('a'))
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          return Buffer.from('old\n');
+        },
+      },
+      siteFolder: await tempWorkingCopy(
+        Object.fromEntries(names.map((name) => [path(name), `${name}\n`])),
+      ),
+    });
+    expect(changeset.documents.map(({ key }) => key)).toStrictEqual([
+      'blog/a',
+      'blog/b',
+      'blog/c',
+    ]);
+  });
+
+  it('shows a hand edit of a saved file at once, while the bytes at the base are kept', async () => {
+    const h = await harness();
+    await edit(h, BLOG_A, '---\ntitle: Post A\n---\nSaved\n');
+    await save(h, [BLOG_A], 'edit a');
+    const first = await changes(h);
+    await edit(h, BLOG_A, '---\ntitle: Post A\n---\nBy hand\n');
+    const second = await changes(h);
+    expect(first.documents.map(({ value }) => value)).toStrictEqual([
+      { data: { title: 'Post A' }, body: 'Saved\n' },
+    ]);
+    expect(second.documents).toStrictEqual([
+      {
+        key: 'blog/post-a',
+        status: 'modified',
+        baseRevision: revisionOf(POST_A),
+        value: { data: { title: 'Post A' }, body: 'By hand\n' },
+      },
+    ]);
+  });
+});
+
 describe('a save of a document with a key the schema does not name', () => {
   it('commits the key with its value when a save edits another field of the document', async () => {
     const h = await harness({

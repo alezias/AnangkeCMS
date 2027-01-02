@@ -11,6 +11,7 @@ import {
   revisionOf,
 } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
+import { sideBySide } from '../fs/side-by-side.ts';
 import { GitError } from '../git/exec.ts';
 // The types come from sync.ts, not ops.ts: ops.ts imports this file (the re-apply), so importing it back is a cycle.
 import type { ChangedPath, ChangeStatus } from '../git/sync.ts';
@@ -176,8 +177,14 @@ export async function changesetWithTombstones({
   repo,
   siteFolder,
 }: ChangesetInput): Promise<ChangesetWithTombstones> {
+  // The three reads do not depend on each other, so their git processes run together.
+  const [base, changed, overwritten] = await Promise.all([
+    repo.mergeBase(),
+    repo.changedPaths(),
+    repo.overwrittenSince(),
+  ]);
   const env: Env = {
-    base: await repo.mergeBase(),
+    base,
     repo,
     siteFolder,
     reads: new Map(),
@@ -189,10 +196,14 @@ export async function changesetWithTombstones({
   const tombstones: DocumentEntry[] = [];
   const fileErrors: FileError[] = [];
   const sources = new Map<string, ChangeSource[]>();
-  for (const { path } of await repo.changedPaths()) {
-    const unit = unitOf(path, byFile, bundle.collections);
-    if (unit === undefined) continue;
-    const found = await unitChanges(unit, env);
+  const units = changed.flatMap(
+    ({ path }) => unitOf(path, byFile, bundle.collections) ?? [],
+  );
+  const answers = await sideBySide(units, async (unit) => ({
+    path: unit.path,
+    found: await unitChanges(unit, env),
+  }));
+  for (const { path, found } of answers) {
     documents.push(...found.documents);
     createdRecords.push(...found.createdRecords);
     tombstones.push(...(found.tombstones ?? []));
@@ -204,7 +215,6 @@ export async function changesetWithTombstones({
       sources.set(key, list);
     }
   }
-  const overwritten = await repo.overwrittenSince();
   return {
     changeset: {
       documents: documents.map((document) => {
@@ -224,7 +234,8 @@ export async function changesetWithTombstones({
  * A record for each document of the working copy that the bundle lacks, one per key: those of the saved changes, then
  * those that differ from the commit the bundle was built from. The second ones are published or came from upstream, so
  * they are in no changeset, and no build holds them yet (it runs, or it failed). When git does not have the bundle's
- * commit, the records are those of the saved changes alone.
+ * commit, the records are those of the saved changes alone. The changeset may still be on its way: the read of the
+ * paths since the bundle's commit does not wait for it.
  */
 export async function recordsBundleLacks(
   {
@@ -234,8 +245,15 @@ export async function recordsBundleLacks(
   }: ChangesetInput & {
     readonly bundle: Pick<Bundle, 'identity' | 'settings'>;
   },
-  { createdRecords }: Pick<Changeset, 'createdRecords'>,
+  changeset:
+    | Pick<Changeset, 'createdRecords'>
+    | Promise<Pick<Changeset, 'createdRecords'>>,
 ): Promise<DocumentEntry[]> {
+  const base = bundle.identity.siteCommit;
+  const [{ createdRecords }, since] = await Promise.all([
+    changeset,
+    base === null ? [] : pathsSince(repo, base),
+  ]);
   const found = new Map<string, DocumentEntry>();
   // Two changed files can name one key (the same frontmatter slug): the first one has it.
   const hidden = new Set(hiddenBySettings(bundle.settings?.settings).documents);
@@ -248,15 +266,7 @@ export async function recordsBundleLacks(
         );
   };
   add(createdRecords);
-  const base = bundle.identity.siteCommit;
   if (base === null) return [...found.values()];
-  let since: ChangedPath[];
-  try {
-    since = await repo.changedPaths(base);
-  } catch (error: unknown) {
-    if (!(error instanceof GitError)) throw error;
-    return [...found.values()];
-  }
   const env: Env = {
     base,
     repo,
@@ -265,12 +275,29 @@ export async function recordsBundleLacks(
     bundled: bundle.documents,
   };
   const byFile = documentsByFile(bundle.documents.values());
-  for (const { path, status } of since) {
-    if (status === 'deleted') continue;
-    const unit = unitOf(path, byFile, bundle.collections);
-    if (unit !== undefined) add(await addedRecords(unit, env));
-  }
+  const units = since.flatMap(({ path, status }) =>
+    status === 'deleted'
+      ? []
+      : (unitOf(path, byFile, bundle.collections) ?? []),
+  );
+  for (const records of await sideBySide(units, (unit) =>
+    addedRecords(unit, env),
+  ))
+    add(records);
   return [...found.values()];
+}
+
+/** The paths that differ from `base`, or none when git does not have that commit. */
+async function pathsSince(
+  repo: ChangesetRepo,
+  base: string,
+): Promise<ChangedPath[]> {
+  try {
+    return await repo.changedPaths(base);
+  } catch (error: unknown) {
+    if (!(error instanceof GitError)) throw error;
+    return [];
+  }
 }
 
 /**
@@ -567,21 +594,23 @@ export async function beforeOf({
   for (const record of changeset.createdRecords) {
     if (!records.has(record.key)) records.set(record.key, record);
   }
-  const before = new Map<string, unknown>();
-  for (const { key } of changeset.documents) {
-    const record = records.get(key);
-    const file = record?.file;
-    if (record === undefined || file === undefined) continue;
-    const read = await baseRead({ base, repo }, file, record.format);
-    const outcome = read === null ? null : read.parse();
-    if (outcome === null || 'error' in outcome) continue;
-    const value =
-      record.entryKey === undefined
-        ? outcome.value
-        : entryOf(outcome.value, record.entryKey);
-    if (value !== undefined) before.set(key, value);
-  }
-  return before;
+  const values = await sideBySide(
+    changeset.documents,
+    async ({ key }): Promise<[string, unknown][]> => {
+      const record = records.get(key);
+      const file = record?.file;
+      if (record === undefined || file === undefined) return [];
+      const read = await baseRead({ base, repo }, file, record.format);
+      const outcome = read === null ? null : read.parse();
+      if (outcome === null || 'error' in outcome) return [];
+      const value =
+        record.entryKey === undefined
+          ? outcome.value
+          : entryOf(outcome.value, record.entryKey);
+      return value === undefined ? [] : [[key, value]];
+    },
+  );
+  return new Map(values.flat());
 }
 
 /** The shared file's state on one side. A format with no codec cannot be parsed, so its side is an error. */

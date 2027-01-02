@@ -108,10 +108,12 @@ describe('GET /api/changes', () => {
   it('takes the revision from the read of the value, not from a file read after it, when a save lands in between', async () => {
     const folder = await workingCopy();
     const LATER = '---\ntitle: Later\n---\nlater\n';
-    // The changeset has read the files when the repo is asked for the overwrites, which comes before the revisions are made.
+    // The changeset has read the files when the repo is asked for the open fields of a marked document, which comes
+    // before the revisions are made.
     const landing: Repo = {
       ...repo,
-      overwrittenSince: async () => {
+      overwrittenSince: async () => new Map([['blog/blog-1', 'upstream-sha']]),
+      askedSince: async () => {
         await writeFile(join(folder, BLOG_1), LATER);
         return new Map();
       },
@@ -125,6 +127,7 @@ describe('GET /api/changes', () => {
           baseRevision: revisionOf(OLD),
           revision: revisionOf(NEW),
           value: { data: { title: 'New' }, body: 'new\n' },
+          overwritten: 'upstream-sha',
         },
       ],
       createdRecords: [],

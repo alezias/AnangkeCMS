@@ -583,6 +583,45 @@ describe('openRepo: bytes, merge base and trailers', () => {
     await expect(repo.mergeBase()).resolves.toBe(shared);
   });
 
+  it('keeps the bytes at the merge base between reads, and reads again once the merge base moves', async () => {
+    const root = await newRoot();
+    const fixture = await fixtureIn(root, 'site');
+    let blobs = 0;
+    const counting: ExecFn = (file, args, options) => {
+      if (args.includes('cat-file')) blobs += 1;
+      return realExec(file, args, options);
+    };
+    const repo = openRepo({ ...fixture, exec: counting });
+    const read = async (ref: string) =>
+      String(await repo.showAtBytes(ref, 'notes/a.md'));
+    const first = await repo.mergeBase();
+    await expect(read(first)).resolves.toBe('alpha\n');
+    await expect(read(first)).resolves.toBe('alpha\n');
+    expect(blobs).toBe(1);
+
+    // A name can move, so what it names is never kept.
+    await edit(fixture, 'notes/a.md', 'saved\n');
+    await expect(read(WORK)).resolves.toBe('alpha\n');
+    await save(repo, ['notes/a.md'], 'save');
+    await expect(read(WORK)).resolves.toBe('saved\n');
+    expect(blobs).toBe(3);
+
+    // The saves move onto a new upstream commit: its own bytes are read.
+    await writeFile(join(root, 'seed', 'site/notes/b.md'), 'upstream\n');
+    await git(join(root, 'seed'), ['commit', '--all', '--message', 'upstream']);
+    await git(join(root, 'seed'), ['push', 'origin', 'HEAD:main']);
+    await git(fixture.state.repoDir, ['fetch', 'origin']);
+    await git(fixture.state.repoDir, ['rebase', 'origin/main']);
+    const second = await repo.mergeBase();
+    expect(second).not.toBe(first);
+    await expect(
+      repo.showAtBytes(second, 'notes/b.md').then(String),
+    ).resolves.toBe('upstream\n');
+    await expect(
+      repo.showAtBytes(first, 'notes/b.md').then(String),
+    ).resolves.toBe('beta\n');
+  });
+
   it('revParse answers the full sha of a ref, inside the lock as well, and a ref that does not exist throws', async () => {
     const fixture = await fixtureIn(await newRoot(), 'site');
     const repo = repoOf(fixture);
