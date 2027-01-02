@@ -115,6 +115,45 @@ describe('signInLink', () => {
     ]);
   });
 
+  it('drops what signed in with the earlier email: the linked accounts and the sessions', async () => {
+    const { store, command, addOwner } = await rig();
+    const olive = addOwner('Olive');
+    const ana = addOwner('Ana');
+    store.linkIdentity('https://issuer.example', 'o', olive.id);
+    store.linkIdentity('https://issuer.example', 'a', ana.id);
+    const [session, other] = [olive, ana].map(({ id }) =>
+      store.createSession(id, 'oidc'),
+    );
+    const text = await command(
+      '--email',
+      'olive@example.org',
+      '--set-email',
+      'new@example.org',
+    );
+    expect(store.sessionUser(session ?? '')).toBeUndefined();
+    expect(store.userByIdentity('https://issuer.example', 'o')).toBeUndefined();
+    expect(store.sessionUser(other ?? '')).toEqual(ana);
+    expect(store.userByIdentity('https://issuer.example', 'a')).toEqual(ana);
+    expect(store.useEmergencyLink(tokenIn(text))).toEqual({
+      ...olive,
+      email: 'new@example.org',
+    });
+  });
+
+  it('works beside a sign-in provider', async () => {
+    const { root, store, deps, addOwner } = await rig();
+    const olive = addOwner('Olive');
+    const env = {
+      ...ENV,
+      DATA_DIR: root,
+      AUTH_MODE: 'oidc',
+      OIDC_CLIENT_ID: 'the-client',
+      OIDC_CLIENT_SECRET: 'the-secret',
+    };
+    const text = await signInLink([], env, deps);
+    expect(store.useEmergencyLink(tokenIn(text))).toEqual(olive);
+  });
+
   it('refuses an email that another user has, and changes nothing', async () => {
     const { store, command, addOwner } = await rig();
     addOwner('Olive');
@@ -157,7 +196,7 @@ describe('signInLink', () => {
     [
       'with a problem in the variables',
       { ...ENV, AUTH_MODE: 'password' },
-      'AUTH_MODE must be link, or not set',
+      'AUTH_MODE must be link or oidc, or not set',
     ],
   ])('refuses %s', async (_name, env, message) => {
     const { root, deps } = await rig();

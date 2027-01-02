@@ -29,6 +29,7 @@ import {
   removeTestRoot,
 } from '../test/helpers/git.ts';
 import { fetchLocal } from '../test/helpers/local-fetch.ts';
+import { startOidcProvider } from '../test/helpers/oidc-provider.ts';
 import { rawRequest, statusOf } from '../test/helpers/raw-http.ts';
 import { saveRepoIn } from '../test/helpers/repo.ts';
 import { AUTHOR } from '../test/helpers/save-context.ts';
@@ -501,9 +502,54 @@ describe('run with the deployment variables', () => {
     it('does not start with a value it does not know', async () => {
       const h = harness();
       expect(
+        await failureOf({ ...HOSTED_ENV, AUTH_MODE: 'password' }, h.deps),
+      ).toBe('AUTH_MODE must be link or oidc, or not set');
+      expect(
         await failureOf({ ...HOSTED_ENV, AUTH_MODE: 'oidc' }, h.deps),
-      ).toBe('AUTH_MODE oidc is not in this version: set it to link');
+      ).toBe(
+        'OIDC_CLIENT_ID is not set: AUTH_MODE oidc needs it\nOIDC_CLIENT_SECRET is not set: AUTH_MODE oidc needs it',
+      );
       expectNothingTouched(h.deps);
+    });
+
+    it('starts while the sign-in provider is down, and comes back to the public address', async () => {
+      const fake = await startOidcProvider();
+      fake.state = 'error';
+      const h = withAccounts();
+      const env = {
+        ...HOSTED_ENV,
+        AUTH_MODE: 'oidc',
+        OIDC_ISSUER: fake.issuer,
+        OIDC_CLIENT_ID: 'the-client',
+        OIDC_CLIENT_SECRET: 'the-client-secret',
+      };
+      try {
+        const running = await run(['cms.config.ts'], env, h.deps);
+        expect(fake.requests).toEqual([]);
+        expect(setupTokens(h.log)).toHaveLength(1);
+        const [server] = h.servers;
+        if (server === undefined) throw new Error('no server');
+        const start = () =>
+          fetchLocal(`http://127.0.0.1:${portOfServer(server)}/sign-in/start`, {
+            headers: { host: 'cms.example.com' },
+          });
+        expect((await start()).status).toBe(503);
+        fake.state = 'up';
+        const address = new URL((await start()).headers.get('location') ?? '');
+        expect(address.searchParams.get('redirect_uri')).toBe(
+          'https://cms.example.com/auth/callback',
+        );
+        // The problem report takes the client secret out of every text.
+        const [appDeps] = vi.mocked(h.deps.startServer).mock.calls[0] ?? [];
+        expect(appDeps?.diagnostics?.secrets).toContain('the-client-secret');
+        const logged = JSON.stringify(
+          [h.log.info, h.log.warn, h.log.error].map(({ mock }) => mock.calls),
+        );
+        expect(logged).not.toContain('the-client-secret');
+        await running.stop();
+      } finally {
+        await fake.close();
+      }
     });
   });
 

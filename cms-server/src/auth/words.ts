@@ -2,12 +2,26 @@
 
 const en = {
   signIn: 'Sign in',
-  /** The sign-in page while a link is the only way in. */
+  /** Where a link is the only way in: on the sign-in page, or for an account whose email is not certain. */
   needsLink:
     'You need a link to sign in. Ask whoever runs this server for one.',
+  continueWith: (provider: string) => `Continue with ${provider}`,
+  /** The same for everyone who may not sign in, so it does not say who is listed. */
+  notAdded: (email: string) =>
+    `${email} cannot open this site. Ask the site's owner to add it.`,
+  useAnother: 'Use another account',
+  unverified: (provider: string) =>
+    `${provider} has not confirmed the email of this account. Confirm it there, then try again.`,
+  notFinished:
+    'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
+  providerDown: (provider: string) =>
+    `${provider} does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.`,
+  tryAgain: 'Try again',
   createOwner: "Create the owner's account",
   name: 'Name',
-  email: 'Email of your Google account',
+  googleEmail: 'Email of your Google account',
+  /** With a sign-in provider other than Google. */
+  email: 'Email',
   createAccount: 'Create account',
   signInAs: (name: string) => `Sign in as ${name}`,
   worksOnce: 'This link works once.',
@@ -24,9 +38,21 @@ const es: Words = {
   signIn: 'Ingresar',
   needsLink:
     'Necesitas un enlace para ingresar. Pídelo a quien administra este servidor.',
+  continueWith: (provider) => `Continuar con ${provider}`,
+  notAdded: (email) =>
+    `${email} no puede abrir este sitio. Pide a quien administra el sitio que lo añada.`,
+  useAnother: 'Usar otra cuenta',
+  unverified: (provider) =>
+    `${provider} no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.`,
+  notFinished:
+    'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, avisa a quien administra este servidor.',
+  providerDown: (provider) =>
+    `${provider} no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.`,
+  tryAgain: 'Volver a intentarlo',
   createOwner: 'Crea la cuenta principal',
   name: 'Nombre',
-  email: 'Correo de tu cuenta de Google',
+  googleEmail: 'Correo de tu cuenta de Google',
+  email: 'Correo',
   createAccount: 'Crear cuenta',
   signInAs: (name) => `Ingresar como ${name}`,
   worksOnce: 'Este enlace funciona una sola vez.',
