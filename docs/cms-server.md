@@ -399,6 +399,8 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `GET /api/diagnostics` | The problem report: the site, the versions, the OS, the remote without its user, password or query (a remote whose form does not make that certain is hidden, and so are the error lines that can quote git), the bundle's identity, the builder, build, sync and publish state, the render isolation (`renderIsolation`, the configured one, and `renderMode` and `renderSpares`, as the preview last answered), and the status errors (the build's error as its first line, and beside it the address of the page that broke, when the build's log names one). No content, no secrets; every path is relative to the site | 200 |
 | `POST /api/publish` | A publish (see above); its squash commit's author is the request's actor | 200, 409, 422, 424, 500, 502, 503 |
 
+With `AUTH_MODE`, when an owner cannot sign in the usual way, whoever runs the server prints a link that works once, within 15 minutes: `npm run sign-in-link -w cms-server` in a checkout, `docker exec -u node <container> node /cms/cms-server/src/sign-in-link.ts cms.config.ts` in the image. It reads the same environment as the server. `--email` names the owner when there are several, `--set-email` corrects that owner's email and `--end-sessions` ends their sessions (after `--` with npm).
+
 Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
 
 ### The page of a document
