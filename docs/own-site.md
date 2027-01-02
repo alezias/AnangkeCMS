@@ -502,6 +502,7 @@ A listener that throws, and a promise that fails, go to the browser's console an
 - **Your site's Astro must be in `>=7.3.1 <8.0.0`.** The build stops when it is not, and the log names the site's version and the range.
 - **A site cannot use packages from another folder of its repository** (a monorepo), or have its only lockfile in a folder above it: `site:install` refuses both. A site in a subfolder with its own lockfile and no such packages works.
 - **Content collections must use `astro:content` with a glob or file loader.** Markdown and MDX documents both list.
+- **The content config may import helpers that use `astro:content`**, such as shared schemas in `src/lib/`. A helper that the config imports, directly or through another file, must not also read content (`getCollection`, `getEntry`, `getEntries`, `render`): move the reading into a file of its own, import by name (not `import * as …`), and write `import type` for what is only a type. The build stops and names the file otherwise.
 - **A template's `engines.node` must accept Node 26.**
 - **An SVG drawn into the page as code** (`<Logo />`) has no address, so a click on it finds its block and not the field. One shown by `<img>` or `<Image>` opens its field. An SVG cannot be uploaded.
 - **A client directive of the site's own** (such as `client:interaction`, added by an integration) is not supported: a page that uses one fails to render in the preview.

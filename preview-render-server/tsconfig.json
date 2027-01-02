@@ -39,6 +39,7 @@
     "test/fixtures/trailing-slash-base-site",
     "test/fixtures/picture-site",
     "test/fixtures/walks-site",
-    "test/fixtures/club-site"
+    "test/fixtures/club-site",
+    "test/fixtures/config-helper-site"
   ]
 }

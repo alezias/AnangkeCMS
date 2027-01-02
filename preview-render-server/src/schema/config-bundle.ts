@@ -3,6 +3,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Plugin } from 'rolldown';
 import { rolldown } from 'rolldown';
+import { transformSync } from 'rolldown/utils';
+import { contentReads, READ_FUNCTIONS } from '../overlay/content-imports.ts';
+import { isRewritten } from '../overlay/plugins.ts';
 import type { CollectionInfo } from './stubs-flavor1.ts';
 
 export const STUBS = {
@@ -101,26 +104,67 @@ export function schemaStubs(
   };
 }
 
+/** Thrown when the content config reaches a module that reads content: Astro loads the config before a preview can
+ *  read anything, so such a module has to be split. */
+export class ContentConfigError extends Error {
+  constructor(files: readonly string[]) {
+    const names = files.map((file) => `"${file}"`).join(', ');
+    super(
+      `The content config imports, directly or through another module, code that reads content: ${names}. Split it: move what uses ${[...READ_FUNCTIONS].join(', ')} into a module that the config does not import, and import by name what the config needs from astro:content.`,
+    );
+    this.name = 'ContentConfigError';
+  }
+}
+
+/** Records in `found` each module of the bundle that the preview would point at the shim as it loads. */
+function noteReaders(root: string, found: Set<string>): Plugin {
+  const srcDir = path.join(root, 'src');
+  return {
+    name: 'preview-render-server:content-config-readers',
+    transform(code, id) {
+      const file = path.normalize(id);
+      if (
+        !code.includes('astro:content') ||
+        !CODE_FILE.test(file) ||
+        !isRewritten(file, srcDir)
+      )
+        return;
+      // TypeScript is removed first, so that an `import type` does not count.
+      if (contentReads(transformSync(file, code).code) === 'static')
+        found.add(path.relative(root, file).replaceAll('\\', '/'));
+    },
+  };
+}
+
 /** Bundles the content config with the flavor 1 stubs into one ES module (Zod
  *  inlined) at `outFile`, loads it and returns its `collections`. This is the
- *  pass behind schema.json. */
+ *  pass behind schema.json. Throws `ContentConfigError` when the config reaches
+ *  a module that reads content. */
 export async function loadCmsCollections(
   root: string,
   configFile: string,
   outFile: string,
 ): Promise<Record<string, CollectionInfo>> {
   const tsconfig = path.join(root, 'tsconfig.json');
+  const readers = new Set<string>();
   const bundle = await rolldown({
     input: configFile,
     cwd: root,
     platform: 'node',
     ...(fs.existsSync(tsconfig) ? { tsconfig } : {}),
-    plugins: [schemaStubs(configFile, STUBS[1])],
+    plugins: [noteReaders(root, readers), schemaStubs(configFile, STUBS[1])],
     logLevel: 'warn',
   });
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  await bundle.write({ file: outFile, format: 'esm' });
-  await bundle.close();
+  try {
+    await bundle.write({ file: outFile, format: 'esm' });
+  } catch (error) {
+    // The stubs have no read functions, so this is how such a config usually fails here.
+    if (readers.size === 0) throw error;
+  } finally {
+    await bundle.close();
+  }
+  if (readers.size > 0) throw new ContentConfigError([...readers].sort());
   const mod = (await import(
     `${pathToFileURL(outFile).href}?t=${Date.now()}`
   )) as {

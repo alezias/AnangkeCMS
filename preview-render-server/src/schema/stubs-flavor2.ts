@@ -7,6 +7,9 @@
 // - `reference()` checks that the target exists in the bundle or the overlay.
 import { z } from 'astro/zod';
 
+// `astro:content` exports Zod too, and a site may take it from there.
+export { z };
+
 export interface ImageMetadata {
   src: string;
   width: number;
