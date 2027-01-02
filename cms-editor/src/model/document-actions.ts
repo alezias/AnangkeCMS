@@ -13,6 +13,7 @@ import {
   type UnionNode,
   visibilityOf,
   visibilityValue,
+  writtenFields,
 } from 'cms-contract';
 import { dataOf, isMarkdown } from './field-values.ts';
 import { newBlockOf, startOfFields } from './new-block.ts';
@@ -84,8 +85,13 @@ export function copiedValueOf(
     typeof type === 'string' ? type : undefined,
   );
   const added = recordOf(dataOf(isMarkdown(format), fresh));
+  const nodes = fieldNodesOf(format, schema, type);
+  const takes = titleRule(nodes, writtenFields({ schema }, data));
+  // An empty value is written over where a title goes, or where the schema does not describe the field.
+  const takesEmpty = (name: string): boolean =>
+    takes(name) || !nodes.some((node) => node.key === name);
   const field =
-    namingFieldOf(data, { schema }) ??
+    namingFieldOf(data, { schema }, takesEmpty) ??
     NAMING_FIELDS.find(
       (name) => added[name] === title && !Object.hasOwn(data, name),
     );
@@ -96,6 +102,18 @@ export function copiedValueOf(
   if (!isMarkdown(format)) return fields;
   const body = recordOf(source).body;
   return { data: fields, body: typeof body === 'string' ? body : '' };
+}
+
+/** The fields a document of the collection has: those of the type, in a collection whose root is a union. */
+function fieldNodesOf(
+  format: DocumentFormat,
+  schema: Record<string, unknown> | undefined,
+  type: unknown,
+): readonly FieldNode[] {
+  const root = rootUnionOf({ schema });
+  return root === undefined
+    ? fieldTree({ document: { format }, entry: { schema } }).fields
+    : (root.branches.find((item) => item.type === type)?.fields ?? []);
 }
 
 /** A value as a record of its fields; one that is no object has none. */
@@ -234,7 +252,7 @@ export function newValueOf(
   const own =
     root === undefined
       ? titledFields(format, schema, title)
-      : unionFieldsOf(root, type, title);
+      : unionFieldsOf(schema, root, type, title);
   if (own === undefined) return undefined;
   const rule = visibilityOf({ ...entry, schema }, own);
   // The field that hides a document is the rule's to write: a default of the site's own is not written over.
@@ -257,12 +275,13 @@ function titledFields(
     tree.fields.length === 1 && tree.fields[0]?.key === undefined
       ? {}
       : startOfFields(tree.fields);
-  const field = titleFieldOf(tree.fields);
+  const field = titleFieldOf(tree.fields, writtenFields({ schema }, asked));
   return field === undefined ? asked : { ...asked, [field]: title };
 }
 
 /** The block of a root union's chosen type: `newBlockOf`, with its title. Undefined when `type` names no branch. */
 function unionFieldsOf(
+  schema: Record<string, unknown> | undefined,
   root: UnionNode,
   type: string | undefined,
   title: string,
@@ -270,23 +289,34 @@ function unionFieldsOf(
   const branch = root.branches.find((item) => item.type === type);
   if (branch === undefined) return undefined;
   const block = newBlockOf(root, branch);
-  // The block already holds the type in the discriminator, so the title is never written over it.
-  const field = titleFieldOf(
-    branch.fields.filter((child) => child.key !== root.discriminator),
-  );
+  // The type the block holds is a fixed value, so the title is never written over the discriminator.
+  const field = titleFieldOf(branch.fields, writtenFields({ schema }, block));
   return field === undefined ? block : { ...block, [field]: title };
 }
 
-/** The field a new document's title goes into: the first naming field the schema has as a text. */
-function titleFieldOf(fields: readonly FieldNode[]): string | undefined {
-  return NAMING_FIELDS.find((name) =>
-    fields.some((node) => node.key === name && takesText(node)),
-  );
+/** The field a new document's title goes into: the first naming field that takes one. */
+function titleFieldOf(
+  fields: readonly FieldNode[],
+  writes: (field: string) => boolean,
+): string | undefined {
+  return NAMING_FIELDS.find(titleRule(fields, writes));
 }
 
-/** Whether a field holds a text a person writes. A field of no single type (a text, or one for each language) takes one. */
+/**
+ * The one rule for New page, New document and a copy: whether a title goes into the field `name`. The schema has it as a
+ * text, and a person writes it (`writes` is `writtenFields`, which refuses a fixed value or a date that is a text too).
+ */
+function titleRule(
+  fields: readonly FieldNode[],
+  writes: (field: string) => boolean,
+): (name: string) => boolean {
+  return (name) =>
+    writes(name) && fields.some((node) => node.key === name && takesText(node));
+}
+
+/** Whether a field's values are texts. A field of no single type (a text, or one for each language) takes one. */
 function takesText(node: FieldNode): boolean {
-  if (node.kind === 'string') return node.publicImage !== true;
+  if (node.kind === 'string') return true;
   if (node.kind === 'json')
     return node.jsonType === undefined || node.jsonType === 'string';
   return node.kind === 'text' || node.kind === 'markdown';

@@ -61,17 +61,19 @@ export function ownText(
 /**
  * The field of a document that a new name is written over: the first naming field that holds a text a person writes, or
  * nothing (null or a blank text). Undefined when neither naming field does: one the document lacks, or one with another
- * form of value.
+ * form of value. A null says nothing of its form: `takesEmpty` says whether a text belongs in that field.
  */
 export function namingFieldOf(
   fields: Record<string, unknown>,
   entry?: unknown,
+  takesEmpty: (field: string) => boolean = () => true,
 ): string | undefined {
   const writes = writtenFields(entry, fields);
   return NAMING_FIELDS.find((field) => {
     if (!Object.hasOwn(fields, field)) return false;
     const value = fields[field];
-    return (value === null || typeof value === 'string') && writes(field);
+    const held = value === null ? takesEmpty(field) : typeof value === 'string';
+    return held && writes(field);
   });
 }
 

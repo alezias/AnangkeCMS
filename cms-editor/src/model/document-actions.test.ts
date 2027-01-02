@@ -245,6 +245,29 @@ describe('newValueOf: where the title goes', () => {
     );
   });
 
+  it('leaves out a constant `name`', () => {
+    const name = { ...text, const: 'fixed' };
+    expect(newValueOf('json', 'Hi', schemaOf({ name }))).toStrictEqual({});
+  });
+
+  it.each([
+    ['a constant', { ...text, const: 'fixed' }],
+    [
+      'a constant or nothing',
+      { anyOf: [{ ...text, const: 'fixed' }, { type: 'null' }] },
+    ],
+    ['a date', { ...text, format: 'date' }],
+    ['a date with a time', { ...text, format: 'date-time' }],
+  ])(
+    'passes over a `title` that is %s, for `name` or for nothing',
+    (_case, title) => {
+      expect(
+        newValueOf('json', 'Hi', schemaOf({ title, name: text })),
+      ).toStrictEqual({ name: 'Hi' });
+      expect(newValueOf('json', 'Hi', schemaOf({ title }))).toStrictEqual({});
+    },
+  );
+
   it('takes the `name` of the type of a root union', () => {
     const schema = {
       oneOf: [
@@ -610,6 +633,49 @@ describe('copiedValueOf', () => {
       );
     },
   );
+
+  const perLanguage = {
+    anyOf: [
+      { type: 'object', properties: { en: { type: 'string' } } },
+      { type: 'null' },
+    ],
+  };
+  const number = { anyOf: [{ type: 'number' }, { type: 'null' }] };
+  const text = { type: 'string' };
+
+  it.each([
+    [
+      'a text for each language, beside a name',
+      { title: perLanguage, name: text },
+      { title: null, name: 'Old' },
+      { title: null, name: 'New' },
+    ],
+    [
+      'a text for each language, with no name',
+      { title: perLanguage },
+      { title: null },
+      { title: null },
+    ],
+    [
+      'a number',
+      { title: number },
+      { title: null, order: 1 },
+      { title: null, order: 1 },
+    ],
+  ])(
+    'leaves an empty title whose schema is %s',
+    (_case, properties, source, expected) => {
+      expect(
+        copiedValueOf('json', source, 'New', { type: 'object', properties }),
+      ).toStrictEqual(expected);
+    },
+  );
+
+  it('takes an empty title that the schema does not describe', () => {
+    expect(
+      copiedValueOf('json', { title: null }, 'New', { type: 'object' }),
+    ).toStrictEqual({ title: 'New' });
+  });
 
   const union = (discriminator: string) => ({
     oneOf: ['story', 'notice'].map((type) => ({
