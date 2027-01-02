@@ -24,6 +24,7 @@ import { createBundleStore } from '../bundle/store.ts';
 import { GitError } from '../git/exec.ts';
 import type { Repo } from '../git/ops.ts';
 import type { ChangedPath } from '../git/sync.ts';
+import { logger } from '../log.ts';
 
 // The working copy the route tests read from: a copy of the bundle fixture's source files, made before each test.
 let sample = '';
@@ -1161,9 +1162,7 @@ describe('GET /api/documents?key=', () => {
   });
 
   it('answers 500 as an unhandled error, not changes-unavailable and not 404, when the changes of an unknown key fail for another reason', async () => {
-    const consoleError = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
     try {
       const root = await tempWorkingCopy({});
       const repo: Repo = {
@@ -1190,9 +1189,9 @@ describe('GET /api/documents?key=', () => {
       });
       const response = await app.request('/api/documents?key=authors/nobody');
       expect(response.status).toBe(500);
-      expect(await response.text()).toBe('Internal Server Error');
+      expect(await response.json()).toStrictEqual({ error: 'internal_error' });
     } finally {
-      consoleError.mockRestore();
+      logged.mockRestore();
     }
   });
 
@@ -1856,9 +1855,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
   });
 
   it('answers 500 as an unhandled error, not changes-unavailable, when the changes of the list fail for another reason', async () => {
-    const consoleError = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
     try {
       const dir = await bundleWith([]);
       const root = await tempWorkingCopy({});
@@ -1869,9 +1866,9 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
       const app = appWithRepo(dir, root, repo);
       const response = await app.request('/api/documents?collection=blog');
       expect(response.status).toBe(500);
-      expect(await response.text()).toBe('Internal Server Error');
+      expect(await response.json()).toStrictEqual({ error: 'internal_error' });
     } finally {
-      consoleError.mockRestore();
+      logged.mockRestore();
     }
   });
 
@@ -2078,7 +2075,7 @@ describe('GET /api/documents?collection= and the hidden flag', () => {
 });
 
 describe('errors of the bundle routes', () => {
-  it('lets an error that is not a BundleError reach the default 500, not bundle-invalid', async () => {
+  it('answers internal_error for an error that is not a BundleError, not bundle-invalid', async () => {
     const app = createTestApp({
       ...fakeAppDeps(),
       bundle: {
@@ -2090,7 +2087,7 @@ describe('errors of the bundle routes', () => {
     });
     const response = await app.request('/api/schema');
     expect(response.status).toBe(500);
-    expect(await response.text()).toBe('Internal Server Error');
+    expect(await response.json()).toStrictEqual({ error: 'internal_error' });
   });
 
   it.each([

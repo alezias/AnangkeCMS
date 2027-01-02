@@ -67,10 +67,17 @@ describe('an error no route gave a meaning', () => {
   });
 
   it.each([
-    ['a string', 'plain failure', "'plain failure'"],
-    ['an object', { reason: 'odd' }, "{ reason: 'odd' }"],
+    ['a string', 'plain failure', 'Cause: plain failure'],
+    ['a number', 7, 'Cause: 7'],
+    ['null', null, 'Cause: null'],
+    ['an object', { reason: 'odd' }, 'Cause: [Object]'],
+    [
+      'an object that names itself',
+      { message: 'no grant', code: 'invalid_grant' },
+      'Cause: [Object] message: no grant code: invalid_grant',
+    ],
     ['nothing', undefined, 'not an Error'],
-    ['an object with no prototype', Object.create(null), '[Object: null'],
+    ['an object with no prototype', Object.create(null), 'Cause: [Object]'],
   ])(
     'answers and logs %s that was thrown the same way',
     async (_, thrown, shown) => {
@@ -97,6 +104,53 @@ describe('an error no route gave a meaning', () => {
     expect(text).toContain('outer');
     expect(text.match(/^Cause: Error: inner/gm)).toHaveLength(3);
     expect(text).not.toContain('session-value');
+  });
+
+  const held = { headers: { cookie: 'session-value' } };
+
+  it.each([
+    ['a thrown object', held],
+    ['the cause of an Error', new Error('outer', { cause: held })],
+    [
+      'a cause further down',
+      new Error('outer', {
+        cause: new Error('middle', { cause: { body: held } }),
+      }),
+    ],
+    ['the cause of an object', { cause: { cause: held } }],
+  ])('prints no property of %s', async (_, thrown) => {
+    const { app, log } = appThatThrows(thrown);
+    await app.request('/boom/x');
+
+    const text = loggedText(log);
+    expect(text).toContain('[Object]');
+    expect(text).not.toContain('session-value');
+  });
+
+  it('logs what it can of a value whose properties cannot be read', async () => {
+    const broken = {
+      get message(): string {
+        throw new Error('no message');
+      },
+      get cause(): unknown {
+        throw new Error('no cause');
+      },
+    };
+    const { app, log } = appThatThrows(new Error('outer', { cause: broken }));
+    const response = await app.request('/boom/x');
+
+    expect(response.status).toBe(500);
+    expect(loggedText(log)).toMatch(/^Error: outer[\s\S]*\nCause: \[Object\]$/);
+  });
+
+  // Redaction reads the whole text: a long one cut first could keep a part of a secret.
+  it('removes a secret from the far end of a long thrown string', async () => {
+    const { app, log } = appThatThrows(`${'x'.repeat(9_990)}${SECRET} tail`);
+    await app.request('/boom/x');
+
+    const text = loggedText(log);
+    expect(text).not.toContain(SECRET.slice(0, 8));
+    expect(text).toMatch(/x\*\*\* tail$/);
   });
 
   it('logs it with the default log when the app has no request log', async () => {

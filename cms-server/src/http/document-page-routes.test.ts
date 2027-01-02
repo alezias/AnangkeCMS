@@ -294,7 +294,9 @@ describe('GET /api/documents/page', () => {
     });
     const other = await failing(new Error('not from git'));
     expect(other.status).toBe(500);
-    expect(await other.response.text()).toBe('Internal Server Error');
+    expect(await other.response.json()).toStrictEqual({
+      error: 'internal_error',
+    });
   });
 
   it('answers 503 when no bundle is in place', async () => {

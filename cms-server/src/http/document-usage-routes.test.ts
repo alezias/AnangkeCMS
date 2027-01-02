@@ -171,13 +171,13 @@ describe('GET /api/documents/usage', () => {
     });
   });
 
-  it('lets an error that is not from git reach the app, which answers 500 without a code', async () => {
+  it('lets an error that is not from git reach the app, which answers 500 internal_error', async () => {
     const repo = repoOf(() => Promise.reject(new Error('not from git')));
     const response = await appOf({ repo }).request(
       '/api/documents/usage?key=authors%2Fana',
     );
     expect(response.status).toBe(500);
-    expect(await response.text()).toBe('Internal Server Error');
+    expect(await response.json()).toStrictEqual({ error: 'internal_error' });
   });
 
   it('names an index document that has no title or name by its collection label, as the list does', async () => {
