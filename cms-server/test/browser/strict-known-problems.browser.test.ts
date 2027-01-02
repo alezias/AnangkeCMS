@@ -203,7 +203,7 @@ describe('flows on a strict schema that once did not work', () => {
       const heading = control(page, 'blocks', 3, 'title');
       const preview = page.frameLocator('#preview');
       await browserExpect(
-        preview.getByText(await heading.inputValue()),
+        preview.getByRole('heading', { name: await heading.inputValue() }),
       ).toBeVisible();
       await add(page, ['blocks', 3, 'items']);
       await browserExpect(rowsOf(page, 'blocks', 3, 'items')).toHaveCount(3);
@@ -212,7 +212,7 @@ describe('flows on a strict schema that once did not work', () => {
       await browserExpect(added).toHaveAttribute('data-invalid', 'true');
       await heading.fill('Heading after a new reference');
       await browserExpect(
-        preview.getByText('Heading after a new reference'),
+        preview.getByRole('heading', { name: 'Heading after a new reference' }),
       ).toBeVisible();
     });
   }, 180_000);
