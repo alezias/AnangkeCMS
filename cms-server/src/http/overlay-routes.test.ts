@@ -20,6 +20,7 @@ const CMS_ORIGIN = 'http://cms.localhost:4400';
 
 /** A changeset repo with no changed paths, so the answer is the working copy's changed documents only. */
 const quietRepo: ChangesetRepo = {
+  warmAt: () => Promise.resolve(),
   changedPaths: async () => [],
   committedFiles: async () => new Set<string>(),
   mergeBase: async () => 'base',

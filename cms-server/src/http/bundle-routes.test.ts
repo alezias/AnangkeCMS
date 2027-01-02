@@ -1083,6 +1083,7 @@ describe('GET /api/documents?key=', () => {
       'src/content/authors/new-one.json': text,
     });
     const repo: Repo = {
+      warmAt: () => Promise.resolve(),
       changedPaths: async () => [
         { path: 'src/content/authors/new-one.json', status: 'created' },
       ],
@@ -1127,6 +1128,7 @@ describe('GET /api/documents?key=', () => {
   it('answers 500 changes-unavailable, not 404, when the changes of an unknown key cannot be read', async () => {
     const root = await tempWorkingCopy({});
     const repo: Repo = {
+      warmAt: () => Promise.resolve(),
       changedPaths: () =>
         Promise.reject(
           new GitError('failed', 'git diff --name-status failed (exit 128)'),
@@ -1165,6 +1167,7 @@ describe('GET /api/documents?key=', () => {
     try {
       const root = await tempWorkingCopy({});
       const repo: Repo = {
+        warmAt: () => Promise.resolve(),
         changedPaths: () => Promise.reject(new Error('boom')),
         committedFiles: async () => new Set<string>(),
         mergeBase: async () => 'base',
@@ -1649,6 +1652,7 @@ describe('GET /api/documents?collection= with the changes of a save', () => {
     changed: ChangedPath[],
     base: Record<string, string> = {},
   ): Repo => ({
+    warmAt: () => Promise.resolve(),
     changedPaths: async () => changed,
     committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',
@@ -2180,6 +2184,7 @@ describe("GET /api/documents?key= with the settings file's codes", () => {
 
   /** A repo whose change list fails, as git does when it cannot run. Nothing else is used by these reads. */
   const repoWhoseGitFails = (): Repo => ({
+    warmAt: () => Promise.resolve(),
     changedPaths: () =>
       Promise.reject(
         new GitError('failed', 'git diff --name-status failed (exit 128)'),

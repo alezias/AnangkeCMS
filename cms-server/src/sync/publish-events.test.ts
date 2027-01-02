@@ -243,6 +243,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
   });
 
   const repo: Repo = {
+    warmAt: () => Promise.resolve(),
     locked: (holder, work) => mutex.run(holder, () => work(tx)),
     fetchOrigin: async () => ({ ok: true, upstream: m.originTip }),
     changedPaths: async () => [],

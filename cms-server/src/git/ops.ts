@@ -30,6 +30,12 @@ import {
   trailersOf,
 } from '../documents/reapply.ts';
 import { isPublicImage } from '../media/public-images.ts';
+import {
+  type BlobEntry,
+  batchesOf,
+  parseCatFileBatch,
+  parseLsTree,
+} from './blobs.ts';
 import type { CredentialVariable } from './credential.ts';
 import {
   assertRef,
@@ -40,7 +46,7 @@ import {
   redact,
   runGit,
 } from './exec.ts';
-import { createKeptBytes } from './kept-bytes.ts';
+import { createKeptBytes, type Reservation } from './kept-bytes.ts';
 import { createMutex, type Mutex } from './mutex.ts';
 import { isPushRace, type PushResult } from './push.ts';
 import {
@@ -246,6 +252,8 @@ export interface Repo {
   showAt(ref: string, path: string): Promise<string | null>;
   /** The exact bytes of `path` at `ref`, or `null` as `showAt`. Undecoded, so a hash of them is the file's revision. */
   showAtBytes(ref: string, path: string): Promise<Buffer | null>;
+  /** Reads the files `paths` name at `ref` in batches, and keeps them as `showAtBytes` does. Read without the lock. */
+  warmAt(ref: string, paths: readonly string[]): Promise<void>;
   /** The commit `cms/work` and `origin/<branch>` share: the base that `changedPaths` compares with. Read without the lock. */
   mergeBase(): Promise<string>;
   /** The full sha that `ref` names. A missing ref throws. Read without the lock. */
@@ -308,16 +316,18 @@ export function openRepo({
     env?: NodeJS.ProcessEnv,
   ): Promise<string> =>
     runGit(args, { cwd: state.repoDir, exec, env: { ...env, ...cloneVars } });
-  // The same, with stdout kept as bytes (a blob's content, which may hold invalid UTF-8 or a BOM).
+  // The same, with stdout kept as bytes (a blob's content, which may hold invalid UTF-8 or a BOM). `input` is stdin.
   const gitBytes = (
     args: readonly string[],
     env?: NodeJS.ProcessEnv,
+    input?: Buffer,
   ): Promise<Buffer> =>
     runGit(args, {
       cwd: state.repoDir,
       exec,
       env: { ...env, ...cloneVars },
       binary: true,
+      ...(input === undefined ? {} : { input }),
     });
 
   // The files at the merge base, as the last read of the merge base named it.
@@ -482,6 +492,7 @@ export function openRepo({
         from === undefined ? changedPaths(upstream) : changedSince(from),
       mergeBase: () => mergeBase(upstream),
       showAtBytes,
+      warmAt,
       overwrittenSince: () => overwrittenSince(upstream),
       committedFiles,
     };
@@ -810,17 +821,86 @@ export function openRepo({
   };
 
   // `cat-file blob` prints the stored bytes. `ls-tree` prints `<mode> <type> <sha>` for a file, and nothing when the path is missing.
+  async function blobBytesAt(
+    ref: string,
+    full: string,
+  ): Promise<Buffer | null> {
+    const entry = await git(['ls-tree', '-z', ref, '--', full]);
+    if (entry.split(' ')[1] !== 'blob') return null;
+    return gitBytes(['cat-file', 'blob', `${ref}:${full}`]);
+  }
+
   async function showAtBytes(
     ref: string,
     path: string,
   ): Promise<Buffer | null> {
     assertRef(ref);
     const full = repoPath(scope, path);
-    return keptBytes.read(ref, full, async () => {
-      const entry = await git(['ls-tree', '-z', ref, '--', full]);
-      if (entry.split(' ')[1] !== 'blob') return null;
-      return gitBytes(['cat-file', 'blob', `${ref}:${full}`]);
-    });
+    return keptBytes.read(ref, full, () => blobBytesAt(ref, full));
+  }
+
+  // Reads the files that `paths` name at `ref` before they are read one by one, and keeps them as `showAtBytes` does. One
+  // `ls-tree` per part of the paths tells the blobs and their sizes; `cat-file --batch` reads them in batches no bigger
+  // than `batchBytes`, and a file bigger than that is read alone, as `showAtBytes` reads it. A read that starts meanwhile
+  // waits for the one here. A batch that fails fails the call, and the files it had not read yet are read again by the
+  // next read.
+  async function warmAt(ref: string, paths: readonly string[]): Promise<void> {
+    assertRef(ref);
+    const reserved = keptBytes.reserve(
+      ref,
+      paths.map((path) => repoPath(scope, path)),
+    );
+    // The paths whose reservation is still to be settled, so that a failure fails only those.
+    const open = new Set(reserved.keys());
+    try {
+      if (open.size === 0) return;
+      const listed = new Map<string, BlobEntry>();
+      for (const part of inParts([...open])) {
+        const output = await git([
+          'ls-tree',
+          '-r',
+          '-l',
+          '-z',
+          ref,
+          '--',
+          ...part,
+        ]);
+        for (const [path, entry] of parseLsTree(output))
+          listed.set(path, entry);
+      }
+      const blobs: (BlobEntry & { path: string; settle: Reservation })[] = [];
+      for (const [path, settle] of reserved) {
+        const entry = listed.get(path);
+        // A path that is no blob at `ref` is no file there, as `showAtBytes` answers.
+        if (entry === undefined) {
+          settle.settle(null);
+          open.delete(path);
+        } else blobs.push({ ...entry, path, settle });
+      }
+      const { batches, alone } = batchesOf(blobs, keptBytes.batchBytes);
+      for (const blob of alone) {
+        blob.settle.settle(await blobBytesAt(ref, blob.path));
+        open.delete(blob.path);
+      }
+      for (const batch of batches) {
+        const shas = batch.map((blob) => blob.sha);
+        const bytes = parseCatFileBatch(
+          await gitBytes(
+            ['cat-file', '--batch'],
+            undefined,
+            Buffer.from(`${shas.join('\n')}\n`),
+          ),
+          shas,
+        );
+        batch.forEach((blob, at) => {
+          blob.settle.settle(bytes[at] ?? null);
+          open.delete(blob.path);
+        });
+      }
+    } catch (error: unknown) {
+      for (const path of open) reserved.get(path)?.fail(error);
+      throw error;
+    }
   }
 
   // The ones of the repo paths `full` that `ref` has a file at.
@@ -894,6 +974,7 @@ export function openRepo({
       return bytes === null ? null : bytes.toString('utf8');
     },
     showAtBytes,
+    warmAt,
     mergeBase,
     revParse,
     overwrittenSince: () => overwrittenSince(),

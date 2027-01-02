@@ -12,13 +12,17 @@ export interface ExecResult {
   stderr: string;
 }
 
-/** The settings `runGit` gives to `exec`. `timeout` is in milliseconds. `binary` keeps stdout as bytes. */
+/**
+ * The settings `runGit` gives to `exec`. `timeout` is in milliseconds. `binary` keeps stdout as bytes. `input` is what
+ * the process reads from stdin, and stdin is closed after it, so a command that reads until the end (`cat-file --batch`) ends.
+ */
 export interface ExecOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   timeout: number;
   maxBuffer: number;
   binary?: true;
+  input?: Buffer;
 }
 
 /** Runs `file` with `args` and no shell. Rejects with Node's error shape (`code`, `killed`, `signal`, `stdout`, `stderr`). */
@@ -65,7 +69,7 @@ export const realExec: ExecFn = (file, args, options) =>
   new Promise<ExecResult>((resolve, reject) => {
     // What git starts (ssh, a credential helper) gets none of the server's abilities either.
     const call = withoutAbilities({ command: file, args });
-    execFile(
+    const child = execFile(
       call.command,
       call.args,
       {
@@ -83,15 +87,25 @@ export const realExec: ExecFn = (file, args, options) =>
         else reject(Object.assign(error, { stdout, stderr: String(stderr) }));
       },
     );
+    if (options.input !== undefined) {
+      // A process that exits before it reads all of its input breaks the pipe. Its exit status and stderr are the
+      // answer, so the write error is not reported on its own.
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(options.input);
+    }
   });
 
-/** The options of one `runGit` call. `binary` returns stdout as a Buffer, undecoded (a blob's exact bytes). */
+/**
+ * The options of one `runGit` call. `binary` returns stdout as a Buffer, undecoded (a blob's exact bytes). `input` is
+ * written to stdin, which is then closed (`cat-file --batch` reads its object names from there).
+ */
 export interface RunGitOptions {
   cwd: string;
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
   exec?: ExecFn;
   binary?: true;
+  input?: Buffer;
 }
 
 /**
@@ -118,6 +132,7 @@ export async function runGit(
     env = {},
     exec = realExec,
     binary,
+    input,
   } = options;
   for (const arg of args) {
     if (arg.includes('\0'))
@@ -151,6 +166,7 @@ export async function runGit(
         timeout: timeoutMs,
         maxBuffer: MAX_BUFFER,
         ...(binary === true ? { binary: true as const } : {}),
+        ...(input === undefined ? {} : { input }),
       },
     );
     return stdout;
