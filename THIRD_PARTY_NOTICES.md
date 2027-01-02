@@ -20,6 +20,12 @@ the origin and license of the pictures in the sample site.
 | --- | --- | --- |
 | `cms-server/test/fixtures/fonts/*.woff2` | DejaVu Sans | DejaVu license, see [`LICENSE-DejaVu.txt`](cms-server/test/fixtures/fonts/LICENSE-DejaVu.txt) |
 
+## Logos
+
+| Files | Origin | License |
+| --- | --- | --- |
+| `cms-server/src/http/google-g.png` | Google's "G" logo, [the file Google publishes](https://developers.google.com/static/identity/images/g-logo.png), unchanged | A trademark of Google LLC. It is not under the license of this repository. It is used only on the button that signs in with Google, under the [Sign in with Google Branding Guidelines](https://developers.google.com/identity/branding-guidelines) |
+
 ## Sample site pictures made for this project
 
 | Files | Origin | License |
