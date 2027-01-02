@@ -106,7 +106,7 @@ SIGINT and SIGTERM stop the server. The first signal starts the stop, and later 
 
 **The whole stop has 8 s** (`STOP_LIMIT_MS` in `stop.ts`), which is below the 10 s that `docker stop` waits by default. A host that waits less by default must be set to wait at least 10 s, or it kills the server before the limit. When the limit passes, the log says what the stop waited for (`waitingFor`) and which requests had not ended (`requests`: method, route and request id), the build and the preview node are ended, and the process exits with code 1. A client that reads or uploads very slowly can hold the stop for the whole limit; the later steps are then skipped.
 
-A publish that still builds the site when the stop begins answers `503 busy` and publishes nothing: publish again. One whose build has ended goes on to its push, and the next start serves what it published.
+A publish that still syncs or builds the site when the stop begins answers `503 busy` and publishes nothing: publish again. One whose build has ended goes on to its push. The next start serves the last bundle, and the first sync after someone opens the editor asks for a new build when one is needed.
 
 ### The bundle
 
