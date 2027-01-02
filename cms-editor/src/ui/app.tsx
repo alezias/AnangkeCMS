@@ -50,7 +50,7 @@ import {
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
-import { folderOfId } from '../model/document-actions.ts';
+import { folderOfId, newFileOf } from '../model/document-actions.ts';
 import type { DocumentNames } from '../model/document-names.ts';
 import {
   isLocated,
@@ -1186,10 +1186,20 @@ export function App({
     if (done && earlier !== undefined) undo?.forget(earlier.documentKey);
     return done;
   };
-  /** The document of the page in view, when New page offers its kind: what Duplicate copies. None while a line stands in
-   *  the place of a new page, since the page behind it is not the one in view. */
+  const neverSaved = (key: string): boolean =>
+    drafts?.entry(key)?.peek().baseRevision === null;
+  /** Whether a copy of a document is a file of the same kind in the same folder: its file is the one a new document of its
+   *  id gets, so its relative paths hold in the copy. A page never saved has no file yet, and gets such a one. */
+  const copiable = (key: string): boolean => {
+    if (neverSaved(key)) return true;
+    const file = names?.itemOf(key)?.file;
+    const entry = schemaEntries?.get(collectionOfKey(key) ?? '');
+    return file !== undefined && file === newFileOf(entry, key);
+  };
+  /** The kind of the page in view, when New page offers it and its document can be copied. None while a line stands in the
+   *  place of a new page, since the page behind it is not the one in view. */
   const copied =
-    pageKey === undefined || newPage.cover !== undefined
+    pageKey === undefined || newPage.cover !== undefined || !copiable(pageKey)
       ? undefined
       : newPage.kinds.find(
           (kind) => kind.collection === collectionOfKey(pageKey),
@@ -1224,6 +1234,9 @@ export function App({
       }
       listCollection={tree.listCollection}
       openCount={() => session.openCount()}
+      unsavedName={(key) =>
+        neverSaved(key) ? (session.typedName(key).peek() ?? key) : undefined
+      }
       onCancel={close}
       onCreate={({ key, title, type, path }) => {
         close();

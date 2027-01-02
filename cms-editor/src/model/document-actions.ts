@@ -59,20 +59,20 @@ export function folderOfId(id: string): string {
 }
 
 /**
- * The first value of a copy of a document: what the source holds, under a new title, in the shape a new file of `format`
- * takes. The frontmatter `slug` is left out: Astro takes it as the id, so the copy would have the source's address. The
- * title is set where a new document of the type would have one, or where the source holds one.
+ * The first value of a copy of a document: what the source holds, under a new title. A copy is a file of the source's kind,
+ * so its value keeps the source's shape. The frontmatter `slug` is left out: Astro takes it as the id, so the copy would
+ * have the source's address. The title is set over a text, and where a new document of the type would have one and the
+ * source holds none; any other value (a text for each language, say) is the source's.
  */
 export function copiedValueOf(
-  source: { readonly format: DocumentFormat; readonly value: unknown },
   format: DocumentFormat,
+  source: unknown,
   title: string,
   schema: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
-  const data = recordOf(dataOf(isMarkdown(source.format), source.value));
+  const data = recordOf(dataOf(isMarkdown(format), source));
   const root = rootUnionOf({ schema });
-  const type =
-    root === undefined ? undefined : recordOf(data)[root.discriminator];
+  const type = root === undefined ? undefined : data[root.discriminator];
   const fresh = newValueOf(
     format,
     title,
@@ -81,16 +81,15 @@ export function copiedValueOf(
   );
   const titled =
     root?.discriminator !== 'title' &&
-    (Object.hasOwn(data, 'title') ||
-      Object.hasOwn(recordOf(dataOf(isMarkdown(format), fresh)), 'title'));
+    (typeof data.title === 'string' ||
+      (data.title === undefined &&
+        Object.hasOwn(recordOf(dataOf(isMarkdown(format), fresh)), 'title')));
   const kept = Object.fromEntries(
     Object.entries(data).filter(([key]) => key !== 'slug'),
   );
   const fields = titled ? { ...kept, title } : kept;
   if (!isMarkdown(format)) return fields;
-  const body = isMarkdown(source.format)
-    ? recordOf(source.value).body
-    : undefined;
+  const body = recordOf(source).body;
   return { data: fields, body: typeof body === 'string' ? body : '' };
 }
 
@@ -106,14 +105,37 @@ function recordOf(value: unknown): Record<string, unknown> {
  * Undefined when that extension is not one the editor can write.
  */
 export function formatOfPattern(pattern: string): DocumentFormat | undefined {
-  const brace = /\.\{([^}]*)\}$/.exec(pattern);
-  const extension =
-    brace !== null
-      ? brace[1]?.split(',')[0]
-      : /\.([A-Za-z0-9]+)$/.exec(pattern)?.[1];
+  const extension = extensionOfPattern(pattern);
   return extension === undefined
     ? undefined
     : FORMAT_OF_EXTENSION.get(extension);
+}
+
+/** The first extension a glob pattern names, as it is written there. */
+function extensionOfPattern(pattern: string): string | undefined {
+  const brace = /\.\{([^}]*)\}$/.exec(pattern);
+  return brace !== null
+    ? brace[1]?.split(',')[0]
+    : /\.([A-Za-z0-9]+)$/.exec(pattern)?.[1];
+}
+
+/**
+ * The file, from the site folder, that the first save of a new document writes: its id under the loader's base, with the
+ * extension the site config names, else the pattern's first (cms-server's rule). Undefined for a collection with none.
+ */
+export function newFileOf(
+  entry: SchemaEntry | undefined,
+  key: string,
+): string | undefined {
+  const loader = entry?.loader;
+  if (loader?.kind !== 'glob') return undefined;
+  const extension = entry?.newEntryFormat ?? extensionOfPattern(loader.pattern);
+  if (extension === undefined) return undefined;
+  const id = key.slice(key.indexOf('/') + 1);
+  return `${loader.base ?? ''}/${id}.${extension}`
+    .split('/')
+    .filter((part) => part !== '' && part !== '.')
+    .join('/');
 }
 
 /**

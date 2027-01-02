@@ -31,6 +31,8 @@ export interface NewPageFormProps {
   readonly isTaken: (address: string) => boolean;
   readonly listCollection: CollectionList;
   readonly openCount?: (() => number) | undefined;
+  /** The name of a page with this key that was never saved; its id is taken too. */
+  readonly unsavedName?: ((key: string) => string | undefined) | undefined;
   readonly onCreate: (page: NewPage) => void;
   readonly onCancel: () => void;
 }
@@ -44,6 +46,7 @@ export function NewPageForm({
   isTaken,
   listCollection,
   openCount,
+  unsavedName,
   onCreate,
   onCancel,
 }: NewPageFormProps) {
@@ -57,6 +60,7 @@ export function NewPageForm({
     strings,
     listCollection,
     openCount,
+    unsavedName,
   );
   const form = useRef<HTMLFormElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);

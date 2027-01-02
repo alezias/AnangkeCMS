@@ -17,7 +17,11 @@ import type { FieldServices } from './fields/field-props.ts';
 
 const glob = (name: string, permalink: string, fixed = false) => ({
   name,
-  loader: { kind: 'glob' as const, pattern: '**/*.json' },
+  loader: {
+    kind: 'glob' as const,
+    pattern: '**/*.{json,yaml}',
+    base: `src/content/${name}`,
+  },
   permalink,
   ...(fixed ? { fixed: true } : {}),
   schema: { type: 'object', properties: { title: { type: 'string' } } },
@@ -63,7 +67,13 @@ async function settle(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
-function mount(owner: string, name: string | undefined) {
+/** `file`: what the collection's list names as the owner's file; by default the one a new document of its id gets, and
+ *  null for a list item with none. */
+function mount(
+  owner: string,
+  name: string | undefined,
+  file: string | null = `src/content/${owner}.json`,
+) {
   const view = signal<ShellView>({
     originOnly: false,
     frameSrc: undefined,
@@ -145,7 +155,18 @@ function mount(owner: string, name: string | undefined) {
       drafts={store}
       names={{
         nameOf: () => name,
-        itemOf: () => undefined,
+        itemOf: (key) =>
+          key === owner
+            ? {
+                key,
+                ...(file === null ? {} : { file }),
+                revision: 'r',
+                format: 'json',
+                editable: true,
+                buildTime: false,
+                title: name ?? key,
+              }
+            : undefined,
         list: async () => ({ ok: true, body: { documents: [] } }),
         ensure: vi.fn(),
         known: async () => [],
@@ -192,6 +213,68 @@ describe('App: Duplicate in the page menu', () => {
       root.querySelectorAll<HTMLElement>('.page-action button')[1]?.title,
     ).toBe(en.duplicatePage('Ridge walk'));
     expect(await other.rows()).toEqual([`＋ ${en.newPage}`]);
+  });
+
+  it.each([
+    [
+      'another extension than a new document gets',
+      'src/content/walks/es/ridge.yaml',
+    ],
+    [
+      'an index file in a folder of its own',
+      'src/content/walks/es/ridge/index.json',
+    ],
+    [
+      'a slug that puts its id in another folder',
+      'src/content/walks/ridge.json',
+    ],
+    [
+      'a folder that is not written as the id has it',
+      'src/content/walks/Es 2026/ridge.json',
+    ],
+    ['no file in the list', null],
+  ])('is not offered for a document with %s', async (_case, file) => {
+    const { rows } = mount('walks/es/ridge', 'Ridge walk', file);
+    expect(await rows()).toEqual([`＋ ${en.newPage}`]);
+  });
+
+  it('is offered for a page never saved, which has no file yet', async () => {
+    const { rows, session } = mount('walks/es/ridge', 'Ridge walk', null);
+    await act(async () => {
+      await session.create('walks/es/ridge', 'Ridge walk');
+      session.close();
+      await settle();
+    });
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('refuses the title of a copy that is not saved yet', async () => {
+    const { rows, press, root, session, store } = mount(
+      'walks/es/ridge',
+      'Ridge walk',
+    );
+    const copy = async (): Promise<void> => {
+      await rows();
+      await press('.page-action button', 1);
+      const title = root.querySelector<HTMLInputElement>('.new-page input');
+      if (title === null) throw new Error('no title box');
+      await act(async () => {
+        title.value = 'Night';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await press('.new-page button[type="submit"]');
+    };
+    await copy();
+    await act(async () => {
+      session.close();
+      await settle();
+    });
+    await copy();
+    expect(root.querySelector('.new-page [role="alert"]')?.textContent).toBe(
+      en.documentExists('Night'),
+    );
+    expect(session.current.value).toBeUndefined();
+    expect([...store.entries().keys()]).toEqual(['walks/es/night']);
   });
 
   it('names a page with no known name by the key of its document', async () => {

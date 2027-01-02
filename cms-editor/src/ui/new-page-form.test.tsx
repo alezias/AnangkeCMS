@@ -312,6 +312,17 @@ describe('NewPageForm: a copy', () => {
     ]);
   });
 
+  it('refuses the id of a page that was never saved, which no list names', async () => {
+    const { write, submit, onCreate, find } = mount({
+      folder: 'es/',
+      unsavedName: (key) => (key === 'walks/es/ridge' ? 'Ridge' : undefined),
+    });
+    write('input:not([aria-label])', 'Ridge');
+    await submit();
+    expect(find('[role="alert"]').textContent).toBe(en.documentExists('Ridge'));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it('refuses an id that the folder already has', async () => {
     const { write, submit, onCreate, find } = mount({
       folder: 'es/',

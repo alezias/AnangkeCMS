@@ -10,6 +10,7 @@ import {
   formatOfPattern,
   idOfTitle,
   isFixedCollection,
+  newFileOf,
   newValueOf,
   rootTypesOf,
 } from './document-actions.ts';
@@ -428,6 +429,41 @@ describe('folderOfId', () => {
   });
 });
 
+describe('newFileOf', () => {
+  const glob = (pattern: string, base?: string, newEntryFormat?: 'mdx') => ({
+    name: 'walks',
+    loader: {
+      kind: 'glob' as const,
+      pattern,
+      ...(base === undefined ? {} : { base }),
+    },
+    ...(newEntryFormat === undefined ? {} : { newEntryFormat }),
+  });
+
+  it.each([
+    [glob('**/*.md', 'src/walks'), 'walks/a', 'src/walks/a.md'],
+    [glob('**/*.{md,mdx}', './src/walks/'), 'walks/es/a', 'src/walks/es/a.md'],
+    [glob('**/*.{md,mdx}', 'src/walks', 'mdx'), 'walks/a', 'src/walks/a.mdx'],
+    [glob('**/*.yml'), 'walks/a', 'a.yml'],
+  ])(
+    'is the id under the base, with the extension of a new file (%#)',
+    (entry, key, file) => {
+      expect(newFileOf(entry, key)).toBe(file);
+    },
+  );
+
+  it.each([
+    ['no schema entry', undefined],
+    [
+      'a file() loader',
+      { name: 'w', loader: { kind: 'file' as const, pattern: 'w.json' } },
+    ],
+    ['a pattern with no extension', glob('**/*')],
+  ])('is undefined for %s', (_case, entry) => {
+    expect(newFileOf(entry, 'walks/a')).toBeUndefined();
+  });
+});
+
 describe('copiedValueOf', () => {
   const titled = {
     type: 'object',
@@ -436,20 +472,16 @@ describe('copiedValueOf', () => {
 
   it('keeps what a Markdown source holds, its body included, under the new title and without its slug', () => {
     const source = {
-      format: 'md' as const,
-      value: {
-        data: {
-          slug: 'an-address',
-          title: 'Old',
-          hidden: true,
-          cover: './cover.png',
-          extra: { slug: 'nested', tags: ['a'] },
-        },
-        body: '# Hello\n',
+      data: {
+        slug: 'an-address',
+        title: 'Old',
+        hidden: true,
+        cover: './cover.png',
+        extra: { slug: 'nested', tags: ['a'] },
       },
+      body: '# Hello\n',
     };
-    const copy = copiedValueOf(source, 'md', 'New', titled);
-    expect(copy).toStrictEqual({
+    expect(copiedValueOf('md', source, 'New', titled)).toStrictEqual({
       data: {
         title: 'New',
         hidden: true,
@@ -459,15 +491,15 @@ describe('copiedValueOf', () => {
       body: '# Hello\n',
     });
     // The source is not written to.
-    expect(source.value.data).toHaveProperty('slug', 'an-address');
-    expect(source.value.data.title).toBe('Old');
+    expect(source.data).toHaveProperty('slug', 'an-address');
+    expect(source.data.title).toBe('Old');
   });
 
   it('keeps the fields of a data source at the top', () => {
     expect(
       copiedValueOf(
-        { format: 'json', value: { slug: 's', title: 'Old', order: 2 } },
         'json',
+        { slug: 's', title: 'Old', order: 2 },
         'New',
         titled,
       ),
@@ -475,36 +507,31 @@ describe('copiedValueOf', () => {
   });
 
   it('sets a title the schema asks for and the source does not hold', () => {
-    expect(
-      copiedValueOf(
-        { format: 'json', value: { order: 2 } },
-        'json',
-        'New',
-        titled,
-      ),
-    ).toStrictEqual({ order: 2, title: 'New' });
+    expect(copiedValueOf('json', { order: 2 }, 'New', titled)).toStrictEqual({
+      order: 2,
+      title: 'New',
+    });
+  });
+
+  it.each([
+    ['a text for each language', { en: 'Old', es: 'Viejo' }],
+    ['a list', ['Old']],
+    ['a number', 2026],
+    ['empty in the file', null],
+  ])('leaves a title that is %s as it is', (_form, title) => {
+    expect(copiedValueOf('json', { title }, 'New', titled)).toStrictEqual({
+      title,
+    });
   });
 
   it('adds no title to a document whose schema has none', () => {
     expect(
-      copiedValueOf({ format: 'json', value: { name: 'Old' } }, 'json', 'New', {
+      copiedValueOf('json', { name: 'Old' }, 'New', {
         type: 'object',
         properties: { name: { type: 'string' } },
       }),
     ).toStrictEqual({ name: 'Old' });
   });
-
-  it.each([
-    ['md', 'json', { data: { title: 'Old' }, body: 'Text' }, { title: 'New' }],
-    ['json', 'md', { title: 'Old' }, { data: { title: 'New' }, body: '' }],
-  ] as const)(
-    'takes the shape of the new file from a %s source to a %s one',
-    (from, to, value, copy) => {
-      expect(
-        copiedValueOf({ format: from, value }, to, 'New', titled),
-      ).toStrictEqual(copy);
-    },
-  );
 
   const union = (discriminator: string) => ({
     oneOf: ['story', 'notice'].map((type) => ({
@@ -520,23 +547,13 @@ describe('copiedValueOf', () => {
 
   it('sets the title that the type of a root union has', () => {
     expect(
-      copiedValueOf(
-        { format: 'json', value: { kind: 'notice' } },
-        'json',
-        'New',
-        union('kind'),
-      ),
+      copiedValueOf('json', { kind: 'notice' }, 'New', union('kind')),
     ).toStrictEqual({ kind: 'notice', title: 'New' });
   });
 
   it('keeps the title that names the type of a root union', () => {
     expect(
-      copiedValueOf(
-        { format: 'json', value: { title: 'notice' } },
-        'json',
-        'New',
-        union('title'),
-      ),
+      copiedValueOf('json', { title: 'notice' }, 'New', union('title')),
     ).toStrictEqual({ title: 'notice' });
   });
 });

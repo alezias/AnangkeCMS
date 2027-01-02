@@ -33,6 +33,7 @@ import {
   createFormatOf,
   entriesOwnFiles,
   isFixedCollection,
+  newFileOf,
   newValueOf,
 } from './document-actions.ts';
 import {
@@ -257,7 +258,14 @@ export function createDocumentSession(
     if (!entriesOwnFiles(entry) || format === undefined) return undefined;
     return {
       ok: true,
-      body: { key, revision: null, format, editable: true, buildTime: false },
+      body: {
+        key,
+        file: newFileOf(entry, key),
+        revision: null,
+        format,
+        editable: true,
+        buildTime: false,
+      },
     };
   };
   const expand = createExpandState();
@@ -527,20 +535,21 @@ export function createDocumentSession(
           unsavedAnswerOf(from, schema.entries) ??
           (await getDocument(fetchImpl, from));
         if (seq !== openSeq) return;
-        if (!answer.ok) failure.value = answer.failure;
-        // The draft is read after the answer, so it is the newest. A file that does not parse has nothing to copy.
+        if (!answer.ok) {
+          pendingKey = undefined;
+          failure.value = answer.failure;
+          return;
+        }
+        // A file that does not parse has nothing to copy: it is opened, and its form says what is wrong.
+        if (answer.body.error !== undefined) return session.open(from);
+        // The draft is read after the answer, so it is the newest.
         const draft = store.entry(from)?.peek().value;
-        const held =
-          draft === undefined && answer.ok ? answer.body.value : draft;
-        value =
-          !answer.ok || answer.body.error !== undefined
-            ? undefined
-            : copiedValueOf(
-                { format: answer.body.format, value: held },
-                format,
-                title,
-                entry?.schema,
-              );
+        value = copiedValueOf(
+          format,
+          draft === undefined ? answer.body.value : draft,
+          title,
+          entry?.schema,
+        );
       }
       pendingKey = undefined;
       // A root union takes a new document only of one of its types.
@@ -559,8 +568,11 @@ export function createDocumentSession(
         changed();
       }
       const shown = store.entry(key)?.peek().value;
+      // The form's thumbnails of relative pictures start from the file the first save will write.
+      const file = newFileOf(entry, key);
       const doc: DocumentBody = {
         key,
+        file,
         revision: null,
         format,
         editable: true,
@@ -576,6 +588,7 @@ export function createDocumentSession(
         generation: ++openCount,
         format,
         tree,
+        file,
         pinned: true,
         removable: true,
         ...visibilityFor(doc, entry, tree, shown),

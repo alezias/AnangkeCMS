@@ -2065,6 +2065,43 @@ describe('createDocumentSession.create: a copy', () => {
     });
   });
 
+  it('keeps the picture in the other when either of the two is saved', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    session.write(['data', 'cover'], STAGED);
+    await session.create('blog/b', 'Copy', undefined, 'blog/a');
+    const saved = (title: string, body: string) => ({
+      data: { title, cover: '../media/abababababababab.png' },
+      body,
+    });
+    store.saved('blog/a', 'r-a2', saved('Hello', 'Text'));
+    expect(store.entry('blog/b')?.value.value).toStrictEqual({
+      data: { title: 'Copy', cover: STAGED },
+      body: 'Text',
+    });
+    expect(store.entry('blog/b')?.value.dirty).toBe(true);
+  });
+
+  it('names the file its first save will write, also when it is opened again', async () => {
+    const { session } = sessionWith(fakeFetchWithLoaders());
+    await session.create('blog/es/b', 'Copy', undefined, 'blog/a');
+    expect(session.current.value?.file).toBe('src/content/blog/es/b.md');
+    await session.open('blog/a');
+    await session.open('blog/es/b');
+    expect(session.current.value?.file).toBe('src/content/blog/es/b.md');
+  });
+
+  it('names that file for a draft restored with no record of it', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    store.open(
+      'blog/b',
+      { revision: null, value: undefined },
+      { baseRevision: null, value: { data: { title: 'B' }, body: '' } },
+    );
+    await session.open('blog/b');
+    expect(session.current.value?.file).toBe('src/content/blog/b.md');
+  });
+
   it('reads the saved value of a source with no draft', async () => {
     const { session } = sessionWith(fakeFetchWithLoaders());
     await session.create('blog/b', 'Copy', undefined, 'blog/a');
@@ -2091,16 +2128,24 @@ describe('createDocumentSession.create: a copy', () => {
     ).toBe(false);
   });
 
-  it.each([
-    ['cannot be read', 'blog/gone'],
-    ['does not parse', 'blog/broken'],
-  ])('creates nothing when the source %s', async (_why, from) => {
+  it('creates nothing when the source cannot be read, and says so', async () => {
     const { session, store } = sessionWith(fakeFetchWithLoaders());
     await session.open('blog/a');
-    await session.create('blog/b', 'Copy', undefined, from);
+    await session.create('blog/b', 'Copy', undefined, 'blog/gone');
     expect(session.current.value?.key).toBe('blog/a');
     expect(store.entry('blog/b')).toBeUndefined();
-    expect(session.failure.value === undefined).toBe(from === 'blog/broken');
+    expect(session.failure.value).toBeDefined();
+  });
+
+  it('opens the source in place of a copy when its file does not parse', async () => {
+    const { session, store } = sessionWith(fakeFetchWithLoaders());
+    await session.open('blog/a');
+    await session.create('blog/b', 'Copy', undefined, 'blog/broken');
+    expect(session.current.value).toMatchObject({
+      key: 'blog/broken',
+      unreadable: 'Unexpected token',
+    });
+    expect(store.entry('blog/b')).toBeUndefined();
   });
 
   it('creates nothing when another document is opened while the source is read', async () => {

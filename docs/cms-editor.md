@@ -43,15 +43,27 @@ A kind with no permalink has no address line and no **Change** in the form: wher
 
 A document that goes takes its page from the pages the preview has shown: a new one discarded or deleted, a saved one deleted, or a new one whose save is undone. So the same page can be made again, and its address is no longer a link.
 
+After **Create** the document opens, and a line over its form says that a page gets into a menu by a link there; it goes with the first save. The preview goes to the new page once no required field is empty, before the first save ([how](preview-render-server.md#pages-the-build-has-not-seen)). Until then a line over the preview names the fields to fill in. While a line stands there, the address above the preview is the new page's; while that is not known, it stays the one of the page in the frame. When the preview cannot show the page yet, the line says **You will see this page here after you publish it.** That is the case when the load ends on another address, on a page that is not there or on an error: a route rendered on demand that does not render an entry it does not know, or a kind with no page built yet. After a publish, when the site is built with the page, the preview asks for it again by itself; the same build is not asked again, and **See its page**, in the document's heading from the first save, asks by hand. A hidden page that the site does not show in a preview says **This page is hidden** instead. Asking for another page takes the line away and leaves the preview where you put it. The hint and the line are lost when the editor is reloaded.
+
+**You will see this page here after you publish it** does not hold when the site never shows the page: a permalink that no route answers, a route that leaves the entry out (a filter on a date), or one that fails on what the entry holds.
+
 ### Duplicate this page
 
 A second row under **＋ New page**, **Duplicate** and the page's name (**Duplicar**), copies the page in view. It is there when the document that owns the page is of a kind **New page** offers, and it names the page by its document's key when it knows no name. The form is the one above, headed **Copy of** and the name (**Copia de**), with no **Kind** and no **Type**: the copy is of the source's. The new id stays in the folder of the source's id, so a copy of `es/a-post` is `es/` and what the title gives.
 
-The copy holds what the source's draft holds at that moment, unsaved changes included, and its saved value when it has no draft. The `slug` of its frontmatter is left out, as Astro takes it as the id and the copy would have the source's address, and the title field takes the new title. A hidden page's copy is hidden. An uploaded image that is not saved yet stays in both, and saving or discarding one leaves the other as it was. The source is not changed. The copy is a new file in the collection's format for new documents.
+A saved page has the row only when its file is the one a new document of its id would get: `<loader base>/<id>.<extension for new documents>`. So the copy is the same kind of file in the same folder, and its relative paths hold. A page has no row when:
 
-After **Create** the document opens, and a line over its form says that a page gets into a menu by a link there; it goes with the first save. The preview goes to the new page once no required field is empty, before the first save ([how](preview-render-server.md#pages-the-build-has-not-seen)). Until then a line over the preview names the fields to fill in. While a line stands there, the address above the preview is the new page's; while that is not known, it stays the one of the page in the frame. When the preview cannot show the page yet, the line says **You will see this page here after you publish it.** That is the case when the load ends on another address, on a page that is not there or on an error: a route rendered on demand that does not render an entry it does not know, or a kind with no page built yet. After a publish, when the site is built with the page, the preview asks for it again by itself; the same build is not asked again, and **See its page**, in the document's heading from the first save, asks by hand. A hidden page that the site does not show in a preview says **This page is hidden** instead. Asking for another page takes the line away and leaves the preview where you put it. The hint and the line are lost when the editor is reloaded.
+- its file has another extension than new documents get (an `.mdx` page where new ones are `.md`);
+- its file is `<name>/index.md`;
+- its frontmatter `slug` gives an id that is not its file's name;
+- a folder or the name of its file is not written as the id has it (`2026 Trips/a.md`);
+- the CMS knows no file for it.
 
-**You will see this page here after you publish it** does not hold when the site never shows the page: a permalink that no route answers, a route that leaves the entry out (a filter on a date), or one that fails on what the entry holds.
+A page never saved has no file yet and has the row.
+
+The copy holds what the source's draft holds at that moment, unsaved changes included, and its saved value when it has no draft. The `slug` of its frontmatter is left out, as Astro takes it as the id and the copy would have the source's address. The title field takes the new title when it holds a text or nothing; a value of another form, such as a text for each language, stays as it was. A hidden page's copy is hidden. An uploaded image that is not saved yet stays in both, and saving or discarding one leaves the other as it was. The source is not changed. When the source's file does not parse, **Create** opens the source, whose form says what is wrong.
+
+An id that a page never saved already has is taken too, for **New page** and for a copy.
 
 ## The address and the back arrow
 
