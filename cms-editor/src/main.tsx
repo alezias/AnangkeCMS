@@ -14,6 +14,7 @@ import {
   getSourceImages,
   type PublicUploadTarget,
 } from './api/api.ts';
+import { failureSentenceOf } from './api/messages.ts';
 import { createSignInState, signOut } from './api/sign-in.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDiscardUndo } from './model/discard-undo.ts';
@@ -318,7 +319,7 @@ if (root) {
         shell.report('error', (texts) =>
           why === undefined
             ? texts.requestFailed
-            : texts.requestAnswerFailed(why),
+            : failureSentenceOf(why, texts.requestAnswerFailed, texts),
         ),
     });
   const choose = (locale: Locale) => void languages.choose(locale);

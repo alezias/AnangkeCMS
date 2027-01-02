@@ -867,6 +867,23 @@ describe('the shell and the node', () => {
     });
   });
 
+  it('says internal_error of an overlay read in words of its own, in each language', async () => {
+    let texts: Strings = en;
+    const h = harness({
+      status: statusBody('starting'),
+      strings: () => texts,
+      replies: (url) =>
+        url.startsWith('/api/overlay')
+          ? { status: 500, body: { error: 'internal_error' } }
+          : { status: 200, body: statusBody('starting') },
+    });
+    await h.shell.refreshOverlay();
+    expect(h.shell.view.value.message?.text).toBe(en.internalError);
+    texts = es;
+    h.shell.relabel();
+    expect(h.shell.view.value.message?.text).toBe(es.internalError);
+  });
+
   it('writes a failed overlay read again at relabel, with the server text as it is', async () => {
     let texts: Strings = en;
     const state = {

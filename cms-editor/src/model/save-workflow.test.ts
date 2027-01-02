@@ -2971,6 +2971,23 @@ describe('save workflow: undo of saved changes', () => {
     expect(store.entry('blog/b')).toBeUndefined();
   });
 
+  it('says the undo cannot be confirmed, and reads the list again, after internal_error', async () => {
+    const { fetchImpl, requests } = serverOf({
+      'GET /api/changes': () => listed([change]),
+      'POST /api/changes/undo': () =>
+        Response.json({ error: 'internal_error' }, { status: 500 }),
+    });
+    const workflow = workflowWith(fetchImpl);
+    await workflow.refreshChanges();
+    expect(await workflow.undo(['blog/a'])).toBe(false);
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: en.undoUnconfirmed },
+    ]);
+    expect(requests.filter((request) => request.method === 'GET')).toHaveLength(
+      2,
+    );
+  });
+
   it('says the undo cannot be confirmed, and reads the list again, when no answer came', async () => {
     const { fetchImpl, requests } = serverOf({
       'GET /api/changes': () => listed([change]),

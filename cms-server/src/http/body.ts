@@ -2,6 +2,7 @@
 // arrive and the read stops at the cap, so an oversized upload is never held in full.
 // The rest is left as it is: cancelling it would close the connection before the
 // client has the answer. The server throws it away (discard-body.ts).
+import { HTTPException } from 'hono/http-exception';
 
 export class BodyTooLargeError extends Error {
   constructor(limit: number) {
@@ -10,7 +11,10 @@ export class BodyTooLargeError extends Error {
   }
 }
 
-/** Reads the whole body, or throws BodyTooLargeError as soon as it passes `maxBytes`. */
+/**
+ * Reads the whole body, or throws BodyTooLargeError as soon as it passes `maxBytes`. A body that cannot be read to its
+ * end, as a cancelled upload, is the client's fault and no unexpected error: it throws an HTTPException of status 400.
+ */
 export async function readBody(
   request: Request,
   maxBytes: number,
@@ -25,7 +29,9 @@ export async function readBody(
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch((cause: unknown) => {
+      throw new HTTPException(400, { cause });
+    });
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) throw new BodyTooLargeError(maxBytes);

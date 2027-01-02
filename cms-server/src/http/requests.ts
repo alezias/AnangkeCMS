@@ -1,7 +1,7 @@
 // The requests the server is answering: a stop refuses new writes and waits for them, and each gets one line in the log.
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import type { Logger } from '../log.ts';
 import { stoppingStop } from '../save/busy.ts';
@@ -87,6 +87,27 @@ function trackedIn(env: unknown): TrackedRequest | undefined {
   return (env as { request?: TrackedRequest } | undefined)?.request;
 }
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    /** Set by `requestIdOf`. */
+    requestId?: string;
+  }
+}
+
+/** The pattern of the route that answers, or `none`. */
+export function routeOf(c: Context): string {
+  return (
+    matchedRoutes(c).findLast(({ method }) => method !== 'ALL')?.path ?? 'none'
+  );
+}
+
+/** The id of the request, the same for each line about it. */
+export function requestIdOf(c: Context): string {
+  const id = c.get('requestId') ?? trackedIn(c.env)?.id ?? randomUUID();
+  c.set('requestId', id);
+  return id;
+}
+
 /**
  * Writes one line for each request: its id, method, route, status, time in ms, and the signed-in user's id. No health
  * check is written, and no status poll unless it fails with a 500.
@@ -94,9 +115,7 @@ function trackedIn(env: unknown): TrackedRequest | undefined {
 export function logRequests(log: Logger): MiddlewareHandler {
   return async (c, next) => {
     const started = performance.now();
-    const route =
-      matchedRoutes(c).findLast(({ method }) => method !== 'ALL')?.path ??
-      'none';
+    const route = routeOf(c);
     const tracked = trackedIn(c.env);
     if (tracked !== undefined) tracked.route = route;
     await next();
@@ -105,7 +124,7 @@ export function logRequests(log: Logger): MiddlewareHandler {
       return;
     const user = c.get('user')?.id;
     log.info('Request', {
-      requestId: tracked?.id ?? randomUUID(),
+      requestId: requestIdOf(c),
       method: c.req.method,
       route,
       status,

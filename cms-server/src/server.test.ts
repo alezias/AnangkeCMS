@@ -23,6 +23,7 @@ import { openAuthStore } from './auth/store.ts';
 import { createApp } from './http/app.ts';
 import { readBody } from './http/body.ts';
 import { createRequests } from './http/requests.ts';
+import { logger } from './log.ts';
 import { startServer } from './server.ts';
 
 // createApp is a spy that calls the real one, so a test can hand the server a fake app for one call.
@@ -240,8 +241,8 @@ describe('startServer: bridge edge cases', () => {
     fakeAppOnce(() => {
       throw error;
     });
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const server = await startServer(fakeAppDeps(), 0);
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const server = await startServer({ ...fakeAppDeps(), requestLog: log }, 0);
     try {
       const { port } = server.address() as AddressInfo;
       const response = await fetchLocal(`http://127.0.0.1:${port}/x`, {
@@ -250,9 +251,12 @@ describe('startServer: bridge edge cases', () => {
       expect(response.status).toBe(500);
       expect(response.headers.get('content-type')).toBe('application/json');
       expect(await response.json()).toEqual({ error: 'internal_error' });
-      expect(log).toHaveBeenCalledWith(error);
+      expect(log.error).toHaveBeenCalledWith('Unexpected error', {
+        requestId: expect.any(String),
+        route: '',
+        error: expect.stringContaining('Error: boom'),
+      });
     } finally {
-      log.mockRestore();
       await close(server);
     }
   });
@@ -269,7 +273,7 @@ describe('startServer: bridge edge cases', () => {
           }),
         ),
     );
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const requests = createRequests();
     const server = await startServer({ ...fakeAppDeps(), requests }, 0);
     try {
@@ -280,9 +284,81 @@ describe('startServer: bridge edge cases', () => {
         }),
       ).rejects.toThrow('socket hang up');
       await requests.stop();
-      expect(log).toHaveBeenCalledWith(error);
+      expect(log).toHaveBeenCalledWith('Unexpected error', {
+        requestId: expect.any(String),
+        route: '',
+        error: expect.stringContaining('Error: disk gone'),
+      });
     } finally {
       log.mockRestore();
+      await close(server);
+    }
+  });
+
+  it('logs a thrown value that is not an Error under the id of its request line', async () => {
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const deps = fakeAppDeps();
+    const server = await startServer(
+      {
+        ...deps,
+        requestLog: log,
+        editor: {
+          ...deps.editor,
+          dist: {
+            ...deps.editor.dist,
+            html: () => Promise.reject('no build'),
+          },
+        },
+      },
+      0,
+    );
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetchLocal(`http://127.0.0.1:${port}/`, {
+        headers: { host: 'localhost' },
+      });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'internal_error' });
+      expect(log.error).toHaveBeenCalledTimes(1);
+      expect(log.info).toHaveBeenCalledTimes(1);
+      expect(log.info.mock.calls[0]?.[1]).toMatchObject({
+        status: 500,
+        requestId: log.error.mock.calls[0]?.[1].requestId,
+      });
+    } finally {
+      await close(server);
+    }
+  });
+
+  it('goes on serving after a client gives up in the middle of an upload', async () => {
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const requests = createRequests();
+    const server = await startServer(
+      { ...fakeAppDeps(), requestLog: log, requests },
+      0,
+    );
+    try {
+      const { port } = server.address() as AddressInfo;
+      const socket = net.connect(port, '127.0.0.1');
+      await once(socket, 'connect');
+      socket.write(
+        'POST /api/media HTTP/1.1\r\nHost: localhost\r\nContent-Type: image/png\r\nContent-Length: 1000\r\n\r\nabc',
+      );
+      await vi.waitFor(() => expect(requests.running()).toHaveLength(1));
+      socket.destroy();
+      await vi.waitFor(() => expect(requests.running()).toEqual([]));
+
+      // Nothing failed here, so the request's own line says all there is.
+      expect(log.error).not.toHaveBeenCalled();
+      expect(log.info.mock.calls[0]?.[1]).toMatchObject({
+        route: '/api/media',
+        status: 400,
+      });
+      const after = await fetchLocal(`http://127.0.0.1:${port}/nope`, {
+        headers: { host: 'localhost' },
+      });
+      expect(after.status).toBe(404);
+    } finally {
       await close(server);
     }
   });

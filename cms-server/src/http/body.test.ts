@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 import { BodyTooLargeError, readBody } from './body.ts';
 
@@ -87,7 +88,7 @@ describe('readBody', () => {
     );
   });
 
-  it('passes a read error through, such as a client that disconnects', async () => {
+  it('answers a read error with 400, such as for a client that disconnects', async () => {
     let pulls = 0;
     const stream = new ReadableStream<Uint8Array>(
       {
@@ -102,8 +103,13 @@ describe('readBody', () => {
       },
       { highWaterMark: 0 },
     );
-    await expect(readBody(streamRequest(stream), 10)).rejects.toThrow(
-      new Error('client went away'),
+    const failed = await readBody(streamRequest(stream), 10).catch(
+      (error: unknown) => error,
     );
+    expect(failed).toBeInstanceOf(HTTPException);
+    expect(failed).toMatchObject({
+      status: 400,
+      cause: new Error('client went away'),
+    });
   });
 });

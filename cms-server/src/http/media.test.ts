@@ -367,7 +367,7 @@ describe('POST /api/media: size', () => {
       { highWaterMark: 0 },
     );
     const response = await upload(stream, 'image/png');
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
     expect(fs.existsSync(stagingDir)).toBe(false);
     expect(fs.existsSync(mediaFile)).toBe(false);
   });

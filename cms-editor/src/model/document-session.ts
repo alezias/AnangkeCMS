@@ -215,9 +215,7 @@ export interface DocumentSessionDeps {
 const NEVER_CHANGED: ReadonlySignal<boolean> = signal(false);
 
 /** The failure an open shows. Signed out has its own line above Save and Publish. */
-function shownFailure(
-  failure: FailureWording & { readonly code?: string | undefined },
-): FailureWording | undefined {
+function shownFailure(failure: FailureWording): FailureWording | undefined {
   return failure.code === 'signed-out' ? undefined : failure;
 }
 

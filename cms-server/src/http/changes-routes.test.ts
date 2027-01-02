@@ -829,7 +829,7 @@ describe('PUT /api/changes', () => {
     });
   });
 
-  it('answers 500 for a body that fails while it is read, not 413', async () => {
+  it('answers 400 for a body that fails while it is read, not 413', async () => {
     const { app } = await saveApp(previewSays());
     const broken = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -842,7 +842,7 @@ describe('PUT /api/changes', () => {
       body: broken,
       duplex: 'half',
     } as RequestInit);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
   });
 
   it('answers 503 busy when the repo lock stays busy, and writes nothing', async () => {

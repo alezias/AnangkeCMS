@@ -16,6 +16,8 @@ import {
   type Requests,
   type TrackedRequest,
 } from './http/requests.ts';
+import { errorReporterOf, type ReportError } from './http/unexpected-errors.ts';
+import { logger } from './log.ts';
 
 // Without a sign-in anyone who reaches the server can edit and publish, so it listens on loopback only.
 // There is deliberately no host setting: only an app that asks for a session is reached from elsewhere.
@@ -44,9 +46,11 @@ export function startServer(
 ): Promise<Server> {
   const app: FetchApp = createApp(deps);
   const requests = deps.requests ?? createRequests();
+  // For what fails outside the app's own handling: before a route, or while the answer is sent.
+  const report = errorReporterOf(deps.requestLog ?? logger, deps.diagnostics);
   const cms: RequestListener = (req, res) => {
     requests.track(req.method ?? 'GET', res, (request) =>
-      handle(app, request, req, res, discardLimit),
+      handle(app, request, req, res, discardLimit, report),
     );
   };
   const listener =
@@ -95,6 +99,7 @@ async function handle(
   req: IncomingMessage,
   res: ServerResponse,
   discardLimit: number | undefined,
+  report: ReportError,
 ): Promise<void> {
   try {
     const response = await app.fetch(toRequest(req), { request });
@@ -102,7 +107,7 @@ async function handle(
     res.writeHead(response.status, [...response.headers].flat());
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
-    console.error(error);
+    report(error, { requestId: request.id, route: request.route });
     discardBody(req, discardLimit);
     // The status is sent, so no other answer can follow: a cut connection says that this one is not whole.
     if (res.headersSent) {

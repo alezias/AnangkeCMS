@@ -125,7 +125,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function failureOf(response: ApiResponse): Promise<ApiFailure> {
+/** The failure of an answer that is not a success. */
+export async function failureOf(response: ApiResponse): Promise<ApiFailure> {
   const text = (await response.text()).trim();
   const raw = parseJson(text);
   const message = recordOf(raw)?.message;

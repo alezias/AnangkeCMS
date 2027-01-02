@@ -226,6 +226,8 @@ export interface Strings {
   readonly renderWarning: (path: string) => string;
   readonly requestFailed: string;
   readonly requestAnswerFailed: (text: string) => string;
+  /** The server answered `internal_error`: it says nothing of why. */
+  readonly internalError: string;
   /** The answers to a save, a delete and a publish (api/messages.ts). Text the server wrote (a failure's message, a validation
    *  issue's message) is passed in and stays as the server wrote it. A list of documents is an array, joined by the member. */
   readonly publicImageMissingWarning: string;

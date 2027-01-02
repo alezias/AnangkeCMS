@@ -696,18 +696,24 @@ describe('PublicImagePicker: only the images scroll', () => {
     const { root } = mount([okWith(filesOf(30))], {
       current: '/images/img-027.png',
     });
-    await settled();
-    expect(brought().at(-1)).toBe('img-027.png');
+    await vi.waitFor(() => expect(brought().at(-1)).toBe('img-027.png'), 5_000);
     expect(into).toHaveBeenLastCalledWith({ block: 'nearest' });
     into.mockClear();
     pick(root, 'img-028.png');
-    await settled();
-    expect(brought()).toStrictEqual(['img-028.png']);
+    await vi.waitFor(
+      () => expect(brought()).toStrictEqual(['img-028.png']),
+      5_000,
+    );
     into.mockClear();
-    mount([okWith(filesOf(30))], { current: '/images/gone.png' });
-    await settled();
+    const gone = mount([okWith(filesOf(30))], { current: '/images/gone.png' });
+    // The tile is brought into view as the pictures are drawn, so once they show there is nothing left to wait for.
+    await vi.waitFor(
+      () => expect(names(gone.root)).toContain('img-001.png'),
+      5_000,
+    );
     expect(into).not.toHaveBeenCalled();
-  });
+    // Room for each wait above: the limit of a test would end it before theirs.
+  }, 20_000);
 });
 
 describe('PublicImagePicker: Use a web address', () => {

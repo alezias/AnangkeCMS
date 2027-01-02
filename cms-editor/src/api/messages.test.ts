@@ -330,6 +330,16 @@ describe('failureMessages', () => {
     ]);
   });
 
+  it('says in words that something failed on the server after internal_error, on a save and a delete', async () => {
+    const failure = await refusedWith(500, { error: 'internal_error' });
+    const said = [{ level: 'error', text: en.internalError }];
+    expect(failureMessages(failure)).toEqual(said);
+    expect(deleteFailureMessages(failure)).toEqual(said);
+    expect(publishFailureMessages(failure, es)).toEqual([
+      { level: 'error', text: es.internalError },
+    ]);
+  });
+
   it('shows the message of any other code with its status', async () => {
     const failure = await refusedWith(413, {
       error: 'body-too-large',
@@ -352,6 +362,13 @@ describe('failureSentenceOf', () => {
     };
     expect(failureSentenceOf(network, sentence)).toBe(en.requestFailed);
     expect(failureSentenceOf(network, sentence, es)).toBe(es.requestFailed);
+  });
+
+  it('gives the sentence of internal_error alone, with nothing of the answer', async () => {
+    const failure = await refusedWith(500, { error: 'internal_error' });
+    const sentence = (text: string) => `Could not load: ${text}`;
+    expect(failureSentenceOf(failure, sentence)).toBe(en.internalError);
+    expect(failureSentenceOf(failure, sentence, es)).toBe(es.internalError);
   });
 
   it('gives the sentence with the text of any other failure', () => {
@@ -698,12 +715,15 @@ describe('publishFailureMessages', () => {
   it('shows a code the publish does not name with its status and text', async () => {
     expect(
       publishFailureMessages(
-        await publishRefusedWith(500, { error: 'internal_error' }),
+        await publishRefusedWith(413, {
+          error: 'body-too-large',
+          message: 'Too big',
+        }),
       ),
     ).toEqual([
       {
         level: 'error',
-        text: 'The publish did not happen (500): {"error":"internal_error"}',
+        text: 'The publish did not happen (413): Too big',
       },
     ]);
   });
@@ -886,6 +906,16 @@ describe('undoFailureMessages', () => {
   it('says the undo cannot be confirmed when the answer is not in the contract shape', async () => {
     const failure = await undoFailure(async () =>
       Response.json({ nope: true }),
+    );
+    expect(undoFailureMessages(failure)).toStrictEqual([
+      { level: 'error', text: en.undoUnconfirmed },
+    ]);
+  });
+
+  // The server says nothing of where it failed, so the undo may have been committed.
+  it('says the undo cannot be confirmed after internal_error', async () => {
+    const failure = await undoFailure(async () =>
+      Response.json({ error: 'internal_error' }, { status: 500 }),
     );
     expect(undoFailureMessages(failure)).toStrictEqual([
       { level: 'error', text: en.undoUnconfirmed },

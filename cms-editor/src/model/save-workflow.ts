@@ -991,10 +991,11 @@ export function createSaveWorkflow(deps: {
             : { documents: named },
         );
         if (!answer.ok) {
-          // A list out of date is read again, and so is one whose answer may have been committed (no code): the request is
-          // not sent again with the revisions it named.
+          // A list out of date is read again, and so is one whose answer may have been committed (no code, or
+          // `internal_error`): the request is not sent again with the revisions it named.
           if (
             answer.failure.code === undefined ||
+            answer.failure.code === 'internal_error' ||
             answer.failure.code === 'conflict'
           )
             await refreshChanges();
