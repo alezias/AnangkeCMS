@@ -4,6 +4,7 @@
 import type { RequestListener, Server, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { apiError } from 'cms-contract';
+import { discardBody } from './discard-body.ts';
 import { isLoopbackHealthRequest } from './health-routes.ts';
 
 /** A host name without the dot that may end a full name. */
@@ -50,11 +51,13 @@ export function createHostRouter({
   previewOrigin,
   cms,
   preview,
+  discardLimit,
 }: {
   readonly cmsOrigin: string;
   readonly previewOrigin: string;
   readonly cms: RequestListener;
   readonly preview: RequestListener;
+  readonly discardLimit?: number | undefined;
 }): RequestListener {
   return (req, res) => {
     const [host, ...more] = req.headersDistinct.host ?? [];
@@ -72,6 +75,7 @@ export function createHostRouter({
         return;
       }
     }
+    discardBody(req, discardLimit);
     misdirected(res);
   };
 }

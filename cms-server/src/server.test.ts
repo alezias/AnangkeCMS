@@ -16,6 +16,7 @@ import {
 } from '../test/helpers/raw-http.ts';
 import { openAuthStore } from './auth/store.ts';
 import { createApp } from './http/app.ts';
+import { readBody } from './http/body.ts';
 import { startServer } from './server.ts';
 
 // createApp is a spy that calls the real one, so a test can hand the server a fake app for one call.
@@ -307,6 +308,150 @@ describe('startServer: bridge edge cases', () => {
   });
 });
 
+/** All that the server sends on one connection for `text`, also when it resets the connection at the end. */
+function sentFor(port: number, text: string): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, '127.0.0.1');
+    let received = '';
+    socket.on('data', (chunk) => {
+      received += chunk;
+    });
+    socket.on('error', () => undefined);
+    socket.on('close', () => resolve(received));
+    socket.write(text);
+  });
+}
+
+describe('startServer: a body that no route reads', () => {
+  const LIMIT = 1_000_000;
+  const PREVIEW = { origin: 'http://preview.test', nodePort: 1 };
+  const NEXT = 'GET /b HTTP/1.1\r\nHost: cms.test\r\nConnection: close\r\n\r\n';
+
+  const post = (host: string, size: number, body: string): string =>
+    `POST /a HTTP/1.1\r\nHost: ${host}\r\nContent-Length: ${size}\r\n\r\n${body}`;
+  const statuses = (answers: string) =>
+    [...answers.matchAll(/HTTP\/1\.1 (\d+)/g)].map(([, status]) =>
+      Number(status),
+    );
+
+  /** A server whose app refuses each POST with `refuse`, and answers each GET. */
+  async function refusingServer(
+    refuse: (request: Request) => Promise<number> = async () => 401,
+  ): Promise<{ server: Server; port: number }> {
+    vi.mocked(createApp).mockReturnValueOnce({
+      fetch: async (request: Request) =>
+        new Response(null, {
+          status: request.method === 'POST' ? await refuse(request) : 200,
+        }),
+    } as unknown as ReturnType<typeof createApp>);
+    const server = await startServer(
+      { ...fakeAppDeps(), cmsOrigin: 'http://cms.test' },
+      0,
+      PREVIEW,
+      LIMIT,
+    );
+    return { server, port: (server.address() as AddressInfo).port };
+  }
+
+  const tooLarge = (request: Request): Promise<number> =>
+    readBody(request, 10).then(
+      () => 200,
+      () => 413,
+    );
+
+  it.each([
+    ['by the app', 'cms.test', undefined, 401],
+    ['for its size', 'cms.test', tooLarge, 413],
+    ['for its host', 'other.test', undefined, 421],
+  ])(
+    'answers a body of the largest size that is refused %s, and the next request on the connection',
+    async (_, host, refuse, status) => {
+      const { server, port } = await refusingServer(refuse);
+      try {
+        const text = post(host, LIMIT, 'x'.repeat(LIMIT));
+        expect(statuses(await sentFor(port, text + NEXT))).toEqual([
+          status,
+          200,
+        ]);
+      } finally {
+        await close(server);
+      }
+    },
+  );
+
+  it.each([
+    ['by the app', 'cms.test'],
+    ['for its host', 'other.test'],
+  ])(
+    'cuts the connection when a body refused %s is larger',
+    async (_, host) => {
+      const { server, port } = await refusingServer();
+      try {
+        const size = 20 * LIMIT;
+        let read = 0;
+        server.once('connection', (socket) => {
+          socket.once('close', () => {
+            read = socket.bytesRead;
+          });
+        });
+        const answers = await sentFor(
+          port,
+          post(host, size, 'x'.repeat(size)) + NEXT,
+        );
+        expect(statuses(answers)).not.toContain(200);
+        await vi.waitFor(() => expect(read).toBeGreaterThan(LIMIT));
+        expect(read).toBeLessThan(size / 2);
+      } finally {
+        await close(server);
+      }
+    },
+  );
+
+  it('goes on after a client that leaves in the middle of a refused body', async () => {
+    const { server, port } = await refusingServer();
+    try {
+      const gone = new Promise<void>((resolve) => {
+        server.once('connection', (socket) => {
+          socket.once('close', () => resolve());
+        });
+      });
+      const client = net.connect(port, '127.0.0.1');
+      client.on('error', () => undefined);
+      client.write(post('cms.test', LIMIT, 'x'.repeat(LIMIT / 2)));
+      await new Promise((resolve) => client.once('data', resolve));
+      client.resetAndDestroy();
+      await gone;
+      expect(statuses(await sentFor(port, NEXT))).toEqual([200]);
+    } finally {
+      await close(server);
+    }
+  });
+
+  it('keeps the connection after a body that was read, and after a request without one', async () => {
+    const bodies: string[] = [];
+    vi.mocked(createApp).mockReturnValueOnce({
+      fetch: async (request: Request) => {
+        bodies.push(await request.text());
+        return new Response('ok');
+      },
+    } as unknown as ReturnType<typeof createApp>);
+    const server = await startServer(fakeAppDeps(), 0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const head = 'HTTP/1.1\r\nHost: localhost\r\n';
+      const answers = await sentFor(
+        port,
+        `POST /a ${head}Content-Length: 3\r\n\r\nabcPOST /b ${head}Transfer-Encoding: chunked\r\n\r\n2\r\nde\r\n0\r\n\r\nGET /c ${head}\r\nGET /d ${head}Connection: close\r\n\r\n`,
+      );
+      expect(answers.match(/HTTP\/1\.1 200/g)).toHaveLength(4);
+      expect(answers.match(/connection: close/gi)).toHaveLength(1);
+      expect([...bodies].sort()).toEqual(['', '', 'abc', 'de']);
+    } finally {
+      await close(server);
+    }
+  });
+});
+
 describe('startServer: uploads stream through the bridge', () => {
   it('stores a PNG upload and answers 201', async () => {
     const { root, server } = await uploadServer();
@@ -329,7 +474,7 @@ describe('startServer: uploads stream through the bridge', () => {
     }
   });
 
-  it('refuses a body over the cap that has no Content-Length, with 413 or a reset, and stores nothing', async () => {
+  it('refuses a body over the cap that has no Content-Length, with 413, and stores nothing', async () => {
     const { root, stagingDir, server } = await uploadServer();
     try {
       const { port } = server.address() as AddressInfo;
@@ -348,17 +493,13 @@ describe('startServer: uploads stream through the bridge', () => {
         },
         { highWaterMark: 0 },
       );
-      const outcome = await fetchLocal(`http://127.0.0.1:${port}/api/media`, {
+      const response = await fetchLocal(`http://127.0.0.1:${port}/api/media`, {
         method: 'POST',
         headers: { host: 'localhost', 'content-type': 'image/png' },
         body,
         duplex: 'half',
-      } as RequestInit).then(
-        (response) => response.status,
-        () => 'reset',
-      );
-      // Whether the client reads the early 413 or the server resets the connection first.
-      expect([413, 'reset']).toContain(outcome);
+      } as RequestInit);
+      expect(response.status).toBe(413);
       expect(fs.existsSync(stagingDir)).toBe(false);
     } finally {
       await close(server);

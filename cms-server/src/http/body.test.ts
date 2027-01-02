@@ -77,7 +77,7 @@ describe('readBody', () => {
     expect(bytes.byteLength).toBe(10);
   });
 
-  it('refuses a declared length over the cap when there is no body to cancel', async () => {
+  it('refuses a declared length over the cap when there is no body', async () => {
     const request = new Request(URL, {
       method: 'POST',
       headers: { 'content-length': '11' },

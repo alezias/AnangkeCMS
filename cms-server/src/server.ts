@@ -8,6 +8,7 @@ import {
 import { Readable } from 'node:stream';
 import { apiError } from 'cms-contract';
 import { type AppDeps, createApp } from './http/app.ts';
+import { discardBody } from './http/discard-body.ts';
 import { createHostRouter, refuseTunnels } from './http/host-router.ts';
 import { createPreviewProxy } from './http/preview-proxy.ts';
 
@@ -26,17 +27,19 @@ export interface PreviewSide {
 }
 
 /**
- * Listens on `port` with the app: on every address when the app has a sign-in, else on loopback. With `preview`, the port serves both public hosts: the CMS origin gets the
- * app, and the preview origin is passed on to the preview node.
+ * Listens on `port` with the app: on every address when the app has a sign-in, else on loopback. With `preview`, the
+ * port serves both public hosts: the CMS origin gets the app, and the preview origin is passed on to the preview node.
+ * After an answer, up to `discardLimit` bytes of a body that no route read are thrown away (the largest upload if unset).
  */
 export function startServer(
   deps: AppDeps,
   port: number,
   preview?: PreviewSide,
+  discardLimit?: number,
 ): Promise<Server> {
   const app: FetchApp = createApp(deps);
   const cms: RequestListener = (req, res) => {
-    void handle(app, req, res);
+    void handle(app, req, res, discardLimit);
   };
   const listener =
     preview === undefined
@@ -45,6 +48,7 @@ export function startServer(
           cmsOrigin: deps.cmsOrigin,
           previewOrigin: preview.origin,
           cms,
+          discardLimit,
           preview: createPreviewProxy({ port: preview.nodePort }),
         });
   // RFC 9112 section 3.2 says a server answers 400 to an HTTP/1.1 request with no Host, and Node does so before the app
@@ -67,13 +71,16 @@ async function handle(
   app: FetchApp,
   req: IncomingMessage,
   res: ServerResponse,
+  discardLimit: number | undefined,
 ): Promise<void> {
   try {
     const response = await app.fetch(toRequest(req));
+    discardBody(req, discardLimit);
     res.writeHead(response.status, [...response.headers].flat());
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
     console.error(error);
+    discardBody(req, discardLimit);
     const answer = apiError('internal_error', {});
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(answer.body));
