@@ -127,7 +127,7 @@ export interface RunDeps {
   openEditorDist: () => Promise<EditorDist>;
   directoryBundleSource: (dir: string) => BundleSource;
   sweepLeftovers: (options: SweepOptions) => Promise<SweepResult>;
-  checkAstroResolves: (siteFolder: string, hosted: boolean) => string;
+  checkAstroResolves: (siteFolder: string, hostedFolder?: string) => string;
   createBuilder: (options: BuildCommitOptions) => Builder;
   startServer: (
     deps: AppDeps,
@@ -433,7 +433,7 @@ async function start(
       cmsDir,
       site: config.site,
       siteFolder: repo.siteFolder,
-      hosted: hosted !== undefined,
+      hostedFolder: hosted === undefined ? undefined : configDir,
       siteUser,
       stateFile: join(siteDir, 'state.json'),
     });
@@ -796,7 +796,7 @@ async function prepareBuilder(
     readonly cmsDir: string;
     readonly site: string;
     readonly siteFolder: string;
-    readonly hosted: boolean;
+    readonly hostedFolder: string | undefined;
     readonly siteUser: SiteUser | undefined;
     readonly stateFile: string;
   },
@@ -808,7 +808,7 @@ async function prepareBuilder(
     log: deps.logger,
     ...(start.siteUser && { deleteFolder: start.siteUser.deleteFolder }),
   });
-  deps.checkAstroResolves(start.siteFolder, start.hosted);
+  deps.checkAstroResolves(start.siteFolder, start.hostedFolder);
   const initial = await readState(start.stateFile, deps.logger);
   return createStateStore(start.stateFile, initial, deps.logger);
 }
