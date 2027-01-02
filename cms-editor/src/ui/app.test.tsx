@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { ChangedDocument, DocumentListBody } from 'cms-contract';
 import { fieldTree } from 'cms-contract';
-import { render } from 'preact';
+import { type ComponentProps, render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { ClickMessage } from 'preview-protocol';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -3915,6 +3915,8 @@ describe('the App while signed out', () => {
     onSignOut?: () => void;
     restoreFailed?: boolean;
     notKept?: boolean;
+    /** The status of the last write and what writes the drafts that wait. */
+    drafts?: Pick<ComponentProps<typeof App>, 'persistence' | 'keepDrafts'>;
   }) => {
     const { shell } = shellWith(EMPTY);
     const signedOut = signal(options.signedOut ?? false);
@@ -3956,6 +3958,7 @@ describe('the App while signed out', () => {
         {...(options.notKept && {
           persistence: signal('unavailable' as const),
         })}
+        {...options.drafts}
         signedInAs={signal(options.name)}
         {...(options.onSignOut && { onSignOut: options.onSignOut })}
         siteName={signal('Acme')}
@@ -4004,6 +4007,30 @@ describe('the App while signed out', () => {
     const link = line()?.querySelector('a');
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.getAttribute('rel')).toBe('noopener');
+  });
+
+  it.each([
+    ['in this tab when the last write is kept', 'kept', ''],
+    ['beside the page when the last write fails', 'quota', '_blank'],
+  ] as const)('signs in %s', (_, after, target) => {
+    const persistence = signal<'kept' | 'quota'>('kept');
+    const keepDrafts = vi.fn(() => {
+      persistence.value = after;
+    });
+    const { line } = draw({
+      signedOut: true,
+      drafts: { persistence, keepDrafts },
+    });
+    const link = must(line()?.querySelector('a'));
+    let opened: string | undefined;
+    // Read where the browser would: after the link's own handler, before the page is left.
+    link.parentElement?.addEventListener('click', (event) => {
+      opened = link.target;
+      event.preventDefault();
+    });
+    link.click();
+    expect(keepDrafts).toHaveBeenCalledTimes(1);
+    expect(opened).toBe(target);
   });
 
   it('shows a hidden panel, so the line is seen', async () => {

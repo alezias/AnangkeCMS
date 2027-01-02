@@ -205,6 +205,12 @@ export interface AppProps {
   /** The name of who is signed in. Undefined for a server with no sign-in. */
   readonly signedInAs?: ReadonlySignal<string | undefined>;
   readonly onSignOut?: () => void;
+  /** Writes what was typed last, which may still wait for its write, so that `persistence` says whether it is kept. */
+  readonly keepDrafts?: () => void;
+}
+
+function isKept(persistence: DraftPersister['status'] | undefined): boolean {
+  return persistence === undefined || persistence.value === 'kept';
 }
 
 export function App({
@@ -241,11 +247,12 @@ export function App({
   signedOut: signedOutSignal,
   signedInAs,
   onSignOut,
+  keepDrafts,
 }: AppProps) {
   const view = shell.view.value;
   const signedOut = signedOutSignal?.value === true;
   /** False when the browser cannot keep the drafts, so leaving this page would lose them. */
-  const draftsKept = persistence === undefined || persistence.value === 'kept';
+  const draftsKept = isKept(persistence);
   const userName = signedInAs?.value;
   const ownPreview = useMemo(() => createPreviewControl(), []);
   const preview = kept ?? ownPreview;
@@ -1727,6 +1734,12 @@ export function App({
                       href="/sign-in"
                       target={draftsKept ? undefined : '_blank'}
                       rel={draftsKept ? undefined : 'noopener'}
+                      onClick={(event) => {
+                        keepDrafts?.();
+                        // The line may have promised too early: this page stays when the last write fails.
+                        if (!isKept(persistence))
+                          event.currentTarget.target = '_blank';
+                      }}
                     >
                       {strings.signIn}
                     </a>

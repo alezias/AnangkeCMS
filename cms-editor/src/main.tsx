@@ -305,13 +305,14 @@ if (root) {
     storage,
     site,
   );
+  /** What was typed last may still wait for its write. */
+  const keepDrafts = () => {
+    commitFocusedBox();
+    persister.flush();
+  };
   const onSignOut = () =>
     void signOut(window.fetch.bind(window), {
-      keep: () => {
-        // What was typed last may still wait for its write.
-        commitFocusedBox();
-        persister.flush();
-      },
+      keep: keepDrafts,
       leave: () => window.location.assign('/sign-in'),
       failed: (why) =>
         shell.report('error', (texts) =>
@@ -349,6 +350,7 @@ if (root) {
         signedOut={signIn.signedOut}
         signedInAs={signedInAs}
         onSignOut={onSignOut}
+        keepDrafts={keepDrafts}
         strings={texts}
         language={{ current: locale, choose }}
         siteName={siteName}
