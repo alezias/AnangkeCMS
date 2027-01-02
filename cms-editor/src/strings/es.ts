@@ -454,7 +454,7 @@ export const es: Strings = {
   productVersion: (version) => `AnangkeCMS ${version}`,
   signedOut: 'Tu sesión terminó.',
   signedOutKept: 'Tus cambios siguen en este navegador.',
-  signIn: 'Ingresar',
+  signIn: 'Ingresar para guardar y publicar',
   signOut: 'Salir',
   darkMode: 'Modo oscuro',
   lightMode: 'Modo claro',

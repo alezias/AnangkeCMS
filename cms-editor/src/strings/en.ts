@@ -443,7 +443,7 @@ export const en: Strings = {
   productVersion: (version) => `AnangkeCMS ${version}`,
   signedOut: 'You are signed out.',
   signedOutKept: 'Your changes are kept in this browser.',
-  signIn: 'Sign in',
+  signIn: 'Sign in to save and publish',
   signOut: 'Sign out',
   darkMode: 'Dark mode',
   lightMode: 'Light mode',

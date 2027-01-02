@@ -11,7 +11,8 @@ import { withRig } from './rig.ts';
 
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
-const LINE = 'You are signed out. Your changes are kept in this browser.';
+const SIGN_IN = 'Sign in to save and publish';
+const LINE = `You are signed out. Your changes are kept in this browser. ${SIGN_IN}`;
 
 let browser: Browser | undefined;
 
@@ -82,7 +83,7 @@ describe('a session that ends while editing', () => {
             store.endSessionsOf(owner.id);
             // The status poll finds it out; the person goes on typing meanwhile.
             await title(page).focus();
-            await browserExpect(line(page)).toHaveText(`${LINE} Sign in`, {
+            await browserExpect(line(page)).toHaveText(LINE, {
               timeout: 15_000,
             });
             await browserExpect(title(page)).toBeFocused();
@@ -93,7 +94,7 @@ describe('a session that ends while editing', () => {
               'true',
             );
 
-            await line(page).getByRole('link', { name: 'Sign in' }).click();
+            await line(page).getByRole('link', { name: SIGN_IN }).click();
             await page.waitForURL(`${cmsOrigin}/sign-in`);
             await signIn(page, cmsOrigin, store, owner.id);
             await page
@@ -108,7 +109,7 @@ describe('a session that ends while editing', () => {
 
             // Ended again, and signed in from another tab: the line goes by itself.
             store.endSessionsOf(owner.id);
-            await browserExpect(line(page)).toHaveText(`${LINE} Sign in`, {
+            await browserExpect(line(page)).toHaveText(LINE, {
               timeout: 15_000,
             });
             const other = await context.newPage();

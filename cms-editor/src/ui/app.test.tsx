@@ -3984,7 +3984,7 @@ describe('the App while signed out', () => {
     });
     expect(line()).toBe(region);
     expect(region?.textContent).toBe(
-      'You are signed out. Your changes are kept in this browser. Sign in',
+      'You are signed out. Your changes are kept in this browser. Sign in to save and publish',
     );
     expect(region?.querySelector('a')?.getAttribute('href')).toBe('/sign-in');
     expect(region?.querySelector('a')?.hasAttribute('target')).toBe(false);
@@ -4003,7 +4003,9 @@ describe('the App while signed out', () => {
 
   it('promises nothing of drafts that are not kept, and signs in beside the page', () => {
     const { line } = draw({ signedOut: true, notKept: true });
-    expect(line()?.textContent).toBe('You are signed out. Sign in');
+    expect(line()?.textContent).toBe(
+      'You are signed out. Sign in to save and publish',
+    );
     const link = line()?.querySelector('a');
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.getAttribute('rel')).toBe('noopener');

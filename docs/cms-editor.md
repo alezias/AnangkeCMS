@@ -171,8 +171,8 @@ Discarding a document from the **Unsaved changes** drawer drops all of its unsav
 Without one, none of this is shown.
 
 - **Who is signed in.** The status bar names the person, with **Sign out**. Sign out first writes the unsaved changes still waiting to be stored, ends the session and goes to the sign-in page.
-- **A session that ended.** When any request is refused for that reason, one line stands above Save and Publish, **You are signed out. Your changes are kept in this browser.** with **Sign in**, and both buttons are off. The refused requests show no message of their own, and a hidden panel is shown. The line goes when a request succeeds again, for example after signing in from another tab, and what was refused meanwhile is read again.
-- **Changes the browser cannot keep.** While the editor says that unsaved changes are not being kept, the line says only **You are signed out.** and **Sign in** opens in a new tab, so the page and what was typed stay. **Sign in** first writes what was typed last, and opens in a new tab as well when that write fails.
+- **A session that ended.** When any request is refused for that reason, one line stands above Save and Publish, **You are signed out. Your changes are kept in this browser.** with **Sign in to save and publish**, and both buttons are off. The refused requests show no message of their own, and a hidden panel is shown. The line goes when a request succeeds again, for example after signing in from another tab, and what was refused meanwhile is read again.
+- **Changes the browser cannot keep.** While the editor says that unsaved changes are not being kept, the line says only **You are signed out.** and **Sign in to save and publish** opens in a new tab, so the page and what was typed stay. The link first writes what was typed last, and opens in a new tab as well when that write fails.
 - **Coming back.** The open document and the previewed page are kept in `localStorage` while signed out. The next start of the editor opens them and forgets them.
 
 ## The parts
