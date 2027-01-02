@@ -505,6 +505,10 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     came together: the Hidden page tag above the preview, the cover of a removed
     page that names no change when there is none, and the end of the size search
     at a click in the preview: 440 B on top of the 152086 B before them.
+    It was set to 153491 B, the measured size plus 300 B, for a switch to
+    another page: the one overlay read that starts with the click, the wait it
+    holds until the new page is on screen, and the veil over the preview: 665 B
+    on top of the 152526 B of origin/main then.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
