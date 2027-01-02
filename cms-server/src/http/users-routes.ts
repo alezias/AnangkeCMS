@@ -41,8 +41,16 @@ interface UsersRouteDeps extends SessionDeps {
 export function registerUsersRoutes(app: Hono, deps: UsersRouteDeps): void {
   const { store, log, provider, cmsOrigin } = deps;
 
-  const list = (c: Context, status: 200 | 201 = 200): Response =>
-    c.json({ users: store.users() } satisfies UsersBody, status);
+  /** Whether the user has an account of the provider: the list says it, and an invite link is only for one without. */
+  const isLinked = (userId: string): boolean =>
+    provider !== undefined && store.issuersOf(userId).some(provider.isIssuer);
+
+  const list = (c: Context, status: 200 | 201 = 200): Response => {
+    const users = store
+      .users()
+      .map((user) => ({ ...user, linked: isLinked(user.id) }));
+    return c.json({ users } satisfies UsersBody, status);
+  };
 
   /** The answer of a change that the store made or refused. */
   const answer = (
@@ -124,7 +132,7 @@ export function registerUsersRoutes(app: Hono, deps: UsersRouteDeps): void {
     const refused = rejectUnlessContentType(c.req.raw, JSON_CONTENT_TYPE);
     if (refused !== null) return refused;
     const user = c.req.param('id');
-    if (store.issuersOf(user).some(provider.isIssuer))
+    if (isLinked(user))
       return errorJson(
         c,
         apiError('account-linked', {

@@ -131,6 +131,8 @@ describe('finish', () => {
     [7, ''],
     ['ana@example.org', ''],
     ['Ana (ANA@Example.org)', ''],
+    ['ana@another.example', ''],
+    ['Ana @ Example', ''],
     ['a'.repeat(100), 'a'.repeat(100)],
     ['a'.repeat(101), 'a'.repeat(100)],
     [` ${'a'.repeat(100)}`, 'a'.repeat(100)],

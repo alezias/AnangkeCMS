@@ -15,6 +15,8 @@ export const usersAnswerSchema = z.object({
       /** Empty until the first sign-in with the provider, which gives it. */
       name: z.string(),
       role: roleSchema,
+      /** Whether an account of the sign-in provider is linked. An invite link is only for a user without one. */
+      linked: z.boolean(),
     }),
   ),
 });

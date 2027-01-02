@@ -1,7 +1,7 @@
 // The invite link from the owner's request to the linked account, over HTTP and with a provider that runs.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { inviteAnswerSchema } from 'cms-contract/users';
+import { inviteAnswerSchema, usersAnswerSchema } from 'cms-contract/users';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
@@ -189,6 +189,30 @@ describe('POST /api/users/:id/invite', () => {
     expect(await status({ ...JSON_TYPE, 'sec-fetch-site': 'cross-site' })).toBe(
       403,
     );
+  });
+
+  it('is for exactly the users that the list shows with no account linked', async () => {
+    const { store, olive, ana, ask, send, signedIn, open, invite, signIn } =
+      await rig();
+    store.linkIdentity('https://other.example', 's', olive.id);
+    const linked = async () => {
+      const answer = await send(signedIn(olive), '/api/users');
+      const { users } = usersAnswerSchema.parse(await answer.json());
+      return users.map((user) => [user.id, user.linked]);
+    };
+    expect(await linked()).toEqual([
+      [ana.id, false],
+      [olive.id, false],
+    ]);
+    expect((await ask(olive)).status).toBe(201);
+    const jar = new Map<string, string>();
+    await open(jar, await invite());
+    await signIn(jar);
+    expect(await linked()).toEqual([
+      [ana.id, true],
+      [olive.id, false],
+    ]);
+    expect((await ask(ana)).status).toBe(409);
   });
 
   it('is not there without a provider, and then no invite link opens', async () => {

@@ -66,6 +66,9 @@ async function rig() {
   return { store, log, app, olive, ed, as };
 }
 
+/** A user as the list has them, here without a provider. */
+const listed = (user: User | undefined) => ({ ...user, linked: false });
+
 describe('GET /api/users', () => {
   it('lists everyone by email, as the contract has it', async () => {
     const { as, olive, ed } = await rig();
@@ -73,7 +76,7 @@ describe('GET /api/users', () => {
     expect(answer.status).toBe(200);
     expect(answer.headers.get('cache-control')).toBe('private');
     const body: unknown = await answer.json();
-    expect(body).toStrictEqual({ users: [ed, olive] });
+    expect(body).toStrictEqual({ users: [listed(ed), listed(olive)] });
     expect(usersAnswerSchema.parse(body)).toStrictEqual(body);
   });
 });
@@ -92,7 +95,9 @@ describe('POST /api/users', () => {
       name: '',
       role: 'editor',
     });
-    expect(await answer.json()).toStrictEqual({ users: [ana, ed, olive] });
+    expect(await answer.json()).toStrictEqual({
+      users: [listed(ana), listed(ed), listed(olive)],
+    });
     expect(log.info.mock.calls).toEqual([
       ['A user was added', { user: ana?.id, role: 'editor', by: olive.id }],
     ]);
@@ -142,7 +147,7 @@ describe('PATCH /api/users/:id', () => {
     });
     expect(answer.status).toBe(200);
     expect(await answer.json()).toStrictEqual({
-      users: [{ ...ed, role: 'owner' }, olive],
+      users: [listed({ ...ed, role: 'owner' }), listed(olive)],
     });
     expect((await editor('GET', '/api/users')).status).toBe(200);
     expect(log.info.mock.calls).toEqual([
@@ -178,7 +183,7 @@ describe('DELETE /api/users/:id', () => {
     expect((await editor('GET', '/')).status).toBe(200);
     const answer = await as(olive)('DELETE', `/api/users/${ed.id}`);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toStrictEqual({ users: [olive] });
+    expect(await answer.json()).toStrictEqual({ users: [listed(olive)] });
     expect((await editor('GET', '/api/site')).status).toBe(401);
     expect(log.info.mock.calls).toEqual([
       ['A user was removed', { user: ed.id, by: olive.id }],

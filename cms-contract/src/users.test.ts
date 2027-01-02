@@ -11,7 +11,13 @@ const messageOf = (result: {
 
 describe('the users of a site', () => {
   it('reads an answer', () => {
-    const user = { id: 'u', email: 'a@example.org', name: 'A', role: 'owner' };
+    const user = {
+      id: 'u',
+      email: 'a@example.org',
+      name: 'A',
+      role: 'owner',
+      linked: true,
+    };
     expect(usersAnswerSchema.parse({ users: [user] })).toEqual({
       users: [user],
     });
