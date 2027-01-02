@@ -1,13 +1,16 @@
 import type { SchemaBody } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import {
+  copiedValueOf,
   creatableCollections,
   createFormatOf,
   entriesOwnFiles,
   fixedCollections,
+  folderOfId,
   formatOfPattern,
   idOfTitle,
   isFixedCollection,
+  newFileOf,
   newValueOf,
   rootTypesOf,
 } from './document-actions.ts';
@@ -413,5 +416,144 @@ describe('newValueOf: the field that hides a document', () => {
       }),
       // It is then a required switch like any other, which a new document holds.
     ).toStrictEqual({ draft: false });
+  });
+});
+
+describe('folderOfId', () => {
+  it.each([
+    ['a-post', ''],
+    ['es/a-post', 'es/'],
+    ['es/2026/a-post', 'es/2026/'],
+  ])('gives the id %j the folder %j', (id, folder) => {
+    expect(folderOfId(id)).toBe(folder);
+  });
+});
+
+describe('newFileOf', () => {
+  const glob = (pattern: string, base?: string, newEntryFormat?: 'mdx') => ({
+    name: 'walks',
+    loader: {
+      kind: 'glob' as const,
+      pattern,
+      ...(base === undefined ? {} : { base }),
+    },
+    ...(newEntryFormat === undefined ? {} : { newEntryFormat }),
+  });
+
+  it.each([
+    [glob('**/*.md', 'src/walks'), 'walks/a', 'src/walks/a.md'],
+    [glob('**/*.{md,mdx}', './src/walks/'), 'walks/es/a', 'src/walks/es/a.md'],
+    [glob('**/*.{md,mdx}', 'src/walks', 'mdx'), 'walks/a', 'src/walks/a.mdx'],
+    [glob('**/*.yml'), 'walks/a', 'a.yml'],
+  ])(
+    'is the id under the base, with the extension of a new file (%#)',
+    (entry, key, file) => {
+      expect(newFileOf(entry, key)).toBe(file);
+    },
+  );
+
+  it.each([
+    ['no schema entry', undefined],
+    [
+      'a file() loader',
+      { name: 'w', loader: { kind: 'file' as const, pattern: 'w.json' } },
+    ],
+    ['a pattern with no extension', glob('**/*')],
+  ])('is undefined for %s', (_case, entry) => {
+    expect(newFileOf(entry, 'walks/a')).toBeUndefined();
+  });
+});
+
+describe('copiedValueOf', () => {
+  const titled = {
+    type: 'object',
+    properties: { title: { type: 'string' }, order: { type: 'number' } },
+  };
+
+  it('keeps what a Markdown source holds, its body included, under the new title and without its slug', () => {
+    const source = {
+      data: {
+        slug: 'an-address',
+        title: 'Old',
+        hidden: true,
+        cover: './cover.png',
+        extra: { slug: 'nested', tags: ['a'] },
+      },
+      body: '# Hello\n',
+    };
+    expect(copiedValueOf('md', source, 'New', titled)).toStrictEqual({
+      data: {
+        title: 'New',
+        hidden: true,
+        cover: './cover.png',
+        extra: { slug: 'nested', tags: ['a'] },
+      },
+      body: '# Hello\n',
+    });
+    // The source is not written to.
+    expect(source.data).toHaveProperty('slug', 'an-address');
+    expect(source.data.title).toBe('Old');
+  });
+
+  it('keeps the fields of a data source at the top', () => {
+    expect(
+      copiedValueOf(
+        'json',
+        { slug: 's', title: 'Old', order: 2 },
+        'New',
+        titled,
+      ),
+    ).toStrictEqual({ title: 'New', order: 2 });
+  });
+
+  it('sets a title the schema asks for and the source does not hold', () => {
+    expect(copiedValueOf('json', { order: 2 }, 'New', titled)).toStrictEqual({
+      order: 2,
+      title: 'New',
+    });
+  });
+
+  it.each([
+    ['a text for each language', { en: 'Old', es: 'Viejo' }],
+    ['a list', ['Old']],
+    ['a number', 2026],
+    ['empty in the file', null],
+  ])('leaves a title that is %s as it is', (_form, title) => {
+    expect(copiedValueOf('json', { title }, 'New', titled)).toStrictEqual({
+      title,
+    });
+  });
+
+  it('adds no title to a document whose schema has none', () => {
+    expect(
+      copiedValueOf('json', { name: 'Old' }, 'New', {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+      }),
+    ).toStrictEqual({ name: 'Old' });
+  });
+
+  const union = (discriminator: string) => ({
+    oneOf: ['story', 'notice'].map((type) => ({
+      type: 'object',
+      properties: {
+        [discriminator]: { type: 'string', const: type },
+        ...(discriminator === 'title' ? {} : { title: { type: 'string' } }),
+      },
+      required: [discriminator],
+    })),
+    cmsDiscriminator: discriminator,
+  });
+
+  it('sets the title that the type of a root union has', () => {
+    expect(
+      copiedValueOf('json', { kind: 'notice' }, 'New', union('kind')),
+    ).toStrictEqual({ kind: 'notice', title: 'New' });
+  });
+
+  it('keeps the title that names the type of a root union', () => {
+    expect(
+      copiedValueOf('json', { title: 'notice' }, 'New', union('title')),
+    ).toStrictEqual({ title: 'notice' });
   });
 });

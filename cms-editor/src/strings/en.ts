@@ -81,6 +81,8 @@ export const en: Strings = {
     `Not offered, because their documents are a fixed set: ${collections}.`,
   createDocument: 'Create',
   newPage: 'New page',
+  duplicatePage: (name) => `Duplicate ${name}`,
+  copyOf: (name) => `Copy of ${name}`,
   newPageKind: 'Kind',
   newPageAddress: (address) => `Address: ${address}`,
   changeAddress: 'Change',
