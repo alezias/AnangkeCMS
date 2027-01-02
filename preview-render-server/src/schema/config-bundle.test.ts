@@ -405,3 +405,99 @@ describe('findContentConfig: names', () => {
     expect(findContentConfig(site)).toBeUndefined();
   });
 });
+
+describe('loadCmsCollections: a content config that reaches astro:content through helpers', () => {
+  const load = async (files: Record<string, string>) => {
+    const site = fs.mkdtempSync(path.join(outDir, 'helpers-'));
+    for (const [name, code] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(site, name)), { recursive: true });
+      fs.writeFileSync(path.join(site, name), code);
+    }
+    return loadCmsCollections(
+      site,
+      path.join(site, 'src/content.config.ts'),
+      path.join(site, 'out/config.mjs'),
+    );
+  };
+  const config = (from: string) =>
+    `import { posts } from '${from}';\nexport const collections = { posts };\n`;
+  const schema =
+    "import { defineCollection, reference, z } from 'astro:content';\nimport type { CollectionEntry } from 'astro:content';\nexport const posts = defineCollection({ schema: z.object({ author: reference('authors') }) });\n";
+  const message = (...files: string[]) =>
+    `The content config imports, directly or through another module, code that reads content: ${files.map((file) => `"${file}"`).join(', ')}. Split it: move what uses getCollection, getEntry, getEntries, render into a module that the config does not import, and import by name what the config needs from astro:content.`;
+
+  it('builds with a helper that only defines schemas, Zod from astro:content included', async () => {
+    const collections = await load({
+      'src/content.config.ts': config('./lib/schema.ts'),
+      'src/lib/schema.ts': schema,
+    });
+    expect(Object.keys(collections)).toEqual(['posts']);
+  });
+
+  it.each([
+    [
+      'reads and defines',
+      "import { defineCollection, getCollection } from 'astro:content';\nexport const posts = defineCollection({});\nexport const all = () => getCollection('posts');\n",
+    ],
+    [
+      'only re-exports a read function',
+      "export { getEntry } from 'astro:content';\nexport const posts = {};\n",
+    ],
+    // These two pass the stubs, and would fail later without a word about the file.
+    [
+      'imports the whole module',
+      "import * as content from 'astro:content';\nexport const posts = content.defineCollection({});\n",
+    ],
+    [
+      're-exports the whole module',
+      "export * from 'astro:content';\nexport const posts = {};\n",
+    ],
+  ])('names the helper that %s', async (_, code) => {
+    await expect(
+      load({
+        'src/content.config.ts': config('./lib/posts.ts'),
+        'src/lib/posts.ts': code,
+      }),
+    ).rejects.toMatchObject({
+      name: 'ContentConfigError',
+      message: message('src/lib/posts.ts'),
+    });
+  });
+
+  it('names every such module, also one behind another module', async () => {
+    const read =
+      "import { getCollection } from 'astro:content';\nexport const all = () => getCollection('a');\n";
+    await expect(
+      load({
+        'src/content.config.ts': config('./lib/index.ts'),
+        'src/lib/index.ts':
+          "export * from './b.ts';\nexport * from './a.ts';\nexport const posts = {};\n",
+        'src/lib/a.ts': read,
+        'src/lib/b.ts': read.replace('all', 'more'),
+      }),
+    ).rejects.toThrow(message('src/lib/a.ts', 'src/lib/b.ts'));
+  });
+
+  it('leaves a type-only use of the whole module and a dynamic import alone', async () => {
+    const collections = await load({
+      'src/content.config.ts': config('./lib/schema.ts'),
+      'src/lib/schema.ts':
+        "import * as content from 'astro:content';\nexport const later = () => import('astro:content');\nexport const posts: content.CollectionConfig<never> | object = {};\n",
+    });
+    expect(Object.keys(collections)).toEqual(['posts']);
+  });
+
+  it('keeps the bundler error for a fault of another kind', async () => {
+    await expect(
+      load({
+        'src/content.config.ts': config('./lib/missing.ts'),
+      }),
+    ).rejects.toThrow(/missing\.ts/);
+    await expect(
+      load({
+        'src/content.config.ts':
+          "import { getCollection } from 'astro:content';\nexport const collections = { a: getCollection };\n",
+      }),
+    ).rejects.toThrow('"getCollection" is not exported by');
+  });
+});

@@ -1,5 +1,5 @@
 // Vite plugins of the content overlay:
-// - contentImportRewrite points the site's `astro:content` imports at the shim;
+// - contentImportRewrite points the `astro:content` imports of the site's modules that read content at the shim;
 // - dataModules turns imported JSON files into overlay-aware modules;
 // - serverOnlyTripwire fails a build whose client bundle holds overlay code.
 // The overlay runs on the server only: both rewrites skip client bundles.
@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { contentReads } from './content-imports.ts';
 import { dataKey } from './keys.ts';
 
 const DATA_ID_PREFIX = '\0preview-data:';
@@ -63,7 +64,9 @@ export function isServerCompile(
 }
 
 /** `enforce: 'post'`, so it sees the compiled code of `.astro` and `.mdx`
- *  files. Modules outside `src/` (npm packages, integration components) are
+ *  files. A module that takes no read function is left on the real module: the
+ *  content config may import it, and Astro loads the config before the bundle
+ *  that the shim needs exists. Modules outside `src/` (npm packages, integration components) are
  *  not rewritten, so their reads aren't overlaid: they get a build warning.
  *  Client bundles are left as Astro leaves them. */
 export function contentImportRewrite({
@@ -86,6 +89,7 @@ export function contentImportRewrite({
       if (normalize(file) === shim) return;
       if (isInside(path.normalize(file), path.normalize(srcDir))) {
         if (!isRewritten(path.normalize(file), path.normalize(srcDir))) return; // the content config
+        if (contentReads(code) === 'none') return;
         const out = rewriteContentImports(code, shimFile.replaceAll('\\', '/'));
         return out === code ? undefined : { code: out, map: null };
       }
