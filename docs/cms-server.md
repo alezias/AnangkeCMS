@@ -97,14 +97,16 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 
 SIGINT and SIGTERM stop the server. The first signal starts the stop, and later ones change nothing: a terminal can send one signal twice. In this order:
 
-1. Every request that could change something (any method but `GET` and `HEAD`, and the sign-in provider's `GET /auth/callback`) is answered `503 busy` with `Retry-After: 5`. Reads are still answered. No new sync starts.
+1. Every request that could change something (any method but `GET` and `HEAD`, and the sign-in provider's `GET /auth/callback`) is answered `503 busy` with `Retry-After: 5`. Reads are still answered. No new sync starts, and no new build: the build that runs is ended.
 2. The requests that run end and their answers are sent, a save or a publish with its push among them, and the sync that runs ends. An event stream of a previewed page has no end, so it is closed and not waited for.
 3. The port is closed.
-4. The build that runs is ended, and the last push of [the backup](#the-backup-of-the-saved-work-hosted-mode) gets up to 5 s.
+4. The last push of [the backup](#the-backup-of-the-saved-work-hosted-mode) gets up to 5 s.
 5. The preview node is stopped.
-6. In hosted mode the lock of the data folder is freed, and the process exits with code 0.
+6. In hosted mode the lock of the data folder is freed, and the process exits with code 0. When the backup push or a request that came during the stop still runs, the lock is not freed here: the system frees it when the process ends.
 
-**The whole stop has 8 s** (`STOP_LIMIT_MS` in `stop.ts`), which is below the 10 s that `docker stop` waits by default. A host that waits less by default must be set to wait at least 10 s, or it kills the server before the limit. When the limit passes, the log says what the stop waited for (`waitingFor`) and which requests had not ended (`requests`: method, route and request id), the build and the preview node are ended, and the process exits with code 1. A publish that builds the site can take longer than this: a stop in the middle of it ends it there, and it has to be started again.
+**The whole stop has 8 s** (`STOP_LIMIT_MS` in `stop.ts`), which is below the 10 s that `docker stop` waits by default. A host that waits less by default must be set to wait at least 10 s, or it kills the server before the limit. When the limit passes, the log says what the stop waited for (`waitingFor`) and which requests had not ended (`requests`: method, route and request id), the build and the preview node are ended, and the process exits with code 1. A client that reads or uploads very slowly can hold the stop for the whole limit; the later steps are then skipped.
+
+A publish that still builds the site when the stop begins answers `503 busy` and publishes nothing: publish again. One whose build has ended goes on to its push, and the next start serves what it published.
 
 ### The bundle
 

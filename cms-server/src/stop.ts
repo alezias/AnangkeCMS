@@ -53,7 +53,12 @@ export function createStop({
       for (const step of steps) {
         if (late) return;
         waitingFor = step.name;
-        await step.run();
+        try {
+          await step.run();
+        } catch (error: unknown) {
+          log.error('A step of the stop failed', { step: step.name });
+          throw error;
+        }
       }
     })();
     try {

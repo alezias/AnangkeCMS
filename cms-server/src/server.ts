@@ -104,6 +104,11 @@ async function handle(
   } catch (error) {
     console.error(error);
     discardBody(req, discardLimit);
+    // The status is sent, so no other answer can follow: a cut connection says that this one is not whole.
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
     const answer = apiError('internal_error', {});
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(answer.body));

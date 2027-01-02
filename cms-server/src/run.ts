@@ -606,6 +606,7 @@ async function start(
   // publish gets `builderOn: false`, so it never asks for a candidate, and these answers are not read.
   const builds: Builds = lifecycle ?? {
     busy: () => false,
+    stopped: () => false,
     waitForIdle: () => Promise.resolve(true),
     buildCandidate: () =>
       Promise.resolve({
@@ -911,20 +912,31 @@ function stopOf(running: {
       // Both at once, so no write and no sync starts after this.
       const answered = requests.stop();
       const synced = poll.stop();
+      // The builds end now: a publish that waits for one would hold the requests, and no save waits for a build.
+      const ended = lifecycle?.stop();
+      // Its failure is its step's, which an earlier step may keep from being awaited for a while.
+      void ended?.catch(() => undefined);
+      let backedUp = true;
       return [
         { name: 'requests', run: () => answered },
         { name: 'the sync', run: () => synced },
         { name: 'the server', run: () => closeServer(server) },
-        { name: 'the builds', run: () => lifecycle?.stop() },
-        { name: 'the backup', run: () => backup?.stop() },
+        { name: 'the builds', run: () => ended },
+        {
+          name: 'the backup',
+          run: async () => {
+            backedUp = (await backup?.stop()) ?? true;
+          },
+        },
         { name: 'the preview node', run: () => supervisor.stop() },
         {
           name: 'the accounts',
           run: () => {
             running.credential?.close();
             running.accounts?.close();
-            // Last: until here this server could still write in the folder.
-            running.lock?.release();
+            // A push or a request that still runs works in the folder, so the end of the process frees the lock then.
+            if (backedUp && requests.running().length === 0)
+              running.lock?.release();
           },
         },
       ];

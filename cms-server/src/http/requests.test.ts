@@ -119,9 +119,13 @@ describe('logRequests', () => {
 
   it('writes the id, method, route, status, time and user, and no path, query or header', async () => {
     const { hono, log } = app();
+    vi.spyOn(performance, 'now')
+      .mockReturnValueOnce(1_000)
+      .mockReturnValueOnce(1_007.4);
     await hono.request('/media/olive-photo.png?token=secret-token', {
       headers: { 'x-request-id': 'from-the-client' },
     });
+    vi.restoreAllMocks();
     expect(log.info.mock.calls).toEqual([
       [
         'Request',
@@ -130,7 +134,7 @@ describe('logRequests', () => {
           method: 'GET',
           route: '/media/:file',
           status: 200,
-          ms: expect.any(Number) as number,
+          ms: 7,
         },
       ],
     ]);

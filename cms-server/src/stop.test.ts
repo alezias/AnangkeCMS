@@ -102,7 +102,8 @@ describe('createStop', () => {
     expect(later).not.toHaveBeenCalled();
   });
 
-  it('rejects with the failure of a step', async () => {
+  it('rejects with the failure of a step, and logs which step it was', async () => {
+    const log = fakeLog();
     const stop = createStop({
       begin: () => [
         {
@@ -112,8 +113,11 @@ describe('createStop', () => {
       ],
       running: () => [],
       abandon: vi.fn(),
-      log: fakeLog(),
+      log,
     });
     await expect(stop()).rejects.toThrow(new Error('node did not stop'));
+    expect(log.error.mock.calls).toEqual([
+      ['A step of the stop failed', { step: 'the preview node' }],
+    ]);
   });
 });

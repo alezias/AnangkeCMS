@@ -1,10 +1,10 @@
 // The requests the server is answering: a stop refuses new writes and waits for them, and each gets one line in the log.
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import { apiError } from 'cms-contract';
 import type { MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import type { Logger } from '../log.ts';
+import { stoppingStop } from '../save/busy.ts';
 import { errorJson } from './errors.ts';
 
 const RETRY_AFTER_SECONDS = '5';
@@ -125,11 +125,6 @@ export function refuseWhileStopping(
       (method === 'GET' || method === 'HEAD') && path !== WRITING_GET;
     if (!requests.stopping || reads) return next();
     c.header('Retry-After', RETRY_AFTER_SECONDS);
-    return errorJson(
-      c,
-      apiError('busy', {
-        message: 'The server is stopping. Try again in a moment.',
-      }),
-    );
+    return errorJson(c, stoppingStop());
   };
 }

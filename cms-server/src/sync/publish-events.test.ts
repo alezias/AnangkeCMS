@@ -257,6 +257,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
   };
   const builds: Builds = {
     busy: () => false,
+    stopped: () => false,
     waitForIdle: async () => {
       await at('wait');
       return true;

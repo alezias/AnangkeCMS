@@ -96,6 +96,8 @@ interface RigOptions {
   readonly buildWaitMs?: number;
   /** Whether a builder runs (the default). */
   readonly builderOn?: boolean;
+  /** Whether the lifecycle has stopped, each time it is asked (never by default). */
+  readonly stopped?: () => boolean;
   /** Whether a read of the merge base (through the reader) throws: a test where none may happen sees it. */
   readonly failBaseReads?: boolean;
   /** The error `adopt` throws, when it throws (the push has landed by then). */
@@ -259,6 +261,7 @@ function rig(options: RigOptions = {}) {
       events.push('busy?');
       return options.busyAfterWait ?? false;
     }),
+    stopped: vi.fn(() => options.stopped?.() ?? false),
     waitForIdle: vi.fn(async () => {
       events.push(`waitForIdle(lock held: ${held})`);
       return options.idle ?? true;
@@ -2372,5 +2375,65 @@ describe('createPublish: the build check on a retry, an adopt that throws, and t
       state: 'failed',
       error: message,
     });
+  });
+});
+
+describe('publish during a stop', () => {
+  const STOPPING = {
+    status: 503,
+    body: {
+      error: 'busy',
+      message: 'The server is stopping. Try again in a moment.',
+    },
+  };
+  const IDLE = { state: 'idle', error: null };
+  const failedBuild = (): CandidateOutcome => ({
+    kind: 'failed',
+    error: 'The preview is stopping, so no build starts',
+    page: null,
+  });
+
+  it.each([true, false])(
+    'answers busy after the wait for a build, whether the wait ended (%s) or ran out, and is idle',
+    async (idle) => {
+      const { publish, status, builds, tx } = rig({
+        idle,
+        stopped: () => true,
+      });
+      expect(await publish()).toStrictEqual(STOPPING);
+      expect(builds.buildCandidate).not.toHaveBeenCalled();
+      expect(tx.push).not.toHaveBeenCalled();
+      expect((await status.snapshot()).publish).toStrictEqual(IDLE);
+    },
+  );
+
+  it('answers busy for a candidate that the stop ended, pushes nothing and is idle', async () => {
+    let stopped = false;
+    const { publish, status, tx } = rig({
+      buildCheck: 'always',
+      build: () => {
+        stopped = true;
+        return failedBuild();
+      },
+      stopped: () => stopped,
+    });
+    expect(await publish()).toStrictEqual(STOPPING);
+    expect(tx.push).not.toHaveBeenCalled();
+    expect((await status.snapshot()).publish).toStrictEqual(IDLE);
+  });
+
+  it('pushes a candidate that was built when the stop began, and answers 200', async () => {
+    let stopped = false;
+    const { publish, tx, builds } = rig({
+      buildCheck: 'always',
+      build: (commit) => {
+        stopped = true;
+        return builtOf(commit);
+      },
+      stopped: () => stopped,
+    });
+    expect(await publish()).toMatchObject({ status: 200 });
+    expect(tx.push).toHaveBeenCalledTimes(1);
+    expect(builds.buildCandidate).toHaveBeenCalledTimes(1);
   });
 });
