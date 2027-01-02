@@ -101,6 +101,8 @@ export interface ProviderAccount {
   readonly issuer: string;
   readonly subject: string;
   readonly email: string;
+  /** What the provider calls the person. Empty when it says nothing. */
+  readonly name: string;
   /** Whether the email is still this person's for certain. False when the address may have changed hands since. */
   readonly emailIsCertain: boolean;
 }
@@ -142,6 +144,7 @@ export interface AuthStore {
    * that user has an account of the same provider: an address can be given to another person, so this one may be new.
    * When the email is not certain, it is linked only if the browser shows that it is that user's: by its session, or by
    * the token of the user's invite link. Linking an account uses the invite link up; nothing else does.
+   * It also gives a user who has no name the one of the account, and replaces no name.
    */
   signInWithProvider(
     account: ProviderAccount,
@@ -428,7 +431,7 @@ function createStore(
     linkIdentity,
     userByIdentity,
     signInWithProvider(
-      { issuer, subject, email, emailIsCertain },
+      { issuer, subject, email, name, emailIsCertain },
       { signedInAs, inviteToken } = {},
     ) {
       // Looked at first, so the usual sign-in, and that of a stranger, do not wait for the right to write.
@@ -450,7 +453,11 @@ function createStore(
           return { kind: 'uncertain-email', user };
         linkIdentity(issuer, subject, user.id);
         deleteInviteOf(user.id);
-        return { kind: 'linked', user };
+        if (user.name !== '') return { kind: 'linked', user };
+        database
+          .prepare('UPDATE users SET name = ? WHERE id = ?')
+          .run(name, user.id);
+        return { kind: 'linked', user: { ...user, name } };
       });
     },
     issuersOf: (userId) =>

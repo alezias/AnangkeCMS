@@ -111,7 +111,7 @@ async function rig({ oidc = true }: { oidc?: boolean } = {}) {
     });
   /** Goes to the provider as a person, and returns the address it sends the browser back to. */
   const visit = async (jar: Jar, email: string, sub: string) => {
-    fake.person = { sub, email, email_verified: true };
+    fake.person = { sub, email, email_verified: true, name: 'Ana Torres' };
     const start = await send(jar, '/sign-in/start');
     const back = await fake.visit(start.headers.get('location') ?? '');
     return `${back.pathname}${back.search}`;
@@ -234,6 +234,23 @@ describe('an invite link that is opened', () => {
     const other: Jar = new Map();
     await signIn(other);
     expect(userOf(other)).toEqual(ana);
+  });
+
+  it('gives a user who was added without a name the one of their account', async () => {
+    const { send, signedIn, invite, open, signIn, userOf, store, olive } =
+      await rig();
+    await send(signedIn(olive), '/api/users', {
+      method: 'POST',
+      headers: JSON_TYPE,
+      body: JSON.stringify({ email: 'new@example.org', role: 'editor' }),
+    });
+    const added = store.userByEmail('new@example.org');
+    if (added === undefined) throw new Error('not added');
+    expect(added.name).toBe('');
+    const jar: Jar = new Map();
+    await open(jar, await invite(added));
+    await signIn(jar, added.email, 'new-1');
+    expect(userOf(jar)).toEqual({ ...added, name: 'Ana Torres' });
   });
 
   it('is not spent by being opened, by a person twice or by a program that looks at links', async () => {

@@ -83,14 +83,13 @@ describe('POST /api/users', () => {
     const { as, store, olive, ed, log } = await rig();
     const answer = await as(olive)('POST', '/api/users', {
       email: ' Ana@Example.org ',
-      name: ' Ana ',
       role: 'editor',
     });
     expect(answer.status).toBe(201);
     const ana = store.userByEmail('ana@example.org');
     expect(ana).toMatchObject({
       email: 'ana@example.org',
-      name: 'Ana',
+      name: '',
       role: 'editor',
     });
     expect(await answer.json()).toStrictEqual({ users: [ana, ed, olive] });
@@ -103,7 +102,6 @@ describe('POST /api/users', () => {
     const { as, store, olive } = await rig();
     const answer = await as(olive)('POST', '/api/users', {
       email: 'ED@example.org',
-      name: 'Another',
       role: 'owner',
     });
     expect(answer.status).toBe(409);
@@ -114,18 +112,12 @@ describe('POST /api/users', () => {
     expect(store.users()).toHaveLength(2);
   });
 
-  const good = { email: 'ana@example.org', name: 'Ana', role: 'editor' };
+  const good = { email: 'ana@example.org', role: 'editor' };
   it.each([
     ['not json', 'The body is not valid JSON'],
-    [[], 'Body must be a JSON object with "email", "name" and "role"'],
+    [[], 'Body must be a JSON object with "email" and "role"'],
     [{ ...good, email: 7 }, 'email: must be a string'],
     [{ ...good, email: 'ana' }, 'email: must be an email address'],
-    [{ ...good, name: undefined }, 'name: must be a string'],
-    [{ ...good, name: '  ' }, 'name: must not be empty'],
-    [
-      { ...good, name: 'a'.repeat(101) },
-      'name: must have at most 100 characters',
-    ],
     [{ ...good, role: 'admin' }, 'role: must be "owner" or "editor"'],
   ])('refuses the body %j', async (body, message) => {
     const { as, store, olive } = await rig();
@@ -136,15 +128,6 @@ describe('POST /api/users', () => {
       message,
     });
     expect(store.users()).toHaveLength(2);
-  });
-
-  it('takes a name of 100 characters', async () => {
-    const { as, olive } = await rig();
-    const answer = await as(olive)('POST', '/api/users', {
-      ...good,
-      name: 'a'.repeat(100),
-    });
-    expect(answer.status).toBe(201);
   });
 });
 
@@ -252,11 +235,7 @@ describe('the last owner', () => {
 
 describe('the writes', () => {
   const writes = [
-    [
-      'POST',
-      '/api/users',
-      { email: 'a@example.org', name: 'A', role: 'owner' },
-    ],
+    ['POST', '/api/users', { email: 'a@example.org', role: 'owner' }],
     ['PATCH', '/api/users/ED', { role: 'owner' }],
     ['DELETE', '/api/users/ED', undefined],
   ] as const;

@@ -12,6 +12,7 @@ export const usersAnswerSchema = z.object({
     z.object({
       id: z.string(),
       email: z.string(),
+      /** Empty until the first sign-in with the provider, which gives it. */
       name: z.string(),
       role: roleSchema,
     }),
@@ -25,18 +26,13 @@ export const inviteAnswerSchema = z.object({ link: z.string() });
 
 export type InviteBody = z.infer<typeof inviteAnswerSchema>;
 
-/** The body of POST /api/users. `name` is the author's name on the commits of this person. The server checks the email. */
+/** The body of POST /api/users. The server checks the email. */
 export const addUserRequestSchema = z.object(
   {
     email: z.string({ error: 'must be a string' }),
-    name: z
-      .string({ error: 'must be a string' })
-      .trim()
-      .min(1, { error: 'must not be empty' })
-      .max(100, { error: 'must have at most 100 characters' }),
     role: roleSchema,
   },
-  { error: 'Body must be a JSON object with "email", "name" and "role"' },
+  { error: 'Body must be a JSON object with "email" and "role"' },
 );
 
 /** The body of PATCH /api/users/:id. */

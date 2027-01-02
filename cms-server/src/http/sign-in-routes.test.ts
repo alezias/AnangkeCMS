@@ -194,6 +194,14 @@ describe('the setup link', () => {
 });
 
 describe('the emergency link', () => {
+  it('names an owner without a name by their email', async () => {
+    const { post, emergency } = await rig();
+    const { owner, token } = emergency('');
+    expect(await (await post('/sign-in', { token })).text()).toContain(
+      `<h1>Sign in as ${owner.email}</h1>`,
+    );
+  });
+
   it('names the owner, and signs them in at the press, once', async () => {
     const { store, log, post, emergency } = await rig();
     const { owner, token } = emergency('Ana <b>');

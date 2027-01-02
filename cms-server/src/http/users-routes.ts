@@ -83,7 +83,7 @@ export function registerUsersRoutes(app: Hono, deps: UsersRouteDeps): void {
   app.post('/api/users', async (c) => {
     const body = await bodyOf(c, addUserRequestSchema);
     if (body instanceof Response) return body;
-    const { name, role } = body.data;
+    const { role } = body.data;
     const email = emailOf(body.data.email);
     if (email === undefined)
       return invalidBody(c, 'email: must be an email address');
@@ -92,7 +92,8 @@ export function registerUsersRoutes(app: Hono, deps: UsersRouteDeps): void {
         c,
         apiError('user-exists', { message: 'A user has this email already.' }),
       );
-    const user = store.createUser({ email, name, role });
+    // The first sign-in with the provider gives the name.
+    const user = store.createUser({ email, name: '', role });
     log.info('A user was added', { user: user.id, role, by: askedBy(c) });
     return list(c, 201);
   });

@@ -20,20 +20,19 @@ describe('the users of a site', () => {
     ).toBe(false);
   });
 
-  it('trims the name of a new user', () => {
+  it('takes the email and the role of a new user, and no name', () => {
     expect(
-      addUserRequestSchema.parse({ email: 'a', name: ' A ', role: 'editor' }),
-    ).toEqual({ email: 'a', name: 'A', role: 'editor' });
+      addUserRequestSchema.parse({ email: 'a', name: 'A', role: 'editor' }),
+    ).toEqual({ email: 'a', role: 'editor' });
   });
 
   it('names the field that is wrong', () => {
     expect(messageOf(addUserRequestSchema.safeParse({}))).toEqual([
       [['email'], 'must be a string'],
-      [['name'], 'must be a string'],
       [['role'], 'must be "owner" or "editor"'],
     ]);
     expect(messageOf(addUserRequestSchema.safeParse(null))).toEqual([
-      [[], 'Body must be a JSON object with "email", "name" and "role"'],
+      [[], 'Body must be a JSON object with "email" and "role"'],
     ]);
     expect(messageOf(changeRoleRequestSchema.safeParse({ role: 1 }))).toEqual([
       [['role'], 'must be "owner" or "editor"'],

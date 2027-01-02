@@ -347,6 +347,7 @@ describe('signInWithProvider', () => {
     issuer: `https://${issuer}.example`,
     subject,
     email,
+    name: '',
     emailIsCertain: true,
   });
 
@@ -367,6 +368,42 @@ describe('signInWithProvider', () => {
     expect(store.signInWithProvider(mine)).toEqual({ kind: 'known', user });
     expect(store.issuersOf(user.id)).toEqual(['https://one.example']);
     expect(store.issuersOf(other.id)).toEqual([]);
+  });
+
+  it('gives a user without a name the one of the first account, and replaces no name', async () => {
+    const { store } = await newStore();
+    const nameless = store.createUser({
+      email: 'new@example.org',
+      name: '',
+      role: 'editor',
+    });
+    // An account that is refused gives nothing.
+    store.signInWithProvider({
+      ...account('s', nameless.email),
+      name: 'Mallory',
+      emailIsCertain: false,
+    });
+    expect(store.userByEmail(nameless.email)).toEqual(nameless);
+    const named = { ...nameless, name: 'Ana Torres' };
+    expect(
+      store.signInWithProvider({
+        ...account('s', nameless.email),
+        name: 'Ana Torres',
+      }),
+    ).toEqual({ kind: 'linked', user: named });
+    store.signInWithProvider({
+      ...account('t', nameless.email, 'two'),
+      name: 'Another',
+    });
+    expect(store.userByEmail(nameless.email)).toEqual(named);
+    const olive = owner(store);
+    expect(
+      store.signInWithProvider({
+        ...account('o', olive.email),
+        name: 'O. Torres',
+      }),
+    ).toEqual({ kind: 'linked', user: olive });
+    expect(store.userByEmail(olive.email)).toEqual(olive);
   });
 
   it('links an account by its email once, and then knows it without', async () => {
@@ -861,6 +898,7 @@ describe('an invite link', () => {
     issuer: 'https://one.example',
     subject,
     email: user.email,
+    name: '',
     emailIsCertain: false,
   });
 

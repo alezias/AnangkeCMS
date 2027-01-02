@@ -138,7 +138,9 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
       keepInvite(c, token);
       return c.redirect('/sign-in', 303);
     }
-    return c.html(emergencyPage(contextOf(c), token, owner.name));
+    return c.html(
+      emergencyPage(contextOf(c), token, owner.name || owner.email),
+    );
   });
 
   app.post('/setup/owner', async (c) => {
