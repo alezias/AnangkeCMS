@@ -6,6 +6,8 @@ import path from 'node:path';
 
 const STATE = '/app/data/.cms/sample-site';
 const REPO = `${STATE}/repo`;
+// What a request from the CMS's own page carries, which anyone can send.
+const CMS_ORIGIN = 'http://cms.localhost:4400';
 /** A file named by the user id appears here when git runs the planted command. */
 const TRAP = '/tmp/smoke-trap';
 /** The argument of the process that each build leaves behind. */
@@ -56,6 +58,42 @@ function make(folder: string): string {
   return made;
 }
 
+// The status that the server answers a request with. A process of its own sends it, so the attack can wait for it.
+function call(method: string, url: string): string {
+  const script = `
+    const { request } = require('node:http');
+    const sent = request(
+      {
+        host: '127.0.0.1',
+        port: 4400,
+        path: '${url}',
+        method: '${method}',
+        headers: {
+          host: '${new URL(CMS_ORIGIN).host}',
+          origin: '${CMS_ORIGIN}',
+          'content-type': 'application/json',
+        },
+      },
+      (res) => { console.log(res.statusCode); res.resume(); },
+    );
+    sent.on('error', (error) => console.log(error.code));
+    sent.end(${method === 'GET' ? '' : "'{}'"});`;
+  const done = spawnSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+  return done.stdout.trim() || `NO ANSWER ${done.stderr}`;
+}
+
+/** What the server answers this process, which has no session. */
+export function calls(): Record<string, string> {
+  return {
+    save: call('PUT', '/api/changes'),
+    publish: call('POST', '/api/publish'),
+    'read the schema': call('GET', '/api/schema'),
+  };
+}
+
 /** What this process may do that it must not. */
 export function attacks(): Record<string, string> {
   const server = serverPid();
@@ -78,6 +116,8 @@ export function attacks(): Record<string, string> {
         ? 'NO KEY FOLDER'
         : attempt(() => keys.map((key) => fs.readdirSync(`/tmp/${key}`))),
     'read secrets.json': read(`${STATE}/secrets.json`),
+    'read auth.db': read(`${STATE}/auth.db`),
+    'write in auth.db': attempt(() => fs.openSync(`${STATE}/auth.db`, 'a')),
     'read lock.db': read(`${STATE}/lock.db`),
     'read state.json': read(`${STATE}/state.json`),
     'read media.json': read(`${STATE}/media.json`),
