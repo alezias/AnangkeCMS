@@ -507,7 +507,7 @@ node -e "import('./cms-contract/src/errors.ts').then(m => { for (const [code, e]
 | `remote-moved` | 409 | `message` | The remote moved while a candidate built; publish again |
 | `build-failed` | 424 | `message`, `firstError` | The candidate did not build; nothing was pushed. `message` is the sentence; `firstError` is the error: a thrown error with the lines up to its stack line, else the lines under it; at most 10 lines and 1,000 characters, redacted |
 | `media-type` | 415 | `message` | An upload whose type is not PNG, JPEG, WebP, AVIF or GIF |
-| `media-size` | 413 | `message` | An upload over 10 MB |
+| `media-size` | 413 | `message` | An upload over 10 MB (`MAX_UPLOAD_BYTES` in cms-contract). The editor refuses such a file before it sends it, so this answer is for other clients |
 | `media-unreadable` | 415 | `message` | Bytes that are not an image the CMS can read: also an empty body, SVG, TIFF and a decompression bomb |
 | `internal_error` | 500 | | An error no route caught (`server.ts`) |
 

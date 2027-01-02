@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import {
   askPageAddress,
@@ -1010,6 +1011,82 @@ describe('uploadMedia', () => {
       ok: false,
       failure: { ...SHAPE, status: 201 },
     });
+  });
+});
+
+/** A file that declares `size` bytes, without holding them. */
+function fileOfSize(size: number): File {
+  const file = new File(['x'], 'big.png', { type: 'image/png' });
+  Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+describe('uploadMedia: the size limit', () => {
+  const TOO_LARGE = {
+    ok: false,
+    failure: {
+      kind: 'http',
+      status: 413,
+      text: 'Image must be between 1 byte and 10 MB',
+      code: 'media-size',
+      body: {
+        error: 'media-size',
+        message: 'Image must be between 1 byte and 10 MB',
+      },
+    },
+  };
+
+  it('sends an image of exactly the limit', async () => {
+    const file = fileOfSize(MAX_UPLOAD_BYTES);
+    const fetchImpl = fetchAnswering(
+      Response.json(
+        {
+          id: 'm1',
+          url: '/media/staging/m1.png',
+          width: 2,
+          height: 3,
+          format: 'png',
+        },
+        { status: 201 },
+      ),
+    );
+    const answer = await uploadMedia(fetchImpl, file);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png' },
+      body: file,
+    });
+    expect(answer).toEqual({
+      ok: true,
+      body: {
+        id: 'm1',
+        url: '/media/staging/m1.png',
+        width: 2,
+        height: 3,
+        format: 'png',
+      },
+    });
+  });
+
+  it('refuses one byte over the limit of a button upload, with no request', async () => {
+    const fetchImpl = vi.fn<FetchLike>();
+    const answer = await uploadMedia(
+      fetchImpl,
+      fileOfSize(MAX_UPLOAD_BYTES + 1),
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(answer).toEqual(TOO_LARGE);
+  });
+
+  it('refuses one byte over the limit of a public image upload, with no request', async () => {
+    const fetchImpl = vi.fn<FetchLike>();
+    const answer = await uploadMedia(
+      fetchImpl,
+      fileOfSize(MAX_UPLOAD_BYTES + 1),
+      { name: 'big.png', current: '' },
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(answer).toEqual(TOO_LARGE);
   });
 });
 

@@ -1,6 +1,6 @@
 // POST /api/media and GET /media/staging/<file>. Hono only
 // routes: the checks and the files live in media/ and in body.ts and guard.ts.
-import { apiError, type MediaBody } from 'cms-contract';
+import { apiError, MAX_UPLOAD_BYTES, type MediaBody } from 'cms-contract';
 import { Hono } from 'hono';
 import { type MediaFormat, measureImage } from '../media/measure.ts';
 import { recordMedia } from '../media/metadata.ts';
@@ -11,9 +11,6 @@ import type { FormValue } from '../references/public-form.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { errorResponse } from './errors.ts';
 import { rejectUnlessContentType } from './guard.ts';
-
-/** Largest upload, in bytes: 10 MB, the limit the removed stopgap route used. */
-export const MAX_BYTES = 10 * 1024 * 1024;
 
 export interface MediaRouteDeps {
   /** `.cms/<site>/staging`. */
@@ -87,7 +84,7 @@ export function mediaRoutes(deps: MediaRouteDeps): Hono {
 
     let bytes: Uint8Array;
     try {
-      bytes = await readBody(request, MAX_BYTES);
+      bytes = await readBody(request, MAX_UPLOAD_BYTES);
     } catch (error) {
       if (error instanceof BodyTooLargeError) return tooLarge();
       throw error;

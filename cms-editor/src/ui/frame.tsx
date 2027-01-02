@@ -1,7 +1,8 @@
 // The preview frame: the site, in an iframe on the preview origin, under a toolbar (panel toggle, width, Fit, the Edit or
 // Browse choice, and one group with the back arrow, Reload and the page's address). The buttons are icons: each keeps its words
 // (hidden, so its name is what it always was) and shows them in a tooltip. Until the page is drawn the frame shows a wait over
-// its place, and a node that is not ready shows why it is not loaded on a line under the toolbar.
+// its place, and a node that is not ready shows why it is not loaded on a line under the toolbar. While another page is
+// opening, a veil with a turning ring covers the page on screen.
 // A change of width or of the pane only changes the iframe's style: it is the same element, so it never reloads.
 import { type ComponentChildren, Fragment, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -308,6 +309,8 @@ export function Frame({
     y: point.y * box.scale,
   });
   const boxSize = { width: box.boxWidth, height: box.boxHeight };
+  // The veil takes the place of the page on screen only: before the first page, the wait says it.
+  const opening = view.opening && drawn;
   const nodeAway = view.frameText !== undefined;
   const noWayBack =
     nodeAway ||
@@ -454,8 +457,13 @@ export function Frame({
             src={view.frameSrc}
             // The page whose newest render answered, for the browser tests that wait on a render.
             data-rendered={view.renderedPath}
-            // Under the cover nobody sees the page, so Tab must not enter it.
-            inert={view.pageMissing || waiting || newPageLine !== undefined}
+            // Under the cover or the veil nobody is to use the page, so Tab must not enter it.
+            inert={
+              view.pageMissing ||
+              waiting ||
+              opening ||
+              newPageLine !== undefined
+            }
             style={{
               width: `${box.frameWidth}px`,
               height: `${box.frameHeight}px`,
@@ -587,7 +595,22 @@ export function Frame({
               </div>
             </PreviewCover>
           )}
+          {opening && (
+            <div class="preview-opening">
+              {/* As large as what the stage shows of the box, and kept there while it scrolls sideways. */}
+              <div
+                class="preview-opening-view"
+                style={{ width: `${Math.min(box.boxWidth, pane.width)}px` }}
+              >
+                <span class="preview-wheel" aria-hidden="true" />
+              </div>
+            </div>
+          )}
         </div>
+      </div>
+      {/* The veil has no words on screen. The region is always there, so what is put in it is announced. */}
+      <div class="opening-said visually-hidden" aria-live="polite">
+        {opening ? strings.openingSite : ''}
       </div>
     </section>
   );
