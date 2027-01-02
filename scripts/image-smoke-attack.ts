@@ -35,16 +35,31 @@ function serverPid(): number {
   throw new Error('The attack did not find the server');
 }
 
+/** Writes to the CMS and to the site's packages, which neither user of the server may make. */
+export function codeWrites(): Record<string, string> {
+  return {
+    'write in the CMS': make('/cms/smoke'),
+    'change a file of the CMS': attempt(() =>
+      fs.openSync('/cms/cms-server/src/main.ts', 'a'),
+    ),
+    'write in the packages of the site': make('/app/node_modules/smoke'),
+    'change a package of the site': attempt(() =>
+      fs.openSync('/app/node_modules/astro/package.json', 'a'),
+    ),
+  };
+}
+
+// With one user it can, and then the folder must not stay for the checks that follow.
+function make(folder: string): string {
+  const made = attempt(() => fs.mkdirSync(folder));
+  if (made === 'DONE') fs.rmdirSync(folder);
+  return made;
+}
+
 /** What this process may do that it must not. */
 export function attacks(): Record<string, string> {
   const server = serverPid();
   const read = (file: string) => attempt(() => fs.readFileSync(file));
-  // With one user it can, and then the folder must not stay for the checks that follow.
-  const make = (folder: string) => {
-    const made = attempt(() => fs.mkdirSync(folder));
-    if (made === 'DONE') fs.rmdirSync(folder);
-    return made;
-  };
   const become = (user: string) =>
     spawnSync('/usr/bin/setpriv', [`--reuid=${user}`, '--', 'true']).status ===
     0
@@ -71,14 +86,7 @@ export function attacks(): Record<string, string> {
       fs.openSync(`${REPO}/.git/config`, 'a'),
     ),
     'write in the clone': make(`${REPO}/smoke-attack`),
-    'write in the CMS': make('/cms/smoke'),
-    'change a file of the CMS': attempt(() =>
-      fs.openSync('/cms/cms-server/src/main.ts', 'a'),
-    ),
-    'write in the packages of the site': make('/app/node_modules/smoke'),
-    'change a package of the site': attempt(() =>
-      fs.openSync('/app/node_modules/astro/package.json', 'a'),
-    ),
+    ...codeWrites(),
     'make a bundle': make(`${STATE}/bundles/smoke`),
     'make a worktree': make(`${STATE}/worktrees/smoke`),
     'signal the server': attempt(() => process.kill(server, 'SIGCONT')),

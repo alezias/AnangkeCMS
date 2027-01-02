@@ -79,7 +79,19 @@ This is not a sandbox. The site's code can still read the clone, use the network
 
 A site's image installs the site's own packages, from the site's own lockfile, development packages too ([`site:install`](own-site.md#install-your-sites-own-packages)). The build and the preview use them, the site's Astro included, which must be in `>=7.3.1 <8.0.0`. The CMS image holds only what the CMS's own code loads. No package is installed on a running server: **a changed package needs a new image and a deploy.** A build that fails after such a change says so, and logs the names of the packages that are missing.
 
-The install is a stage of its own in [the site's Dockerfile](../sample-site/cms/Dockerfile), so a changed config does not install again, and an `.npmrc` with a token stays out of the image. An `.npmrc` that reads its token from a variable needs `ARG <name>` in that stage and `--build-arg <name>` at the build.
+The install is a stage of its own in [the site's Dockerfile](../sample-site/cms/Dockerfile), so a changed config does not install again, and an `.npmrc` with a token stays out of the image. A token written in the `.npmrc` itself is still in the build cache, so have the `.npmrc` read it from a variable (`${NPM_TOKEN}`) and give the variable to the build as a secret. A build argument would not do: its value stays in the build history and in the provenance of the image. In the `packages` stage:
+
+```dockerfile
+RUN --mount=type=secret,id=NPM_TOKEN,env=NPM_TOKEN npm --prefix /cms run site:install -- /tmp/site --to /app
+```
+
+and at the build, with the variable set:
+
+```sh
+docker build --secret id=NPM_TOKEN,env=NPM_TOKEN -f cms/Dockerfile --build-arg CMS_IMAGE=anangkecms:local -t my-site-cms .
+```
+
+The `env` option of a secret mount needs Dockerfile syntax 1.10 or newer.
 
 Known limits:
 

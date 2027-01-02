@@ -743,6 +743,21 @@ async function smoke(scratch: string): Promise<void> {
   const rendered = await probe<{ body: string }>('render', '/attack');
   checkAttacks(rendered.body, 'the preview');
   await checkNothingLeft('a hostile build');
+  const asServer = JSON.parse(
+    await asNode(
+      'node',
+      '--input-type=module',
+      '-e',
+      `import { codeWrites } from '${REPO_DIR}/smoke-attack.ts';
+       console.log(JSON.stringify(codeWrites()));`,
+    ),
+  ) as Record<string, string>;
+  check(
+    Object.values(asServer).length === 4 &&
+      Object.values(asServer).every((code) => /^(EACCES|EPERM)$/.test(code)),
+    'the server too can write neither in the CMS nor in the packages of the site',
+    asServer,
+  );
   // The same planted repository does run its command when node runs git in it.
   await asNode(
     'node',
