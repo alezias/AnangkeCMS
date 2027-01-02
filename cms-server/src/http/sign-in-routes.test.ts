@@ -83,7 +83,7 @@ describe('the pages', () => {
         "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       );
       const page = await answer.text();
-      expect(page.match(/<script[^>]*>/g)).toEqual([
+      expect(page.match(/<script[^>]*>/gi)).toEqual([
         '<script src="/sign-in/link.js" defer>',
       ]);
       expect(page).toContain(`method="post" action="${path}"`);
