@@ -171,9 +171,11 @@ function actionsOf(
     save: buttons[0],
     publish: buttons[1],
     waitLine: root.querySelector('footer [role="status"]')?.textContent,
-    // The frame's own region, which announces a click's note, is not one of the bar's lines.
+    // The frame's own regions, which announce a click's note and another page opening, are not the bar's lines.
     live: [
-      ...root.querySelectorAll<HTMLElement>('[aria-live]:not(.click-notes)'),
+      ...root.querySelectorAll<HTMLElement>(
+        '[aria-live]:not(.click-notes):not(.opening-said)',
+      ),
     ],
   };
 }

@@ -609,7 +609,7 @@ export function Frame({
         </div>
       </div>
       {/* The veil has no words on screen. The region is always there, so what is put in it is announced. */}
-      <div class="visually-hidden" aria-live="polite">
+      <div class="opening-said visually-hidden" aria-live="polite">
         {opening ? strings.openingSite : ''}
       </div>
     </section>

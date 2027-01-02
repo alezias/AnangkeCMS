@@ -359,6 +359,10 @@ const LIFT_PAUSE_MS = 1000;
 /** The longest `view.opening` holds: a request that never ends does not keep the preview covered for good. */
 export const OPENING_LIMIT_MS = 30_000;
 
+/** How soon after the frame's `load` a second `ready` of the same load comes. A site with client navigation announces a
+ *  load twice: as it starts, and once the page has loaded. */
+export const REPEAT_READY_MS = 500;
+
 /** A message with its field paths as the page has them: an element that is held back has no place there. */
 function forPage(message: EditorMessage, copies: PreviewCopies): EditorMessage {
   if (!('path' in message)) return message;
@@ -588,6 +592,9 @@ export function createShell(deps: ShellDeps): Shell {
   let overlayBundle: string | undefined;
   /** The page of the load whose overlay read was started with it: its `preview:ready` needs no other read. */
   let loadRead: string | undefined;
+  /** The page of the first `ready` of such a load, while the second one can still come, and from when the frame is known
+   *  to have loaded. */
+  let firstReady: { readonly path: string; loadedAt?: number } | undefined;
   /** The move to another page under way. `target` is undefined while the page it goes to is still asked. */
   let switching: { readonly target: string | undefined } | undefined;
   let cancelLimit: (() => void) | undefined;
@@ -824,13 +831,26 @@ export function createShell(deps: ShellDeps): Shell {
         }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
-        // A load the editor asked for had its overlay read started with it. Any other load (a link of the page, a reload
-        // of its own), a redirect, or a read that failed or went with its bundle is read again. While a newer page is on
-        // its way, that page's read serves.
+        // A load the editor asked for had its overlay read started with it, which also serves its second `ready`. Any other
+        // load (a link of the page, a reload of its own), a redirect, or a read that failed or went with its bundle is
+        // read again. While a newer page is on its way, that page's read serves.
+        const repeated =
+          firstReady?.path === event.path &&
+          (firstReady.loadedAt === undefined ||
+            performance.now() - firstReady.loadedAt < REPEAT_READY_MS);
         const read =
           overlayCurrent &&
-          loadRead !== undefined &&
-          (pendingPreview !== undefined || samePage(loadRead, event.path));
+          (repeated ||
+            (loadRead !== undefined &&
+              (pendingPreview !== undefined ||
+                samePage(loadRead, event.path))));
+        firstReady =
+          read && !repeated && pendingPreview === undefined
+            ? {
+                path: event.path,
+                ...(awaitingLoad ? {} : { loadedAt: performance.now() }),
+              }
+            : undefined;
         if (pendingPreview === undefined) loadRead = undefined;
         if (!read) void refreshOverlay();
         // The page that was opening is here, unless a newer one is asked for. A page that only loads again is not it.
@@ -1371,6 +1391,7 @@ export function createShell(deps: ShellDeps): Shell {
     previewOrigin = answer.body.origin;
     answered = false;
     awaitingLoad = true;
+    firstReady = undefined;
     watch.answered();
     askedForPage = asked;
     askedAsLink = asLink;
@@ -1635,6 +1656,7 @@ export function createShell(deps: ShellDeps): Shell {
       };
     },
     frameLoaded() {
+      if (firstReady !== undefined) firstReady.loadedAt ??= performance.now();
       if (!awaitingLoad) return;
       awaitingLoad = false;
       if (!answered) watch.arm();

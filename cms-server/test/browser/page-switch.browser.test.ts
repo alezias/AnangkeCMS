@@ -84,6 +84,10 @@ describe('the veil while another page opens', () => {
         // The new page is drawn. The veil comes before the server has said where the document's page is.
         const lookups = await held(page, '/api/documents/page');
         const urls = await held(page, '/api/preview-url');
+        let reads = 0;
+        page.on('request', (request) => {
+          if (new URL(request.url()).pathname === '/api/overlay') reads++;
+        });
         await openPost(page, 'blog-2');
         await browserExpect(veil(page)).toBeVisible();
         await browserExpect(said(page)).toHaveText('Opening your site…');
@@ -101,6 +105,9 @@ describe('the veil while another page opens', () => {
         await renderedAt(page, '/blog/blog-2').waitFor({ state: 'attached' });
         await browserExpect(veil(page)).toHaveCount(0);
         await browserExpect(said(page)).toHaveText('');
+        // One read for the switch, also with the page's second ready, which has come by now.
+        await page.waitForTimeout(1_000);
+        expect(reads).toBe(1);
 
         // The form closes and the address link leads home, which also takes the veil.
         await page.locator('.panel-back').click();

@@ -20,6 +20,7 @@ import type { Strings } from '../strings/strings.ts';
 import {
   createShell,
   OPENING_LIMIT_MS,
+  REPEAT_READY_MS,
   type Shell,
   type ShellDeps,
   scheduleTimeout,
@@ -4288,6 +4289,10 @@ describe('the shell and the browser check (9.4)', () => {
     ready();
     await settle();
     expect(reads()).toHaveLength(1);
+    // A second ready of the same load.
+    ready();
+    await settle();
+    expect(reads()).toHaveLength(1);
     ready();
     await settle();
     expect(reads()).toHaveLength(2);
@@ -6308,6 +6313,49 @@ describe('the shell and a switch to another page', () => {
     h.overlayAnswers[1]?.();
     await settle();
     await vi.waitFor(() => expect(sentTitle(h)).toBe('second'));
+  });
+
+  it.each([
+    ['before the frame has loaded', 'never', 0, 2],
+    ['right after its load', 'between', REPEAT_READY_MS - 1, 2],
+    [
+      'long after its load, as a page that loads itself again',
+      'between',
+      REPEAT_READY_MS,
+      3,
+    ],
+    [
+      'long after a load that came before the first',
+      'before',
+      REPEAT_READY_MS,
+      3,
+    ],
+  ])(
+    'takes a second ready of the page %s',
+    async (_when, load, later, reads) => {
+      const { h } = await onHomePage();
+      h.shell.openPage('/a');
+      await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+      if (load === 'before') h.shell.frameLoaded();
+      arrive(h, '/a');
+      if (load === 'between') h.shell.frameLoaded();
+      clock.mockReturnValue(later);
+      arrive(h, '/a');
+      expect(overlayCalls(h)).toHaveLength(reads);
+    },
+  );
+
+  it('reads again for a second ready when the first read failed', async () => {
+    const { h, state } = await onHomePage();
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    arrive(h, '/a');
+    state.overlay = { status: 500, body: { message: 'bad' } };
+    void h.shell.refreshOverlay();
+    h.overlayAnswers[2]?.();
+    await settle();
+    arrive(h, '/a');
+    expect(overlayCalls(h)).toHaveLength(4);
   });
 
   it('keeps the newest read when pages are asked for one after another', async () => {
