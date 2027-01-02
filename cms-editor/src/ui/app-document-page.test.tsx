@@ -401,25 +401,26 @@ describe('App: the page of an open document', () => {
     expect(app.move.stay).not.toHaveBeenCalled();
   });
 
-  it('says nothing for a document the page already shows', async () => {
-    const app = mount(held().request, { reads: ['crew/ana'] });
-    await app.openFromContent();
-    expect(app.expectPage).not.toHaveBeenCalled();
-  });
-
-  it('says nothing for a document opened from the list of the page', async () => {
-    const app = mount(held().request);
-    await app.press(row);
-    expect(app.expectPage).not.toHaveBeenCalled();
-  });
-
-  it('says nothing for a document that is not saved yet', async () => {
-    const store = createDraftStore();
-    store.open('crew/ana', { revision: null, value: { name: 'Ana' } });
-    const app = mount(held().request, { store });
-    await app.openFromContent();
-    expect(app.expectPage).not.toHaveBeenCalled();
-  });
+  it.each(['the page shows', 'is opened from the list of the page', 'is new'])(
+    'says it for another document, and not for one that %s',
+    async (which) => {
+      const store = createDraftStore();
+      if (which === 'is new')
+        store.open('crew/ana', { revision: null, value: { name: 'Ana' } });
+      const quiet = mount(held().request, {
+        store,
+        reads: which === 'the page shows' ? ['crew/ana'] : [],
+      });
+      if (which === 'is opened from the list of the page')
+        await quiet.press(row);
+      else await quiet.openFromContent();
+      expect(quiet.expectPage).not.toHaveBeenCalled();
+      document.body.replaceChildren();
+      const app = mount(held().request);
+      await app.openFromContent();
+      expect(app.expectPage).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('asks for the page that was found through the move the click started', async () => {
     const lookup = held();
