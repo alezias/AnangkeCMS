@@ -27,7 +27,10 @@ interface Options {
 }
 
 interface Status {
-  readonly bundle: { readonly bundleId: string } | null;
+  readonly bundle: {
+    readonly bundleId: string;
+    readonly siteCommit: string | null;
+  } | null;
   readonly build: { readonly state: string; readonly error: string | null };
 }
 
@@ -97,8 +100,8 @@ async function status(): Promise<Status> {
   return JSON.parse(answer.body) as Status;
 }
 
-// A push can be built twice: a sync that comes while its build runs asks for another. The builds have ended when
-// none runs and the same bundle has served for a while. A render during a later swap would answer 503.
+// The builds have ended when none runs and the same bundle has served for a while: a sync that had yet to see a push
+// would have asked for its build by then. A render during a later swap would answer 503.
 function settled(): Promise<true> {
   let seen: string | undefined;
   let since = Date.now();
@@ -322,8 +325,13 @@ async function run(step: string, argument: string): Promise<unknown> {
       return upload(argument);
     case 'publish':
       return postJson('/api/publish');
-    case 'bundle':
-      return { bundleId: (await status()).bundle?.bundleId ?? '' };
+    case 'bundle': {
+      const { bundle } = await status();
+      return {
+        bundleId: bundle?.bundleId ?? '',
+        siteCommit: bundle?.siteCommit ?? null,
+      };
+    }
     case 'swapped':
       return until('a new bundle', async () => {
         const id = (await status()).bundle?.bundleId;
