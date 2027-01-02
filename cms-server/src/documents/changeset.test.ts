@@ -1440,6 +1440,32 @@ describe('the reads of a changeset', () => {
     ]);
   });
 
+  it('has the repo read the changed files at the merge base before it reads them one by one', async () => {
+    const order: string[] = [];
+    const warmAt = vi.fn(async () => {
+      order.push('warmAt');
+    });
+    const showAtBytes = vi.fn(async () => {
+      order.push('showAtBytes');
+      return null;
+    });
+    const { documents, collections } = bundleOf();
+    await changesetOf({
+      bundle: fakeBundleOf([...documents.values()], collections),
+      repo: {
+        ...emptyChangeset(),
+        changedPaths: async () => [{ path: BLOG_A, status: 'modified' }],
+        mergeBase: async () => 'base',
+        warmAt,
+        showAtBytes,
+      },
+      siteFolder: await tempWorkingCopy({ [BLOG_A]: POST_A }),
+    });
+    expect(warmAt).toHaveBeenCalledWith('base', [BLOG_A]);
+    expect(order[0]).toBe('warmAt');
+    expect(showAtBytes).toHaveBeenCalledWith('base', BLOG_A);
+  });
+
   it('shows a hand edit of a saved file at once, while the bytes at the base are kept', async () => {
     const h = await harness();
     await edit(h, BLOG_A, '---\ntitle: Post A\n---\nSaved\n');

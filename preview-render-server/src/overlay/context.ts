@@ -22,8 +22,6 @@ export interface OverlayContext {
    *  and YAML documents are the raw object, Markdown and MDX ones `{ data, body }`. */
   documents: Record<string, unknown>;
   media: MediaMap;
-  /** Keys that exist although the build lacks them, and built keys that are gone: for `reference()` checks only. */
-  unbuilt: { added: ReadonlySet<string>; removed: ReadonlySet<string> };
   /** What the render read, as `collection` (a whole collection),
    *  `collection/id` or `data:<path>`. */
   reads: Set<string>;
@@ -45,6 +43,8 @@ export interface OverlayContext {
   imagePlaceholders: boolean;
   /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value. */
   placeholders: ImagePlaceholder[];
+  /** Keys that exist although the build lacks them, and built keys that are gone: for `reference()` checks only. */
+  unbuilt: { added: ReadonlySet<string>; removed: ReadonlySet<string> };
 }
 
 const storage = new AsyncLocalStorage<OverlayContext>();
@@ -53,18 +53,14 @@ export function createOverlayContext(
   input: {
     documents?: Record<string, unknown>;
     media?: MediaMap;
-    unbuilt?: { added: string[]; removed: string[] };
     probeState?: ProbeState;
     imagePlaceholders?: boolean;
+    unbuilt?: { added: string[]; removed: string[] } | undefined;
   } = {},
 ): OverlayContext {
   return {
     documents: input.documents ?? {},
     media: input.media ?? {},
-    unbuilt: {
-      added: new Set(input.unbuilt?.added),
-      removed: new Set(input.unbuilt?.removed),
-    },
     reads: new Set(),
     named: new Set(),
     limits: new Set(),
@@ -73,6 +69,10 @@ export function createOverlayContext(
     probed: new Map(),
     imagePlaceholders: input.imagePlaceholders ?? false,
     placeholders: [],
+    unbuilt: {
+      added: new Set(input.unbuilt?.added),
+      removed: new Set(input.unbuilt?.removed),
+    },
   };
 }
 

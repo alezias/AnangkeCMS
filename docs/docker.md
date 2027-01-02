@@ -52,6 +52,7 @@ docker run -d \
 - One container per volume. A second one waits up to 10 s for the first to stop, then ends with exit code 1 ([one server per data folder](configuration.md#deployment-variables-hosted-mode)).
 - The volume may be owned by root. The start gives it to the `node` user and drops to that user. Do not set `--user`: see [the two users](#the-two-users).
 - The [deployment variables](configuration.md#deployment-variables-hosted-mode) set the rest. The container gets no git credentials of its own: give it one with `GIT_SSH_KEY` or `GIT_TOKEN` ([Git access](configuration.md#2-git-access)).
+- `docker stop` lets the server [stop cleanly](cms-server.md#stopping): it ends the save that runs and takes at most 8 s. Give it the default 10 s or more.
 - The health check of the image asks `/healthz`. Do not restart on `/readyz`: it answers `503` while a build runs or when the site does not build, and the editor is what says why.
 
 ## The two users

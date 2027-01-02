@@ -76,6 +76,7 @@ async function listed(query: Record<string, string>, app = appWith()) {
 /** A repo whose saves added the files given, or that fails as given. */
 function repoWith(added: string[], failure?: Error): ChangesetRepo {
   return {
+    warmAt: () => Promise.resolve(),
     changedPaths: async () => {
       if (failure !== undefined) throw failure;
       return added.map((path) => ({ path, status: 'created' as const }));

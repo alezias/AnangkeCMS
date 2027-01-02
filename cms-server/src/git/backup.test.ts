@@ -603,8 +603,8 @@ describe('the pushes of a running server', () => {
     const saved = await save(one, 'first');
     await vi.waitFor(() => expect(pushing).toBe(true), WAIT);
 
-    // It gives up on a push that does not end.
-    await one.backup.stop();
+    // It gives up on a push that does not end, and says so.
+    expect(await one.backup.stop()).toBe(false);
     expect(await backupOf(site)).not.toBe(saved);
 
     release();
@@ -953,11 +953,12 @@ describe('the stop of the backup', () => {
     vi.useRealTimers();
   });
 
-  /** A stop that has been asked for, and whether it has ended. */
+  /** A stop that has been asked for, whether it has ended, and whether the backup had drained. */
   function stopping(backup: ReturnType<typeof createBackup>) {
-    const stop = { ended: false };
-    void backup.stop().then(() => {
+    const stop: { ended: boolean; drained?: boolean } = { ended: false };
+    void backup.stop().then((drained) => {
       stop.ended = true;
+      stop.drained = drained;
     });
     return stop;
   }
@@ -988,7 +989,7 @@ describe('the stop of the backup', () => {
     one.free();
     await settle();
 
-    expect(stop.ended).toBe(true);
+    expect(stop).toEqual({ ended: true, drained: true });
     expect(one.refs.remote).toBe(A);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -1003,7 +1004,7 @@ describe('the stop of the backup', () => {
     await vi.advanceTimersByTimeAsync(999);
     expect(stop.ended).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect(stop.ended).toBe(true);
+    expect(stop).toEqual({ ended: true, drained: false });
 
     one.failing.set('push', 'fatal: no network');
     one.free();
