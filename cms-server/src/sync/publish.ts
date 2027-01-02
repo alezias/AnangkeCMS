@@ -32,7 +32,7 @@ import type {
   Candidate,
 } from '../preview/bundle-lifecycle.ts';
 import type { Status } from '../preview/status.ts';
-import { busyStop } from '../save/busy.ts';
+import { busyStop, stoppingStop } from '../save/busy.ts';
 import type {
   DeleteGuard,
   MediaFiles,
@@ -76,7 +76,13 @@ const REMOTE_MOVED =
  */
 export type Builds = Pick<
   BundleLifecycle,
-  'busy' | 'waitForIdle' | 'buildCandidate' | 'adopt' | 'afterAdopt' | 'discard'
+  | 'busy'
+  | 'stopped'
+  | 'waitForIdle'
+  | 'buildCandidate'
+  | 'adopt'
+  | 'afterAdopt'
+  | 'discard'
 >;
 
 /** The parts of a publish. The wait and the batch size have real defaults. */
@@ -549,7 +555,10 @@ export function createPublish({
     );
     if ('answer' in first) return first.answer;
     // With the lock released: the rebuild that the sync asked for needs it.
-    if (!(await builds.waitForIdle(buildWaitMs))) return buildInProgress;
+    const idle = await builds.waitForIdle(buildWaitMs);
+    // A stop ends the builds: what waited for one was not checked, so it is to be tried again.
+    if (builds.stopped()) return stoppingStop();
+    if (!idle) return buildInProgress;
     const decided = await repo.locked('publish', (tx) =>
       publishLocked(tx, first.sync, author, renderFailed),
     );
@@ -561,6 +570,8 @@ export function createPublish({
   // pushes it, or it is dropped. The candidate is discarded on every path where the node does not serve it.
   async function buildAndPush(plan: Squashed): Promise<PublishAnswer> {
     const built = await builds.buildCandidate(plan.commit);
+    // A build that a stop ended says nothing about the site. One that ended before it goes on to its push.
+    if (built.kind === 'failed' && builds.stopped()) return stoppingStop();
     if (built.kind === 'failed')
       // The error is the first error, which the answer carries apart from the message: the message does not repeat it.
       throw new PublishFailure(

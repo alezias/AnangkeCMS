@@ -74,6 +74,8 @@ function everyRoute(signIn: EveryDep['signIn']) {
     ...fakeAppDeps(),
     signIn,
     publicFolder: 'images',
+    requests: none,
+    requestLog: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     health: { ready: () => true },
     site: none,
     diagnostics: none,

@@ -4,7 +4,7 @@ import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import type { DiagnosticsInput } from '../diagnostics/report.ts';
 import type { Repo } from '../git/ops.ts';
-import { logger } from '../log.ts';
+import { type Logger, logger } from '../log.ts';
 import type { AddressBooks } from '../preview/address-book.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { type FormValue, formValueIn } from '../references/public-form.ts';
@@ -38,6 +38,7 @@ import {
   type PublishRouteDeps,
   registerPublishRoutes,
 } from './publish-routes.ts';
+import { logRequests, type Requests, refuseWhileStopping } from './requests.ts';
 import { requireRole } from './roles.ts';
 import { requireSession } from './session.ts';
 import {
@@ -63,6 +64,10 @@ export interface AppDeps {
   readonly cmsOrigin: string;
   // The actor of a request that nobody is signed in for: save and publish take the commit author from it. run.ts sets it from git.author.
   readonly actor: Actor;
+  // The server's requests in flight. Once they stop, every write is refused. run.ts sets it.
+  readonly requests?: Requests | undefined;
+  // Where each request's line goes. Without it no request is logged.
+  readonly requestLog?: Logger | undefined;
   // The sign-in. With it every route needs a session, except the open ones of session.ts. Without it every route is open.
   readonly signIn?: SignInRouteDeps | undefined;
   // GET /healthz and GET /readyz. Registered whenever it is given.
@@ -101,6 +106,8 @@ export interface AppDeps {
 // Hono only routes: the modules behind the routes don't import Hono.
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
+  // Before the guards, so a refused request has a line too.
+  if (deps.requestLog !== undefined) app.use('*', logRequests(deps.requestLog));
   // Before any route, so every route refuses a Host that is not this CMS's.
   app.use('*', async (c, next) => {
     const refused = rejectUnlessHostAllowed(c.req.raw, deps.cmsOrigin);
@@ -113,6 +120,9 @@ export function createApp(deps: AppDeps): Hono {
     if (refused !== null) return refused;
     await next();
   });
+  // Before the sign-in, so a write that comes during a stop reads and changes nothing.
+  if (deps.requests !== undefined)
+    app.use('*', refuseWhileStopping(deps.requests));
   // After the two guards and before any route, so every route is closed unless it is listed as open.
   if (deps.signIn !== undefined)
     app.use('*', requireSession(deps.signIn), requireRole);

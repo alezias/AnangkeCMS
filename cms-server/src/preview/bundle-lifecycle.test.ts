@@ -1028,7 +1028,9 @@ describe('review fixes: one swap per build, no swap after stop, the base read wi
     });
     const pending = rig.lifecycle.trigger('publish');
     await settle();
+    expect(rig.lifecycle.stopped()).toBe(false);
     const stopping = rig.lifecycle.stop();
+    expect(rig.lifecycle.stopped()).toBe(true);
     release({
       bundleId: 'b-1',
       dir: path.join(BUNDLES, 'b-1'),
