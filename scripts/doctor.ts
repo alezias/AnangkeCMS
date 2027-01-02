@@ -800,6 +800,12 @@ export function checkDeployment(
       ],
     ];
   }
+  const noSignIn: [string, CheckResult] = [
+    'hosted mode',
+    warn(
+      'there is no sign-in yet: anyone who can reach the server can edit and publish.',
+    ),
+  ];
   const failures = deployment.problems.map((problem): [string, CheckResult] => [
     'deployment',
     fail(problem.message),
@@ -807,12 +813,7 @@ export function checkDeployment(
   return [
     [`deployment variables set: ${deployment.set.join(', ')}`, OK],
     ...failures,
-    [
-      'hosted mode',
-      warn(
-        'there is no sign-in yet: anyone who can reach the server can edit and publish.',
-      ),
-    ],
+    ...(deployment.authMode === undefined ? [noSignIn] : []),
   ];
 }
 
