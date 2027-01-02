@@ -188,6 +188,25 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
     expect(String(page)).toContain('action="/setup/owner"');
   });
 
+  it("the email of the owner's form, by provider", () => {
+    const labelsWith = (google: boolean) =>
+      textOf(
+        ownerFormPage(
+          context,
+          'the-token',
+          { name: '', email: '' },
+          { name: 'login.co', google },
+        ),
+      );
+    expect(labelsWith(true)).toContain(
+      say({
+        en: 'Email of your Google account',
+        es: 'Correo de tu cuenta de Google',
+      }),
+    );
+    expect(labelsWith(false)).toContain(say({ en: 'Email', es: 'Correo' }));
+  });
+
   it('the one press of an emergency link', () => {
     const page = emergencyPage(context, 'the-token', 'Ana');
     expect(textOf(page)).toEqual(

@@ -65,6 +65,7 @@ const UserSchema = z.object({
   role: z.enum(['owner', 'editor']),
 });
 const SessionSchema = UserSchema.extend({ used_at: z.number() });
+const IssuerSchema = z.object({ issuer: z.string() });
 const VersionSchema = z.object({ user_version: z.number() });
 
 export type User = Readonly<z.infer<typeof UserSchema>>;
@@ -83,13 +84,17 @@ export interface ProviderAccount {
   readonly issuer: string;
   readonly subject: string;
   readonly email: string;
+  /** Whether the email is still this person's for certain. False when the address may have changed hands since. */
+  readonly emailIsCertain: boolean;
 }
 
 /** `other-account`: the user with this email already signs in with another account of the same provider. */
 type ProviderSignIn =
   | { readonly kind: 'known' | 'linked'; readonly user: User }
   | { readonly kind: 'unknown-email' }
-  | { readonly kind: 'other-account'; readonly user: User };
+  | { readonly kind: 'other-account'; readonly user: User }
+  /** The email is a user's, but it is not certain that it is still this person's. */
+  | { readonly kind: 'uncertain-email'; readonly user: User };
 
 /** `owner` is a role, which several users may have. The last one cannot be removed. */
 type Removal = 'removed' | 'no-such-user' | 'last-owner';
@@ -113,8 +118,14 @@ export interface AuthStore {
   /**
    * The user of a provider's account. An account that is not linked yet is linked to the user with its email, unless
    * that user has an account of the same provider: an address can be given to another person, so this one may be new.
+   * When the email is not certain, it is linked only if `signedInAs`, the user of the browser's session, is that user.
    */
-  signInWithProvider(account: ProviderAccount): ProviderSignIn;
+  signInWithProvider(
+    account: ProviderAccount,
+    signedInAs?: string,
+  ): ProviderSignIn;
+  /** The issuers of the provider accounts that are linked to the user. */
+  issuersOf(userId: string): string[];
   /** A new session of the user, as the id that the cookie carries. It is not kept. */
   createSession(userId: string, method: SignInMethod): string;
   /**
@@ -347,7 +358,7 @@ function createStore(
     },
     linkIdentity,
     userByIdentity,
-    signInWithProvider({ issuer, subject, email }) {
+    signInWithProvider({ issuer, subject, email, emailIsCertain }, signedInAs) {
       // Looked at first, so the usual sign-in, and that of a stranger, do not wait for the right to write.
       const known = userByIdentity(issuer, subject);
       if (known !== undefined) return { kind: 'known', user: known };
@@ -360,10 +371,17 @@ function createStore(
           .prepare('SELECT 1 FROM identities WHERE issuer = ? AND user_id = ?')
           .get(issuer, user.id);
         if (other !== undefined) return { kind: 'other-account', user };
+        if (!emailIsCertain && signedInAs !== user.id)
+          return { kind: 'uncertain-email', user };
         linkIdentity(issuer, subject, user.id);
         return { kind: 'linked', user };
       });
     },
+    issuersOf: (userId) =>
+      database
+        .prepare('SELECT issuer FROM identities WHERE user_id = ?')
+        .all(userId)
+        .map((row) => IssuerSchema.parse(row).issuer),
     createSession(userId, method) {
       const time = now();
       // Ended sessions are cleared here, so the table does not grow without end.

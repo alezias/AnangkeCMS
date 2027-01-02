@@ -10,7 +10,7 @@ import {
 } from '../auth/oidc.ts';
 import { createRefusalLimit } from '../auth/refusal-limit.ts';
 import { CHECKS_MS, createChecksKeeper } from '../auth/sign-in-checks.ts';
-import { type SessionDeps, startSession } from './session.ts';
+import { type SessionDeps, sessionUserOf, startSession } from './session.ts';
 import { type PageContext, refusalPage } from './sign-in-pages.ts';
 
 interface ProviderRouteDeps extends SessionDeps {
@@ -27,6 +27,13 @@ const GOOGLE_G = new URL('./google-g.png', import.meta.url);
 class NoChecksError extends Error {
   override name = 'NoChecksError';
 }
+
+/** So many others are being checked that this answer is not. */
+class TooManyAtOnceError extends Error {
+  override name = 'TooManyAtOnceError';
+}
+// Anyone can come back with an invented code, and each one is a request to the provider in the name of this server.
+const MAX_AT_ONCE = 10;
 
 const COOKIE = 'cms_sign_in';
 // `Lax`, since the provider's redirect comes from another site.
@@ -62,6 +69,11 @@ export function registerProviderRoutes(
       403,
     );
   };
+  const needsLink = (c: Context) => {
+    const context = contextOf(c);
+    const { words } = context;
+    return c.html(refusalPage(context, words.needsLink, words.useAnother), 403);
+  };
   const failed = (c: Context, error: unknown) => {
     const context = contextOf(c);
     const { words } = context;
@@ -90,6 +102,17 @@ export function registerProviderRoutes(
     }
   });
 
+  let atOnce = 0;
+  const finish: OidcProvider['finish'] = async (query, checks) => {
+    if (atOnce >= MAX_AT_ONCE) throw new TooManyAtOnceError();
+    atOnce += 1;
+    try {
+      return await provider.finish(query, checks);
+    } finally {
+      atOnce -= 1;
+    }
+  };
+
   app.get('/auth/callback', async (c) => {
     // First, so it is gone whatever the answer is.
     const cookie = getCookie(c, COOKIE, 'host');
@@ -99,10 +122,7 @@ export function registerProviderRoutes(
     try {
       const checks = checksKeeper.open(cookie);
       if (checks === undefined) throw new NoChecksError();
-      const answer = await provider.finish(
-        new URL(c.req.url).searchParams,
-        checks,
-      );
+      const answer = await finish(new URL(c.req.url).searchParams, checks);
       if (answer.kind === 'unverified-email') {
         warn(answer.kind);
         const context = contextOf(c);
@@ -120,19 +140,25 @@ export function registerProviderRoutes(
         warn(answer.kind);
         return notAdded(c, answer.email);
       }
-      const found = store.signInWithProvider(answer.account);
-      if (found.kind === 'unknown-email') {
-        warn(found.kind);
-        return notAdded(c, answer.account.email);
-      }
-      if (found.kind === 'other-account') {
-        warn(found.kind, { user: found.user.id });
-        return notAdded(c, answer.account.email);
+      const { account } = answer;
+      const found = store.signInWithProvider(
+        account,
+        sessionUserOf(c, deps)?.id,
+      );
+      if (found.kind !== 'known' && found.kind !== 'linked') {
+        warn(
+          found.kind,
+          found.kind === 'unknown-email' ? {} : { user: found.user.id },
+        );
+        // The page depends on the account alone, so it does not say whether the email is listed.
+        return account.emailIsCertain
+          ? notAdded(c, account.email)
+          : needsLink(c);
       }
       if (found.kind === 'linked')
         log.info('An account of the sign-in provider was linked', {
           user: found.user.id,
-          issuer: answer.account.issuer,
+          issuer: account.issuer,
         });
       startSession(c, deps, found.user.id, 'oidc');
       return c.redirect('/');
@@ -143,6 +169,9 @@ export function registerProviderRoutes(
 
   if (provider.google)
     app.get('/sign-in/google.png', async (c) =>
-      c.body(await readFile(GOOGLE_G), 200, { 'Content-Type': 'image/png' }),
+      c.body(await readFile(GOOGLE_G), 200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'private, max-age=86400',
+      }),
     );
 }

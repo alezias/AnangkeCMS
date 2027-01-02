@@ -143,14 +143,17 @@ export function ownerFormPage(
   context: PageContext,
   token: string,
   typed: { readonly name: string; readonly email: string },
+  provider?: ProviderLook,
 ): Markup {
   const { words } = context;
+  const emailLabel =
+    provider === undefined || provider.google ? words.googleEmail : words.email;
   return page(
     context,
     words.createOwner,
     html`<main>${heading(context, words.createOwner)}<form method="post" action="/setup/owner">${tokenField(token)}
 <label>${words.name}<input name="name" autocomplete="name" required maxlength="100" pattern=".*\\S.*" value="${typed.name}"></label>
-<label>${words.email}<input name="email" type="email" autocomplete="email" required maxlength="254" value="${typed.email}"></label>
+<label>${emailLabel}<input name="email" type="email" autocomplete="email" required maxlength="254" value="${typed.email}"></label>
 <button>${words.createAccount}</button></form></main>`,
   );
 }

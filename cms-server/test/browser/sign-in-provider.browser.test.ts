@@ -64,6 +64,7 @@ beforeEach(async () => {
     sub: 'maria',
     email: 'maria@example.org',
     email_verified: true,
+    hd: 'example.org',
   };
   const probe = createServer();
   const port = await listenOn(probe);
@@ -126,9 +127,34 @@ describe('signing in with a provider', () => {
     expect(await cookieNames()).toEqual(['__Host-cms_session']);
   });
 
+  it('links a Google account with another address after a link from the server, in the same browser', async () => {
+    fake.person = { ...fake.person, hd: undefined };
+    const google = page.getByRole('link', { name: 'Continue with Google' });
+    await page.goto(`${cms}/sign-in`);
+    await google.click();
+    await browserExpect(
+      page.getByText('You need a link to sign in.'),
+    ).toBeVisible();
+    const [owner] = store.owners();
+    await page.goto(
+      `${cms}/sign-in#${store.createEmergencyLink(owner?.id ?? '')}`,
+    );
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.waitForURL(`${cms}/sign-in`);
+    await google.click();
+    await page.waitForURL(`${cms}/`);
+    await browserExpect(page).toHaveTitle('Editor');
+    expect(store.userByIdentity(fake.issuer, 'maria')).toEqual(owner);
+  });
+
   it('tells a person whom nobody added so, and lets them use another account', async () => {
     const maria = fake.person;
-    fake.person = { ...maria, sub: 'ana', email: 'ana@example.com' };
+    fake.person = {
+      ...maria,
+      sub: 'ana',
+      email: 'ana@example.com',
+      hd: 'example.com',
+    };
     await page.goto(`${cms}/sign-in`);
     await page.getByRole('link', { name: 'Continue with Google' }).click();
     await browserExpect(

@@ -2,7 +2,7 @@
 
 const en = {
   signIn: 'Sign in',
-  /** The sign-in page while a link is the only way in. */
+  /** Where a link is the only way in: on the sign-in page, or for an account whose email is not certain. */
   needsLink:
     'You need a link to sign in. Ask whoever runs this server for one.',
   continueWith: (provider: string) => `Continue with ${provider}`,
@@ -19,7 +19,9 @@ const en = {
   tryAgain: 'Try again',
   createOwner: "Create the owner's account",
   name: 'Name',
-  email: 'Email of your Google account',
+  googleEmail: 'Email of your Google account',
+  /** With a sign-in provider other than Google. */
+  email: 'Email',
   createAccount: 'Create account',
   signInAs: (name: string) => `Sign in as ${name}`,
   worksOnce: 'This link works once.',
@@ -49,7 +51,8 @@ const es: Words = {
   tryAgain: 'Volver a intentarlo',
   createOwner: 'Crea la cuenta principal',
   name: 'Nombre',
-  email: 'Correo de tu cuenta de Google',
+  googleEmail: 'Correo de tu cuenta de Google',
+  email: 'Correo',
   createAccount: 'Crear cuenta',
   signInAs: (name) => `Ingresar como ${name}`,
   worksOnce: 'Este enlace funciona una sola vez.',

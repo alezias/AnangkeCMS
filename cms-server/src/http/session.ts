@@ -56,6 +56,15 @@ export interface SessionDeps {
 const sessionIdOf = (c: Context): string | undefined =>
   getCookie(c, COOKIE, 'host');
 
+/** The user of the request's session, for an open route: a closed one has it as `c.get('user')`. */
+export function sessionUserOf(
+  c: Context,
+  { store }: Pick<SessionDeps, 'store'>,
+): User | undefined {
+  const sessionId = sessionIdOf(c);
+  return sessionId === undefined ? undefined : store.sessionUser(sessionId);
+}
+
 /** Refuses a request without a session on every route that is not open. */
 export function requireSession({
   store,

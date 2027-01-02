@@ -17,8 +17,12 @@ export interface FakeProvider {
   forged: Claims;
   /** Signs with a key that the provider does not publish. */
   wrongKey: boolean;
+  /** Gives out no ID token. */
+  noIdToken: boolean;
   /** `error`: answers 500 to everything. `silent`: never answers. */
   state: 'up' | 'error' | 'silent';
+  /** The one path that `state` is about. All of them when it is not set. */
+  only: string | undefined;
   /** What the authorize endpoint answers instead of a code. */
   refusal: string | undefined;
   /** The path of every request it got. */
@@ -27,6 +31,8 @@ export interface FakeProvider {
   readonly secrets: string[];
   /** Goes to the address of a sign-in as a browser would, and returns where the provider sends the browser. */
   visit(address: string): Promise<URL>;
+  /** Cuts every open connection. */
+  dropAll(): void;
   close(): Promise<void>;
 }
 
@@ -118,15 +124,16 @@ export async function startOidcProvider(): Promise<FakeProvider> {
     json(res, 200, {
       access_token: accessToken,
       token_type: 'Bearer',
-      id_token: idToken,
+      ...(fake.noIdToken ? {} : { id_token: idToken }),
     });
   };
 
   const server: Server = serve((req, res) => {
     const { pathname, searchParams } = new URL(req.url ?? '/', fake.issuer);
     fake.requests.push(pathname);
-    if (fake.state === 'silent') return;
-    if (fake.state === 'error') json(res, 500, {});
+    const state = [undefined, pathname].includes(fake.only) ? fake.state : 'up';
+    if (state === 'silent') return;
+    if (state === 'error') json(res, 500, { error: 'server_error' });
     else if (pathname === '/.well-known/openid-configuration')
       json(res, 200, {
         issuer: fake.issuer,
@@ -156,7 +163,9 @@ export async function startOidcProvider(): Promise<FakeProvider> {
     person: {},
     forged: {},
     wrongKey: false,
+    noIdToken: false,
     state: 'up',
+    only: undefined,
     refusal: undefined,
     requests: [],
     secrets: [],
@@ -164,6 +173,7 @@ export async function startOidcProvider(): Promise<FakeProvider> {
       const answer = await fetch(address, { redirect: 'manual' });
       return new URL(answer.headers.get('location') ?? '');
     },
+    dropAll: () => server.closeAllConnections(),
     close: () => closeHard(server),
   };
   return fake;

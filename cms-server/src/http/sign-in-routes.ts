@@ -75,6 +75,12 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     const language = languageOf(c.req.header('accept-language'));
     return { siteName, language, words: WORDS[language] };
   };
+  // Where a link leads once it has signed a user in. Without an account of the provider they go to its button first, so
+  // the next press links theirs while this session says who they are.
+  const afterLink = (userId: string): string =>
+    provider === undefined || store.issuersOf(userId).some(provider.isIssuer)
+      ? '/'
+      : '/sign-in';
   const refuseLink = (c: Context) => {
     if (!refusals.allow()) return c.html(tooManyPage(contextOf(c)), 429);
     log.warn('A sign-in link was refused: it is wrong, used or too old');
@@ -116,7 +122,9 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     if (form instanceof Response) return form;
     const token = form.get('token') ?? '';
     if (!store.setupLinkWorks(token)) return refuseLink(c);
-    return c.html(ownerFormPage(contextOf(c), token, { name: '', email: '' }));
+    return c.html(
+      ownerFormPage(contextOf(c), token, { name: '', email: '' }, provider),
+    );
   });
   app.post('/sign-in', async (c) => {
     const form = await formOf(c);
@@ -139,13 +147,13 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     const email = emailOf(typed.email);
     if (name === undefined || email === undefined) {
       if (!store.setupLinkWorks(token)) return refuseLink(c);
-      return c.html(ownerFormPage(contextOf(c), token, typed), 400);
+      return c.html(ownerFormPage(contextOf(c), token, typed, provider), 400);
     }
     const owner = store.createFirstOwner(token, { name, email });
     if (owner === undefined) return refuseLink(c);
     log.info("The owner's account was created", { user: owner.id });
     startSession(c, deps, owner.id, 'link');
-    return c.redirect('/', 303);
+    return c.redirect(afterLink(owner.id), 303);
   });
   app.post('/sign-in/link', async (c) => {
     const form = await formOf(c);
@@ -153,7 +161,7 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     const owner = store.useEmergencyLink(form.get('token') ?? '');
     if (owner === undefined) return refuseLink(c);
     startSession(c, deps, owner.id, 'link');
-    return c.redirect('/', 303);
+    return c.redirect(afterLink(owner.id), 303);
   });
 
   if (provider !== undefined)

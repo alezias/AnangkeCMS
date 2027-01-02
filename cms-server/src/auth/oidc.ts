@@ -4,10 +4,12 @@ import {
   allowInsecureRequests,
   authorizationCodeGrant,
   buildAuthorizationUrl,
+  ClientError,
   type Configuration,
   calculatePKCECodeChallenge,
   discovery,
   enableNonRepudiationChecks,
+  ResponseBodyError,
   randomNonce,
   randomPKCECodeVerifier,
   randomState,
@@ -30,6 +32,8 @@ export interface OidcProvider {
   /** What its button says. */
   readonly name: string;
   readonly google: boolean;
+  /** Whether an issuer, as an ID token names it, is this provider. It asks the provider nothing. */
+  isIssuer(issuer: string): boolean;
   /** The address that asks the person to sign in, and what the answer is checked with. Rejects when it is down. */
   begin(): Promise<{ readonly url: URL; readonly checks: SignInChecks }>;
   /** Reads the answer that came back with `query`. Rejects when it is down, or when the answer is not good. */
@@ -39,6 +43,20 @@ export interface OidcProvider {
 /** The provider could not be reached, or does not describe itself as one. */
 export class ProviderDownError extends Error {
   override name = 'ProviderDownError';
+}
+
+const downError = (cause: unknown): ProviderDownError =>
+  new ProviderDownError('The sign-in provider did not answer', { cause });
+
+/** Whether a request failed for the provider's own reasons: the network, the time limit or a 5xx answer. */
+function isDown(error: unknown): boolean {
+  if (error instanceof TypeError) return error.message === 'fetch failed';
+  if (error instanceof ResponseBodyError) return error.status >= 500;
+  return (
+    error instanceof ClientError &&
+    (error.code === 'OAUTH_TIMEOUT' ||
+      (error.cause instanceof Response && error.cause.status >= 500))
+  );
 }
 
 export interface OidcOptions {
@@ -70,9 +88,7 @@ export function createOidcProvider({
       ],
     }).catch((error: unknown) => {
       found = undefined;
-      throw new ProviderDownError('The sign-in provider did not answer', {
-        cause: error,
-      });
+      throw downError(error);
     });
     return found;
   };
@@ -80,6 +96,7 @@ export function createOidcProvider({
   return {
     name: google ? 'Google' : server.host,
     google,
+    isIssuer: (text) => URL.parse(text)?.href === server.href,
     async begin() {
       const config = await configuration();
       const checks = {
@@ -110,7 +127,9 @@ export function createOidcProvider({
           pkceCodeVerifier: verifier,
           idTokenExpected: true,
         },
-      );
+      ).catch((error: unknown) => {
+        throw isDown(error) ? downError(error) : error;
+      });
       const claims = tokens.claims();
       if (claims === undefined)
         throw new Error('The provider sent no ID token');
@@ -122,12 +141,23 @@ export function createOidcProvider({
       const allowed =
         allowedDomains.length === 0 ||
         (allowedDomains.includes(domain) &&
-          // Anyone can make a Google account with an address of the domain. Only `hd` says that the domain runs it.
-          (!google || claims.hd === domain));
+          // Anyone can make a Google account with an address of the domain. Only `hd` says that an organization runs it,
+          // by its first domain, while the address can be of its second.
+          (!google ||
+            (typeof claims.hd === 'string' &&
+              allowedDomains.includes(claims.hd))));
       if (!allowed) return { kind: 'other-domain', email };
       return {
         kind: 'account',
-        account: { issuer: claims.iss, subject: claims.sub, email },
+        account: {
+          issuer: claims.iss,
+          subject: claims.sub,
+          email,
+          // Google checks another address once, when the account is made. It runs only the mail of gmail.com, and an
+          // organization (`hd`) the accounts of its own domain.
+          emailIsCertain:
+            !google || domain === 'gmail.com' || claims.hd === domain,
+        },
       };
     },
   };

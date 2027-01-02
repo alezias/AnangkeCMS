@@ -15,6 +15,7 @@ const CMS = 'http://cms.localhost:4400';
 const PROVIDER = {
   name: 'Google',
   google: true,
+  isIssuer: () => false,
   begin: () => Promise.reject(new Error('not asked')),
   finish: () => Promise.reject(new Error('not asked')),
 };

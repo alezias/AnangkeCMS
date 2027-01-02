@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,
   CLIENT_SECRET,
@@ -118,6 +118,7 @@ describe('finish', () => {
         issuer: fake.issuer,
         subject: 'person-1',
         email: 'Ana@Example.org',
+        emailIsCertain: true,
       },
     });
   });
@@ -156,6 +157,34 @@ describe('finish', () => {
     expect(await failure(signIn())).toMatch(/^ClientError/);
   });
 
+  it('refuses an answer without an ID token', async () => {
+    fake.noIdToken = true;
+    expect(await failure(signIn())).toBe('ClientError OAUTH_INVALID_RESPONSE');
+  });
+
+  it('sends the code over http to no provider whose address is https', async () => {
+    const issuer = 'https://login.example.com';
+    const asked = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({
+        issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: 'http://login.example.com/token',
+        jwks_uri: `${issuer}/keys`,
+      }),
+    );
+    try {
+      const provider = providerOf({ issuer });
+      const { checks } = await provider.begin();
+      const query = new URLSearchParams({ code: 'a', state: checks.state });
+      expect(await failure(provider.finish(query, checks))).toBe(
+        'ClientError OAUTH_HTTP_REQUEST_FORBIDDEN',
+      );
+      expect(asked).toHaveBeenCalledTimes(1);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
   it('refuses an answer with another state, and asks the provider nothing', async () => {
     const provider = providerOf();
     const { url, checks } = await provider.begin();
@@ -190,6 +219,41 @@ describe('finish', () => {
   });
 });
 
+describe('a provider that goes down after begin', () => {
+  it.each(['/token', '/keys'])('is down when %s fails', async (path) => {
+    fake.only = path;
+    for (const state of ['error', 'silent'] as const) {
+      const provider = providerOf({}, 1);
+      const { url, checks } = await provider.begin();
+      const back = await fake.visit(url.href);
+      fake.state = state;
+      await expect(
+        provider.finish(back.searchParams, checks),
+      ).rejects.toBeInstanceOf(ProviderDownError);
+      fake.state = 'up';
+    }
+  });
+
+  it('is down when nothing listens', async () => {
+    const provider = providerOf();
+    const { url, checks } = await provider.begin();
+    const back = await fake.visit(url.href);
+    await fake.close();
+    const error = await provider
+      .finish(back.searchParams, checks)
+      .catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(ProviderDownError);
+  });
+
+  it('is not down when it refuses', async () => {
+    fake.wrongKey = true;
+    await expect(signIn()).rejects.not.toBeInstanceOf(ProviderDownError);
+    await expect(
+      signIn(providerOf({ clientSecret: 'wrong' })),
+    ).rejects.not.toBeInstanceOf(ProviderDownError);
+  });
+});
+
 describe('the allowed domains', () => {
   const allowedDomains = ['example.com', 'example.org'];
   const account = expect.objectContaining({ kind: 'account' });
@@ -210,7 +274,8 @@ describe('the allowed domains', () => {
   it.each([
     ['example.org', 'ana@example.org', account],
     [undefined, 'ana@example.org', refused],
-    ['example.com', 'ana@example.org', refused],
+    ['example.com', 'ana@example.org', account],
+    [['example.org'], 'ana@example.org', refused],
     ['other.example', 'ana@example.org', refused],
     ['example.org', 'ana@gmail.example', refused],
   ])('with Google and the organization %s: %s', async (hd, email, answer) => {
@@ -222,6 +287,37 @@ describe('the allowed domains', () => {
   it('let a Google account of no organization in when there are none', async () => {
     expect(await signIn(providerOf({ google: true }))).toEqual(account);
   });
+});
+
+describe('whether an email is certain', () => {
+  it.each([
+    [true, 'ana@gmail.com', undefined, true],
+    [true, 'ana@GMAIL.com', undefined, true],
+    [true, 'ana@example.org', 'example.org', true],
+    [true, 'ana@EXAMPLE.org', 'example.org', true],
+    [true, 'ana@example.org', 'other.example', false],
+    [true, 'ana@example.org', undefined, false],
+    [true, 'ana@example.org', '', false],
+    [true, 'ana@example.org', true, false],
+    [true, 'ana@gmail.com.example.org', undefined, false],
+    [true, 'ana@notgmail.com', undefined, false],
+    [true, 'ana@mail.gmail.com', undefined, false],
+    [false, 'ana@example.org', undefined, true],
+  ])('Google: %s, %s of %s: %s', async (google, email, hd, emailIsCertain) => {
+    fake.person = { ...PERSON, email, hd };
+    expect(await signIn(providerOf({ google }))).toMatchObject({
+      kind: 'account',
+      account: { emailIsCertain },
+    });
+  });
+});
+
+it('knows its issuer with or without the last slash', () => {
+  const provider = providerOf({ issuer: 'https://login.example.com/' });
+  expect(provider.isIssuer('https://login.example.com')).toBe(true);
+  expect(provider.isIssuer('https://login.example.com/a')).toBe(false);
+  expect(provider.isIssuer('no address')).toBe(false);
+  expect(fake.requests).toEqual([]);
 });
 
 it('is named Google, or by its host', () => {

@@ -314,6 +314,24 @@ describe('signInWithProvider', () => {
     issuer: `https://${issuer}.example`,
     subject,
     email,
+    emailIsCertain: true,
+  });
+
+  it('links an email that is not certain only to the user who is signed in', async () => {
+    const { store } = await newStore();
+    const user = editor(store);
+    const other = editor(store, 'other@example.org');
+    const mine = { ...account('s', user.email), emailIsCertain: false };
+    for (const signedInAs of [undefined, other.id])
+      expect(store.signInWithProvider(mine, signedInAs)).toEqual({
+        kind: 'uncertain-email',
+        user,
+      });
+    expect(store.issuersOf(user.id)).toEqual([]);
+    expect(store.signInWithProvider(mine, user.id).kind).toBe('linked');
+    expect(store.signInWithProvider(mine)).toEqual({ kind: 'known', user });
+    expect(store.issuersOf(user.id)).toEqual(['https://one.example']);
+    expect(store.issuersOf(other.id)).toEqual([]);
   });
 
   it('links an account by its email once, and then knows it without', async () => {

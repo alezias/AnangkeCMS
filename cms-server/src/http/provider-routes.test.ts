@@ -53,7 +53,10 @@ const CLEARED = {
   attributes: ['HttpOnly', 'Max-Age=0', 'Path=/', 'SameSite=Lax', 'Secure'],
 };
 
-async function rig(settings: Partial<OidcSettings> = {}) {
+async function rig(
+  settings: Partial<OidcSettings> = {},
+  role: 'owner' | 'editor' = 'owner',
+) {
   const fake = await startFake();
   const root = await makeTestRoot();
   closers.push(() => removeTestRoot(root));
@@ -88,7 +91,7 @@ async function rig(settings: Partial<OidcSettings> = {}) {
   const olive = store.createUser({
     email: 'olive@example.org',
     name: 'Olive',
-    role: 'owner',
+    role,
   });
 
   /** Goes to the provider and back, up to the address and the cookie that the callback gets. */
@@ -147,6 +150,11 @@ const NOT_FINISHED = [
   400,
   'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
   'Try again',
+] as const;
+const NEEDS_LINK = [
+  403,
+  'You need a link to sign in. Ask whoever runs this server for one.',
+  'Use another account',
 ] as const;
 const notAdded = (email: string) =>
   [
@@ -374,6 +382,55 @@ describe('GET /auth/callback', () => {
     ]);
   });
 
+  it('says that the provider is down when it goes down on the way back', async () => {
+    const { app, fake, reach, reasons } = await rig();
+    const { path, cookie } = await reach();
+    fake.state = 'error';
+    await expectRefusal(
+      await app.request(path, { headers: { cookie } }),
+      503,
+      `${new URL(fake.issuer).host} does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.`,
+      'Try again',
+    );
+    expect(reasons()).toMatchObject([{ reason: 'provider-down' }]);
+  });
+
+  it('asks the provider about 10 answers at a time, and links work meanwhile', async () => {
+    const { app, fake, store, olive, reach, signIn, sessionIn, reasons } =
+      await rig();
+    const ways = [];
+    for (let time = 0; time < 11; time += 1) ways.push(await reach());
+    const last = ways.pop();
+    fake.state = 'silent';
+    const waiting = ways.map(({ path, cookie }) =>
+      app.request(path, { headers: { cookie } }),
+    );
+    const asked = () => fake.requests.filter((path) => path === '/token');
+    await vi.waitFor(() => expect(asked()).toHaveLength(10));
+    await expectRefusal(
+      await app.request(last?.path ?? '', {
+        headers: { cookie: last?.cookie ?? '' },
+      }),
+      ...NOT_FINISHED,
+    );
+    expect(asked()).toHaveLength(10);
+    expect(reasons()).toEqual([
+      { reason: 'not-finished', code: 'TooManyAtOnceError' },
+    ]);
+    const token = store.createEmergencyLink(olive.id) ?? '';
+    const pressed = await app.request('/sign-in/link', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }).toString(),
+    });
+    expect(sessionIn(pressed)).toEqual(olive);
+    fake.dropAll();
+    for (const answer of await Promise.all(waiting))
+      expect(answer.status).toBe(503);
+    fake.state = 'up';
+    expect(sessionIn(await signIn())).toEqual(olive);
+  });
+
   it('logs 30 refusals a minute, and gives everyone their page', async () => {
     const { app, clock, log } = await rig();
     for (let time = 0; time < 31; time += 1)
@@ -382,6 +439,175 @@ describe('GET /auth/callback', () => {
     clock.time += MINUTE;
     await app.request('/auth/callback');
     expect(log.warn).toHaveBeenCalledTimes(31);
+  });
+});
+
+describe('the first sign-in with a Google account', () => {
+  /** A callback in a browser that may have a session already. */
+  const signInWith = async (
+    { app, reach }: Awaited<ReturnType<typeof rig>>,
+    sessionId?: string,
+  ) => {
+    const { path, cookie } = await reach();
+    const session = sessionId ? `; ${SESSION}=${sessionId}` : '';
+    return app.request(path, { headers: { cookie: `${cookie}${session}` } });
+  };
+
+  it('links an address of gmail.com or of an organization by itself', async () => {
+    const { fake, store, signIn, sessionIn, olive } = await rig({
+      google: true,
+    });
+    const gmail = store.createUser({
+      email: 'ana@gmail.com',
+      name: 'Ana',
+      role: 'editor',
+    });
+    fake.person = { sub: 'a', email: gmail.email, email_verified: true };
+    expect(sessionIn(await signIn())).toEqual(gmail);
+    fake.person = {
+      sub: 'o',
+      email: olive.email,
+      email_verified: true,
+      hd: 'example.org',
+    };
+    expect(sessionIn(await signIn())).toEqual(olive);
+  });
+
+  it('refuses another address without a session of its user', async () => {
+    const all = await rig({ google: true });
+    const { fake, store, olive, reasons } = all;
+    const ana = store.createUser({
+      email: 'ana@example.org',
+      name: 'Ana',
+      role: 'editor',
+    });
+    await expectRefusal(await signInWith(all), ...NEEDS_LINK);
+    const anas = store.createSession(ana.id, 'link');
+    for (const sessionId of [anas, 'made-up'])
+      await expectRefusal(await signInWith(all, sessionId), ...NEEDS_LINK);
+    // Her session is neither ended nor replaced.
+    expect(store.sessionUser(anas)).toEqual(ana);
+    const ended = store.createSession(olive.id, 'link');
+    store.endSession(ended);
+    await expectRefusal(await signInWith(all, ended), ...NEEDS_LINK);
+    expect(store.issuersOf(olive.id)).toEqual([]);
+    const reason = { reason: 'uncertain-email', user: olive.id };
+    expect(reasons()).toEqual([reason, reason, reason, reason]);
+    // The same page for an address that is not listed, so it tells nobody which ones are.
+    fake.person = { ...fake.person, email: 'nobody@example.org' };
+    await expectRefusal(await signInWith(all), ...NEEDS_LINK);
+  });
+
+  it('links another address in a browser where its user is signed in, and then knows the account', async () => {
+    const all = await rig({ google: true });
+    const { fake, store, olive, signIn, sessionIn } = all;
+    const earlier = store.createSession(olive.id, 'link');
+    const answer = await signInWith(all, earlier);
+    expect(sessionIn(answer)).toEqual(olive);
+    expect(store.sessionUser(earlier)).toBeUndefined();
+    expect(store.userByIdentity(fake.issuer, 'person-1')).toEqual(olive);
+    expect(sessionIn(await signIn())).toEqual(olive);
+  });
+});
+
+describe('an organization with two domains', () => {
+  it('lets a known account with an address of the second in, and links it only after a link from the server', async () => {
+    const { app, fake, store, olive, reach, signIn, sessionIn, reasons } =
+      await rig({
+        google: true,
+        allowedDomains: ['example.com', 'example.org'],
+      });
+    fake.person = { ...fake.person, hd: 'example.com' };
+    await expectRefusal(await signIn(), ...NEEDS_LINK);
+    const { path, cookie } = await reach();
+    const session = store.createSession(olive.id, 'link');
+    const linked = await app.request(path, {
+      headers: { cookie: `${cookie}; ${SESSION}=${session}` },
+    });
+    expect(sessionIn(linked)).toEqual(olive);
+    expect(sessionIn(await signIn())).toEqual(olive);
+    for (const hd of ['other.example', undefined]) {
+      fake.person = { ...fake.person, hd };
+      await expectRefusal(await signIn(), ...notAdded('Olive@Example.org'));
+    }
+    const reason = { reason: 'other-domain' };
+    expect(reasons()).toEqual([
+      { reason: 'uncertain-email', user: olive.id },
+      reason,
+      reason,
+    ]);
+  });
+});
+
+describe('a second Google account with the email', () => {
+  it('stays refused, also in a browser where the user is signed in', async () => {
+    const { app, fake, store, olive, reach, signIn, reasons } = await rig({
+      google: true,
+    });
+    store.linkIdentity(fake.issuer, 'first', olive.id);
+    const session = store.createSession(olive.id, 'link');
+    const again = async () => {
+      const { path, cookie } = await reach();
+      return app.request(path, {
+        headers: { cookie: `${cookie}; ${SESSION}=${session}` },
+      });
+    };
+    await expectRefusal(await again(), ...NEEDS_LINK);
+    await expectRefusal(await signIn(), ...NEEDS_LINK);
+    fake.person = { ...fake.person, hd: 'example.org' };
+    await expectRefusal(await again(), ...notAdded('Olive@Example.org'));
+    expect(store.userByIdentity(fake.issuer, 'person-1')).toBeUndefined();
+    expect(store.sessionUser(session)).toEqual(olive);
+    const reason = { reason: 'other-account', user: olive.id };
+    expect(reasons()).toEqual([reason, reason, reason]);
+  });
+});
+
+describe('where a link from the server leads', () => {
+  const press = (
+    app: ReturnType<typeof createTestApp>,
+    path: string,
+    fields: Record<string, string>,
+  ) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    });
+
+  it('is the button until the user has an account of this provider', async () => {
+    const { app, fake, store, olive, sessionIn, signIn } = await rig();
+    const link = async () => {
+      const token = store.createEmergencyLink(olive.id) ?? '';
+      const answer = await press(app, '/sign-in/link', { token });
+      expect(answer.status).toBe(303);
+      expect(sessionIn(answer)).toEqual(olive);
+      return answer;
+    };
+    store.linkIdentity('https://other.example', 'x', olive.id);
+    const first = await link();
+    expect(first.headers.get('location')).toBe('/sign-in');
+    const session = cookiesOf(first)[SESSION]?.value;
+    const page = await app.request('/sign-in', {
+      headers: { cookie: `${SESSION}=${session}` },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('href="/sign-in/start"');
+    await signIn();
+    expect(store.issuersOf(olive.id)).toContain(fake.issuer);
+    expect((await link()).headers.get('location')).toBe('/');
+  });
+
+  it('is the button for the owner that a setup link makes', async () => {
+    const { app, store, sessionIn } = await rig({}, 'editor');
+    const answer = await press(app, '/setup/owner', {
+      token: store.createSetupLink() ?? '',
+      name: 'Ana',
+      email: 'ana@example.org',
+    });
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get('location')).toBe('/sign-in');
+    expect(sessionIn(answer)?.email).toBe('ana@example.org');
   });
 });
 
@@ -402,6 +628,7 @@ describe('the pages', () => {
 
     const picture = await google.request('/sign-in/google.png');
     expect(picture.headers.get('content-type')).toBe('image/png');
+    expect(picture.headers.get('cache-control')).toBe('private, max-age=86400');
     const bytes = Buffer.from(await picture.arrayBuffer());
     // The file as Google publishes it.
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
