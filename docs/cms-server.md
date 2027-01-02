@@ -52,6 +52,7 @@ Two origins, on purpose. Cookies ignore the port, so `origins.cms` and `origins.
 ```text
 cms-server/src/
 ├─ main.ts, run.ts       start-up: config, clone, builds, the node, the poll loop, the server (run.ts wires every dependency once)
+├─ stop.ts               the order of the stop and its limit
 ├─ server.ts             the HTTP listener on 127.0.0.1, or on every address when `AUTH_MODE` is set; answers 500 `internal_error` for what no route caught
 ├─ config/               cms.config.ts schema (Zod, strict) and loader
 ├─ http/                 the only place that imports Hono: one file per route group, plus guards and the editor page routes
