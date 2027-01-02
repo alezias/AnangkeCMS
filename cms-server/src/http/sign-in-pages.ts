@@ -63,13 +63,52 @@ function landing(
 const deadContent = ({ words }: PageContext): Markup =>
   html`<h1>${words.deadLink}</h1><p>${words.deadLinkHelp}</p><a class="button" href="/sign-in">${words.signIn}</a>`;
 
-export function signInPage(context: PageContext): Markup {
+/** What a button needs to know of the sign-in provider. */
+interface ProviderLook {
+  readonly name: string;
+  readonly google: boolean;
+}
+
+// A link and not a form: a browser applies `form-action` to the redirect after a form too, and the provider is
+// another site.
+function providerButton(
+  { words }: PageContext,
+  { name, google }: ProviderLook,
+): Markup {
+  const text = words.continueWith(name);
+  return google
+    ? html`<a class="button google" href="/sign-in/start"><img src="/sign-in/google.png" alt="" width="18" height="18">${text}</a>`
+    : html`<a class="button" href="/sign-in/start">${text}</a>`;
+}
+
+/** The sign-in page. Without a provider a link from the server is the only way in, and the page says so. */
+export function signInPage(
+  context: PageContext,
+  provider?: ProviderLook,
+): Markup {
   const { words } = context;
   return landing(
     context,
     '/sign-in',
     words.signIn,
-    html`${heading(context, words.signIn)}<p>${words.needsLink}</p>`,
+    html`${heading(context, words.signIn)}${
+      provider === undefined
+        ? html`<p>${words.needsLink}</p>`
+        : providerButton(context, provider)
+    }`,
+  );
+}
+
+/** Why a sign-in with the provider was refused, and the way back to the sign-in page. */
+export function refusalPage(
+  context: PageContext,
+  text: string,
+  button: string,
+): Markup {
+  return page(
+    context,
+    context.words.signIn,
+    html`<main><p>${text}</p><a class="button" href="/sign-in">${button}</a></main>`,
   );
 }
 
@@ -192,5 +231,17 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
+.google {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  border: 1px solid light-dark(#747775, #8e918f);
+  background: light-dark(#fff, #131314);
+  color: light-dark(#1f1f1f, #e3e3e3);
+  font-weight: 500;
+}
+.google img { object-fit: contain; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 `;

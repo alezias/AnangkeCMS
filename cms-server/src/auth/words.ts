@@ -5,6 +5,18 @@ const en = {
   /** The sign-in page while a link is the only way in. */
   needsLink:
     'You need a link to sign in. Ask whoever runs this server for one.',
+  continueWith: (provider: string) => `Continue with ${provider}`,
+  /** The same for everyone who may not sign in, so it does not say who is listed. */
+  notAdded: (email: string) =>
+    `${email} cannot open this site. Ask the site's owner to add it.`,
+  useAnother: 'Use another account',
+  unverified: (provider: string) =>
+    `${provider} has not confirmed the email of this account. Confirm it there, then try again.`,
+  notFinished:
+    'Sign-in did not finish. Try again. If it keeps happening, ask whoever runs this server for a link.',
+  providerDown: (provider: string) =>
+    `${provider} does not answer. Try again in a few minutes, or ask whoever runs this server for a link.`,
+  tryAgain: 'Try again',
   createOwner: "Create the owner's account",
   name: 'Name',
   email: 'Email of your Google account',
@@ -24,6 +36,17 @@ const es: Words = {
   signIn: 'Ingresar',
   needsLink:
     'Necesitas un enlace para ingresar. Pídelo a quien administra este servidor.',
+  continueWith: (provider) => `Continuar con ${provider}`,
+  notAdded: (email) =>
+    `${email} no puede abrir este sitio. Pide que lo añadan a quien administra el sitio.`,
+  useAnother: 'Usar otra cuenta',
+  unverified: (provider) =>
+    `${provider} no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.`,
+  notFinished:
+    'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, pide un enlace a quien administra este servidor.',
+  providerDown: (provider) =>
+    `${provider} no responde. Vuelve a intentarlo en unos minutos o pide un enlace a quien administra este servidor.`,
+  tryAgain: 'Volver a intentarlo',
   createOwner: 'Crea la cuenta principal',
   name: 'Nombre',
   email: 'Correo de tu cuenta de Google',

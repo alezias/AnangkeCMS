@@ -7,6 +7,7 @@ import {
   ownerFormPage,
   PAGE_STYLE,
   type PageContext,
+  refusalPage,
   setupPage,
   signInPage,
   tooManyPage,
@@ -70,6 +71,66 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
         ],
       }),
     );
+  });
+
+  it('sign in with a provider', () => {
+    const title = say({ en: 'Sign in', es: 'Ingresar' });
+    const withName = (name: string) =>
+      say({ en: `Continue with ${name}`, es: `Continuar con ${name}` });
+    const google = signInPage(context, { name: 'Google', google: true });
+    const other = signInPage(context, { name: 'login.co', google: false });
+    for (const [page, name] of [
+      [google, 'Google'],
+      [other, 'login.co'],
+    ] as const)
+      expect(textOf(page)).toEqual([
+        `${title} · ${SITE}`,
+        SITE,
+        title,
+        withName(name),
+        say(SCRIPT),
+      ]);
+    expect(String(google)).toContain(
+      `<a class="button google" href="/sign-in/start"><img src="/sign-in/google.png" alt="" width="18" height="18">${withName('Google')}</a>`,
+    );
+    expect(String(other)).toContain(
+      `<a class="button" href="/sign-in/start">${withName('login.co')}</a>`,
+    );
+  });
+
+  it('a refused sign-in', () => {
+    const { words } = context;
+    const pages = [
+      words.notAdded('ana@example.com'),
+      words.unverified('Google'),
+      words.notFinished,
+      words.providerDown('Google'),
+    ].map((text) => textOf(refusalPage(context, text, 'Back')).slice(1));
+    expect(pages).toEqual(
+      say({
+        en: [
+          "ana@example.com cannot open this site. Ask the site's owner to add it.",
+          'Google has not confirmed the email of this account. Confirm it there, then try again.',
+          'Sign-in did not finish. Try again. If it keeps happening, ask whoever runs this server for a link.',
+          'Google does not answer. Try again in a few minutes, or ask whoever runs this server for a link.',
+        ],
+        es: [
+          'ana@example.com no puede abrir este sitio. Pide que lo añadan a quien administra el sitio.',
+          'Google no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.',
+          'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, pide un enlace a quien administra este servidor.',
+          'Google no responde. Vuelve a intentarlo en unos minutos o pide un enlace a quien administra este servidor.',
+        ],
+      }).map((text) => [text, 'Back']),
+    );
+    expect([words.useAnother, words.tryAgain]).toEqual(
+      say({
+        en: ['Use another account', 'Try again'],
+        es: ['Usar otra cuenta', 'Volver a intentarlo'],
+      }),
+    );
+    const page = String(refusalPage(context, '<b>&', 'Back'));
+    expect(page).toContain('<p>&lt;b&gt;&amp;</p>');
+    expect(page).toContain('<a class="button" href="/sign-in">Back</a>');
   });
 
   it('a link that does not work', () => {

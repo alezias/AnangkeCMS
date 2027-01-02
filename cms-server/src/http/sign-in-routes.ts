@@ -3,10 +3,12 @@
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { emailOf } from '../auth/email.ts';
+import type { OidcProvider } from '../auth/oidc.ts';
 import { createRefusalLimit } from '../auth/refusal-limit.ts';
 import { languageOf, WORDS } from '../auth/words.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { rejectUnlessContentType } from './guard.ts';
+import { registerProviderRoutes } from './provider-routes.ts';
 import { endSession, type SessionDeps, startSession } from './session.ts';
 import {
   deadLinkPage,
@@ -23,6 +25,8 @@ import {
 export interface SignInRouteDeps extends SessionDeps {
   /** The site's name, shown above the title. */
   readonly siteName: string;
+  /** The sign-in provider. Without it a link from the server is the only way in. */
+  readonly provider?: OidcProvider | undefined;
   /** The time in milliseconds. */
   readonly now?: (() => number) | undefined;
 }
@@ -31,18 +35,19 @@ const FORM_CONTENT_TYPE = /^application\/x-www-form-urlencoded\s*(;|$)/i;
 const MAX_FORM_BYTES = 4096;
 const NameSchema = z.string().trim().min(1).max(100);
 
+const CONTENT_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   // Not `no-referrer`: with it a browser sends the forms with `Origin: null`, and the Origin check refuses them.
   'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "form-action 'self'",
-    "base-uri 'none'",
-    "frame-ancestors 'none'",
-  ].join('; '),
+  'Content-Security-Policy': CONTENT_POLICY,
   // A page can hold the token of a link.
   'Cache-Control': 'no-store',
 };
@@ -63,7 +68,7 @@ async function formOf(c: Context): Promise<URLSearchParams | Response> {
 
 /** Registers the sign-in pages, their forms and POST /sign-out on `app`. */
 export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
-  const { store, log, siteName, now } = deps;
+  const { store, log, siteName, provider, now } = deps;
   const refusals = createRefusalLimit(now);
 
   const contextOf = (c: Context): PageContext => {
@@ -76,14 +81,25 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     return c.html(deadLinkPage(contextOf(c)), 410);
   };
 
-  for (const path of ['/sign-in', '/sign-in/*', '/setup', '/setup/*'])
+  for (const path of [
+    '/sign-in',
+    '/sign-in/*',
+    '/setup',
+    '/setup/*',
+    '/auth/*',
+  ])
     app.use(path, async (c, next) => {
       await next();
       for (const [name, value] of Object.entries(HEADERS))
-        c.res.headers.set(name, value);
+        if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     });
 
-  app.get('/sign-in', (c) => c.html(signInPage(contextOf(c))));
+  app.get('/sign-in', (c) => {
+    // The one picture of these pages.
+    if (provider?.google)
+      c.header('Content-Security-Policy', `${CONTENT_POLICY}; img-src 'self'`);
+    return c.html(signInPage(contextOf(c), provider));
+  });
   app.get('/setup', (c) => c.html(setupPage(contextOf(c))));
   app.get('/sign-in/link.js', (c) =>
     c.body(LINK_SCRIPT, 200, {
@@ -139,6 +155,9 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     startSession(c, deps, owner.id, 'link');
     return c.redirect('/', 303);
   });
+
+  if (provider !== undefined)
+    registerProviderRoutes(app, { ...deps, provider, contextOf });
 
   app.post('/sign-out', (c) => {
     endSession(c, deps);

@@ -224,8 +224,31 @@ describe('users', () => {
       second,
       { ...first, email: 'c@example.org' },
     ]);
+  });
+
+  it("drops a user's identities and sessions with their email, all or nothing", async () => {
+    const { store } = await newStore();
+    const first = owner(store, 'a@example.org');
+    const second = owner(store, 'b@example.org');
+    for (const user of [first, second])
+      store.linkIdentity('https://one.example', user.email, user.id);
+    const firstSession = store.createSession(first.id, 'oidc');
+    const secondSession = store.createSession(second.id, 'oidc');
     expect(() => store.changeEmail(first.id, second.email)).toThrow(
       'UNIQUE constraint failed: users.email',
+    );
+    expect(store.sessionUser(firstSession)).toEqual(first);
+    expect(store.userByIdentity('https://one.example', first.email)).toEqual(
+      first,
+    );
+    store.changeEmail(first.id, 'c@example.org');
+    expect(store.sessionUser(firstSession)).toBeUndefined();
+    expect(
+      store.userByIdentity('https://one.example', first.email),
+    ).toBeUndefined();
+    expect(store.sessionUser(secondSession)).toEqual(second);
+    expect(store.userByIdentity('https://one.example', second.email)).toEqual(
+      second,
     );
   });
 
@@ -283,6 +306,75 @@ describe('users', () => {
     expect(() =>
       store.linkIdentity('https://one.example', 'x', 'no-one'),
     ).toThrow('FOREIGN KEY constraint failed');
+  });
+});
+
+describe('signInWithProvider', () => {
+  const account = (subject: string, email: string, issuer = 'one') => ({
+    issuer: `https://${issuer}.example`,
+    subject,
+    email,
+  });
+
+  it('links an account by its email once, and then knows it without', async () => {
+    const { store } = await newStore();
+    const user = editor(store);
+    expect(
+      store.signInWithProvider(account('s', 'Editor@Example.org')),
+    ).toEqual({ kind: 'linked', user });
+    expect(store.signInWithProvider(account('s', 'x@example.org'))).toEqual({
+      kind: 'known',
+      user,
+    });
+  });
+
+  it('knows nobody by an email that no user has', async () => {
+    const { store } = await newStore();
+    editor(store);
+    expect(store.signInWithProvider(account('s', 'x@example.org'))).toEqual({
+      kind: 'unknown-email',
+    });
+    expect(store.userByEmail('x@example.org')).toBeUndefined();
+  });
+
+  it('links one account of each issuer to a user, and no second one', async () => {
+    const { store } = await newStore();
+    const user = editor(store);
+    const other = editor(store, 'other@example.org');
+    expect(store.signInWithProvider(account('s', user.email)).kind).toBe(
+      'linked',
+    );
+    expect(store.signInWithProvider(account('t', user.email))).toEqual({
+      kind: 'other-account',
+      user,
+    });
+    expect(store.userByIdentity('https://one.example', 't')).toBeUndefined();
+    expect(store.signInWithProvider(account('t', user.email, 'two'))).toEqual({
+      kind: 'linked',
+      user,
+    });
+    expect(store.signInWithProvider(account('t', other.email))).toEqual({
+      kind: 'linked',
+      user: other,
+    });
+  });
+
+  it('lets a known account in while another connection holds the file', async () => {
+    const { store, folder } = await newStore();
+    const user = editor(store);
+    store.linkIdentity('https://one.example', 's', user.id);
+    const holder = new DatabaseSync(join(folder, 'auth.db'));
+    try {
+      holder.exec('BEGIN IMMEDIATE');
+      expect(store.signInWithProvider(account('s', user.email)).kind).toBe(
+        'known',
+      );
+      expect(store.signInWithProvider(account('x', 'x@b.co')).kind).toBe(
+        'unknown-email',
+      );
+    } finally {
+      holder.close();
+    }
   });
 });
 
