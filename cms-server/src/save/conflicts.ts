@@ -89,11 +89,15 @@ export async function checkRevisions(
     repo: ctx.repo,
     siteFolder: ctx.siteFolder,
   };
-  const { changeset, tombstones } = await changesetWithTombstones(working);
-  ctx.documents = visibleDocuments(
-    working.bundle,
-    await recordsBundleLacks(working, changeset),
-  );
+  const reading = changesetWithTombstones(working);
+  const [{ tombstones }, lacking] = await Promise.all([
+    reading,
+    recordsBundleLacks(
+      working,
+      reading.then(({ changeset }) => changeset),
+    ),
+  ]);
+  ctx.documents = visibleDocuments(working.bundle, lacking);
   // The bundle's record of a removed document comes last. A build since the delete no longer has one: the tombstone does.
   ctx.former = new Map([
     ...tombstones.map((record) => [record.key, record] as const),

@@ -300,14 +300,15 @@ export async function listedDocumentsOf(
 ): Promise<DocumentEntry[]> {
   if (repo === undefined) return [...bundle.documents.values()];
   const working = { bundle, repo, siteFolder: workingCopy };
-  const [changeset, standing] = await Promise.all([
-    changesetOf(working),
+  const changes = changesetOf(working);
+  const [changeset, added, standing] = await Promise.all([
+    changes,
+    recordsBundleLacks(working, changes),
     standingDocuments(bundle.documents.values(), {
       repo,
       siteFolder: workingCopy,
     }),
   ]);
-  const added = await recordsBundleLacks(working, changeset);
   const deleted = new Set(
     changeset.documents
       .filter((document) => document.status === 'deleted')
@@ -497,7 +498,7 @@ async function documentOf(
     return standing;
   }
   const working = { bundle, repo, siteFolder: workingCopy };
-  const added = await recordsBundleLacks(working, await changesetOf(working));
+  const added = await recordsBundleLacks(working, changesetOf(working));
   return added.find((record) => record.key === key);
 }
 

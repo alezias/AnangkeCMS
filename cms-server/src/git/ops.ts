@@ -40,6 +40,7 @@ import {
   redact,
   runGit,
 } from './exec.ts';
+import { createKeptBytes } from './kept-bytes.ts';
 import { createMutex, type Mutex } from './mutex.ts';
 import { isPushRace, type PushResult } from './push.ts';
 import {
@@ -319,10 +320,15 @@ export function openRepo({
       binary: true,
     });
 
+  // The files at the merge base, as the last read of the merge base named it.
+  const keptBytes = createKeptBytes();
+
   // The commit `cms/work` and `origin/<branch>` share. `fetch` compares it with `origin/<branch>` for `reapply`.
   // A locked caller passes the upstream it pinned, so origin moving between reads cannot mix two tips.
   async function mergeBase(upstream = `origin/${branch}`): Promise<string> {
-    return (await git(['merge-base', upstream, WORK])).trim();
+    const base = (await git(['merge-base', upstream, WORK])).trim();
+    keptBytes.hold(base);
+    return base;
   }
 
   // The full sha that `ref` names. `--verify` makes a missing ref fail rather than print the name back.
@@ -810,9 +816,11 @@ export function openRepo({
   ): Promise<Buffer | null> {
     assertRef(ref);
     const full = repoPath(scope, path);
-    const entry = await git(['ls-tree', '-z', ref, '--', full]);
-    if (entry.split(' ')[1] !== 'blob') return null;
-    return gitBytes(['cat-file', 'blob', `${ref}:${full}`]);
+    return keptBytes.read(ref, full, async () => {
+      const entry = await git(['ls-tree', '-z', ref, '--', full]);
+      if (entry.split(' ')[1] !== 'blob') return null;
+      return gitBytes(['cat-file', 'blob', `${ref}:${full}`]);
+    });
   }
 
   // The ones of the repo paths `full` that `ref` has a file at.
