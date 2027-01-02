@@ -1,6 +1,11 @@
 import { once } from 'node:events';
 import fs from 'node:fs';
-import { request as httpRequest, type Server } from 'node:http';
+import {
+  request as httpRequest,
+  type RequestListener,
+  type Server,
+  type ServerOptions,
+} from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,6 +28,17 @@ import { startServer } from './server.ts';
 vi.mock('./http/app.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./http/app.ts')>();
   return { ...actual, createApp: vi.fn(actual.createApp) };
+});
+
+// Node looks for requests that take too long every 30 seconds: here often, so a test need not wait.
+vi.mock('node:http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:http')>();
+  const createServer = (options: ServerOptions, listener: RequestListener) =>
+    actual.createServer(
+      { ...options, connectionsCheckingInterval: 50 },
+      listener,
+    );
+  return { ...actual, createServer };
 });
 
 function close(server: Server): Promise<void> {
@@ -379,28 +395,60 @@ describe('startServer: a body that no route reads', () => {
     },
   );
 
+  /** A chunked body: it has no Content-Length. */
+  const chunked = (host: string, size: number): string => {
+    const part = 'x'.repeat(0x1_0000);
+    return `POST /a HTTP/1.1\r\nHost: ${host}\r\nTransfer-Encoding: chunked\r\n\r\n${`10000\r\n${part}\r\n`.repeat(size / part.length)}0\r\n\r\n`;
+  };
+  const declared = (host: string, size: number): string =>
+    post(host, size, 'x'.repeat(size));
+
   it.each([
-    ['by the app', 'cms.test'],
-    ['for its host', 'other.test'],
+    ['a body refused by the app', 'cms.test', declared],
+    ['a chunked body refused by the app', 'cms.test', chunked],
+    ['a body refused for its host', 'other.test', declared],
+    ['a chunked body refused for its host', 'other.test', chunked],
+  ])('cuts the connection when %s is larger', async (_, host, text) => {
+    const { server, port } = await refusingServer();
+    try {
+      const size = 20 * LIMIT;
+      let read = 0;
+      server.once('connection', (socket) => {
+        socket.once('close', () => {
+          read = socket.bytesRead;
+        });
+      });
+      const answers = await sentFor(port, text(host, size) + NEXT);
+      expect(statuses(answers)).not.toContain(200);
+      await vi.waitFor(() => expect(read).toBeGreaterThan(LIMIT));
+      expect(read).toBeLessThan(size / 2);
+    } finally {
+      await close(server);
+    }
+  });
+
+  it.each([
+    ['cms.test', 401],
+    ['other.test', 421],
   ])(
-    'cuts the connection when a body refused %s is larger',
-    async (_, host) => {
+    'answers at once when a client of %s stops sending, and cuts it off when its request takes too long',
+    async (host, status) => {
       const { server, port } = await refusingServer();
       try {
-        const size = 20 * LIMIT;
-        let read = 0;
-        server.once('connection', (socket) => {
-          socket.once('close', () => {
-            read = socket.bytesRead;
-          });
-        });
-        const answers = await sentFor(
-          port,
-          post(host, size, 'x'.repeat(size)) + NEXT,
-        );
-        expect(statuses(answers)).not.toContain(200);
-        await vi.waitFor(() => expect(read).toBeGreaterThan(LIMIT));
-        expect(read).toBeLessThan(size / 2);
+        // The default is 5 minutes.
+        expect(server.requestTimeout).toBe(300_000);
+        server.requestTimeout = 1000;
+        server.headersTimeout = 500;
+        const client = net.connect(port, '127.0.0.1');
+        client.on('error', () => undefined);
+        const closed = once(client, 'close');
+        const start = performance.now();
+        client.write(post(host, LIMIT, 'x'.repeat(1000)));
+        const [answer] = await once(client, 'data');
+        expect(statuses(String(answer))).toEqual([status]);
+        expect(performance.now() - start).toBeLessThan(900);
+        await closed;
+        expect(performance.now() - start).toBeGreaterThan(900);
       } finally {
         await close(server);
       }
