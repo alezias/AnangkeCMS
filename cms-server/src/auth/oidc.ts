@@ -9,7 +9,6 @@ import {
   calculatePKCECodeChallenge,
   discovery,
   enableNonRepudiationChecks,
-  ResponseBodyError,
   randomNonce,
   randomPKCECodeVerifier,
   randomState,
@@ -51,7 +50,6 @@ const downError = (cause: unknown): ProviderDownError =>
 /** Whether a request failed for the provider's own reasons: the network, the time limit or a 5xx answer. */
 function isDown(error: unknown): boolean {
   if (error instanceof TypeError) return error.message === 'fetch failed';
-  if (error instanceof ResponseBodyError) return error.status >= 500;
   return (
     error instanceof ClientError &&
     (error.code === 'OAUTH_TIMEOUT' ||

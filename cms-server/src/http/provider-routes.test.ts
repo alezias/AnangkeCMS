@@ -411,7 +411,9 @@ describe('GET /auth/callback', () => {
       await app.request(last?.path ?? '', {
         headers: { cookie: last?.cookie ?? '' },
       }),
-      ...NOT_FINISHED,
+      503,
+      NOT_FINISHED[1],
+      NOT_FINISHED[2],
     );
     expect(asked()).toHaveLength(10);
     expect(reasons()).toEqual([

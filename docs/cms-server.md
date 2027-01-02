@@ -374,7 +374,7 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | `POST /sign-in/link`, `/setup/owner` | Uses the link up, makes the first account (`/setup/owner`), sets the session cookie and leads to `/`, or with `AUTH_MODE=oidc` to `/sign-in` while the user has no account of the provider linked | 303, 400 (the form again), 410, 413, 429 |
 | `GET /sign-in/link.js`, `/sign-in/page.css` | The script and the stylesheet of these pages | 200 |
 | `GET /sign-in/start` | Only with `AUTH_MODE=oidc`, as the next two rows: leads to the sign-in provider. `state`, `nonce` and the PKCE verifier go into a cookie of this browser, good once and for 10 minutes | 302, 503 when the provider does not answer |
-| `GET /auth/callback` | Where the provider sends the browser back: clears that cookie, checks the answer, sets the session cookie and leads to `/`. A refused sign-in gets a page that says what to do | 302, 400 for an answer that is not good, 403 for a person who may not sign in, 503 |
+| `GET /auth/callback` | Where the provider sends the browser back: clears that cookie, checks the answer, sets the session cookie and leads to `/`. A refused sign-in gets a page that says what to do | 302, 400 for an answer that is not good, 403 for a person who may not sign in, 503 when the provider does not answer or 10 others are being checked |
 | `GET /sign-in/google.png` | Google's "G" for the button, only when the provider is Google | 200 |
 | `POST /sign-out` | Only with `AUTH_MODE`: ends the session, clears its cookie and leads to `/sign-in`. It needs a session | 303, 401 |
 | `GET /healthz` | The process is up: `{ status: 'ok' }`. Outside `/api`, so it does not count as activity of the editor | 200 |

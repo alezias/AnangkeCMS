@@ -234,6 +234,20 @@ describe('a provider that goes down after begin', () => {
     }
   });
 
+  it('is down when the token request gets a 5xx with the JSON body of an OAuth error', async () => {
+    const provider = providerOf();
+    const { url, checks } = await provider.begin();
+    const back = await fake.visit(url.href);
+    fake.only = '/token';
+    fake.state = 'error';
+    const answer = await fetch(`${fake.issuer}/token`, { method: 'POST' });
+    expect(answer.status).toBe(500);
+    expect(await answer.json()).toEqual({ error: 'server_error' });
+    await expect(
+      provider.finish(back.searchParams, checks),
+    ).rejects.toBeInstanceOf(ProviderDownError);
+  });
+
   it('is down when nothing listens', async () => {
     const provider = providerOf();
     const { url, checks } = await provider.begin();

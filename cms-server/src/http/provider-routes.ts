@@ -85,7 +85,7 @@ export function registerProviderRoutes(
         down ? words.providerDown(provider.name) : words.notFinished,
         words.tryAgain,
       ),
-      down ? 503 : 400,
+      down || error instanceof TooManyAtOnceError ? 503 : 400,
     );
   };
 
