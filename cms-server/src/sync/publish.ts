@@ -9,7 +9,8 @@
 // decided, the squash is built as a candidate with the lock released, then pushed under the lock. A failed build
 // answers 424 `build-failed`; a push race after a build answers 409 `remote-moved` and is not retried.
 import { apiError, type PublishAnswer, type PublishBody } from 'cms-contract';
-import type { FieldError, MediaInfo } from 'preview-protocol';
+import type { UnbuiltKeys } from 'preview-contract';
+import type { MediaInfo } from 'preview-protocol';
 import { type Bundle, BundleError } from '../bundle/read.ts';
 import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
@@ -19,8 +20,11 @@ import {
   type Changeset,
   type ChangesetRepo,
   changesetOf,
+  recordsBundleLacks,
 } from '../documents/changeset.ts';
 import { openFieldsOf } from '../documents/open.ts';
+import { standingDocuments } from '../documents/standing.ts';
+import { unbuiltKeys } from '../documents/unbuilt.ts';
 import { redact } from '../git/exec.ts';
 import type { Repo, RepoTx } from '../git/ops.ts';
 import { type Identity, WORK_REF } from '../git/repo.ts';
@@ -33,7 +37,9 @@ import type {
 } from '../preview/bundle-lifecycle.ts';
 import type { Status } from '../preview/status.ts';
 import { busyStop } from '../save/busy.ts';
+import { visibleDocuments } from '../save/conflicts.ts';
 import type {
+  CheckError,
   DeleteGuard,
   MediaFiles,
   PreviewClient,
@@ -180,7 +186,7 @@ type Landing =
 
 /** The node's check of the values: every error it gave (refinements included), and the stop that answers the publish, if any. */
 interface Checked {
-  readonly errors: readonly FieldError[];
+  readonly errors: readonly CheckError[];
   readonly stop: SaveStop | undefined;
 }
 
@@ -284,7 +290,7 @@ export function createPublish({
     const first = await prepare();
     if ('status' in first) return { kind: 'answer', answer: first };
     // Validation runs in every case, also while the upstream code does not build: the node serves the last good bundle.
-    const checked = await validate(first.bundle, first.changeset);
+    const checked = await validate(first);
     if (checked.stop !== undefined)
       return { kind: 'answer', answer: checked.stop };
     const decision = await buildDecided(
@@ -309,7 +315,7 @@ export function createPublish({
   // upstream code does not build (`upstreamBuildFailed`), the check is skipped, and the decision says so.
   async function buildDecided(
     prepared: Prepared,
-    errors: readonly FieldError[],
+    errors: readonly CheckError[],
     sync: Synced,
     renderFailed: readonly string[] | undefined,
   ): Promise<BuildDecision> {
@@ -415,7 +421,7 @@ export function createPublish({
           };
         const again = await prepare();
         if ('status' in again) return { kind: 'answer', answer: again };
-        const checked = await validate(again.bundle, again.changeset);
+        const checked = await validate(again);
         if (checked.stop !== undefined)
           return { kind: 'answer', answer: checked.stop };
         const decision = await buildDecided(
@@ -499,10 +505,26 @@ export function createPublish({
 
   // The values of the changeset go to the node in batches under the body cap; the errors of all batches are merged.
   // The stop answers the publish (503 when the node cannot check, 422 for a blocking error); the errors go to the build check.
-  async function validate(
-    bundle: Bundle,
-    changeset: Changeset,
-  ): Promise<Checked> {
+  // With them, the keys beyond the build: a document of another batch, or one published since the build, exists.
+  async function validate({
+    bundle,
+    changeset,
+    reader,
+  }: Prepared): Promise<Checked> {
+    const working = { repo: reader, siteFolder };
+    const standing = new Map(
+      (await standingDocuments(bundle.documents.values(), working)).map(
+        (document) => [document.key, document],
+      ),
+    );
+    const lacking = await recordsBundleLacks(
+      { ...working, bundle: { ...bundle, documents: standing } },
+      changeset,
+    );
+    const unbuilt = unbuiltKeys(
+      bundle.documents,
+      visibleDocuments({ documents: standing }, lacking),
+    );
     const documents = changeset.documents.flatMap(
       (document): [string, unknown][] =>
         document.value === undefined ? [] : [[document.key, document.value]],
@@ -516,13 +538,14 @@ export function createPublish({
       })),
       ...(await mediaMapOf(media, config.media.folder, log)),
     };
-    let errors: readonly FieldError[];
+    let errors: readonly CheckError[];
     try {
       errors = await validateInBatches(
         preview,
         documents,
         mediaMap,
         maxBatchBytes,
+        unbuilt,
       );
     } catch (error: unknown) {
       return { errors: [], stop: previewUnavailableStop(error, log) };
@@ -780,18 +803,20 @@ function namingDocumentsOf(
 /**
  * Validates `documents` with `preview` in as many calls as it takes to keep each call's JSON body under `maxBytes`, and
  * merges the errors in call order. Validation is per document, so a split loses nothing (references are the guard's job).
- * The media map goes with every call. A document that alone is over the cap still gets a call of its own: the node refuses it.
+ * The media map and the keys beyond the build go with every call. A document that alone is over the cap still gets a call of its own: the node refuses it.
  */
 export async function validateInBatches(
   preview: PreviewClient,
   documents: readonly (readonly [string, unknown])[],
   media: Readonly<Record<string, MediaInfo>>,
   maxBytes: number,
-): Promise<FieldError[]> {
+  unbuilt?: UnbuiltKeys,
+): Promise<CheckError[]> {
   const sizeOf = (value: unknown): number =>
     Buffer.byteLength(JSON.stringify(value));
-  // The body is `{"documents":{<entries>},"media":<media>}`; an entry costs its key, a colon, its value and a comma.
-  const envelope = sizeOf({ documents: {}, media });
+  // The body is `{"documents":{<entries>},"media":<media>,"unbuilt":<keys>}`; an entry costs its key, a colon, its
+  // value and a comma.
+  const envelope = sizeOf({ documents: {}, media, unbuilt });
   const batches: (readonly [string, unknown])[][] = [];
   let batch: (readonly [string, unknown])[] = [];
   let size = envelope;
@@ -807,10 +832,10 @@ export async function validateInBatches(
     size += cost;
   }
   if (batch.length > 0) batches.push(batch);
-  const errors: FieldError[] = [];
+  const errors: CheckError[] = [];
   for (const entries of batches) {
     errors.push(
-      ...(await preview.validate(Object.fromEntries(entries), media)),
+      ...(await preview.validate(Object.fromEntries(entries), media, unbuilt)),
     );
   }
   return errors;

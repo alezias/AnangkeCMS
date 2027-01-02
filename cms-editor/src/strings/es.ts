@@ -204,6 +204,7 @@ export const es: Strings = {
   publicImageMissingWarning:
     'Una imagen que usa este documento no está en la carpeta pública',
   warningFallback: (code) => `Aviso: ${code}`,
+  referenceMissingIssue: (document) => `${document} no existe. Elige otro.`,
   mediaCollisionIssue: 'Ya hay otra imagen con este nombre. Elige otra imagen.',
   stagedImageMissingIssue: 'La imagen subida ya no está. Vuelve a subirla.',
   saveRenderRefused:

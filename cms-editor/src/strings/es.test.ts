@@ -64,6 +64,7 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   publishRetryDrafts: { args: ['retry-button-probe'] },
   warningFallback: { args: ['warning-code-probe'] },
   documentExists: { args: ['blog/exists-probe'] },
+  referenceMissingIssue: { args: ['blog/missing-probe'] },
   saveFixedCollection: { args: ['pages/fixed-probe'] },
   newDocumentFixed: { args: ['fixed-list-probe'] },
   documentDeleted: { args: ['blog/deleted-probe'] },

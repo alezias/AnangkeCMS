@@ -75,9 +75,16 @@ function warningText(code: string, strings: Strings): string {
 
 /** The text of a validation issue: this editor's own text for a code it knows, and the server's message for any other. */
 export function issueText(
-  issue: { readonly code?: string | undefined; readonly message: string },
+  issue: {
+    readonly code?: string | undefined;
+    readonly message: string;
+    readonly target?: string | undefined;
+  },
   strings: Strings,
+  nameOf: NameOf = byKey,
 ): string {
+  if (issue.code === 'reference-missing' && issue.target !== undefined)
+    return strings.referenceMissingIssue(nameOf(issue.target));
   if (issue.code === 'media-collision') return strings.mediaCollisionIssue;
   if (issue.code === 'staged-image-missing')
     return strings.stagedImageMissingIssue;
@@ -175,7 +182,11 @@ function codedMessages(
       if (failure.body.errors.length === 0)
         return [at('error', strings.saveInvalid)];
       return failure.body.errors.map((issue) =>
-        at('error', withPath(issueText(issue, strings), issue.path), issue.key),
+        at(
+          'error',
+          withPath(issueText(issue, strings, nameOf), issue.path),
+          issue.key,
+        ),
       );
     case 'exists':
       return [
@@ -435,7 +446,7 @@ function codedPublishMessages(
       return failure.body.errors.map((issue) =>
         at(
           'error',
-          `${nameOf(issue.key)}: ${withPath(issueText(issue, strings), issue.path)}`,
+          `${nameOf(issue.key)}: ${withPath(issueText(issue, strings, nameOf), issue.path)}`,
         ),
       );
     case 'build-failed': {

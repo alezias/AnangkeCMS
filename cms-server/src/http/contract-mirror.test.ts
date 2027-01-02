@@ -15,8 +15,9 @@ import type { MediaInfo } from 'preview-protocol';
 import { describe, expectTypeOf, it } from 'vitest';
 
 describe('the contract mirrors the shapes they copy', () => {
+  // `unbuilt` is for the check of a save or a publish alone: the overlay answer never has it.
   it('mirrors the render request as the overlay answer', () => {
-    expectTypeOf<OverlayBody>().toEqualTypeOf<RenderRequest>();
+    expectTypeOf<OverlayBody>().toEqualTypeOf<Omit<RenderRequest, 'unbuilt'>>();
   });
 
   // The two checks below go one way only: a value the CMS builds from preview-contract's type must fit the contract's type.

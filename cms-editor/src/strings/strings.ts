@@ -232,6 +232,8 @@ export interface Strings {
   /** The warning of a code this editor has no text for. */
   readonly warningFallback: (code: string) => string;
   readonly mediaCollisionIssue: string;
+  /** A reference names a document that is not there. */
+  readonly referenceMissingIssue: (document: string) => string;
   readonly stagedImageMissingIssue: string;
   readonly saveRenderRefused: string;
   readonly saveRequiredEmpty: string;

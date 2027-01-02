@@ -6,6 +6,8 @@ export interface FieldIssue {
   message: string;
   /** `invalid` for a schema failure, `refinement-threw` for a refinement that threw. */
   kind: FieldErrorKind;
+  /** The key of the document that a `reference()` names and that does not exist. */
+  missing?: string;
 }
 
 /** A draft that the site's schema rejects. The render route answers it with

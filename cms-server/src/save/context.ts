@@ -1,6 +1,7 @@
 // The shared state of one save: the inputs, the outputs that the stages fill in, and the types the
 // stages and the pipeline share. Types only, so that the stage modules can import it without an import cycle.
 import type { ApiError, SaveBody, SaveWarning } from 'cms-contract';
+import type { UnbuiltKeys } from 'preview-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
 import type { CmsConfig } from '../config/schema.ts';
@@ -13,6 +14,9 @@ import type { Logger } from '../log.ts';
 import type { ReferenceIndex } from '../references/reference-index.ts';
 import type { SaveChange } from './body.ts';
 
+/** A failing field of a check. `missing` is the key of a referenced document that does not exist. */
+export type CheckError = FieldError & { readonly missing?: string | undefined };
+
 /**
  * The check of a save's values by the preview node. Resolves with the errors, which are empty
  * when the values are valid. Rejects when the node cannot answer. The preview client implements it, with a 10 s timeout.
@@ -21,7 +25,8 @@ export interface PreviewClient {
   validate(
     documents: Readonly<Record<string, unknown>>,
     media: Readonly<Record<string, MediaInfo>>,
-  ): Promise<readonly FieldError[]>;
+    unbuilt?: UnbuiltKeys,
+  ): Promise<readonly CheckError[]>;
 }
 
 /** Where the CMS's media files are: `media.json`, and the origin that the staged image URLs start with. */

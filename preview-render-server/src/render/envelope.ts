@@ -42,6 +42,8 @@ export interface Envelope {
   shows?: true;
   /** With `shows` and no `probe`: the fields whose values count, by document. Absent: all of them. */
   only?: Record<string, FieldPath[]>;
+  /** The keys that the working copy has beyond the build, and those it no longer has: for `reference()` checks. */
+  unbuilt?: { added: string[]; removed: string[] };
 }
 
 export type EnvelopeResult =
@@ -97,6 +99,9 @@ const bookedSchema = z.object(
   { error: BOOKED },
 );
 
+const UNBUILT = '"unbuilt" must list added and removed keys';
+const keyList = z.array(z.string({ error: UNBUILT }), { error: UNBUILT });
+
 const envelopeSchema = z.object(
   {
     documents: objectOf('"documents" must be an object'),
@@ -111,6 +116,9 @@ const envelopeSchema = z.object(
       .custom<Record<string, FieldPath[]>>(isPathLists, {
         error: '"only" must list field paths by document',
       })
+      .optional(),
+    unbuilt: z
+      .object({ added: keyList, removed: keyList }, { error: UNBUILT })
       .optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
@@ -152,5 +160,8 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
     ...(parsed.data.booked === undefined ? {} : { booked: parsed.data.booked }),
     ...(parsed.data.shows === undefined ? {} : { shows: parsed.data.shows }),
     ...(parsed.data.only === undefined ? {} : { only: parsed.data.only }),
+    ...(parsed.data.unbuilt === undefined
+      ? {}
+      : { unbuilt: parsed.data.unbuilt }),
   };
 }

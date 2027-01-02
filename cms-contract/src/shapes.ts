@@ -54,12 +54,17 @@ export const mediaInfoSchema = z.object({
 /** The image formats the CMS accepts (media/measure.ts). */
 export const mediaFormatSchema = z.enum(['png', 'jpg', 'webp', 'avif', 'gif']);
 
-/** One failing field of a save or a publish: the document, the path inside it, and the message. `code` is set by the image rewrite. */
+/**
+ * One failing field of a save or a publish: the document, the path inside it, and the message. `code` names a refusal
+ * that a client can say in its own words: the image rewrite's, and `reference-missing`, whose `target` is the key of the
+ * named document that is not there.
+ */
 export const validationIssueSchema = z.object({
   key: z.string(),
   path: z.array(pathSegmentSchema).readonly(),
   message: z.string(),
   code: z.string().optional(),
+  target: z.string().optional(),
 });
 
 /**

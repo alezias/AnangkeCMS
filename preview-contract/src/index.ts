@@ -5,7 +5,11 @@
 
 export type { BundleJson } from './bundle.ts';
 export { bundleIdPattern, bundleJsonSchema } from './bundle.ts';
-export type { RenderRequest, RenderRequestResult } from './envelope.ts';
+export type {
+  RenderRequest,
+  RenderRequestResult,
+  UnbuiltKeys,
+} from './envelope.ts';
 export { parseRenderRequest, renderRequestSchema } from './envelope.ts';
 export type {
   BuildTimeFields,
