@@ -58,10 +58,13 @@ async function rig(
   return { seen, port, node };
 }
 
-async function frontOf(node: RequestListener): Promise<number> {
+async function frontOf(
+  node: RequestListener,
+  limitMs?: number,
+): Promise<number> {
   const server = serve(node);
   const nodePort = await listenOn(server);
-  const front = serve(createPreviewProxy({ port: nodePort }));
+  const front = serve(createPreviewProxy({ port: nodePort, limitMs }));
   servers.push(server, front);
   return listenOn(front);
 }
@@ -395,5 +398,55 @@ describe('createPreviewProxy', () => {
     expect(answer.complete).toBe(false);
     const next = await rawRequest(port, ['GET /next HTTP/1.1', ...HEAD]);
     expect(next).toContain('still here');
+  });
+
+  it('answers 504 when the node never starts its answer, ends that request and goes on serving', async () => {
+    let closed = false;
+    const port = await frontOf((req, res) => {
+      if (req.url === '/next') res.end('still here');
+      else
+        res.on('close', () => {
+          closed = true;
+        });
+    }, 50);
+    const answer = await rawRequest(port, ['GET /stuck HTTP/1.1', ...HEAD]);
+    expect(statusOf(answer)).toBe(504);
+    expect(answer).toContain('The preview did not answer in time. Try again.');
+    await vi.waitFor(() => expect(closed).toBe(true));
+    const next = await rawRequest(port, ['GET /next HTTP/1.1', ...HEAD]);
+    expect(next).toContain('still here');
+  });
+
+  it('sets no limit on an answer that has started', async () => {
+    const port = await frontOf((_, res) => {
+      res.writeHead(200);
+      res.write('first');
+      setTimeout(() => res.end(' last'), 300);
+    }, 50);
+    const client = httpRequest({ port, path: '/long' });
+    client.end();
+    const [answer] = (await once(client, 'response')) as [IncomingMessage];
+    let text = '';
+    answer.on('data', (chunk) => {
+      text += chunk;
+    });
+    await once(answer, 'end');
+    expect(text).toBe('first last');
+  });
+
+  it('gives the node a minute by default', async () => {
+    const limits: unknown[] = [];
+    const front = serve(
+      createPreviewProxy({
+        port: 1,
+        request: ((options: { timeout?: number }) => {
+          limits.push(options.timeout);
+          throw new TypeError('not sent');
+        }) as unknown as typeof httpRequest,
+      }),
+    );
+    servers.push(front);
+    await rawRequest(await listenOn(front), ['GET / HTTP/1.1', ...HEAD]);
+    expect(limits).toEqual([60_000]);
   });
 });

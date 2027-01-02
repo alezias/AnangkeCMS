@@ -212,6 +212,23 @@ describe('users', () => {
     );
   });
 
+  it('lists the owners by email, and changes an email', async () => {
+    const { store } = await newStore();
+    expect(store.owners()).toEqual([]);
+    editor(store);
+    const second = owner(store, 'b@example.org');
+    const first = owner(store, 'a@example.org');
+    expect(store.owners()).toEqual([first, second]);
+    store.changeEmail(first.id, ' C@Example.org');
+    expect(store.owners()).toEqual([
+      second,
+      { ...first, email: 'c@example.org' },
+    ]);
+    expect(() => store.changeEmail(first.id, second.email)).toThrow(
+      'UNIQUE constraint failed: users.email',
+    );
+  });
+
   it("ends a removed user's sessions and identities at once", async () => {
     const { store } = await newStore();
     const gone = editor(store);
@@ -406,6 +423,34 @@ describe('sessions', () => {
     expect(usedAt()).toEqual([{ used_at: START + HOUR }]);
   });
 
+  it('does not wait for the file to write the use, and still waits for other writes', async () => {
+    const folder = await newFolder();
+    const clock = { time: START };
+    const store = await openIn(folder, { now: () => clock.time, busyMs: 400 });
+    const user = editor(store);
+    const sessionId = store.createSession(user.id, 'link');
+    clock.time += HOUR;
+    const other = new DatabaseSync(join(folder, 'auth.db'));
+    const took = (work: () => unknown): number => {
+      const begin = performance.now();
+      work();
+      return performance.now() - begin;
+    };
+    try {
+      other.exec('BEGIN IMMEDIATE');
+      expect(took(() => store.sessionUser(sessionId))).toBeLessThan(200);
+      expect(
+        took(() =>
+          expect(() => store.endSession(sessionId)).toThrow(
+            'database is locked',
+          ),
+        ),
+      ).toBeGreaterThan(300);
+    } finally {
+      other.close();
+    }
+  });
+
   it('throws when the session cannot be read', async () => {
     const folder = await newFolder();
     const store = await openIn(folder, { busyMs: 20 });
@@ -449,17 +494,38 @@ describe('sessions', () => {
   });
 });
 
+/** The token of a setup link that the store did make. */
+function setupLink(store: AuthStore): string {
+  const token = store.createSetupLink();
+  if (token === undefined) throw new Error('no link');
+  return token;
+}
+
+const OLIVE = { email: ' Olive@Example.org', name: 'Olive' };
+
 describe('setup links', () => {
-  it('uses a link once', async () => {
+  it('makes the first owner once, and a look does not use the link up', async () => {
     const { store } = await newStore();
-    const token = store.createSetupLink();
-    expect(store.useSetupLink(token)).toBe(true);
-    expect(store.useSetupLink(token)).toBe(false);
+    const token = setupLink(store);
+    expect(store.setupLinkWorks(token)).toBe(true);
+    expect(store.setupLinkWorks(token)).toBe(true);
+    const user = store.createFirstOwner(token, OLIVE);
+    expect(user).toEqual({
+      id: user?.id,
+      email: 'olive@example.org',
+      name: 'Olive',
+      role: 'owner',
+    });
+    expect(store.setupLinkWorks(token)).toBe(false);
+    expect(
+      store.createFirstOwner(token, { email: 'b@example.org', name: 'B' }),
+    ).toBeUndefined();
+    expect(store.owners()).toEqual([user]);
   });
 
   it('keeps only the SHA-256 of the token, and names no user', async () => {
     const { store, folder } = await newStore();
-    const token = store.createSetupLink();
+    const token = setupLink(store);
     expect(token).toMatch(/^[\w-]{43}$/);
     expect(
       rowsOf(folder, 'SELECT token_hash, purpose, user_id FROM sign_in_links'),
@@ -468,19 +534,54 @@ describe('setup links', () => {
 
   it('opens nothing for a made-up token or the hash of a real one, and keeps the link', async () => {
     const { store } = await newStore();
-    const token = store.createSetupLink();
-    expect(store.useSetupLink('made-up')).toBe(false);
-    expect(store.useSetupLink('')).toBe(false);
-    expect(store.useSetupLink(sha256(token))).toBe(false);
-    expect(store.useSetupLink(token)).toBe(true);
+    const token = setupLink(store);
+    for (const wrong of ['made-up', '', sha256(token)]) {
+      expect(store.setupLinkWorks(wrong)).toBe(false);
+      expect(store.createFirstOwner(wrong, OLIVE)).toBeUndefined();
+    }
+    expect(store.owners()).toEqual([]);
+    expect(store.setupLinkWorks(token)).toBe(true);
   });
 
   it('ends the earlier link with a new one', async () => {
     const { store } = await newStore();
-    const first = store.createSetupLink();
-    const second = store.createSetupLink();
-    expect(store.useSetupLink(first)).toBe(false);
-    expect(store.useSetupLink(second)).toBe(true);
+    const first = setupLink(store);
+    const second = setupLink(store);
+    expect(store.setupLinkWorks(first)).toBe(false);
+    expect(store.setupLinkWorks(second)).toBe(true);
+  });
+
+  it('is not made once there is an owner; an editor does not count', async () => {
+    const { store, folder } = await newStore();
+    editor(store);
+    expect(store.createSetupLink()).toBeDefined();
+    owner(store);
+    const before = rowsOf(folder, 'SELECT * FROM sign_in_links');
+    expect(store.createSetupLink()).toBeUndefined();
+    expect(rowsOf(folder, 'SELECT * FROM sign_in_links')).toEqual(before);
+  });
+
+  it('makes no second owner, and the store goes on working', async () => {
+    const { store, folder } = await newStore();
+    const token = setupLink(store);
+    const first = owner(store);
+    expect(store.createFirstOwner(token, OLIVE)).toBeUndefined();
+    expect(rowsOf(folder, 'SELECT purpose FROM sign_in_links')).toEqual([
+      { purpose: 'setup' },
+    ]);
+    expect(store.owners()).toEqual([first]);
+    expect(editor(store).role).toBe('editor');
+  });
+
+  it('stays good when the owner is refused after the link was used, and the next call works', async () => {
+    const { store } = await newStore();
+    editor(store, 'taken@example.org');
+    const token = setupLink(store);
+    expect(() =>
+      store.createFirstOwner(token, { email: 'taken@example.org', name: 'T' }),
+    ).toThrow('UNIQUE constraint failed: users.email');
+    expect(store.setupLinkWorks(token)).toBe(true);
+    expect(store.createFirstOwner(token, OLIVE)?.role).toBe('owner');
   });
 
   it.each([
@@ -488,9 +589,12 @@ describe('setup links', () => {
     ['at 24 hours', DAY, false],
   ])('works for 24 hours: %s', async (_name, later, good) => {
     const { store, clock } = await newStore();
-    const token = store.createSetupLink();
+    const token = setupLink(store);
     clock.time += later;
-    expect(store.useSetupLink(token)).toBe(good);
+    expect(store.setupLinkWorks(token)).toBe(good);
+    expect(store.createFirstOwner(token, OLIVE)?.role).toBe(
+      good ? 'owner' : undefined,
+    );
   });
 });
 
@@ -507,7 +611,9 @@ describe('emergency links', () => {
     owner(store);
     const named = owner(store, 'second@example.org');
     const token = linkFor(store, named);
+    expect(store.emergencyLinkOwner(token)).toEqual(named);
     expect(store.useEmergencyLink(token)).toEqual(named);
+    expect(store.emergencyLinkOwner(token)).toBeUndefined();
     expect(store.useEmergencyLink(token)).toBeUndefined();
   });
 
@@ -562,12 +668,12 @@ describe('emergency links', () => {
 
   it('is not a setup link, and a setup link is not one', async () => {
     const { store } = await newStore();
+    const setup = setupLink(store);
     const user = owner(store);
-    const setup = store.createSetupLink();
     const emergency = linkFor(store, user);
     expect(store.useEmergencyLink(setup)).toBeUndefined();
-    expect(store.useSetupLink(emergency)).toBe(false);
-    expect(store.useSetupLink(setup)).toBe(true);
+    expect(store.setupLinkWorks(emergency)).toBe(false);
+    expect(store.setupLinkWorks(setup)).toBe(true);
     expect(store.useEmergencyLink(emergency)).toEqual(user);
   });
 

@@ -12,6 +12,7 @@ import {
 const EXPECTED_STATUS: Record<ErrorCode, number> = {
   misdirected: 421,
   'cross-origin': 403,
+  'signed-out': 401,
   not_found: 404,
   'missing-query': 400,
   'unknown-collection': 404,
@@ -59,6 +60,7 @@ const EXPECTED_STATUS: Record<ErrorCode, number> = {
 const SAMPLE_FIELDS: { readonly [C in ErrorCode]: ErrorFields<C> } = {
   misdirected: { message: 'Host' },
   'cross-origin': { message: 'Origin', cmsOrigin: 'http://cms.localhost:4400' },
+  'signed-out': { message: 'You are signed out.' },
   not_found: {},
   'missing-query': { message: 'Give a collection or a key.' },
   'unknown-collection': { message: 'no collection' },

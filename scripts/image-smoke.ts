@@ -38,6 +38,8 @@ const ENVIRONMENT = [
   'PREVIEW_PUBLIC_URL=http://preview.localhost:4400',
   '-e',
   'SITE_REPO=file:///remote/site.git',
+  '-e',
+  'AUTH_MODE=link',
 ];
 // The users of the image.
 const NODE = 1000;
@@ -120,6 +122,9 @@ function check(passed: boolean, what: string, detail: unknown = ''): void {
   console.log(`ok   ${what}`);
 }
 
+// The cookie of the session that the probes use.
+let session = '';
+
 async function probe<T>(step: string, argument = ''): Promise<T> {
   const source = await readFile(
     path.join(import.meta.dirname, 'image-smoke-probe.ts'),
@@ -136,6 +141,8 @@ async function probe<T>(step: string, argument = ''): Promise<T> {
       `SMOKE_STEP=${step}`,
       '-e',
       `SMOKE_ARGUMENT=${argument}`,
+      '-e',
+      `SMOKE_COOKIE=${session}`,
       SERVER,
       'node',
       '--input-type=module-typescript',
@@ -153,6 +160,43 @@ async function ready(): Promise<void> {
   } catch (error) {
     throw new Error(`${String(error)}\n${await serverLogs()}`);
   }
+}
+
+// Makes the first account of a new volume with the link in the log, as an owner does, and keeps its session.
+async function signIn(name: string): Promise<void> {
+  const token = /\/setup#([\w-]{43})/.exec(await serverLogs())?.[1];
+  check(
+    token !== undefined,
+    `${name}: the log shows the link of the first start`,
+  );
+  session = await probe<string>('sign-in', token);
+  check(
+    session.startsWith('__Host-cms_session='),
+    `${name}: the link makes the first account and signs it in`,
+  );
+}
+
+// The command that prints a link for an owner works as the server's user, and gives nothing to the site's code.
+async function checkLinkCommand(): Promise<void> {
+  const linkAs = (user: string) =>
+    attempt('docker', [
+      ...['exec', '-u', user, SERVER],
+      ...['node', '/cms/cms-server/src/sign-in-link.ts', 'cms.config.ts'],
+    ]);
+  const hasLink = ({ output }: Outcome) => output.includes('/sign-in#');
+  const server = await linkAs('node');
+  check(
+    server.code === 0 && hasLink(server),
+    "the command prints a link as the server's user",
+    { code: server.code, link: hasLink(server) },
+  );
+  const site = await linkAs('site');
+  check(
+    site.code === 1 && site.stdout === '' && !hasLink(site),
+    "the command fails as the user of the site's code, with no link",
+    { code: site.code, link: hasLink(site) },
+  );
+  console.log(`     it says: ${site.output.trim()}`);
 }
 
 interface Running {
@@ -260,10 +304,11 @@ async function prepareSite(folder: string): Promise<void> {
   await writeFile(
     path.join(folder, 'src/pages/attack.astro'),
     `---
-import { attacks } from "../../smoke-attack.ts";
+import { attacks, calls } from "../../smoke-attack.ts";
 ---
 
 <pre>ATTACKS {JSON.stringify(attacks())} END</pre>
+<pre>CALLS {JSON.stringify(calls())} END</pre>
 `,
   );
   const astroConfig = path.join(folder, 'astro.config.mjs');
@@ -332,11 +377,11 @@ async function seedRemote(
 }
 
 // What the attack page found: who it ran as, and what each try came to.
-function foundIn(body: string): Record<string, string> {
+function foundIn(body: string, what = 'ATTACKS'): Record<string, string> {
   const text = body.replaceAll('&quot;', '"').replaceAll('&#34;', '"');
-  const found = /ATTACKS (\{.*?\}) END/.exec(text)?.[1];
+  const found = new RegExp(`${what} (\\{.*?\\}) END`).exec(text)?.[1];
   if (found === undefined)
-    throw new Error(`No attacks on the page: ${body.slice(0, 1000)}`);
+    throw new Error(`No ${what} on the page: ${body.slice(0, 1000)}`);
   return JSON.parse(found) as Record<string, string>;
 }
 
@@ -352,10 +397,17 @@ function checkAttacks(body: string, where: string): void {
     who,
   );
   check(
-    Object.values(results).length === 20 &&
+    Object.values(results).length === 22 &&
       Object.values(results).every((code) => /^(EACCES|EPERM)$/.test(code)),
     `${where} can reach nothing of the server`,
     results,
+  );
+  const answers = foundIn(body, 'CALLS');
+  check(
+    Object.values(answers).length === 3 &&
+      Object.values(answers).every((status) => status === '401'),
+    `${where} cannot call the server without a session`,
+    answers,
   );
 }
 
@@ -575,6 +627,7 @@ async function smokeOwnAstro(scratch: string): Promise<void> {
   await docker('volume', 'create', OWN_VOLUME);
   await startServer([], [], OWN);
   check(true, 'own Astro: /readyz answers 200');
+  await signIn('own Astro');
 
   const about = await probe<{ body: string }>('site');
   const { versions } = JSON.parse(about.body) as {
@@ -652,6 +705,8 @@ async function smoke(scratch: string): Promise<void> {
   await docker('volume', 'create', DATA_VOLUME);
   await startServer();
   check(true, '/readyz answers 200');
+  await signIn('sample site');
+  await checkLinkCommand();
 
   const { processes, dataOwner } = await users();
   const servers = processes.filter(({ command }) =>

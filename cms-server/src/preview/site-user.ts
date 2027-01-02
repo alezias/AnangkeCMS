@@ -58,6 +58,8 @@ const LOOK_MS = 50;
 // The files and folders in `.cms/<site>/` that hold a secret or the server's own state.
 const CLOSED_FILES = [
   'secrets.json',
+  'auth.db',
+  'auth.db-journal',
   'lock.db',
   'lock.db-journal',
   'lock.json',

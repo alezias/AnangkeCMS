@@ -32,6 +32,8 @@ const HOP_BY_HOP = [
 // The node is addressed and the body framed by these, so a `Connection` header cannot take them away.
 const ALWAYS_KEPT: ReadonlySet<string> = new Set(['host', 'content-length']);
 const RETRY_AFTER_SECONDS = 5;
+/** How long the node may stay silent before its answer starts. The first page of a large site is slow to render. */
+const ANSWER_LIMIT_MS = 60_000;
 
 /**
  * Whether a request target may reach the node. A target must be a path (not an absolute URL or `*`). Of the
@@ -91,12 +93,17 @@ function answerText(
   res.end(text);
 }
 
-/** The request listener that passes a request on to the preview node on `port` of 127.0.0.1. */
+/**
+ * The request listener that passes a request on to the preview node on `port` of 127.0.0.1. A node that stays silent
+ * for `limitMs` before its answer starts is given up with 504. An answer that has started may take any time.
+ */
 export function createPreviewProxy({
   port,
+  limitMs = ANSWER_LIMIT_MS,
   request = httpRequest,
 }: {
   readonly port: number;
+  readonly limitMs?: number | undefined;
   readonly request?: typeof httpRequest;
 }): RequestListener {
   return (req: IncomingMessage, res: ServerResponse) => {
@@ -123,6 +130,8 @@ export function createPreviewProxy({
         setHost: false,
         // One connection for each request: a kept one could be closed by a node that restarts.
         agent: false,
+        // Counts from the last byte in either direction, so a slow upload does not use it up.
+        timeout: limitMs,
       });
     } catch {
       answerText(res, 400, 'Bad Request');
@@ -131,9 +140,17 @@ export function createPreviewProxy({
     let answered = false;
     upstream.on('response', (answer) => {
       answered = true;
+      upstream.setTimeout(0);
       res.writeHead(answer.statusCode ?? 502, endToEnd(answer.rawHeaders));
       // A node that goes away mid-answer destroys the client's answer, so it cannot read as a whole one.
       pipeline(answer, res, () => undefined);
+    });
+    upstream.on('timeout', () => {
+      // The answer can start in the same turn in which the time runs out.
+      if (answered) return;
+      answered = true;
+      // Ends the connection to the node too, when the client has the answer.
+      answerText(res, 504, 'The preview did not answer in time. Try again.');
     });
     upstream.on('error', () => {
       // After an answer began, its own stream ends it. A client that is gone needs none.
