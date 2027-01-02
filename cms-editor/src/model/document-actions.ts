@@ -314,10 +314,14 @@ function titleRule(
     writes(name) && fields.some((node) => node.key === name && takesText(node));
 }
 
-/** Whether a field's values are texts. A field of no single type (a text, or one for each language) takes one. */
+/** Whether a field's values are texts. A field of no single type takes one when a text is among what it allows (a text, or
+ *  one for each language), or when its schema says nothing of the type. */
 function takesText(node: FieldNode): boolean {
   if (node.kind === 'string') return true;
   if (node.kind === 'json')
-    return node.jsonType === undefined || node.jsonType === 'string';
+    return (
+      node.jsonType === 'string' ||
+      (node.jsonType === undefined && node.textless !== true)
+    );
   return node.kind === 'text' || node.kind === 'markdown';
 }

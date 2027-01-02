@@ -176,22 +176,24 @@ describe('fieldTree: the node kind of each schema shape', () => {
     expect(nodeOf(field).kind).toBe(kind);
   });
 
-  it.each<[string, unknown]>([
+  it.each<[string, unknown, { textless: true }?]>([
     ['a node with no type', {}],
-    ['a null only', { type: 'null' }],
+    ['a null only', { type: 'null' }, { textless: true }],
     ['two types that are not null', { type: ['string', 'number'] }],
     ['a $ref that names nothing', { $ref: '#/$defs/missing' }],
     [
       'a oneOf with no cmsDiscriminator',
       { oneOf: [{ type: 'object', properties: { type: { const: 'a' } } }] },
+      { textless: true },
     ],
     ['an anyOf', { anyOf: [{ type: 'string' }], cmsDiscriminator: 'type' }],
-  ])('gives %s the json kind, with no json type', (_name, field) => {
+  ])('gives %s the json kind, with no json type', (_name, field, marks) => {
     expect(nodeOf(field)).toStrictEqual({
       kind: 'json',
       path: 'x',
       label: 'X',
       hidden: false,
+      ...marks,
     });
   });
 
@@ -1868,7 +1870,13 @@ describe('fieldTree: nullable fields', () => {
     ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
     expect(
       nodeOf({ anyOf: [{ type: 'null' }, { type: 'null' }] }),
-    ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
+    ).toStrictEqual({
+      kind: 'json',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      textless: true,
+    });
   });
 
   it('gives a field that is not nullable no nullable key at all', () => {
