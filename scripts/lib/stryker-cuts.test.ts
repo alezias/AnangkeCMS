@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cutBlocks,
-  lineCountOf,
-  mutantSpans,
-  type Span,
-} from './stryker-cuts.ts';
+import { lineCountOf, type Mutant, shareLines } from './stryker-cuts.ts';
 
-const span = (start: number, end = start): Span => ({ start, end });
+const mutant = (start: number, end = start): Mutant => ({
+  mutatorName: 'BlockStatement',
+  replacement: '{}',
+  location: {
+    start: { line: start, column: 1 },
+    end: { line: end, column: 2 },
+  },
+});
 
 describe('lineCountOf', () => {
   it.each([
@@ -18,75 +20,38 @@ describe('lineCountOf', () => {
   });
 });
 
-describe('cutBlocks', () => {
+describe('shareLines', () => {
   it('has no block for a file with no mutant', () => {
-    expect(cutBlocks([], 10)).toEqual([]);
+    expect(shareLines([], 10, 3)).toEqual([]);
   });
 
-  it('cuts before each mutant that no earlier one reaches, and covers every line', () => {
-    expect(cutBlocks([span(7), span(2), span(2)], 10)).toEqual([
-      { from: 1, to: 7, mutants: 2 },
-      { from: 8, to: 10, mutants: 1 },
+  it('gives about as many mutants to each block, and covers every line', () => {
+    const mutants = [2, 3, 5, 6, 8, 9].map((line) => mutant(line));
+    expect(shareLines(mutants, 10, 3)).toEqual([
+      { from: 1, to: 4, mutants: 2 },
+      { from: 5, to: 7, mutants: 2 },
+      { from: 8, to: 10, mutants: 2 },
     ]);
   });
 
-  it('never cuts through a mutant', () => {
-    // The first one holds the two inside it and ends on line 6 (from 0), where the next begins.
+  it('counts a mutant that crosses a cut in each block it touches', () => {
+    // The first one is the body of a function over the whole file.
     expect(
-      cutBlocks([span(1, 6), span(2), span(4), span(6, 8), span(9)], 12),
+      shareLines([mutant(1, 10), mutant(2), mutant(6), mutant(7)], 10, 2),
     ).toEqual([
-      { from: 1, to: 9, mutants: 4 },
-      { from: 10, to: 12, mutants: 1 },
+      { from: 1, to: 5, mutants: 2 },
+      { from: 6, to: 10, mutants: 3 },
     ]);
   });
-});
 
-// The instrumenter takes some seconds to load.
-describe('mutantSpans', { timeout: 60_000 }, () => {
-  const source = [
-    'export function one(a: number): number {',
-    '  if (a > 1) {',
-    '    return a + 1;',
-    '  }',
-    '  return a - 1;',
-    '}',
-    '',
-    'export function two(b: boolean): string {',
-    "  return b ? 'yes' : 'no';",
-    '}',
-    '',
-  ].join('\n');
-
-  const sorted = (spans: readonly Span[]): string[] =>
-    spans.map(({ start, end }) => `${start}-${end}`).sort();
-
-  it('has in the ranges of the blocks exactly the mutants of the whole file', async () => {
-    const whole = await mutantSpans('a.ts', source);
-    const blocks = cutBlocks(whole, lineCountOf(source));
-    expect(blocks.map(({ from, to }) => [from, to])).toEqual([
-      [1, 7],
-      [8, 10],
+  it('makes fewer blocks when many mutants start on one line, and none without a mutant', () => {
+    const mutants = [mutant(4), mutant(4), mutant(4), mutant(4), mutant(9)];
+    expect(shareLines(mutants, 10, 4)).toEqual([
+      { from: 1, to: 10, mutants: 5 },
     ]);
-    const parts = await Promise.all(
-      blocks.map((block) => mutantSpans('a.ts', source, [block])),
-    );
-    expect(parts.map((part) => part.length)).toEqual(
-      blocks.map((block) => block.mutants),
-    );
-    expect(sorted(parts.flat())).toEqual(sorted(whole));
-  });
-
-  it('loses the mutant of a function body that a cut goes through', async () => {
-    const whole = await mutantSpans('a.ts', source);
-    const halves = await Promise.all(
-      [
-        { from: 1, to: 3 },
-        { from: 4, to: 10 },
-      ].map((range) => mutantSpans('a.ts', source, [range])),
-    );
-    const kept = sorted(halves.flat());
-    expect(kept.length).toBeLessThan(whole.length);
-    expect(kept).not.toContain('0-5');
-    expect(sorted(whole)).toContain('0-5');
+    expect(shareLines([mutant(4), mutant(9), mutant(9)], 10, 3)).toEqual([
+      { from: 1, to: 8, mutants: 1 },
+      { from: 9, to: 10, mutants: 2 },
+    ]);
   });
 });

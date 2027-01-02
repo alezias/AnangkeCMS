@@ -10,6 +10,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Mutant } from './stryker-cuts.ts';
+import {
+  isMutant,
+  joinMutants,
+  type PartResult,
+  type Reported,
+} from './stryker-join.ts';
 import {
   fileOfEntry,
   type Part,
@@ -34,6 +41,8 @@ export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const REPORT_ROOT = join(REPO_ROOT, 'reports', 'mutation-diff');
 // The parts of a run that CI split into parallel jobs. Without the file the run was one job.
 export const PARTS_FILE = join(REPORT_ROOT, 'parts.json');
+// The mutants the plan counted for each file it divided.
+export const DIVIDED_FILE = join(REPORT_ROOT, 'divided.json');
 export const WAIVERS_FILE = join(REPO_ROOT, 'tooling', 'mutation-waivers.json');
 const REPORT = /(?:^|\/)mutation\/triage-([a-z-]+)\.json$/;
 
@@ -51,34 +60,107 @@ export function findReports(
   return found.sort((a, b) => a.group.localeCompare(b.group));
 }
 
+/** A run that divided files over parts: the parts, and the mutants the plan counted for each of those files. */
+export interface Divided {
+  readonly parts: readonly Part[];
+  readonly mutants: ReadonlyMap<string, readonly Mutant[]>;
+}
+
+// The mutants of one file in one report, or none when there is no report or the file is not in it.
+function mutantsIn(report: string, file: string): Reported[] {
+  if (!existsSync(report)) return [];
+  const value: unknown = JSON.parse(readFileSync(report, 'utf8'));
+  // Throws on any other shape than a report with statuses.
+  countsByFile(value);
+  const { files } = value as { files: Record<string, { mutants: unknown[] }> };
+  const entry = Object.entries(files).find(
+    ([name]) => name.replaceAll('\\', '/') === file,
+  );
+  return (entry?.[1].mutants ?? []).filter(
+    (mutant): mutant is Reported => isMutant(mutant) && 'status' in mutant,
+  );
+}
+
+// What each part that has lines of `file` left of it.
+function partResults(
+  root: string,
+  file: string,
+  parts: readonly Part[],
+): PartResult[] {
+  return parts.flatMap(({ id, groups }) =>
+    Object.entries(groups).flatMap(([group, entries]) => {
+      const ranges = entries
+        .filter((entry) => fileOfEntry(entry) === file)
+        .map(rangeOfEntry)
+        .filter((range) => range !== undefined);
+      if (ranges.length === 0) return [];
+      const report = join(
+        partFolder(root, id),
+        group,
+        'mutation',
+        `triage-${group}.json`,
+      );
+      return [{ part: id, ranges, mutants: mutantsIn(report, file) }];
+    }),
+  );
+}
+
 // The counts of every file in every group report, and the groups that reported. A file is in one report, but one that is
-// `divided` over parts has a report per part, and its counts are added up.
+// divided over parts is in the report of each, and is joined mutant by mutant.
 export function loadCounts(
   root: string,
-  divided: ReadonlySet<string> = new Set(),
+  divided?: Divided,
 ): {
   counts: Map<string, MutantCounts>;
   reported: Set<string>;
+  failures: string[];
 } {
   const counts = new Map<string, MutantCounts>();
   const reported = new Set<string>();
+  const failures: string[] = [];
+  const shared = dividedFiles(divided?.parts ?? []);
   const groupOfReport = new Map<string, string>();
   for (const { group, file } of findReports(root)) {
     reported.add(group);
     const report: unknown = JSON.parse(readFileSync(file, 'utf8'));
     for (const [name, tally] of countsByFile(report)) {
-      const before = counts.get(name);
-      if (before === undefined) counts.set(name, tally);
-      else if (divided.has(name) && groupOfReport.get(name) === group)
-        counts.set(name, {
-          detected: before.detected + tally.detected,
-          valid: before.valid + tally.valid,
-        });
-      else throw new Error(`${name} is in two group reports`);
+      const before = groupOfReport.get(name);
+      if (before !== undefined && (before !== group || !shared.has(name)))
+        throw new Error(`${name} is in two group reports`);
       groupOfReport.set(name, group);
+      if (!shared.has(name)) counts.set(name, tally);
     }
   }
-  return { counts, reported };
+  for (const file of shared) {
+    const planned = divided?.mutants.get(file);
+    if (planned === undefined || planned.length === 0) {
+      failures.push(`the plan has no mutants of ${file}, which it divided`);
+      continue;
+    }
+    const joined = joinMutants(
+      file,
+      planned,
+      partResults(root, file, divided?.parts ?? []),
+    );
+    counts.set(file, joined.counts);
+    failures.push(...joined.failures);
+  }
+  return { counts, reported, failures };
+}
+
+/** The mutants of each divided file as the plan wrote them. Empty without the file. Throws on any other shape. */
+export function readDivided(file: string): Map<string, Mutant[]> {
+  if (!existsSync(file)) return new Map();
+  const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error(`${file} is not a list of mutants per file`);
+  return new Map(
+    Object.entries(value).map(([name, mutants]) => {
+      if (!Array.isArray(mutants) || !mutants.every(isMutant))
+        throw new Error(`${file}: ${name} has no list of mutants`);
+      return [name, mutants];
+    }),
+  );
 }
 
 export function partFolder(root: string, id: number): string {
@@ -138,30 +220,25 @@ export function coverageFailures(
 }
 
 /** What a split run left out: every group of every part needs its own report. Another part's report of the same group does
- *  not stand for it, and its files would otherwise read "no mutants". A range of a divided file must be in its part's
- *  report, as the other ranges would otherwise stand for the whole file. */
+ *  not stand for it, and its files would otherwise read "no mutants". */
 export function missingReports(root: string, parts: readonly Part[]): string[] {
   return parts.flatMap(({ id, groups }) =>
-    Object.entries(groups).flatMap(([group, entries]) => {
-      const file = join(
-        partFolder(root, id),
-        group,
-        'mutation',
-        `triage-${group}.json`,
-      );
-      if (!existsSync(file))
-        return [
+    Object.keys(groups)
+      .filter(
+        (group) =>
+          !existsSync(
+            join(
+              partFolder(root, id),
+              group,
+              'mutation',
+              `triage-${group}.json`,
+            ),
+          ),
+      )
+      .map(
+        (group) =>
           `no Stryker report for group ${group} of part ${id}: the run did not finish`,
-        ];
-      const ranges = entries.filter(
-        (entry) => rangeOfEntry(entry) !== undefined,
-      );
-      if (ranges.length === 0) return [];
-      const counted = countsByFile(JSON.parse(readFileSync(file, 'utf8')));
-      return ranges
-        .filter((entry) => !counted.has(fileOfEntry(entry)))
-        .map((entry) => `part ${id} has no mutant of ${entry}`);
-    }),
+      ),
   );
 }
 
@@ -266,10 +343,13 @@ export function judgeRun(options: {
   root: string;
   plan: Plan | undefined;
   waivers: readonly Waiver[];
-  // The files a split run divided over parts.
-  divided?: ReadonlySet<string>;
+  // The parts of a split run and the mutants of the files they divide.
+  divided?: Divided;
 }): Verdict {
-  const { counts, reported } = loadCounts(options.root, options.divided);
+  const { counts, reported, failures } = loadCounts(
+    options.root,
+    options.divided,
+  );
   const expected =
     options.mode === 'full'
       ? new Map(
@@ -279,13 +359,14 @@ export function judgeRun(options: {
           ]),
         )
       : new Map(Object.entries(options.plan?.groups ?? {}));
-  return judge({
+  const verdict = judge({
     mode: options.mode,
     expected,
     reported,
     counts,
     waivers: options.waivers,
   });
+  return { ...verdict, failures: [...failures, ...verdict.failures] };
 }
 
 function statusText(row: Verdict['rows'][number]): string {

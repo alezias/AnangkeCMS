@@ -1,17 +1,17 @@
-// Where a source file can be divided into line ranges that together have exactly its mutants.
-//
-// Stryker (`--mutate file:from-to`) makes a mutant only when the whole node it changes lies inside one range
-// (`locationIncluded` in the instrumenter's babel transformer). A node that a cut goes through, such as the body of a large
-// function, has a mutant that no range makes, and nothing says so. So a file is cut only between two lines that no mutant
-// crosses. A file that is mostly one function has no such place.
+// The mutants of a long file, and the lines that divide it into equal shares of them. Each part of a run then mutates the
+// whole file and leaves out what lies outside its lines (stryker-part-ignorer.ts).
 
-/** The first and last line of the node a mutant changes, counted from 0. */
-export interface Span {
-  readonly start: number;
-  readonly end: number;
+/** A mutant as a Stryker JSON report names it: lines and columns from 1. */
+export interface Mutant {
+  readonly mutatorName: string;
+  readonly replacement: string;
+  readonly location: {
+    readonly start: { readonly line: number; readonly column: number };
+    readonly end: { readonly line: number; readonly column: number };
+  };
 }
 
-/** Lines of a file, counted from 1, both included, and the number of mutants wholly inside them. */
+/** Lines of a file, counted from 1, both included, and the number of mutants that a part with them runs. */
 export interface Block {
   readonly from: number;
   readonly to: number;
@@ -22,34 +22,49 @@ export function lineCountOf(source: string): number {
   return source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
 }
 
-/** The smallest ranges that a file with these mutants can be cut into. Each has a mutant, and together they are every line
- *  from 1 to `lines`. Empty for a file with no mutant. */
-export function cutBlocks(spans: readonly Span[], lines: number): Block[] {
-  const blocks: Block[] = [];
-  let from = 1;
-  let end = -1;
-  let mutants = 0;
-  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
-    // Line `span.start` counted from 1 is the line before the one this mutant starts on.
-    if (mutants > 0 && span.start > end) {
-      blocks.push({ from, to: span.start, mutants });
-      from = span.start + 1;
-      mutants = 0;
-    }
-    end = Math.max(end, span.end);
-    mutants += 1;
+/** `count` blocks that together are every line from 1 to `lines`, with about as many mutants starting in each. Fewer when
+ *  many mutants start on one line. A mutant that crosses from one block into the next counts in both. Empty for a file
+ *  with no mutant. */
+export function shareLines(
+  mutants: readonly Mutant[],
+  lines: number,
+  count: number,
+): Block[] {
+  const starts = mutants
+    .map(({ location }) => location.start.line)
+    .sort((a, b) => a - b);
+  const first = starts[0];
+  if (first === undefined) return [];
+  const cuts = new Set<number>([1]);
+  for (let share = 1; share < count; share += 1) {
+    const line = starts[Math.floor((share * starts.length) / count)] ?? first;
+    // A cut before the first mutant would leave a block with none.
+    if (line > first) cuts.add(line);
   }
-  if (mutants > 0) blocks.push({ from, to: lines, mutants });
-  return blocks;
+  const froms = [...cuts];
+  return froms.map((from, index) => {
+    const to = (froms[index + 1] ?? lines + 1) - 1;
+    return {
+      from,
+      to,
+      mutants: mutants.filter(
+        ({ location }) =>
+          location.start.line <= to && location.end.line >= from,
+      ).length,
+    };
+  });
 }
 
-/** The spans of the mutants Stryker would make of a file, or of the given line ranges of it. Nothing is run. The
- *  instrumenter is loaded here and not at the top, as the jobs that only read reports have no packages installed. */
-export async function mutantSpans(
+/** The mutants Stryker makes of a file, in its order. Nothing is run. With `ignorers`, each one they leave out is listed
+ *  with its reason. The instrumenter is loaded here and not at the top, as the jobs that only read reports have no packages
+ *  installed. */
+export async function mutantsOf(
   name: string,
   content: string,
-  ranges?: readonly { readonly from: number; readonly to: number }[],
-): Promise<Span[]> {
+  ignorers: readonly {
+    shouldIgnore(path: never): string | undefined;
+  }[] = [],
+): Promise<(Mutant & { readonly statusReason: string | undefined })[]> {
   const { Instrumenter } = await import('@stryker-mutator/instrumenter');
   const silent = (): void => {};
   const off = (): boolean => false;
@@ -67,18 +82,22 @@ export async function mutantSpans(
     error: silent,
     fatal: silent,
   });
-  // As Stryker reads `file:from-to`: lines from 0, every column of the last line.
-  const mutate =
-    ranges?.map(({ from, to }) => ({
-      start: { line: from - 1, column: 0 },
-      end: { line: to - 1, column: Number.MAX_SAFE_INTEGER },
-    })) ?? true;
   const { mutants } = await instrumenter.instrument(
-    [{ name, content, mutate }],
-    { plugins: null, excludedMutations: [], ignorers: [] },
+    [{ name, content, mutate: true }],
+    { plugins: null, excludedMutations: [], ignorers: [...ignorers] },
   );
-  return mutants.map(({ location }) => ({
-    start: location.start.line,
-    end: location.end.line,
-  }));
+  return mutants.map(
+    ({ mutatorName, replacement, location, statusReason }) => ({
+      mutatorName,
+      replacement: replacement ?? '',
+      location: {
+        start: {
+          line: location.start.line + 1,
+          column: location.start.column + 1,
+        },
+        end: { line: location.end.line + 1, column: location.end.column + 1 },
+      },
+      statusReason,
+    }),
+  );
 }

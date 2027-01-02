@@ -5,7 +5,8 @@ import type { Block } from './stryker-cuts.ts';
 import type { Plan } from './stryker-plan.ts';
 
 /** One parallel job: the groups it runs one after another, with their files. A large group can be in several parts. A file
- *  that is divided over parts is listed as `path:from-to` (lines), the form Stryker's `--mutate` takes. */
+ *  that is divided over parts is listed as `path:from-to`, the lines whose mutants the part runs
+ *  (stryker-part-ignorer.ts). */
 export interface Part {
   readonly id: number;
   readonly groups: Record<string, string[]>;
@@ -29,8 +30,7 @@ const RATES: Readonly<Record<string, number>> = {
 const DEFAULT_RATE = 20;
 // Each group of a part starts Stryker once: its export and first test run.
 const GROUP_START_SECONDS = 30;
-// A part aims at this much Stryker time. A longer file is divided where it can be (stryker-cuts.ts), so a file with no
-// such place can take longer.
+// A part aims at this much Stryker time. A longer file is divided over several parts.
 const PART_SECONDS = 420;
 // GitHub runs 20 jobs at once for the account, and a pull request already uses about 10.
 export const MAX_PARTS = 6;
@@ -162,13 +162,18 @@ function secondsInPart(
   return FILE_SECONDS.get(file) ?? secondsBySize(group, bytesOf(file));
 }
 
-/** The files of the plan that take longer than a part: the ones to look for cuts in. */
+/** The files of the plan that take longer than a part, and into how many shares each is divided. */
 export function longFiles(
   plan: Plan,
   bytesOf: (file: string) => number,
-): string[] {
+): { file: string; shares: number }[] {
   return Object.entries(plan.groups).flatMap(([group, files]) =>
-    files.filter((file) => secondsInPart(group, file, bytesOf) > PART_SECONDS),
+    files.flatMap((file) => {
+      const seconds = secondsInPart(group, file, bytesOf);
+      if (seconds <= PART_SECONDS) return [];
+      const shares = Math.min(MAX_PARTS, Math.ceil(seconds / PART_SECONDS));
+      return [{ file, shares }];
+    }),
   );
 }
 
@@ -216,7 +221,7 @@ function joinRanges(entries: readonly string[]): string[] {
 }
 
 // A file as one job, or one job per block when it takes longer than a part and has more than one block. The time of a
-// block is the file's, in the share of its mutants.
+// block is the file's, in the block's share of the mutants.
 function jobsOf(
   group: string,
   file: string,
@@ -234,7 +239,7 @@ function jobsOf(
 }
 
 /** Splits the plan. The longest job goes first, each to the part that then ends soonest. No file, no part. A job is a file,
- *  or a range of a long file that `blocks` has cuts for. `fixed` asks for that many parts instead of as many as the
+ *  or a block of a long file that `blocks` has. `fixed` asks for that many parts instead of as many as the
  *  estimated time needs. */
 export function splitPlan(
   plan: Plan,
@@ -346,11 +351,12 @@ export function keyFiles(
   return [...new Set([...changed, ...mutated, ...tests])];
 }
 
-/** The key of a run: the same files (`keyFiles`) on the same tools have the same key, also after `main` was merged in
- *  without touching one of them. A change of documentation alone keeps the key. */
+/** The key of a run: the same files (`keyFiles`) on the same tools, divided the same way, have the same key, also after
+ *  `main` was merged in without touching one of them. A change of documentation alone keeps the key. */
 export function reuseKey(
   files: readonly KeyEntry[],
   tools: readonly KeyEntry[],
+  parts: readonly Part[] = [],
 ): string {
   const lines = (entries: readonly KeyEntry[]): string[] =>
     entries.map(({ path, object }) => `${object} ${path}`).sort();
@@ -359,6 +365,7 @@ export function reuseKey(
       JSON.stringify([
         lines(files.filter(({ path }) => !isDocs(path))),
         lines(tools),
+        parts,
       ]),
     )
     .digest('hex');

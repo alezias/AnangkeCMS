@@ -21,15 +21,17 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   type Block,
-  cutBlocks,
   lineCountOf,
-  mutantSpans,
+  type Mutant,
+  mutantsOf,
+  shareLines,
 } from './lib/stryker-cuts.ts';
 import {
   fileOfEntry,
   type KeyEntry,
   keyFiles,
   longFiles,
+  rangeOfEntry,
   reuseKey,
   SHARDS,
   splitPlan,
@@ -43,6 +45,8 @@ import {
   planFiles,
 } from './lib/stryker-plan.ts';
 import {
+  DIVIDED_FILE,
+  dividedFiles,
   judgeRun,
   PARTS_FILE,
   partFolder,
@@ -270,6 +274,26 @@ function clean(options: Options): void {
 // The exit code of stryker-run.mjs when the main checkout changed while it ran (a pull, a checkout, an install).
 const CHECKOUT_CHANGED_EXIT = 75;
 
+/** The arguments of stryker-run.mjs for the entries of a group: the files to mutate, and the lines of the divided ones.
+ *  A divided file is mutated whole; the lines tell the part which of its mutants are its own. */
+export function strykerArguments(entries: readonly string[]): string[] {
+  const lines = new Map<string, [number, number][]>();
+  for (const entry of entries) {
+    const range = rangeOfEntry(entry);
+    if (range === undefined) continue;
+    const file = fileOfEntry(entry);
+    lines.set(file, [...(lines.get(file) ?? []), [range.from, range.to]]);
+  }
+  const files = [...new Set(entries.map(fileOfEntry))];
+  return [
+    '--mutate',
+    files.join(','),
+    ...(lines.size === 0
+      ? []
+      : ['--part-lines', JSON.stringify(Object.fromEntries(lines))]),
+  ];
+}
+
 // Runs one group through stryker-run.mjs. Returns its exit status, or null when a signal stopped it.
 function runStrykerGroup(
   group: string,
@@ -281,8 +305,7 @@ function runStrykerGroup(
     [
       STRYKER_RUN,
       `tooling/stryker/stryker.${group}.config.mjs`,
-      '--mutate',
-      files.join(','),
+      ...strykerArguments(files),
     ],
     {
       cwd: REPO_ROOT,
@@ -343,9 +366,8 @@ export function runGroups(
   for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
     const started = job.started ?? Date.now();
     job.started = started;
-    console.log(
-      `\nstryker-changed: group ${job.group}, ${job.files.length} file(s)`,
-    );
+    const fileCount = new Set(job.files.map(fileOfEntry)).size;
+    console.log(`\nstryker-changed: group ${job.group}, ${fileCount} file(s)`);
     const out = join(context.root, job.group);
     const status = run(job.group, job.files, out);
     if (status === CHECKOUT_CHANGED_EXIT) {
@@ -387,7 +409,7 @@ export function runGroups(
     }
     const timing = {
       group: job.group,
-      files: new Set(job.files.map(fileOfEntry)).size,
+      files: fileCount,
       seconds: (Date.now() - started) / 1000,
     };
     timings.push(timing);
@@ -414,7 +436,7 @@ function publishTimings(timings: readonly GroupTiming[]): void {
 
 // What a score depends on besides the change itself: the Stryker and Vitest configs with the waivers, the test projects, the
 // packages, the Node version and the scripts that run Stryker.
-const TOOL_PATHS = [
+export const TOOL_PATHS = [
   'tooling',
   'vitest.config.ts',
   'vitest.projects.ts',
@@ -451,20 +473,28 @@ function objectsOf(paths: readonly string[]): KeyEntry[] {
   });
 }
 
-// Where each long file of the plan can be cut. Only these are instrumented.
-async function blocksOfLongFiles(planned: Plan): Promise<Map<string, Block[]>> {
+// The mutants of each long file of the plan, and the shares of lines it is divided into. Only these are instrumented.
+async function shareLongFiles(planned: Plan): Promise<{
+  blocks: Map<string, Block[]>;
+  mutants: Map<string, Mutant[]>;
+}> {
   const blocks = new Map<string, Block[]>();
-  for (const file of longFiles(planned, sizeOf)) {
+  const mutants = new Map<string, Mutant[]>();
+  for (const { file, shares } of longFiles(planned, sizeOf)) {
     const content = readFileSync(join(REPO_ROOT, file), 'utf8');
-    blocks.set(
+    const made = await mutantsOf(join(REPO_ROOT, file), content);
+    // Without the reason: a mutant Stryker ignores by itself is listed like any other.
+    mutants.set(
       file,
-      cutBlocks(
-        await mutantSpans(join(REPO_ROOT, file), content),
-        lineCountOf(content),
-      ),
+      made.map(({ mutatorName, replacement, location }) => ({
+        mutatorName,
+        replacement,
+        location,
+      })),
     );
+    blocks.set(file, shareLines(made, lineCountOf(content), shares));
   }
-  return blocks;
+  return { blocks, mutants };
 }
 
 // Writes the plan and its parts, and gives CI the part numbers and the key of a finished run that may be reused.
@@ -473,12 +503,14 @@ async function split(options: Options): Promise<number> {
   if (planned.mergeBase === undefined) throw new Error('no merge base');
   clean(options);
   writePlan(REPORT_ROOT, planned);
-  const parts = splitPlan(
-    planned,
-    sizeOf,
-    undefined,
-    undefined,
-    await blocksOfLongFiles(planned),
+  const { blocks, mutants } = await shareLongFiles(planned);
+  const parts = splitPlan(planned, sizeOf, undefined, undefined, blocks);
+  const divided = [...dividedFiles(parts)].map(
+    (file) => [file, mutants.get(file)] as const,
+  );
+  writeFileSync(
+    DIVIDED_FILE,
+    `${JSON.stringify(Object.fromEntries(divided))}\n`,
   );
   writeFileSync(PARTS_FILE, `${JSON.stringify(parts, null, 2)}\n`);
   for (const { id, groups } of parts) {
@@ -498,6 +530,7 @@ async function split(options: Options): Promise<number> {
   const key = reuseKey(
     objectsOf(keyFiles(changed, mutated)),
     objectsOf(TOOL_PATHS),
+    parts,
   );
   const output = process.env.GITHUB_OUTPUT;
   if (output !== undefined && output !== '')

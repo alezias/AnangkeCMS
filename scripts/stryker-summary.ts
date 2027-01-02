@@ -10,13 +10,14 @@ import { lineCountOf } from './lib/stryker-cuts.ts';
 import { SHARDS } from './lib/stryker-parts.ts';
 import {
   coverageFailures,
-  dividedFiles,
+  DIVIDED_FILE,
   judgeRun,
   missingReports,
   PARTS_FILE,
   publish,
   REPO_ROOT,
   REPORT_ROOT,
+  readDivided,
   readParts,
   readPlan,
   readWaivers,
@@ -46,7 +47,10 @@ export function main(args: readonly string[]): number {
     root: REPORT_ROOT,
     plan,
     waivers: readWaivers(WAIVERS_FILE),
-    divided: dividedFiles(parts ?? []),
+    divided:
+      parts === undefined
+        ? undefined
+        : { parts, mutants: readDivided(DIVIDED_FILE) },
   });
   let missing: string[];
   if (plan === undefined) missing = allShardFailures();

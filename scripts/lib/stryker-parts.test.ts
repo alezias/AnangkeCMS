@@ -204,7 +204,20 @@ describe('splitPlan with measured times', () => {
         { groups: { 'cms-server': Object.keys(sizes) }, dropped: [] },
         (file) => (sizes[file] ?? 0) * KB,
       ),
-    ).toEqual([LONG, 'a']);
+    ).toEqual([
+      { file: LONG, shares: 3 },
+      { file: 'a', shares: 2 },
+    ]);
+  });
+
+  it('never divides a file into more shares than there are parts', () => {
+    const form = 'cms-editor/src/ui/document-form.tsx';
+    expect(
+      longFiles(
+        { groups: { 'cms-editor-app': [form] }, dropped: [] },
+        () => KB,
+      ),
+    ).toEqual([{ file: form, shares: MAX_PARTS }]);
   });
 });
 
@@ -314,6 +327,17 @@ describe('reuseKey', () => {
     ['a tool changed', change, [{ path: 'tooling', object: 't2' }]],
   ])('changes when %s', (_, changed, used) => {
     expect(reuseKey(changed as typeof change, used)).not.toBe(key);
+  });
+
+  it('changes when the files are divided in another way', () => {
+    const divided = (line: number): Part[] => [
+      { id: 1, groups: { a: [`a.ts:1-${line}`] } },
+      { id: 2, groups: { a: [`a.ts:${line + 1}-90`] } },
+    ];
+    const first = reuseKey(change, tools, divided(40));
+    expect(reuseKey(change, tools, divided(40))).toBe(first);
+    expect(reuseKey(change, tools, divided(41))).not.toBe(first);
+    expect(first).not.toBe(key);
   });
 
   it('takes Markdown that a test or a site reads for code', () => {

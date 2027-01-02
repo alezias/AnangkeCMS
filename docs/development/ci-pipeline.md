@@ -13,7 +13,7 @@ repeated is in section 9; the tests before a push and the one-run-at-a-time lock
 | `ci.yml` | push to `main`, pull request, by hand | `fast` | `npm run check -- --fast`: tsc (5 packages, the sample site included), Biome, unit tests with coverage floors, Knip, dependency-cruiser, osv-scanner | 25 min |
 | | | `e2e and browser (shard 1 of 5)` to `(shard 5 of 5)` | one fifth each of cms-server end-to-end, preview end-to-end and budgets, and the two browser suites (Chromium), by `vitest --shard=<n>/5` (section 1a) | 40 min each |
 | | | `e2e and browser` | the aggregate of the five shards, and the required check: passes only when all five passed | 5 min |
-| | | `mutation-plan` | splits the source files the branch changed into parts (a long file by line ranges), and looks for a passed run on the same code (section 9) | 10 min |
+| | | `mutation-plan` | splits the source files the branch changed into parts (a long file into shares of its mutants), and looks for a passed run on the same code (section 9) | 10 min |
 | | | `mutation-part` x1 to x6 (none when there is nothing to run) | Stryker on the files of one part | 120 min each |
 | | | `mutation-diff` | the verdict over all parts (section 3), shown as `mutation on changed files` | 10 min |
 | `mutation-full.yml` | nightly 03:17 UTC, by hand | `gate` | nightly only: skips the run when nothing outside `docs/` changed since the last green run (section 4) | 10 min |
@@ -316,23 +316,29 @@ One job used to run the groups one after another. On the pull requests of 2026-1
 1. **`mutation-plan`** runs `node scripts/stryker-changed.ts --split`: the plan of section 3, divided into 1 to 6
    parts of about 7 minutes (`scripts/lib/stryker-parts.ts`). A large group is spread over several parts, and small groups
    share one. A file counts its measured time (`FILE_SECONDS`) where there is one, else its size times a rate per group
-   (`RATES`); the estimate decides only the balance, never a score. A file over 7 minutes is divided into line ranges where
-   it can be (below). The job installs the packages for that, as it asks Stryker's instrumenter where the mutants are. A `.ts` file that holds only types is not
-   planned: it has no mutant, and a part with nothing else would fail for running no test.
+   (`RATES`); the estimate decides only the balance, never a score. A file over 7 minutes is divided over several parts
+   (below). The job installs the packages for that, as it asks Stryker's instrumenter where the mutants are.
+   A `.ts` file that holds only types is not planned: it has no mutant, and a part with nothing else would fail for running
+   no test.
 2. **`mutation-part`** (one job per part) runs `node scripts/stryker-changed.ts --part <n> --run`.
 3. **`mutation-diff`**, still shown as `mutation on changed files`, collects the reports and judges the whole changed set
    with `node scripts/stryker-summary.ts`. It is red when a part failed or has no report.
 
-- **A divided file.** A part lists it as `path:from-to`, which Stryker's `--mutate` takes. Stryker makes a mutant only
-  when the whole node it changes is inside one range, and says nothing about the others: a cut through a function would lose
-  the mutant that empties its body, and every other one whose node the cut goes through. So a file is cut only between two
-  lines that no mutant crosses (`scripts/lib/stryker-cuts.ts`), and the parts together have exactly its mutants. The verdict
-  adds up the parts and judges the file as one, against its floor. It is red when the ranges do not cover every line once,
-  or a part's report has nothing of its range.
-- **The limit.** A file that is mostly one function has no such cut, or only a few, and the run takes as long as its
-  longest piece. `cms-server/src/http/app.ts` (`createApp`), `preview-render-server/src/client/probe.ts` and
-  `cms-editor/src/ui/app.tsx` are almost all one piece, `document-form.tsx` is two large ones, and `start` holds two
-  thirds of `run.ts`. To go lower, split the source file.
+- **A divided file.** It gets a share per 7 minutes of its time, at most 6, each a run of lines with about as many mutants.
+  A part lists it as `path:from-to`. The part still mutates the **whole file**, with an ignore plugin
+  (`scripts/lib/stryker-part-ignorer.ts`) that leaves out every node wholly outside its lines; a left out mutant is listed
+  as ignored and runs nothing. A node that crosses a cut, such as the body of a large function, is kept by each part it
+  touches, so its mutant runs more than once and none is lost. `--mutate path:from-to` is not used for this: Stryker makes
+  a mutant only when its whole node is inside the range, and says nothing about the ones a cut goes through.
+- **The verdict of a divided file** joins the reports mutant by mutant (mutator, place, replacement) against the list the
+  plan counted (`divided.json`), and judges the file as one against its floor. A mutant that any part detects is detected.
+  It is red when a planned mutant has no result in any part (left out by the division everywhere, or in no report), when a
+  part ran mutants outside its lines (the plugin was not applied), and when the ranges do not cover every line once. A
+  part whose lines are missing or unreadable fails.
+- **What a part makes beyond the plan** is not counted. Stryker keeps the removal of a call statement when no other mutant
+  inside it is active, so a part that leaves the others out can make one that the whole file does not have. None did on the
+  five longest files when this was written.
+- **The cost.** Each part with a share runs the file's tests once before its mutants.
 - **At most 6 parts**, because GitHub runs 20 jobs at once for the account and a pull request already uses about 10. The
   jobs of several pull requests can wait for each other.
 - **The times** (`FILE_SECONDS` and `RATES` in `stryker-parts.ts`) come from the time tables of section 5 and the progress
