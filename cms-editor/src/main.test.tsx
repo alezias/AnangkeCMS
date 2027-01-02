@@ -338,7 +338,10 @@ describe('the entry point: a session that ends at a request which names the file
     await settle();
     expect(signedOut(root)).toBe(false);
     must(root.querySelector<HTMLFormElement>('form.new-page')).requestSubmit();
-    await until(() => signedOut(root));
+    // The address is asked for once the draft has rested, which is a time and not a number of turns.
+    await vi.waitFor(() => expect(signedOut(root)).toBe(true), {
+      timeout: 5_000,
+    });
     expect(asked).toHaveLength(1);
   });
 });
