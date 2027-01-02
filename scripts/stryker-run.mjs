@@ -1,7 +1,7 @@
 // Runs Stryker on an export of HEAD, in a folder with no git repository above it, so no git call
 // made by a test or a mutant can reach the main checkout.
 // Usage, from the repo root:
-//   node scripts/stryker-run.mjs tooling/stryker/<config> --mutate <files> [other Stryker options]
+//   node scripts/stryker-run.mjs tooling/stryker/<config> --mutate <files> [--part-lines <json>] [other Stryker options]
 //   node scripts/stryker-run.mjs tooling/stryker/stryker.config.json --full [other Stryker options]
 // --full is the whole-repo run; it needs tooling/stryker/stryker.config.json and no --mutate.
 // Refuses a dirty tree and a run without --mutate or --full. Runs are always --force. Before and after the run
@@ -24,10 +24,22 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { linkModules } from './lib/link-modules.ts';
 import { compareSnapshots } from './lib/snapshot-diff.ts';
+import {
+  configWithPart,
+  PART_LINES_VARIABLE,
+  readPartLines,
+} from './lib/stryker-part-ignorer.ts';
 
 const MAIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(MAIN, 'package.json'), 'utf8'));
@@ -177,7 +189,17 @@ function guard() {
   }
 }
 
-function runStryker(config, args) {
+// `lines` is the JSON of the lines of a part of a divided run, or undefined. With it, Stryker runs a copy of the config,
+// written into the export, that has the ignore plugin.
+function runStryker(config, args, lines) {
+  let used = config;
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: ROOT };
+  delete env[PART_LINES_VARIABLE];
+  if (lines !== undefined) {
+    used = join(dirname(config), `part.${basename(config)}`);
+    writeFileSync(join(EXPORT, used), configWithPart(basename(config)));
+    env[PART_LINES_VARIABLE] = lines;
+  }
   const bin = join(
     EXPORT,
     'node_modules',
@@ -186,9 +208,9 @@ function runStryker(config, args) {
     'bin',
     'stryker.js',
   );
-  const child = spawn(process.execPath, [bin, 'run', config, ...args], {
+  const child = spawn(process.execPath, [bin, 'run', used, ...args], {
     cwd: EXPORT,
-    env: { ...process.env, GIT_CEILING_DIRECTORIES: ROOT },
+    env,
     stdio: 'inherit',
     windowsHide: true,
   });
@@ -254,6 +276,17 @@ async function main() {
   }
   if (!rest.includes('--force')) rest.push('--force');
 
+  // The lines of a part of a divided run: not an argument of Stryker.
+  let lines;
+  const at = rest.indexOf('--part-lines');
+  if (at !== -1) {
+    lines = rest[at + 1];
+    readPartLines(lines);
+    if (!config.endsWith('.mjs'))
+      throw new Error('--part-lines needs a .mjs config');
+    rest.splice(at, 2);
+  }
+
   const dirty = gitText(MAIN, ['status', '--porcelain']);
   if (dirty !== '') {
     throw new Error(
@@ -267,6 +300,7 @@ async function main() {
     stamp,
     config,
     args: rest,
+    partLines: lines,
     head: before.head,
     branch: before.branch,
     exitCode: null,
@@ -277,7 +311,7 @@ async function main() {
     exportHead();
     linkNodeModules();
     guard();
-    code = await runStryker(config, rest);
+    code = await runStryker(config, rest, lines);
     if (interrupted) throw new Error('interrupted; nothing copied back');
     checkUnchanged(before, 'during the run');
     run.exitCode = code;

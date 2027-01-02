@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARDS } from './lib/stryker-parts.ts';
 import { GROUP_NAMES, type Plan } from './lib/stryker-plan.ts';
-import { computePlan, parseOptions, runGroups } from './stryker-changed.ts';
+import {
+  computePlan,
+  parseOptions,
+  runGroups,
+  strykerArguments,
+  TOOL_PATHS,
+} from './stryker-changed.ts';
 
 type Planned = Plan & { base: string; mergeBase: string | undefined };
 
@@ -38,6 +44,38 @@ function plansInOrder(plans: Planned[]): () => Planned {
     return next;
   };
 }
+
+describe('strykerArguments', () => {
+  it('mutates whole files', () => {
+    expect(strykerArguments(['a.ts', 'b.ts'])).toEqual([
+      '--mutate',
+      'a.ts,b.ts',
+    ]);
+  });
+
+  it('mutates a divided file once and whole, and gives the lines of the part', () => {
+    expect(strykerArguments(['a.ts:1-9', 'a.ts:30-40', 'b.ts'])).toEqual([
+      '--mutate',
+      'a.ts,b.ts',
+      '--part-lines',
+      '{"a.ts":[[1,9],[30,40]]}',
+    ]);
+  });
+});
+
+describe('TOOL_PATHS', () => {
+  it.each([
+    'scripts/lib/stryker-part-ignorer.ts',
+    'scripts/lib/stryker-cuts.ts',
+    'scripts/lib/stryker-parts.ts',
+    'scripts/lib/stryker-join.ts',
+    'scripts/stryker-run.mjs',
+  ])('has %s, so a change of it makes another reuse key', (file) => {
+    expect(
+      TOOL_PATHS.some((path) => file === path || file.startsWith(`${path}/`)),
+    ).toBe(true);
+  });
+});
 
 describe('parseOptions', () => {
   it('plans the changed files against origin/main by default', () => {
