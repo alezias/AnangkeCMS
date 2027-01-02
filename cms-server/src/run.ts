@@ -707,6 +707,9 @@ async function start(
         ),
     },
   };
+  // Until someone has made the first account, each start makes a new link for it. Made before the server listens, so a
+  // start that cannot write it leaves no server behind.
+  const setup = accounts?.createSetupLink();
   const server = await deps.startServer(
     appDeps,
     cmsPort,
@@ -721,8 +724,7 @@ async function start(
     credential,
     accounts,
   );
-  // Until someone has made the first account, each start makes a new link for it. The log is its only way out.
-  const setup = accounts?.createSetupLink();
+  // The log is the link's only way out.
   if (setup !== undefined)
     deps.logger.info(
       'This site has no owner yet. Open this link to create the account: it works once, for 24 hours or until the next start',

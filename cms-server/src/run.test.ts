@@ -464,6 +464,22 @@ describe('run with the deployment variables', () => {
       expect(setupTokens(h.log)).toEqual([]);
     });
 
+    it('leaves no server behind when the link cannot be written', async () => {
+      const h = withAccounts();
+      vi.mocked(h.deps.openAuthStore).mockImplementation(async () => {
+        const store = await openAuthStore(root);
+        h.opened.push(store);
+        vi.spyOn(store, 'createSetupLink').mockImplementation(() => {
+          throw new Error('database is locked');
+        });
+        return store;
+      });
+      expect(await failureOf(LINK_ENV, h.deps)).toBe('database is locked');
+      expect(h.servers.filter((server) => server.listening)).toEqual([]);
+      expect(h.lock.release).toHaveBeenCalledTimes(1);
+      expect(() => h.opened[0]?.owners()).toThrow('database is not open');
+    });
+
     it('says that the preview cannot show new pictures when a browser takes the addresses for two sites', async () => {
       const cms = 'http://cms.localhost:4400';
       const preview = 'http://preview.localhost:4400';
