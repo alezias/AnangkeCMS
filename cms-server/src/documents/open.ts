@@ -67,6 +67,7 @@ export async function atOneBase(repo: ChangesetRepo): Promise<ChangesetRepo> {
     changedPaths: (from) => repo.changedPaths(from),
     mergeBase: async () => base,
     showAtBytes: (ref, path) => repo.showAtBytes(ref, path),
+    warmAt: (ref, paths) => repo.warmAt?.(ref, paths) ?? Promise.resolve(),
     overwrittenSince: () => repo.overwrittenSince(),
     committedFiles: () => repo.committedFiles(),
   };

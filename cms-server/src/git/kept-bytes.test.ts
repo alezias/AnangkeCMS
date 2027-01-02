@@ -111,3 +111,90 @@ describe('createKeptBytes', () => {
     );
   });
 });
+
+describe('createKeptBytes: reservations', () => {
+  it('reserves nothing for a ref that is not the held commit', () => {
+    const kept = createKeptBytes();
+    expect(kept.reserve(COMMIT, ['a.md'])).toStrictEqual(new Map());
+    kept.hold(OTHER);
+    expect(kept.reserve(COMMIT, ['a.md'])).toStrictEqual(new Map());
+  });
+
+  it('reserves only the files no read has started or kept', async () => {
+    const kept = createKeptBytes();
+    kept.hold(COMMIT);
+    const load = loading('one');
+    await kept.read(COMMIT, 'kept.md', load);
+    const reserved = kept.reserve(COMMIT, ['kept.md', 'new.md', 'new.md']);
+    expect([...reserved.keys()]).toStrictEqual(['new.md']);
+  });
+
+  it('answers a read of a reserved file with the bytes settled for it, and does not load it', async () => {
+    const kept = createKeptBytes();
+    kept.hold(COMMIT);
+    const [reservation] = kept.reserve(COMMIT, ['a.md']).values();
+    const load = loading('never');
+    const waiting = kept.read(COMMIT, 'a.md', load);
+    reservation?.settle(Buffer.from('one'));
+    expect(await waiting).toStrictEqual(Buffer.from('one'));
+    expect(await kept.read(COMMIT, 'a.md', load)).toStrictEqual(
+      Buffer.from('one'),
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('keeps a settled absence, as `read` keeps a missing file', async () => {
+    const kept = createKeptBytes();
+    kept.hold(COMMIT);
+    const [reservation] = kept.reserve(COMMIT, ['gone.md']).values();
+    reservation?.settle(null);
+    const load = loading('never');
+    expect(await kept.read(COMMIT, 'gone.md', load)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('fails the reads waiting on a reservation, and lets the next read load the file', async () => {
+    const kept = createKeptBytes();
+    kept.hold(COMMIT);
+    const [reservation] = kept.reserve(COMMIT, ['a.md']).values();
+    const waiting = kept.read(COMMIT, 'a.md', loading('never'));
+    reservation?.fail(new Error('git failed'));
+    await expect(waiting).rejects.toThrow('git failed');
+    const load = loading('one');
+    expect(await kept.read(COMMIT, 'a.md', load)).toStrictEqual(
+      Buffer.from('one'),
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a failed reservation that nobody waits on', async () => {
+    const kept = createKeptBytes();
+    kept.hold(COMMIT);
+    const [reservation] = kept.reserve(COMMIT, ['a.md']).values();
+    reservation?.fail(new Error('git failed'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(kept.reserve(COMMIT, ['a.md']).size).toBe(1);
+  });
+
+  it('drops a settled file that passes the cap, as `read` does, and keeps one that fits', async () => {
+    const kept = createKeptBytes(6);
+    kept.hold(COMMIT);
+    const reserved = kept.reserve(COMMIT, ['fits', 'too-much']);
+    reserved.get('fits')?.settle(Buffer.from('ab'));
+    reserved.get('too-much')?.settle(Buffer.from('abcdefg'));
+    const load = loading('again');
+    expect(await kept.read(COMMIT, 'fits', load)).toStrictEqual(
+      Buffer.from('ab'),
+    );
+    expect(await kept.read(COMMIT, 'too-much', load)).toStrictEqual(
+      Buffer.from('again'),
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a batch hold half the cap', () => {
+    expect(createKeptBytes(10).batchBytes).toBe(5);
+    expect(createKeptBytes(7).batchBytes).toBe(3);
+    expect(createKeptBytes().batchBytes).toBe(8 * 1024 * 1024);
+  });
+});

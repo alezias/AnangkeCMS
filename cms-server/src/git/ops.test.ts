@@ -25,7 +25,7 @@ import { directoryBundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
 import { type CmsConfig, parseConfig } from '../config/schema.ts';
 import type { Logger } from '../log.ts';
-import { type ExecFn, GitError, realExec } from './exec.ts';
+import { type ExecFn, type ExecOptions, GitError, realExec } from './exec.ts';
 import { createMutex, type Mutex } from './mutex.ts';
 import {
   type ChangedPath,
@@ -38,7 +38,7 @@ import {
   type ReapplyResult,
   type Repo,
 } from './ops.ts';
-import { ensureRepo, type RepoState, WORK } from './repo.ts';
+import { ensureRepo, type RepoState, WORK, WORK_REF } from './repo.ts';
 
 // Each test makes its own small remote and clone, so one test may take a few git calls.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -87,6 +87,48 @@ async function writeFiles(
     const target = join(dir, relativePath);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, text);
+  }
+}
+
+// The object name git gives `content` when it is stored in the seed, written from a file in `root` (not in the seed).
+async function hashedFile(
+  root: string,
+  name: string,
+  content: Buffer,
+  seed: string,
+): Promise<string> {
+  const file = join(root, name);
+  await writeFile(file, content);
+  return (await git(seed, ['hash-object', '-w', '--no-filters', file])).trim();
+}
+
+// An entry put in the seed's index without a file in its working copy: a symlink (`120000`, its content is the target),
+// a submodule (`160000`, its content is the commit) or a blob. A name a Windows working copy cannot hold goes in this way.
+interface IndexedEntry {
+  readonly mode: '100644' | '120000' | '160000';
+  readonly path: string;
+  readonly content: Buffer;
+}
+
+// Puts each entry in the seed's index. `core.protectNTFS=false` lets git index a name that Windows would refuse.
+async function indexEntries(
+  root: string,
+  seed: string,
+  indexed: readonly IndexedEntry[],
+): Promise<void> {
+  for (const [at, entry] of indexed.entries()) {
+    const sha =
+      entry.mode === '160000'
+        ? entry.content.toString('latin1')
+        : await hashedFile(root, `entry-${at}`, entry.content, seed);
+    await git(seed, [
+      '-c',
+      'core.protectNTFS=false',
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `${entry.mode},${sha},${entry.path}`,
+    ]);
   }
 }
 
@@ -2878,5 +2920,382 @@ describe('openRepo: publish primitives', () => {
         repo.locked('t', (tx) => tx.resetWork('--hard')),
       ).rejects.toThrow('invalid ref: "--hard"');
     });
+  });
+});
+
+// A repo with no checkout: its files are only in git, so a name a Windows working copy cannot hold is still a file of
+// `main`, the base of `cms/work`. `files` are normal files; `indexed` are the entries that need no working copy.
+async function uncheckedFixtureIn(
+  root: string,
+  files: Record<string, string>,
+  indexed: readonly IndexedEntry[],
+): Promise<Fixture> {
+  const remote = join(root, 'remote.git');
+  const seed = join(root, 'seed');
+  const repoDir = join(root, 'clone');
+  await git(root, ['init', '--bare', remote]);
+  await mkdir(seed);
+  await git(seed, ['init']);
+  await writeFiles(seed, files);
+  // After `add --all`: that command would stage the removal of each indexed entry, which has no file in the working copy.
+  await git(seed, ['add', '--all']);
+  await indexEntries(root, seed, indexed);
+  await git(seed, ['commit', '--message', 'seed']);
+  await git(seed, ['remote', 'add', 'origin', remote]);
+  await git(seed, ['push', 'origin', 'HEAD:main']);
+  await git(root, ['clone', '--no-checkout', remote, repoDir]);
+  await git(repoDir, ['update-ref', WORK_REF, 'refs/remotes/origin/main']);
+  const config = parseConfig({
+    site: 'demo',
+    remote,
+    siteDir: 'site',
+    previewSiteConfig: 'preview.config.json',
+    origins: {
+      cms: 'https://cms.example.test',
+      preview: 'https://preview.example.test',
+    },
+  });
+  return {
+    config,
+    cmsDir: join(root, '.cms'),
+    state: { repoDir, siteFolder: join(repoDir, 'site'), recovered: false },
+  };
+}
+
+// A git command of a repo: the command name (after the fixed `-c` option), its arguments and its call options.
+interface GitCall {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly options: ExecOptions;
+}
+
+// `realExec`, with each call written to `calls`.
+function recording(calls: GitCall[]): ExecFn {
+  return (file, args, options) => {
+    calls.push({ command: args[2] ?? '', args, options });
+    return realExec(file, args, options);
+  };
+}
+
+function callsOf(calls: readonly GitCall[], command: string): GitCall[] {
+  return calls.filter((call) => call.command === command);
+}
+
+// Entries of `main` that a Windows working copy cannot hold: a submodule, a symlink, and names with a space, quotes,
+// non-ASCII letters, a tab, a newline, a colon or a star. Also a binary blob and a blob with no final newline.
+const ODD_ENTRIES: readonly IndexedEntry[] = [
+  { mode: '160000', path: 'site/sub', content: Buffer.from('c'.repeat(40)) },
+  { mode: '120000', path: 'site/link', content: Buffer.from('notes/a.md') },
+  {
+    mode: '100644',
+    path: 'site/odd/sp ace "q" é\nnl.md',
+    content: Buffer.from('space\n'),
+  },
+  {
+    mode: '100644',
+    path: 'site/odd/tab\tname:x',
+    content: Buffer.from('tab\n'),
+  },
+  {
+    mode: '100644',
+    path: 'site/odd/:magic.md',
+    content: Buffer.from('magic\n'),
+  },
+  {
+    mode: '100644',
+    path: 'site/odd/star*[x].md',
+    content: Buffer.from('star\n'),
+  },
+  {
+    mode: '100644',
+    path: 'site/bin.dat',
+    content: Buffer.from([0x00, 0x0d, 0x0a, 0xff, 0x0a, 0x00]),
+  },
+  {
+    mode: '100644',
+    path: 'site/notes/no-newline.md',
+    content: Buffer.from('no final newline'),
+  },
+];
+
+const SITE_FILES = {
+  'site/notes/a.md': 'alpha\n',
+  'site/notes/b.md': 'beta\n',
+  'README.md': 'root\n',
+};
+
+// Every path of the odd entries and some that are not there, as site-relative paths.
+const PATHS = [
+  'notes/a.md',
+  'notes/b.md',
+  'notes/new.md',
+  'notes',
+  'sub',
+  'link',
+  'missing.md',
+  'odd/sp ace "q" é\nnl.md',
+  'odd/tab\tname:x',
+  'odd/:magic.md',
+  'odd/star*[x].md',
+  'bin.dat',
+  'notes/no-newline.md',
+];
+
+// `warmAt` of a repo from `openRepo`, which always has it (the type marks it optional for the fakes of other tests).
+function warm(
+  repo: Repo,
+  ref: string,
+  paths: readonly string[],
+): Promise<void> {
+  if (repo.warmAt === undefined) throw new Error('openRepo has no warmAt');
+  return repo.warmAt(ref, paths);
+}
+
+describe('openRepo: warmAt', () => {
+  it('answers each path as showAtBytes does: a file, a file not in the base, a folder, a submodule, a symlink and a missing path', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const reference = repoOf(fixture);
+    const base = await reference.mergeBase();
+    const expected = await Promise.all(
+      PATHS.map((path) => reference.showAtBytes(base, path)),
+    );
+
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    await warm(repo, await repo.mergeBase(), PATHS);
+    const actual = await Promise.all(
+      PATHS.map((path) => repo.showAtBytes(base, path)),
+    );
+    expect(actual).toStrictEqual(expected);
+
+    const at = (path: string) => actual[PATHS.indexOf(path)];
+    expect(String(at('notes/a.md'))).toBe('alpha\n');
+    expect(at('notes/new.md')).toBeNull();
+    expect(at('notes')).toBeNull();
+    expect(at('sub')).toBeNull();
+    expect(at('missing.md')).toBeNull();
+    expect(String(at('link'))).toBe('notes/a.md');
+    // One listing and one batch; the reads after them start no git process.
+    expect(callsOf(calls, 'ls-tree')).toHaveLength(1);
+    expect(callsOf(calls, 'cat-file')).toHaveLength(1);
+  });
+
+  it('reads names with a space, quotes, non-ASCII letters, a tab, a newline, a colon or a star as those names', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const repo = repoOf(fixture);
+    const base = await repo.mergeBase();
+    const names = [
+      'odd/sp ace "q" é\nnl.md',
+      'odd/tab\tname:x',
+      'odd/:magic.md',
+      'odd/star*[x].md',
+    ];
+    await warm(repo, base, names);
+    expect(String(await repo.showAtBytes(base, names[0] ?? ''))).toBe(
+      'space\n',
+    );
+    expect(String(await repo.showAtBytes(base, names[1] ?? ''))).toBe('tab\n');
+    expect(String(await repo.showAtBytes(base, names[2] ?? ''))).toBe(
+      'magic\n',
+    );
+    expect(String(await repo.showAtBytes(base, names[3] ?? ''))).toBe('star\n');
+  });
+
+  it('returns binary content and content with no final newline byte for byte', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const repo = repoOf(fixture);
+    const base = await repo.mergeBase();
+    await warm(repo, base, ['bin.dat', 'notes/no-newline.md']);
+    expect(await repo.showAtBytes(base, 'bin.dat')).toStrictEqual(
+      Buffer.from([0x00, 0x0d, 0x0a, 0xff, 0x0a, 0x00]),
+    );
+    expect(String(await repo.showAtBytes(base, 'notes/no-newline.md'))).toBe(
+      'no final newline',
+    );
+  });
+
+  it('reads the files in batches of half the cap, and a file bigger than a batch alone', async () => {
+    const mebibyte = 'x'.repeat(1024 * 1024);
+    const files: Record<string, string> = {
+      ...SITE_FILES,
+      'site/huge': 'y'.repeat(9 * 1024 * 1024),
+    };
+    const names: string[] = [];
+    for (let at = 0; at < 9; at += 1) {
+      files[`site/big/f${at}.bin`] = mebibyte;
+      names.push(`big/f${at}.bin`);
+    }
+    names.push('huge');
+    const fixture = await uncheckedFixtureIn(await newRoot(), files, []);
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    const base = await repo.mergeBase();
+    await warm(repo, base, names);
+    // Nine 1 MiB files make two batches (8 MiB, then 1 MiB). The 9 MiB file is read alone, as showAtBytes reads it:
+    // one listing and one `cat-file blob` more. Counted before any read, so a file the cap dropped shows here.
+    expect(callsOf(calls, 'ls-tree')).toHaveLength(2);
+    expect(callsOf(calls, 'cat-file')).toHaveLength(3);
+    expect(String(await repo.showAtBytes(base, 'big/f8.bin'))).toBe(mebibyte);
+  });
+
+  it('fails the call when a batch exits with an error, and reads the files again after', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    let failing = true;
+    const exec: ExecFn = (file, args, options) => {
+      if (failing && args.includes('--batch'))
+        return Promise.reject(
+          Object.assign(new Error('Command failed'), {
+            code: 128,
+            killed: false,
+            stdout: Buffer.alloc(0),
+            stderr: 'fatal: unexpected EOF\n',
+          }),
+        );
+      return realExec(file, args, options);
+    };
+    const repo = openRepo({ ...fixture, exec });
+    const base = await repo.mergeBase();
+    const failed = warm(repo, base, ['notes/a.md', 'notes/b.md']);
+    await expect(failed).rejects.toBeInstanceOf(GitError);
+    await expect(failed).rejects.toMatchObject({
+      kind: 'failed',
+      exitCode: 128,
+    });
+    failing = false;
+    expect(String(await repo.showAtBytes(base, 'notes/a.md'))).toBe('alpha\n');
+    expect(String(await repo.showAtBytes(base, 'notes/b.md'))).toBe('beta\n');
+  });
+
+  it('never answers a partial list: a batch whose output ends early fails the call, and its files are read again', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    let truncated = true;
+    const exec: ExecFn = async (file, args, options) => {
+      const real = await realExec(file, args, options);
+      if (truncated && args.includes('--batch'))
+        return { ...real, stdout: (real.stdout as Buffer).subarray(0, 12) };
+      return real;
+    };
+    const repo = openRepo({ ...fixture, exec });
+    const base = await repo.mergeBase();
+    await expect(
+      warm(repo, base, ['notes/a.md', 'notes/b.md']),
+    ).rejects.toThrow(
+      new GitError(
+        'failed',
+        'git cat-file --batch printed a reply it cannot read',
+      ),
+    );
+    truncated = false;
+    expect(String(await repo.showAtBytes(base, 'notes/a.md'))).toBe('alpha\n');
+    expect(String(await repo.showAtBytes(base, 'notes/b.md'))).toBe('beta\n');
+  });
+
+  it('shares one listing and one batch between two warms and a read that start together', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    const base = await repo.mergeBase();
+    const paths = ['notes/a.md', 'notes/b.md'];
+    await Promise.all([
+      warm(repo, base, paths),
+      warm(repo, base, paths),
+      repo.showAtBytes(base, 'notes/a.md'),
+    ]);
+    expect(callsOf(calls, 'ls-tree')).toHaveLength(1);
+    expect(callsOf(calls, 'cat-file')).toHaveLength(1);
+    expect(String(await repo.showAtBytes(base, 'notes/b.md'))).toBe('beta\n');
+  });
+
+  it('runs its git calls with the arguments and settings of the other calls, and writes the blob names to stdin', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    const base = await repo.mergeBase();
+    await warm(repo, base, ['notes/a.md']);
+    const [listing] = callsOf(calls, 'ls-tree');
+    const [batch] = callsOf(calls, 'cat-file');
+    expect(listing?.args).toStrictEqual([
+      '-c',
+      'protocol.ext.allow=never',
+      'ls-tree',
+      '-r',
+      '-l',
+      '-z',
+      base,
+      '--',
+      'site/notes/a.md',
+    ]);
+    expect(batch?.args).toStrictEqual([
+      '-c',
+      'protocol.ext.allow=never',
+      'cat-file',
+      '--batch',
+    ]);
+    expect(batch?.options.input?.toString()).toMatch(/^[0-9a-f]{40}\n$/);
+    for (const call of [listing, batch]) {
+      expect(call?.options.timeout).toBe(60_000);
+      expect(call?.options.cwd).toBe(fixture.state.repoDir);
+      expect(call?.options.env).toMatchObject({
+        GIT_LITERAL_PATHSPECS: '1',
+        GIT_TERMINAL_PROMPT: '0',
+        LC_ALL: 'C',
+      });
+    }
+  });
+
+  it('refuses a ref or a path that reads as an option, as showAtBytes does', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const repo = repoOf(fixture);
+    const base = await repo.mergeBase();
+    await expect(warm(repo, '--output=x', ['notes/a.md'])).rejects.toThrow(
+      /invalid ref/,
+    );
+    await expect(warm(repo, base, ['-n'])).rejects.toThrow(/invalid path/);
+  });
+
+  it('reads nothing for a ref that is not the held commit', async () => {
+    const fixture = await uncheckedFixtureIn(
+      await newRoot(),
+      SITE_FILES,
+      ODD_ENTRIES,
+    );
+    const calls: GitCall[] = [];
+    const repo = openRepo({ ...fixture, exec: recording(calls) });
+    await repo.mergeBase();
+    calls.length = 0;
+    await warm(repo, WORK, ['notes/a.md']);
+    expect(calls).toStrictEqual([]);
   });
 });

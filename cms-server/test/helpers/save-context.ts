@@ -59,6 +59,7 @@ export function emptyChangeset(): ChangesetRepo {
     committedFiles: async () => new Set<string>(),
     mergeBase: vi.fn(async () => 'base'),
     showAtBytes: vi.fn(async () => null),
+    warmAt: vi.fn(async () => {}),
     overwrittenSince: vi.fn(async () => new Map<string, string>()),
   };
 }
