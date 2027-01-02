@@ -56,6 +56,8 @@ export function createSignInState(fetchImpl: FetchLike): SignInState {
 
 /** What `signOut` does with the answer. */
 export interface SignOutDeps {
+  /** Writes the drafts still waiting, before anything is asked. */
+  readonly keep: () => void;
   /** Goes to the sign-in page. */
   readonly leave: () => void;
   /** The session did not end: `why` is the server's text, or undefined when no answer came. */
@@ -68,8 +70,9 @@ export interface SignOutDeps {
  */
 export async function signOut(
   fetchImpl: FetchLike,
-  { leave, failed }: SignOutDeps,
+  { keep, leave, failed }: SignOutDeps,
 ): Promise<void> {
+  keep();
   let why: string | undefined;
   try {
     const response = await fetchImpl('/sign-out', {

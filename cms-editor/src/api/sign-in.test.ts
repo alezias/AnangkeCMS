@@ -118,7 +118,7 @@ describe('signOut', () => {
   const run = async (fetch: FetchLike) => {
     const leave = vi.fn();
     const failed = vi.fn();
-    await signOut(fetch, { leave, failed });
+    await signOut(fetch, { keep: () => undefined, leave, failed });
     return { leave, failed };
   };
 
@@ -130,6 +130,22 @@ describe('signOut', () => {
     ]);
     expect(leave).toHaveBeenCalledOnce();
     expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('writes the waiting drafts before it asks', async () => {
+    const done: string[] = [];
+    await signOut(
+      async () => {
+        done.push('ask');
+        return new Response('page');
+      },
+      {
+        keep: () => done.push('keep'),
+        leave: () => done.push('leave'),
+        failed: () => undefined,
+      },
+    );
+    expect(done).toEqual(['keep', 'ask', 'leave']);
   });
 
   it('goes there too when there is no session left', async () => {
@@ -149,5 +165,16 @@ describe('signOut', () => {
     const { leave, failed } = await run(() => Promise.reject(new Error('off')));
     expect(leave).not.toHaveBeenCalled();
     expect(failed.mock.calls).toEqual([[undefined]]);
+  });
+});
+
+describe('a refused answer', () => {
+  it('gives its body back to the caller that asks for JSON', async () => {
+    const state = createSignInState(async () => signedOutAnswer());
+    const response = await state.fetch('/api/site');
+    expect(await response.json()).toEqual({
+      error: 'signed-out',
+      message: 'You are signed out.',
+    });
   });
 });

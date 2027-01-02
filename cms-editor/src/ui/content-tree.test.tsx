@@ -1276,6 +1276,54 @@ describe('ContentTree while signed out', () => {
     expect(back.root.querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it('reads again what was refused, once signed in', async () => {
+    let refused = true;
+    const failure: ApiResult<never> = {
+      ok: false,
+      failure: { kind: 'network', status: 0, text: 'offline' },
+    };
+    const readSchema = vi.fn(mount().readSchema);
+    const schema = vi.fn(async () => (refused ? failure : await readSchema()));
+    const out = mount({ readSchema: schema, signedOut: true });
+    showTree(out.root);
+    await flush();
+    expect(rowOf(out.root, 'collection:blog')).toBeNull();
+    refused = false;
+    Object.assign(out.props, { signedOut: false });
+    showTree(out.root);
+    await flush();
+    await flush();
+    expect(schema).toHaveBeenCalledTimes(2);
+    expect(rowOf(out.root, 'collection:blog')).not.toBeNull();
+    expect(out.root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('reads again a refused collection, once signed in', async () => {
+    let refused = true;
+    const listCollection = vi.fn(
+      async (): Promise<ApiResult<DocumentListBody>> =>
+        refused
+          ? {
+              ok: false,
+              failure: { kind: 'network', status: 0, text: 'offline' },
+            }
+          : answerOf([item('blog/a', 'Alpha')]),
+    );
+    const out = mount({ listCollection, signedOut: true });
+    showTree(out.root);
+    await flush();
+    typeIntoSearch(out.root, 'Alpha');
+    await flush();
+    expect(rowOf(out.root, 'document:blog/a')).toBeNull();
+    refused = false;
+    Object.assign(out.props, { signedOut: false });
+    showTree(out.root);
+    await flush();
+    await flush();
+    expect(out.root.textContent).toContain('Alpha');
+    expect(out.root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('shows no message of a collection that could not be read', async () => {
     const { root, listCollection } = mount(
       { signedOut: true },

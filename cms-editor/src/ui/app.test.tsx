@@ -3908,6 +3908,7 @@ describe('the App while signed out', () => {
     name?: string;
     onSignOut?: () => void;
     restoreFailed?: boolean;
+    notKept?: boolean;
   }) => {
     const { shell } = shellWith(EMPTY);
     const signedOut = signal(options.signedOut ?? false);
@@ -3946,6 +3947,9 @@ describe('the App while signed out', () => {
         restoration={restoration}
         panelHidden={options.panelHidden ?? false}
         signedOut={signedOut}
+        {...(options.notKept && {
+          persistence: signal('unavailable' as const),
+        })}
         signedInAs={signal(options.name)}
         {...(options.onSignOut && { onSignOut: options.onSignOut })}
         siteName={signal('Acme')}
@@ -3974,6 +3978,7 @@ describe('the App while signed out', () => {
       'You are signed out. Your changes are kept in this browser. Sign in',
     );
     expect(region?.querySelector('a')?.getAttribute('href')).toBe('/sign-in');
+    expect(region?.querySelector('a')?.hasAttribute('target')).toBe(false);
     expect(region?.nextElementSibling?.className).toBe('bar-body');
     expect(buttons().map((b) => b.getAttribute('aria-disabled'))).toEqual([
       'true',
@@ -3985,6 +3990,14 @@ describe('the App while signed out', () => {
       signedOut.value = false;
     });
     expect(line()?.textContent).toBe('');
+  });
+
+  it('promises nothing of drafts that are not kept, and signs in beside the page', () => {
+    const { line } = draw({ signedOut: true, notKept: true });
+    expect(line()?.textContent).toBe('You are signed out. Sign in');
+    const link = line()?.querySelector('a');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener');
   });
 
   it('shows a hidden panel, so the line is seen', async () => {

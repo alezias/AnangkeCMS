@@ -1,6 +1,7 @@
 // What a widget gets for one field. A type only: the widgets and the registry both import it, so it
 // stays apart from them (no cycle).
 
+import type { ReadonlySignal } from '@preact/signals';
 import type {
   DocumentListBody,
   MediaBody,
@@ -46,6 +47,8 @@ export interface FieldServices {
   /** The images of the site's `src/` folder, for an image() field's chooser; without it the field offers no choice. */
   readonly sourceImages?: SourceImages | undefined;
   /** The documents of a collection (`GET /api/documents?collection=`), for a reference's choices. */
+  /** True while the session has ended; absent without a sign-in. */
+  readonly signedOut?: ReadonlySignal<boolean> | undefined;
   readonly listCollection: (
     collection: string,
   ) => Promise<ApiResult<DocumentListBody>>;

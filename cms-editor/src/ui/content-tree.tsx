@@ -10,7 +10,13 @@ import {
   type SchemaBody,
 } from 'cms-contract';
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
 import {
   type ContentNode,
@@ -226,6 +232,19 @@ export function ContentTree({
     }
     setSearchChanges(changes);
   }
+
+  // Signed in again: what failed meanwhile is unread again. Before the paint, so no message of it shows.
+  const wasSignedOut = useRef(signedOut);
+  useLayoutEffect(() => {
+    if (wasSignedOut.current && !signedOut) {
+      setSchema((prev) => (prev.kind === 'failed' ? { kind: 'idle' } : prev));
+      setLists(
+        (prev) =>
+          new Map([...prev].filter(([, list]) => list.kind !== 'failed')),
+      );
+    }
+    wasSignedOut.current = signedOut;
+  }, [signedOut]);
 
   useEffect(() => {
     if (!active || schema.kind !== 'idle') return;

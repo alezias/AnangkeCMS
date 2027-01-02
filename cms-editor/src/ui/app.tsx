@@ -242,6 +242,8 @@ export function App({
 }: AppProps) {
   const view = shell.view.value;
   const signedOut = signedOutSignal?.value === true;
+  /** False when the browser cannot keep the drafts, so leaving this page would lose them. */
+  const draftsKept = persistence === undefined || persistence.value === 'kept';
   const userName = signedInAs?.value;
   const ownPreview = useMemo(() => createPreviewControl(), []);
   const preview = kept ?? ownPreview;
@@ -1604,7 +1606,16 @@ export function App({
               <div role="status" class="signed-out">
                 {signedOut && (
                   <p>
-                    {strings.signedOut} <a href="/sign-in">{strings.signIn}</a>
+                    {strings.signedOut}
+                    {draftsKept && ` ${strings.signedOutKept}`}{' '}
+                    {/* With drafts that are not kept, this page stays open and the sign-in is made beside it. */}
+                    <a
+                      href="/sign-in"
+                      target={draftsKept ? undefined : '_blank'}
+                      rel={draftsKept ? undefined : 'noopener'}
+                    >
+                      {strings.signIn}
+                    </a>
                   </p>
                 )}
               </div>

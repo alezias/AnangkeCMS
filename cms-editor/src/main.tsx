@@ -236,6 +236,7 @@ if (root) {
     reinstated: (key) => session.reinstated?.(key),
   });
   const services = {
+    signedOut: signIn.signedOut,
     uploadImage: (file: Blob, forPublic?: PublicUploadTarget) =>
       shell.uploadImage(file, forPublic),
     listPublicImages: (current?: string) =>
@@ -290,6 +291,7 @@ if (root) {
         void workflow.refreshChanges();
         if (restoration.errors.peek().length > 0) void restoration.restore();
         void schema.load();
+        names.readFailed?.();
       });
     wasSignedOut = signedOut;
   });
@@ -305,6 +307,11 @@ if (root) {
   );
   const onSignOut = () =>
     void signOut(window.fetch.bind(window), {
+      keep: () => {
+        // What was typed last may still wait for its write.
+        commitFocusedBox();
+        persister.flush();
+      },
       leave: () => window.location.assign('/sign-in'),
       failed: (why) =>
         shell.report('error', (texts) =>
