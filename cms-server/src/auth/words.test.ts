@@ -27,7 +27,22 @@ describe('WORDS', () => {
     expect(WORDS.es.signInAs('Ana')).toBe('Ingresar como Ana');
   });
 
+  it('has every word in both languages, and none left in English', () => {
+    const say = (words: typeof WORDS.en) =>
+      Object.entries(words).map(([name, text]) => [
+        name,
+        typeof text === 'string' ? text : text('X'),
+      ]);
+    const [en, es] = [say(WORDS.en), say(WORDS.es)];
+    expect(es.map(([name]) => name)).toEqual(en.map(([name]) => name));
+    for (const [index, entry] of es.entries())
+      expect(entry[1]).not.toBe(en[index]?.[1]);
+  });
+
   it('never says "Entrar" in Spanish', () => {
-    expect(JSON.stringify(WORDS.es)).not.toMatch(/entrar/i);
+    const texts = Object.values(WORDS.es).map((text) =>
+      typeof text === 'string' ? text : text('X'),
+    );
+    expect(texts.join(' ')).not.toMatch(/entrar/i);
   });
 });

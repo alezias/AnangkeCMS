@@ -28,6 +28,8 @@ export interface ContentCreateProps {
   readonly onCancel: () => void;
   /** How many documents have been opened so far. A submission whose list read answers after a new open is dropped. */
   readonly openCount?: (() => number) | undefined;
+  /** The name of a document with this key that was never saved; its id is taken too. */
+  readonly unsavedName?: ((key: string) => string | undefined) | undefined;
 }
 
 const NO_TYPES: ReadonlyMap<string, readonly string[]> = new Map();
@@ -44,6 +46,7 @@ export function ContentCreate({
   onCreate,
   onCancel,
   openCount,
+  unsavedName,
 }: ContentCreateProps) {
   const nameOf = (name: string): string =>
     collectionName(name, labels.get(name));
@@ -54,6 +57,7 @@ export function ContentCreate({
     strings,
     listCollection,
     openCount,
+    unsavedName,
   );
   const id = idOfTitle(title);
   // The types of the chosen collection; the first one is taken until the user picks another of them.

@@ -9,6 +9,7 @@ import {
   type DocumentListBody,
   type DocumentListItem,
   documentName,
+  NAMING_FIELDS,
   type NameContext,
   ownText,
 } from 'cms-contract';
@@ -87,9 +88,6 @@ export interface TypedName {
   readonly field?: string | undefined;
 }
 
-/** The fields that name a document before any other, the strongest first. */
-const NAMING = ['title', 'name'];
-
 /** The name of a document as its draft is typed, after `last`, the one it had before. When the field that named it is
  *  emptied or taken away, the last name stays: it never gives way to a weaker text of the document. A document with a
  *  `title` or a `name` that is blank before any name was seen takes its id's name, for the same reason. */
@@ -114,12 +112,12 @@ export function typedName(
   // A label is no field's text.
   const field =
     context?.label === undefined && written !== undefined
-      ? [...NAMING, ...Object.keys(own)].find(
+      ? [...NAMING_FIELDS, ...Object.keys(own)].find(
           (candidate) => textOf(candidate) === written,
         )
       : undefined;
   if (last === undefined) {
-    const blank = NAMING.find(
+    const blank = NAMING_FIELDS.find(
       (candidate) => typeof textOf(candidate) === 'string',
     );
     return blank === undefined || named(blank)
@@ -137,8 +135,8 @@ export function typedName(
 
 /** How strongly a field names a document: a lower number is stronger. */
 function rankOf(field: string | undefined): number {
-  const at = field === undefined ? -1 : NAMING.indexOf(field);
-  return at === -1 ? NAMING.length : at;
+  const at = field === undefined ? -1 : NAMING_FIELDS.indexOf(field);
+  return at === -1 ? NAMING_FIELDS.length : at;
 }
 
 export function createDocumentNames(

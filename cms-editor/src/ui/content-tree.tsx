@@ -75,6 +75,8 @@ export interface ContentTreeProps {
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
   readonly openCount?: () => number;
+  /** The name of a document with this key that was never saved: a new document does not take its id. */
+  readonly unsavedName?: (key: string) => string | undefined;
   /** Opens a collection's row and focuses the search, each time a new reveal arrives. */
   readonly reveal?: ContentReveal | undefined;
 }
@@ -157,6 +159,7 @@ export function ContentTree({
   onCreate,
   changes,
   openCount,
+  unsavedName,
   reveal,
   reloadCollection = listCollection,
 }: ContentTreeProps) {
@@ -445,6 +448,7 @@ export function ContentTree({
               rootTypes={schema.rootTypes}
               listCollection={listCollection}
               openCount={openCount}
+              unsavedName={unsavedName}
               onCreate={(key, title, type) => {
                 setCreating(false);
                 onCreate(key, title, type);

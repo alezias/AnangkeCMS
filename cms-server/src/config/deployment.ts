@@ -7,6 +7,7 @@ import { isAbsolute } from 'node:path';
 import { getDomain } from 'tldts';
 import { ZodError } from 'zod';
 import { assertRef, assertRemoteUrl } from '../git/exec.ts';
+import { OIDC_VARIABLES, type OidcSettings, readOidc } from './oidc.ts';
 import { ORIGIN_MESSAGE, originOf, SITE_NAME, SITE_RULE } from './schema.ts';
 import type { Env } from './secrets.ts';
 
@@ -16,8 +17,8 @@ const DEFAULT_PORT = 4400;
 export const PREVIEW_NODE_PORT = 4401;
 const DEFAULT_DATA_DIR = '/data';
 
-/** `link`: by a link that the server makes. */
-export type AuthMode = 'link';
+/** `link`: by a link that the server makes. `oidc`: with an OpenID Connect provider too. */
+export type AuthMode = 'link' | 'oidc';
 
 /** Whether DATA_DIR can hold the state. */
 export type DataDirState = 'ok' | 'missing' | 'not-folder' | 'not-writable';
@@ -53,6 +54,8 @@ export interface HostedDeployment {
   readonly dataDir: string | undefined;
   /** How people sign in. Undefined when AUTH_MODE is not set, and the server has no sign-in, or has a problem. */
   readonly authMode: AuthMode | undefined;
+  /** The provider of `oidc`. Undefined in another mode, or when a variable of it has a problem. */
+  readonly oidc: OidcSettings | undefined;
   /** The values that passed their own check. */
   readonly overrides: ConfigOverrides;
   readonly problems: DeploymentProblem[];
@@ -71,6 +74,7 @@ const HOSTED_ONLY = [
   'GIT_TOKEN',
   'GIT_KNOWN_HOSTS',
   'AUTH_MODE',
+  ...OIDC_VARIABLES,
 ] as const;
 
 /** Every variable that can move a start away from what its config file says. */
@@ -103,12 +107,14 @@ export function readDeployment(
     problems.push({ variable, message: `${variable} ${text}` });
   };
   const overrides = overridesOf(value, report);
+  const authMode = authModeFrom(value('AUTH_MODE'), report);
   return {
     hosted: true,
     set: [...URL_VARIABLES, ...HOSTED_ONLY].filter(isSet),
     port: portFrom(value('PORT'), report),
     dataDir: dataDirFrom(value('DATA_DIR'), checkDataDir, report),
-    authMode: authModeFrom(value('AUTH_MODE'), report),
+    authMode,
+    oidc: authMode === 'oidc' ? readOidc(env, report) : undefined,
     overrides,
     problems,
   };
@@ -306,10 +312,8 @@ function authModeFrom(
   text: string | undefined,
   report: Report,
 ): AuthMode | undefined {
-  if (text === undefined || text === 'link') return text;
-  if (text === 'oidc')
-    return report('AUTH_MODE', 'oidc is not in this version: set it to link');
-  return report('AUTH_MODE', 'must be link, or not set');
+  if (text === undefined || text === 'link' || text === 'oidc') return text;
+  return report('AUTH_MODE', 'must be link or oidc, or not set');
 }
 
 const DATA_DIR_PROBLEMS = {
