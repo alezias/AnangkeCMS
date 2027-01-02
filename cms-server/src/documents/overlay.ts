@@ -6,6 +6,7 @@
 // with Object.fromEntries, never by assignment.
 import type { RenderRequest } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
+import { sideBySide } from '../fs/side-by-side.ts';
 import type { Logger } from '../log.ts';
 import { type NamingDocument, sourceMediaOf } from '../media/source-images.ts';
 import type { MediaFiles } from '../save/context.ts';
@@ -39,7 +40,7 @@ interface OverlayInput {
 export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
   const { bundle, repo, siteFolder, media, mediaFolder, log } = input;
   const working = { bundle, repo, siteFolder };
-  const added = await recordsBundleLacks(working, await changesetOf(working));
+  const added = await recordsBundleLacks(working, changesetOf(working));
   // One memo for the request: a file shared by several entries is read once.
   const reads: FileReads = new Map();
   const entries: [string, unknown][] = [];
@@ -55,19 +56,20 @@ export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
         document.entryKey === undefined,
     });
   };
-  for (const document of bundle.documents.values()) {
-    const entry = await overlayEntry(
-      siteFolder,
+  // Each document with the revision the bundle holds of it: none for a document the bundle lacks.
+  const all: { document: DocumentEntry; bundled: string | undefined }[] = [
+    ...[...bundle.documents.values()].map((document) => ({
       document,
-      reads,
-      document.revision,
-    );
+      bundled: document.revision,
+    })),
+    ...added.map((document) => ({ document, bundled: undefined })),
+  ];
+  const answers = await sideBySide(all, async ({ document, bundled }) => ({
+    document,
+    entry: await overlayEntry(siteFolder, document, reads, bundled),
+  }));
+  for (const { document, entry } of answers)
     if (entry !== undefined) add(document, entry);
-  }
-  for (const record of added) {
-    const entry = await overlayEntry(siteFolder, record, reads, undefined);
-    if (entry !== undefined) add(record, entry);
-  }
   // An image whose 16-character name the bundle's images.json holds is in the bundle already (revisionOf is that name).
   const bundled = new Set(bundle.images.map((image) => image.hash));
   return {
@@ -101,16 +103,15 @@ async function overlayEntry(
   bundled: string | undefined,
 ): Promise<[string, unknown] | undefined> {
   if (document.file === undefined) return undefined;
-  // A read-only document (editable false) is not parsed, so it has no value and is left out when it changed.
-  const facts = await revisionOfDocument(
-    siteFolder,
-    document,
-    reads,
-    document.editable !== false,
-  );
+  // The revision alone first: a document that the bundle holds as it is gets no parse.
+  const revised = await revisionOfDocument(siteFolder, document, reads, false);
   // A read-only document whose file is gone is left out too, like a changed one: the overlay has no value for it.
-  if (facts === null)
+  if (revised === null)
     return document.editable === false ? undefined : [document.key, null];
-  if (facts.revision === bundled || facts.value === undefined) return undefined;
+  // A read-only document (editable false) is not parsed, so it has no value and is left out when it changed.
+  if (revised.revision === bundled || document.editable === false)
+    return undefined;
+  const facts = await revisionOfDocument(siteFolder, document, reads, true);
+  if (facts?.value === undefined) return undefined;
   return [document.key, facts.value];
 }
