@@ -1,6 +1,7 @@
-// The build queue of cms-server. One build runs at a time. A trigger
-// during a build queues one more build, and each trigger during that queued build merges into it. The queued
-// build takes the newest commit asked for. Every caller gets the result of the build that covers its request.
+// The build queue of cms-server. One build runs at a time. A request for the commit that is being built, with nothing
+// waiting behind that build, gets its result. Any other request during a build queues one more build, and each further
+// request merges into that queued build, which takes the newest commit asked for. Every caller gets the result of the
+// build that covers its request.
 import { randomUUID } from 'node:crypto';
 
 /** The first failing file of a build, and its message. `file` is relative to the site folder, when the build named one. */
@@ -31,8 +32,14 @@ export interface BuildJob {
 export type BuildFn = (job: BuildJob) => Promise<BuildResult>;
 
 export interface BuildRunner {
-  /** Asks for a build of `commit`. Resolves with the result of the build that runs it. */
-  request(commit: string): Promise<BuildResult>;
+  /**
+   * Asks for a build of `commit`. Resolves with the result of the build that runs it. With `rebuild`, a build of the
+   * commit that already runs does not do: one that starts after this call is asked for.
+   */
+  request(
+    commit: string,
+    options?: { readonly rebuild?: boolean },
+  ): Promise<BuildResult>;
   /**
    * Builds `commit` as a candidate: it takes the build slot after the builds already queued, and runs
    * `buildCandidate`. A request made after it queues behind it and is not merged into it.
@@ -62,8 +69,9 @@ export function createBuildRunner({
   buildCandidate = build,
   newBundleId = randomUUID,
 }: BuildRunnerOptions): BuildRunner {
-  // True while a drain runs. `queue` holds the builds that wait behind the running one, in the order they were asked for.
-  let busy = false;
+  // The build that runs, set while a drain runs. `queue` holds the builds that wait behind it, in the order they were
+  // asked for.
+  let running: Waiting | undefined;
   const queue: Waiting[] = [];
 
   // Runs the queued builds in order, until none is left. A failed build rejects only its own callers.
@@ -71,6 +79,7 @@ export function createBuildRunner({
     let next = queue.shift();
     while (next !== undefined) {
       const current = next;
+      running = current;
       try {
         const bundleId = newBundleId();
         current.done.resolve(
@@ -81,21 +90,27 @@ export function createBuildRunner({
       }
       next = queue.shift();
     }
-    busy = false;
+    running = undefined;
   }
 
   // Queues `waiting` behind the builds already queued, and starts the drain when none runs.
   function enqueue(waiting: Waiting): Promise<BuildResult> {
     queue.push(waiting);
-    if (!busy) {
-      busy = true;
-      void drain();
-    }
+    // The drain takes the first build before it waits for anything, so `running` is set when it returns.
+    if (running === undefined) void drain();
     return waiting.done.promise;
   }
 
   return {
-    request(commit) {
+    request(commit, { rebuild = false } = {}) {
+      // Not while another build waits: that one is served after the running one, so this request has to follow it.
+      if (
+        !rebuild &&
+        queue.length === 0 &&
+        running?.kind === 'request' &&
+        running.commit === commit
+      )
+        return running.done.promise;
       const last = queue.at(-1);
       if (last?.kind === 'request') {
         last.commit = commit;

@@ -328,7 +328,7 @@ The event-order test (curated scenarios plus seeded random runs, with git, the b
 
 ## Builds and the build check
 
-The preview build is a full `astro build` plus the renderer's extras, run on a git worktree of one commit, never on the working copy that saves keep writing. One build runs at a time; a trigger that arrives during a build queues one more, and further triggers merge into it. The log of each build is `.cms/<site>/logs/<bundleId>.log`.
+The preview build is a full `astro build` plus the renderer's extras, run on a git worktree of one commit, never on the working copy that saves keep writing. One build runs at a time. A trigger for the commit that is being built, with no build queued behind it, gets the result of that build; a protocol rebuild never does. Any other trigger during a build queues one more, and further triggers merge into it. The log of each build is `.cms/<site>/logs/<bundleId>.log`.
 
 What a build wrote is not trusted. The server reads only regular files that are inside the bundle or the worktree, up to a size limit, and follows no link there. In the container image the build and the preview node run as [a user of their own](docker.md#the-two-users) (`preview/site-user.ts`): the server makes the folders of the build before it starts, and stops every process the build left when it ends.
 

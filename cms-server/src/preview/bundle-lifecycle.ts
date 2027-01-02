@@ -247,7 +247,8 @@ export function createBundleLifecycle(
   // The candidate adopted last, by its commit and bundle: a trigger that reads that commit answers from it.
   let adopted: { readonly commit: string; readonly bundleId: string } | null =
     null;
-  // One build at a time, and the triggers that wait merge into one queued build. After stop, a queued build is refused.
+  // One build at a time. A trigger joins the running build of its commit, or the one queued build. After stop, a queued
+  // build is refused.
   const runner = createBuildRunner({
     build: async (job) => {
       if (stopped) throw new Error(STOPPING);
@@ -271,8 +272,9 @@ export function createBundleLifecycle(
           firstError: failure.firstError,
         };
       }
-      baseOfBundle.set(job.bundleId, base);
       const result = await build(job);
+      // Read again: a trigger that joined this build may have read a newer base, which the state must name.
+      baseOfBundle.set(job.bundleId, baseOfCommit.get(job.commit) ?? base);
       // Recorded before the next queued build starts, so that build sees this failure.
       lastFailure = result.ok
         ? null
@@ -433,7 +435,10 @@ export function createBundleLifecycle(
         current.baseCommit === pair.base
       )
         return { kind: 'served', bundleId: adopted.bundleId };
-      const result = await runner.request(pair.head);
+      // A protocol rebuild needs a build of its own.
+      const result = await runner.request(pair.head, {
+        rebuild: inherited !== undefined,
+      });
       if (!result.ok) {
         if (upstream !== undefined) await checkUpstream(upstream, pair.base);
         return buildFailed(
