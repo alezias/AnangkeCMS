@@ -2,7 +2,7 @@
 // `AUTH_MODE=oidc`. No message here holds a value: one of them is a secret.
 import type { Env } from './secrets.ts';
 
-export const GOOGLE_ISSUER = 'https://accounts.google.com';
+const GOOGLE_ISSUER = 'https://accounts.google.com';
 /** What the variables are called, for the list of the deployment variables. */
 export const OIDC_VARIABLES = [
   'OIDC_ISSUER',
