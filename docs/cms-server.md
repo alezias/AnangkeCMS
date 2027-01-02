@@ -97,7 +97,7 @@ The node is a child process (`start.ts --out <bundle>`) with a scrubbed environm
 
 SIGINT and SIGTERM stop the server. The first signal starts the stop, and later ones change nothing: a terminal can send one signal twice. In this order:
 
-1. Every request that could change something (any method but `GET` and `HEAD`) is answered `503 busy` with `Retry-After: 5`. Reads are still answered. No new sync starts.
+1. Every request that could change something (any method but `GET` and `HEAD`, and the sign-in provider's `GET /auth/callback`) is answered `503 busy` with `Retry-After: 5`. Reads are still answered. No new sync starts.
 2. The requests that run end and their answers are sent, a save or a publish with its push among them, and the sync that runs ends. An event stream of a previewed page has no end, so it is closed and not waited for.
 3. The port is closed.
 4. The build that runs is ended, and the last push of [the backup](#the-backup-of-the-saved-work-hosted-mode) gets up to 5 s.
@@ -431,7 +431,7 @@ With `AUTH_MODE`, when an owner cannot sign in the usual way, whoever runs the s
 
 The provider says who someone is, and the accounts in `auth.db` say who may come in: a person with no account is refused, whatever the domain. The first sign-in links the provider's account (issuer and subject) to the user with the same email, which the ID token must carry with `email_verified: true`. From then on the account counts and not its email. With Google, the first sign-in links the account by its email when the address ends in `@gmail.com`, when the account belongs to the organization of the address's domain (`hd`), or when `OIDC_ALLOWED_DOMAINS` is set and lists both domains. List only domains of your own organization there. Everyone else needs a link from the server for the first sign-in: a Google account made with another address, which may have changed hands, and, without the variable, an address of an organization's second domain. Their account is linked only in a browser where they are already signed in, which the link does: after it, the next press of the button links the account. If Google is down then, the session is there all the same, and opening `/` works. One user can have an account of several providers, but a second account of the same provider is refused and logged, since an address can be given to another person. The server asks the provider nothing at start: it reads the provider's description at the first sign-in, waits at most 10 s, and tries again at the next one after a failure. The provider's tokens are dropped once the ID token is read.
 
-Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. While the server [stops](#stopping), every method but `GET` and `HEAD` answers `503 busy` with `Retry-After`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
+Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. While the server [stops](#stopping), every method but `GET` and `HEAD`, and `GET /auth/callback`, answers `503 busy` with `Retry-After`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
 
 ### The page of a document
 

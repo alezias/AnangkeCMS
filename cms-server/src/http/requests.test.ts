@@ -210,6 +210,22 @@ describe('refuseWhileStopping', () => {
     expect(handled).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['GET', 'HEAD'])(
+    'refuses %s on the callback of the sign-in provider, which writes',
+    async (method) => {
+      const handled = vi.fn();
+      const hono = new Hono();
+      hono.use('*', refuseWhileStopping({ stopping: true }));
+      hono.get('/auth/callback', (c) => {
+        handled();
+        return c.text('ok');
+      });
+      const answer = await hono.request('/auth/callback?code=a', { method });
+      expect(answer.status).toBe(503);
+      expect(handled).not.toHaveBeenCalled();
+    },
+  );
+
   it('lets a write through while no stop runs', async () => {
     const { hono, handled } = app(false);
     const answer = await hono.request('/write', { method: 'POST' });

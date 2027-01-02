@@ -11,6 +11,8 @@ const RETRY_AFTER_SECONDS = '5';
 // A container asks the health routes all day, and the editor asks for the status every second.
 const HEALTH_ROUTES: ReadonlySet<string> = new Set(['/healthz', '/readyz']);
 const STATUS_ROUTE = '/api/status';
+// A GET that writes: the sign-in provider sends the browser back here, which starts a session and can link an account.
+const WRITING_GET = '/auth/callback';
 
 /** One request, as the log names it. */
 export interface TrackedRequest {
@@ -118,9 +120,10 @@ export function refuseWhileStopping(
   requests: Pick<Requests, 'stopping'>,
 ): MiddlewareHandler {
   return async (c, next) => {
-    const { method } = c.req;
-    if (!requests.stopping || method === 'GET' || method === 'HEAD')
-      return next();
+    const { method, path } = c.req;
+    const reads =
+      (method === 'GET' || method === 'HEAD') && path !== WRITING_GET;
+    if (!requests.stopping || reads) return next();
     c.header('Retry-After', RETRY_AFTER_SECONDS);
     return errorJson(
       c,
