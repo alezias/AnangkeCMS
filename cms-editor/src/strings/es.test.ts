@@ -29,6 +29,8 @@ const PROBES: { readonly [K in FunctionKey]: Probe<K> } = {
   contentMatches: { args: [3] },
   contentNoMatches: { args: ['query-probe'] },
   newDocumentId: { args: ['id-probe'] },
+  duplicatePage: { args: ['copy-row-probe'] },
+  copyOf: { args: ['copy-name-probe'] },
   newPageAddress: { args: ['/probe-address'] },
   newPageFillIn: { args: ['probe-fields'] },
   deleteDocument: { args: ['delete-label-probe'] },

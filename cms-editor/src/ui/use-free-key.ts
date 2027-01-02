@@ -14,6 +14,8 @@ export function useFreeKey(
   strings: Strings,
   listCollection: CollectionList,
   openCount: () => number = () => 0,
+  /** The name of a document with this key that was never saved: the server's list does not have it. */
+  unsavedName: (key: string) => string | undefined = () => undefined,
 ) {
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -55,9 +57,11 @@ export function useFreeKey(
       setRefusal(strings.contentLoadFailed(collection));
       return undefined;
     }
-    const taken = answer.body.documents.find((item) => item.key === key);
+    const taken =
+      answer.body.documents.find((item) => item.key === key)?.title ??
+      unsavedName(key);
     if (taken !== undefined) {
-      setRefusal(existsText(taken.title, strings));
+      setRefusal(existsText(taken, strings));
       return undefined;
     }
     return key;

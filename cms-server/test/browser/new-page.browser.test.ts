@@ -73,10 +73,12 @@ afterAll(async () => {
   fs.rmSync(workDir, { recursive: true, force: true });
 });
 
-/** Opens the editor on the site's home page and runs `check`. `built` undefined: the CMS builds the site itself. */
+/** Opens the editor on the site's home page and runs `check`. `built` undefined: the CMS builds the site itself. `edit`
+ *  changes the site's content before the CMS starts. */
 async function onEditor(
   built: string | undefined,
   check: (page: Page) => Promise<void>,
+  edit?: (siteFolder: string) => Promise<void>,
 ): Promise<void> {
   await withRig(
     built,
@@ -98,7 +100,7 @@ async function onEditor(
         await context.close();
       }
     },
-    { site: SITE },
+    { site: SITE, edit },
   );
 }
 
@@ -452,5 +454,78 @@ describe('New page', () => {
       await page.locator('#field-meets').fill('The ford');
       await shown(page, '/club/walks/river', 'River');
     });
+  }, 180_000);
+
+  it('duplicates the page in view, with what its form holds, and saves the copy', async () => {
+    await onEditor(
+      bundle,
+      async (page) => {
+        await page.locator('.page-button').click();
+        await page
+          .getByRole('textbox', { name: 'Address' })
+          .fill('/club/walks/coast');
+        await page.getByRole('button', { name: 'Show', exact: true }).click();
+        await shown(page, '/club/walks/coast', 'Coast path');
+        await page.locator('li[data-key="walks/coast"] button').click();
+        await page.locator('#field-meets').fill('The old gate');
+        // The menu stands over the list, which the open form takes the place of. The change stays, not saved.
+        await page.locator('.panel-back').click();
+
+        await page.locator('.page-button').click();
+        const row = menu(page).locator('.page-action button').nth(1);
+        await browserExpect(row).toHaveAccessibleName('Duplicate Coast path');
+        // A name too long for the row is cut inside it, with "…", and does not widen the list.
+        expect(
+          await row.evaluate((button) => {
+            const label = button.querySelector('.page-action-label');
+            const list = button.closest('ul');
+            if (label === null || list === null) return undefined;
+            label.textContent = 'a very long name '.repeat(9);
+            return {
+              cut: label.scrollWidth > label.clientWidth,
+              widened: list.scrollWidth > list.clientWidth,
+            };
+          }),
+        ).toEqual({ cut: true, widened: false });
+        await row.click();
+        await browserExpect(menu(page).locator('h2')).toHaveText(
+          'Copy of Coast path',
+        );
+        await browserExpect(menu(page).locator('select')).toHaveCount(0);
+        await menu(page).getByLabel('Title').fill('Coast at night');
+        await browserExpect(menu(page)).toContainText(
+          'Address: /club/walks/coast-at-night',
+        );
+        await menu(page).getByRole('button', { name: 'Create' }).click();
+
+        await shown(page, '/club/walks/coast-at-night', 'Coast at night');
+        await browserExpect(frame(page).locator('main')).toContainText(
+          'Meet at: The old gate',
+        );
+        await browserExpect(frame(page).locator('main')).toContainText(
+          'Along the cliffs.',
+        );
+        await browserExpect(page.locator('#field-meets')).toHaveValue(
+          'The old gate',
+        );
+        await browserExpect(hint(page)).toHaveText(HINT);
+        await save(page);
+        const copy = await page.evaluate(async () => {
+          const answer = await fetch(
+            '/api/documents?key=walks%2Fcoast-at-night',
+          );
+          return (await answer.json()) as { readonly value: unknown };
+        });
+        expect(copy.value).toEqual({
+          data: { title: 'Coast at night', meets: 'The old gate' },
+          body: 'Along the cliffs.\n',
+        });
+      },
+      (siteFolder) =>
+        fs.promises.writeFile(
+          path.join(siteFolder, 'src/content/walks/coast.md'),
+          '---\ntitle: Coast path\nmeets: The lifeboat station\nslug: coast\n---\nAlong the cliffs.\n',
+        ),
+    );
   }, 180_000);
 });

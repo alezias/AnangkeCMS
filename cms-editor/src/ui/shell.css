@@ -3825,6 +3825,19 @@ dialog.picker p {
   font-weight: 600;
 }
 
+/* A long page name in a row above the pages is cut with "…". The list is a grid, whose row would otherwise grow to the whole
+   name. */
+.page-menu li.page-action {
+  min-width: 0;
+}
+
+.page-action-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A check beside the current page, so the choice does not rest on colour alone. */
 .page-menu li > button[aria-current="page"]::after {
   content: "\2713" / "";
