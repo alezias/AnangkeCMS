@@ -83,6 +83,8 @@ export const es: Strings = {
     `No se ofrecen, porque sus documentos son un conjunto fijo: ${collections}.`,
   createDocument: 'Crear',
   newPage: 'Nueva página',
+  duplicatePage: (name) => `Duplicar ${name}`,
+  copyOf: (name) => `Copia de ${name}`,
   newPageKind: 'Tipo de página',
   newPageAddress: (address) => `Dirección: ${address}`,
   changeAddress: 'Cambiar',

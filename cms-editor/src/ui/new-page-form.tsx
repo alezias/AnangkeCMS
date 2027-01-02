@@ -1,6 +1,7 @@
 // The small form of New page: the kind (not asked when there is one), the title, and the address the page will have, with a
 // link that edits its last part. The id rules and the refusal of a taken id are the ones of New document; an address that is
-// already a page's is refused in the same words.
+// already a page's is refused in the same words. A copy of a page asks the same, under its own heading and in the folder of
+// the page it copies.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { existsText } from '../api/messages.ts';
 import { idOfTitle } from '../model/document-actions.ts';
@@ -22,6 +23,10 @@ export interface NewPageFormProps {
   /** At least one. */
   readonly kinds: readonly PageKind[];
   readonly base: string | undefined;
+  /** The form's name and heading; New page's when absent. */
+  readonly heading?: string | undefined;
+  /** What the id starts with, before what the title gives: a folder with its closing slash. */
+  readonly folder?: string | undefined;
   /** Whether an address, with the site's base, is already that of a page. */
   readonly isTaken: (address: string) => boolean;
   readonly listCollection: CollectionList;
@@ -34,6 +39,8 @@ export function NewPageForm({
   strings,
   kinds,
   base,
+  heading = strings.newPage,
+  folder = '',
   isTaken,
   listCollection,
   openCount,
@@ -71,14 +78,17 @@ export function NewPageForm({
     chosen !== undefined && types.includes(chosen) ? chosen : types[0];
   // An emptied box gives the id back to the title.
   const id = idOfTitle(changing ? typed : '') || idOfTitle(title);
-  const address = id === '' ? undefined : newPageAddress(kind, id, base);
+  // No title, no id: the folder alone names no document.
+  const fullId = id === '' ? '' : `${folder}${id}`;
+  const address =
+    fullId === '' ? undefined : newPageAddress(kind, fullId, base);
 
   async function submit(event: Event): Promise<void> {
     event.preventDefault();
     if (kind === undefined) return;
-    const key = await freeKey(kind.collection, id);
+    const key = await freeKey(kind.collection, fullId);
     if (key === undefined) return;
-    const path = newPageAddress(kind, id, base);
+    const path = newPageAddress(kind, fullId, base);
     // Another page at the same address would be shown in place of the new one.
     if (path !== undefined && isTaken(path)) {
       refuse(existsText(path, strings));
@@ -91,10 +101,10 @@ export function NewPageForm({
     <form
       class="new-page"
       ref={form}
-      aria-label={strings.newPage}
+      aria-label={heading}
       onSubmit={(event) => void submit(event)}
     >
-      <h2>{strings.newPage}</h2>
+      <h2>{heading}</h2>
       {kinds.length > 1 && (
         <label>
           <span>{strings.newPageKind}</span>

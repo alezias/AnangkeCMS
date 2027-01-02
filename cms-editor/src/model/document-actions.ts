@@ -11,7 +11,7 @@ import {
   visibilityOf,
   visibilityValue,
 } from 'cms-contract';
-import { isMarkdown } from './field-values.ts';
+import { dataOf, isMarkdown } from './field-values.ts';
 import { newBlockOf, startOfFields } from './new-block.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
@@ -51,6 +51,54 @@ export function idOfTitle(title: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+/** The folder part of a document's id, with its closing slash: `es/` for `es/a-post`, empty for an id with none. */
+export function folderOfId(id: string): string {
+  return id.slice(0, id.lastIndexOf('/') + 1);
+}
+
+/**
+ * The first value of a copy of a document: what the source holds, under a new title, in the shape a new file of `format`
+ * takes. The frontmatter `slug` is left out: Astro takes it as the id, so the copy would have the source's address. The
+ * title is set where a new document of the type would have one, or where the source holds one.
+ */
+export function copiedValueOf(
+  source: { readonly format: DocumentFormat; readonly value: unknown },
+  format: DocumentFormat,
+  title: string,
+  schema: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const data = recordOf(dataOf(isMarkdown(source.format), source.value));
+  const root = rootUnionOf({ schema });
+  const type =
+    root === undefined ? undefined : recordOf(data)[root.discriminator];
+  const fresh = newValueOf(
+    format,
+    title,
+    schema,
+    typeof type === 'string' ? type : undefined,
+  );
+  const titled =
+    root?.discriminator !== 'title' &&
+    (Object.hasOwn(data, 'title') ||
+      Object.hasOwn(recordOf(dataOf(isMarkdown(format), fresh)), 'title'));
+  const kept = Object.fromEntries(
+    Object.entries(data).filter(([key]) => key !== 'slug'),
+  );
+  const fields = titled ? { ...kept, title } : kept;
+  if (!isMarkdown(format)) return fields;
+  const body = isMarkdown(source.format)
+    ? recordOf(source.value).body
+    : undefined;
+  return { data: fields, body: typeof body === 'string' ? body : '' };
+}
+
+/** A value as a record of its fields; one that is no object has none. */
+function recordOf(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 /**
