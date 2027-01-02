@@ -27,6 +27,19 @@ type ProviderAnswer =
   /** The email, or the organization of the account, is not of an allowed domain. */
   | { readonly kind: 'other-domain'; readonly email: string };
 
+// The same limit as the form of the first owner.
+const MAX_NAME = 100;
+
+/**
+ * The `name` of an ID token, cut at 100 characters, or an empty text when it has none. Some providers put an email
+ * there, which is no name: a name goes into commits, and an email must not.
+ */
+function nameOf(claim: unknown): string {
+  if (typeof claim !== 'string' || claim.includes('@')) return '';
+  // By characters, so none is cut in two.
+  return [...claim.trim()].slice(0, MAX_NAME).join('').trim();
+}
+
 export interface OidcProvider {
   /** What its button says. */
   readonly name: string;
@@ -151,6 +164,7 @@ export function createOidcProvider({
           issuer: claims.iss,
           subject: claims.sub,
           email,
+          name: nameOf(claims.name),
           // Google checks another address once, when the account is made. It runs only the mail of gmail.com, and an
           // organization (`hd`) the accounts of its own domain. Whoever set the domains says that they are of one
           // organization, and both the address and `hd` passed them above.

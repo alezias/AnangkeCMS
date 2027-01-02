@@ -33,13 +33,15 @@ const SITE = 'Example site';
 const DEAD = {
   en: [
     'This link no longer works',
-    'If you have an account, sign in. If not, restart the CMS: its log will show a new link.',
-    'Sign in',
+    'If you have signed in before,',
+    'sign in here',
+    '. If not, ask the person who sent it for a new one.',
   ],
   es: [
     'Este enlace ya no funciona',
-    'Si tienes una cuenta, ingresa. Si no, reinicia el CMS: su registro mostrará un enlace nuevo.',
-    'Ingresar',
+    'Si ya ingresaste antes,',
+    'ingresa aquí',
+    '. Si no, pide otro enlace a quien te lo envió.',
   ],
 };
 const SCRIPT = {
@@ -102,6 +104,7 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
     const { words } = context;
     const pages = [
       words.notAdded('ana@example.com'),
+      words.needsFirstLink,
       words.unverified('Google'),
       words.notFinished,
       words.providerDown('Google'),
@@ -110,12 +113,14 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
       say({
         en: [
           "ana@example.com cannot open this site. Ask the site's owner to add it.",
+          'You need a link to sign in the first time. Ask whoever runs the site for one.',
           'Google has not confirmed the email of this account. Confirm it there, then try again.',
           'Sign-in did not finish. Try again. If it keeps happening, tell whoever runs this server.',
           'Google does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.',
         ],
         es: [
           'ana@example.com no puede abrir este sitio. Pide a quien administra el sitio que lo añada.',
+          'Necesitas un enlace para ingresar la primera vez. Pídelo a quien administra el sitio.',
           'Google no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.',
           'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, avisa a quien administra este servidor.',
           'Google no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.',
@@ -135,12 +140,34 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
 
   it('a link that does not work', () => {
     const title = `${say(DEAD)[0]} · ${SITE}`;
-    expect(textOf(deadLinkPage(context))).toEqual([title, ...say(DEAD)]);
-    expect(textOf(setupPage(context))).toEqual([
+    const dead = deadLinkPage(context, true);
+    expect(textOf(dead)).toEqual([title, ...say(DEAD)]);
+    expect(String(dead)).toContain(
+      say({
+        en: 'before, <a href="/sign-in">sign in here</a>. If',
+        es: 'antes, <a href="/sign-in">ingresa aquí</a>. Si',
+      }),
+    );
+    expect(textOf(setupPage(context, true))).toEqual([
       title,
       ...say(DEAD),
       say(SCRIPT),
     ]);
+  });
+
+  it('a link that does not work, without a provider: no way to the sign-in page', () => {
+    const texts = [
+      `${say(DEAD)[0]} · ${SITE}`,
+      say(DEAD)[0],
+      say({
+        en: 'Ask whoever runs this server for a new one.',
+        es: 'Pide otro a quien administra este servidor.',
+      }),
+    ];
+    const dead = deadLinkPage(context, false);
+    expect(textOf(dead)).toEqual(texts);
+    expect(String(dead)).not.toContain('<a');
+    expect(textOf(setupPage(context, false))).toEqual([...texts, say(SCRIPT)]);
   });
 
   it('too many refused links', () => {
