@@ -68,7 +68,7 @@ Health checks, in both modes, on the CMS host and on `localhost`, `127.0.0.1` or
 
 A start with a problem in the variables or in the config stops and lists every problem it found.
 
-**One server per data folder.** In hosted mode the server locks `<DATA_DIR>/.cms/<site>/lock.db` before it reads or writes the folder, and holds the lock until its process ends. A second start waits up to 10 s, for a server that is still stopping, then ends with exit code 1 and names the holder's start time and host (from `lock.json` beside the lock). The system frees the lock when the process dies, so a crash leaves nothing to remove: do not delete `lock.db`.
+**One server per data folder.** In hosted mode the server locks `<DATA_DIR>/.cms/<site>/lock.db` before it reads or writes the folder, and holds the lock until its [stop](cms-server.md#stopping) has ended, or its process. A second start waits up to 10 s, for a server that is still stopping, then ends with exit code 1 and names the holder's start time and host (from `lock.json` beside the lock). The system frees the lock when the process dies, so a crash leaves nothing to remove: do not delete `lock.db`.
 
 **Git lock files.** A server that dies during a git write leaves a lock file such as `.git/index.lock` in the clone. A hosted start removes `.git/*.lock` and `.git/refs/**/*.lock` once it holds the lock of the data folder, and logs each name. Outside hosted mode it removes none: a start that git cannot finish because of a lock file, such as `.git/index.lock`, stops and names the file. Another git may be running in that clone, or one was stopped before it finished. Remove the file only when no other git runs in that clone.
 
@@ -112,6 +112,11 @@ Before a publish pushes, it may build the candidate commit.
 ## 4. Logs and state
 
 - **Log:** one JSON line per event. `info` goes to stdout, `warn` and `error` to stderr. There is no log file: redirect the output if you want one (for example `npm start > cms.log 2>&1`).
+- **Request lines:** each request to the CMS writes one `info` line with the message `Request`: `requestId` (made by the server), `method`, `route` (the pattern, such as `/media/staging/:file`, or `none` when no route answers), `status`, `ms`, and `user` (the id of the account) when there is a session. It holds no path, query, header or body. Not logged: `/healthz`, `/readyz`, `GET /api/status` unless it fails with a `500` (the editor asks every second), and the requests for the preview's public address.
+
+  ```json
+  {"requestId":"73ad2b84-a733-4d12-ba90-53a574adbb09","method":"PUT","route":"/api/changes","status":200,"ms":1707,"user":"<account id>","time":"2027-01-02T11:55:10.029Z","level":"info","message":"Request"}
+  ```
 - **Build logs:** `.cms/<site>/logs/<bundleId>.log`, one per build.
 - **Why a build failed:** `/api/status` (`build.error`) names the first error, with the lines under it when it has no file: a thrown error's lines up to its stack line (at most 10 lines and 1,000 characters). The `Build finished` line of the log names its first line. The full output is in the build log above.
 - **Secrets:** `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` (64 hex digits each) come from the environment when set. Otherwise they are created once in `.cms/<site>/secrets.json`, so a restart keeps the sessions.

@@ -34,6 +34,7 @@ const ALWAYS_KEPT: ReadonlySet<string> = new Set(['host', 'content-length']);
 const RETRY_AFTER_SECONDS = 5;
 /** How long the node may stay silent before its answer starts. The first page of a large site is slow to render. */
 const ANSWER_LIMIT_MS = 60_000;
+const EVENT_STREAM = /^text\/event-stream\s*(;|$)/i;
 
 /**
  * Whether a request target may reach the node. A target must be a path (not an absolute URL or `*`). Of the
@@ -101,10 +102,13 @@ export function createPreviewProxy({
   port,
   limitMs = ANSWER_LIMIT_MS,
   request = httpRequest,
+  onStream,
 }: {
   readonly port: number;
   readonly limitMs?: number | undefined;
   readonly request?: typeof httpRequest;
+  /** Gets an answer that is an event stream, once it has started. */
+  readonly onStream?: ((res: ServerResponse) => void) | undefined;
 }): RequestListener {
   return (req: IncomingMessage, res: ServerResponse) => {
     const target = req.url ?? '';
@@ -144,6 +148,8 @@ export function createPreviewProxy({
       res.writeHead(answer.statusCode ?? 502, endToEnd(answer.rawHeaders));
       // A node that goes away mid-answer destroys the client's answer, so it cannot read as a whole one.
       pipeline(answer, res, () => undefined);
+      if (EVENT_STREAM.test(answer.headers['content-type'] ?? ''))
+        onStream?.(res);
     });
     upstream.on('timeout', () => {
       // The answer can start in the same turn in which the time runs out.

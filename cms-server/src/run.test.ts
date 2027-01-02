@@ -508,7 +508,7 @@ describe('run with the deployment variables', () => {
   });
 
   describe('and the lock of the data folder', () => {
-    it('takes it before anything in the folder is read, and keeps it after the stop', async () => {
+    it('takes it before anything in the folder is read, and frees it last in the stop', async () => {
       const h = harness();
       const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
       expect(h.deps.lockServer).toHaveBeenCalledExactlyOnceWith(
@@ -523,9 +523,10 @@ describe('run with the deployment variables', () => {
       expect(h.deps.ensureRepo).toHaveBeenCalledWith(
         expect.objectContaining({ removeLeftoverLocks: true }),
       );
-      await running.stop();
-      // A request handler can still write after the stop, so only the end of the process frees it.
       expect(h.lock.release).not.toHaveBeenCalled();
+      await running.stop();
+      expect(h.lock.release).toHaveBeenCalledTimes(1);
+      expect(h.supervisor.stop).toHaveBeenCalledBefore(h.lock.release);
     });
 
     it('reads and writes nothing when the lock is refused', async () => {
@@ -658,10 +659,11 @@ describe('run with the deployment variables', () => {
         } finally {
           await running.stop();
         }
-        // The process lives on, so another server is still refused.
-        await expect(
-          lockServer(join(root, '.cms', 'demo'), { waitMs: 0 }),
-        ).rejects.toThrow('Another CMS server uses');
+        // The stop freed the folder, so another server gets it.
+        const next = await lockServer(join(root, '.cms', 'demo'), {
+          waitMs: 0,
+        });
+        next.release();
       } finally {
         for (const lock of locks) lock.release();
         await removeTestRoot(root);
@@ -1122,6 +1124,8 @@ describe('run', () => {
             publish: expect.any(Function) as () => Promise<PublishAnswer>,
           },
           activity: { touch: expect.any(Function) as () => void },
+          requests: expect.any(Object) as never,
+          requestLog: h.log,
           addressBooks: { read: expect.any(Function) as never },
           shownAt: expect.any(Function) as never,
           overlay: { mediaFolder: 'src/assets/uploads', log: h.log },

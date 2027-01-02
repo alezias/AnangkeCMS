@@ -44,6 +44,7 @@ import {
   type RepoState,
 } from './git/repo.ts';
 import type { AppDeps } from './http/app.ts';
+import { createRequests, type Requests } from './http/requests.ts';
 import { type Logger, logger } from './log.ts';
 import { createAddressBooks } from './preview/address-book.ts';
 import {
@@ -94,6 +95,7 @@ import { lockServer, type ServerLock } from './server-lock.ts';
 import { readReloadPages } from './site/reload-pages.ts';
 import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
+import { createStop, type StopStep } from './stop.ts';
 import { createPollLoop, type PollLoop } from './sync/poll.ts';
 import { type Builds, createPublish } from './sync/publish.ts';
 import { createPublishGate } from './sync/publish-gate.ts';
@@ -109,7 +111,11 @@ export interface StartArgs {
 export interface Running {
   readonly server: Server;
   readonly supervisor: Supervisor;
-  /** Closes the server, then the poll loop, the builds and the preview node. Later calls wait for the first one's result. */
+  /**
+   * Refuses new writes, waits for the requests and the sync that run, then closes the server, the builds, the backup and
+   * the preview node, and frees the data folder. Rejects when that passes its limit. Later calls wait for the first one's
+   * result.
+   */
   stop(): Promise<void>;
   /** One sync under the repo lock. The poll loop calls it, and a test can call it too. */
   readonly syncNow: () => Promise<SyncNowOutcome>;
@@ -147,6 +153,8 @@ export interface RunDeps {
   /** The pages of the site config file that reload instead of patch. */
   readReloadPages: (file: string) => Promise<string[]>;
   logger: Logger;
+  /** The limit of the whole stop; `STOP_LIMIT_MS` when unset. */
+  stopLimitMs?: number;
 }
 
 export const realDeps: RunDeps = {
@@ -347,8 +355,7 @@ async function start(
   const configDir = dirname(args.configPath);
   const cmsDir = join(hosted?.dataDir ?? configDir, '.cms');
   const siteDir = join(cmsDir, config.site);
-  // Before anything in the folder is read or written. The stop does not free it, since a request handler can still
-  // be writing then: the end of the process does.
+  // Before anything in the folder is read or written. A clean stop frees it last; otherwise the end of the process does.
   const lock = hosted && (await takeLock(siteDir));
   // Its files are closed to the site's code before any of that code runs.
   const siteUser = hosted && openedSiteUser(deps, env);
@@ -623,7 +630,10 @@ async function start(
   const actor = identityOf(config.git.author);
   // The versions GET /api/site and GET /api/diagnostics report, read once: the root package and the site's Astro.
   const versions = await readVersions(repo.siteFolder);
+  const requests = createRequests();
   const appDeps: AppDeps = {
+    requests,
+    requestLog: deps.logger,
     collections: config.collections,
     editor: {
       dist: editorDist,
@@ -715,15 +725,19 @@ async function start(
     cmsPort,
     hosted && { origin: config.origins.preview, nodePort: previewPort },
   );
-  const stop = stopOnce(
+  const stop = stopOf({
     server,
+    requests,
     poll,
     supervisor,
     lifecycle,
     backup,
     credential,
     accounts,
-  );
+    lock,
+    log: deps.logger,
+    limitMs: deps.stopLimitMs,
+  });
   // The log is the link's only way out.
   if (setup !== undefined)
     deps.logger.info(
@@ -734,7 +748,8 @@ async function start(
   backup?.start();
   // A server that closes on its own also stops the node. The stop started by stop() is the same one, so it runs once.
   server.once('close', () => {
-    void stop();
+    // A stop that fails is logged, and its caller gets it.
+    void stop().catch(() => undefined);
   });
   let bundleId: string | null;
   try {
@@ -755,7 +770,8 @@ async function start(
       });
     }
   } catch (error) {
-    await stop();
+    // The start's own failure is the one to report.
+    await stop().catch(() => undefined);
     throw error;
   }
   deps.logger.info('cms started', {
@@ -856,25 +872,51 @@ async function prepareBuilder(
   return createStateStore(start.stateFile, initial, deps.logger);
 }
 
-/** The stop of a running CMS: the server first, then the poll loop, the builds, the node, the backup and the accounts. The first call does the work; later calls return the same promise. */
-function stopOnce(
-  server: Server,
-  poll: PollLoop,
-  supervisor: Supervisor,
-  lifecycle: BundleLifecycle | undefined,
-  backup: Backup | undefined,
-  credential: GitCredential | undefined,
-  accounts: AuthStore | undefined,
-): () => Promise<void> {
-  let stopping: Promise<void> | undefined;
-  return () => {
-    stopping ??= closeServer(server)
-      .then(() => poll.stop())
-      .then(() => lifecycle?.stop())
-      .then(() => supervisor.stop())
-      .then(() => backup?.stop())
-      .then(() => credential?.close())
-      .then(() => accounts?.close());
-    return stopping;
-  };
+/** The stop of a running CMS: writes are refused at once, and what runs ends before what it needs is closed. */
+function stopOf(running: {
+  readonly server: Server;
+  readonly requests: Requests;
+  readonly poll: PollLoop;
+  readonly supervisor: Supervisor;
+  readonly lifecycle: BundleLifecycle | undefined;
+  readonly backup: Backup | undefined;
+  readonly credential: GitCredential | undefined;
+  readonly accounts: AuthStore | undefined;
+  readonly lock: ServerLock | undefined;
+  readonly log: Logger;
+  readonly limitMs: number | undefined;
+}): () => Promise<void> {
+  const { server, requests, poll, supervisor, lifecycle, backup } = running;
+  return createStop({
+    begin: (): StopStep[] => {
+      // Both at once, so no write and no sync starts after this.
+      const answered = requests.stop();
+      const synced = poll.stop();
+      return [
+        { name: 'requests', run: () => answered },
+        { name: 'the sync', run: () => synced },
+        { name: 'the server', run: () => closeServer(server) },
+        { name: 'the builds', run: () => lifecycle?.stop() },
+        { name: 'the backup', run: () => backup?.stop() },
+        { name: 'the preview node', run: () => supervisor.stop() },
+        {
+          name: 'the accounts',
+          run: () => {
+            running.credential?.close();
+            running.accounts?.close();
+            // Last: until here this server could still write in the folder.
+            running.lock?.release();
+          },
+        },
+      ];
+    },
+    running: requests.running,
+    // A build runs in its own process group, so the end of this process would leave it running.
+    abandon: () => {
+      void lifecycle?.stop().catch(() => undefined);
+      void supervisor.stop().catch(() => undefined);
+    },
+    log: running.log,
+    ...(running.limitMs === undefined ? {} : { limitMs: running.limitMs }),
+  });
 }

@@ -450,3 +450,24 @@ describe('createPreviewProxy', () => {
     expect(limits).toEqual([60_000]);
   });
 });
+
+describe('createPreviewProxy, event streams', () => {
+  it.each([
+    ['text/event-stream', 1],
+    ['Text/Event-Stream; charset=utf-8', 1],
+    ['text/event-streams', 0],
+    ['text/html', 0],
+  ])('tells of an answer of type %s %i time(s)', async (type, times) => {
+    const onStream = vi.fn();
+    const node = serve((_, res) => {
+      res.writeHead(200, { 'content-type': type });
+      res.end('data');
+    });
+    const front = serve(
+      createPreviewProxy({ port: await listenOn(node), onStream }),
+    );
+    servers.push(node, front);
+    await rawRequest(await listenOn(front), ['GET / HTTP/1.1', ...HEAD]);
+    expect(onStream).toHaveBeenCalledTimes(times);
+  });
+});
