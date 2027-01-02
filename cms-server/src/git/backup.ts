@@ -49,8 +49,8 @@ export interface Backup {
   /** Begins the pushes, with one for what the start left. */
   start(): void;
   status(): BackupStatus;
-  /** Ends the retries, and waits a short time for a running push. */
-  stop(): Promise<void>;
+  /** Ends the retries, and waits a short time for a running push. False when that push still runs. */
+  stop(): Promise<boolean>;
 }
 
 export function createBackup({
@@ -240,6 +240,7 @@ export function createBackup({
         }),
       ]);
       clearTimeout(limit);
+      return running === undefined;
     },
   };
 }

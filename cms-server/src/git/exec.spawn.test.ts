@@ -37,4 +37,55 @@ describe('realExec spawn options', () => {
       expect.any(Function),
     );
   });
+
+  it('writes the input to stdin and closes it, and a write error on stdin is not reported by itself', async () => {
+    const stdin = { on: vi.fn(), end: vi.fn() };
+    execFile.mockImplementationOnce(
+      (
+        _file: string,
+        _args: string[],
+        _options: object,
+        callback: (error: Error | null, stdout: string, stderr: string) => void,
+      ) => {
+        callback(null, 'out', '');
+        return { stdin };
+      },
+    );
+    await realExec('git', ['cat-file', '--batch'], {
+      cwd: '/repo',
+      env: {},
+      timeout: 5000,
+      maxBuffer: 1024,
+      input: Buffer.from('abc\n'),
+    });
+    expect(stdin.end).toHaveBeenCalledWith(Buffer.from('abc\n'));
+    const [event, onError] = stdin.on.mock.calls[0] ?? [];
+    expect(event).toBe('error');
+    expect(() =>
+      (onError as (error: Error) => void)(new Error('EPIPE')),
+    ).not.toThrow();
+  });
+
+  it('leaves stdin alone when there is no input', async () => {
+    const stdin = { on: vi.fn(), end: vi.fn() };
+    execFile.mockImplementationOnce(
+      (
+        _file: string,
+        _args: string[],
+        _options: object,
+        callback: (error: Error | null, stdout: string, stderr: string) => void,
+      ) => {
+        callback(null, 'out', '');
+        return { stdin };
+      },
+    );
+    await realExec('git', ['--version'], {
+      cwd: '/repo',
+      env: {},
+      timeout: 5000,
+      maxBuffer: 1024,
+    });
+    expect(stdin.end).not.toHaveBeenCalled();
+    expect(stdin.on).not.toHaveBeenCalled();
+  });
 });

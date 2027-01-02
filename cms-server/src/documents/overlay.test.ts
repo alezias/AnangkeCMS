@@ -39,6 +39,7 @@ async function bundleIn(dir: string): Promise<Bundle> {
 /** A changeset repo with the given changed paths. The merge base holds no file, so the changed files are new to it. */
 function repoWith(paths: ChangedPath[] = []): ChangesetRepo {
   return {
+    warmAt: () => Promise.resolve(),
     changedPaths: async () => paths,
     committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',

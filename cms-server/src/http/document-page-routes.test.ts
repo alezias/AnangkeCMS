@@ -169,6 +169,7 @@ async function pageOf(key: string, more?: Parameters<typeof get>[1]) {
 function repoOf(changedPaths: Repo['changedPaths']): Repo {
   const unused = () => Promise.reject(new Error('not used by a read'));
   return {
+    warmAt: () => Promise.resolve(),
     changedPaths,
     committedFiles: async () => new Set<string>(),
     mergeBase: async () => 'base',

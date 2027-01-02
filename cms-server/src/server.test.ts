@@ -22,6 +22,7 @@ import {
 import { openAuthStore } from './auth/store.ts';
 import { createApp } from './http/app.ts';
 import { readBody } from './http/body.ts';
+import { createRequests } from './http/requests.ts';
 import { startServer } from './server.ts';
 
 // createApp is a spy that calls the real one, so a test can hand the server a fake app for one call.
@@ -249,6 +250,36 @@ describe('startServer: bridge edge cases', () => {
       expect(response.status).toBe(500);
       expect(response.headers.get('content-type')).toBe('application/json');
       expect(await response.json()).toEqual({ error: 'internal_error' });
+      expect(log).toHaveBeenCalledWith(error);
+    } finally {
+      log.mockRestore();
+      await close(server);
+    }
+  });
+
+  it('cuts the connection when the body of an answer fails after its status, and holds no stop', async () => {
+    const error = new Error('disk gone');
+    fakeAppOnce(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(error);
+            },
+          }),
+        ),
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const requests = createRequests();
+    const server = await startServer({ ...fakeAppDeps(), requests }, 0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      await expect(
+        fetchLocal(`http://127.0.0.1:${port}/x`, {
+          headers: { host: 'localhost' },
+        }),
+      ).rejects.toThrow('socket hang up');
+      await requests.stop();
       expect(log).toHaveBeenCalledWith(error);
     } finally {
       log.mockRestore();

@@ -64,6 +64,7 @@ function lockedRepo(
 ): Repo {
   let held: string | undefined;
   return {
+    warmAt: () => Promise.resolve(),
     async locked<T>(
       holder: string,
       work: (tx: RepoTx) => Promise<T>,
@@ -89,6 +90,7 @@ function lockedRepo(
     changesetReader: async () => {
       readers.push(held ?? 'no lock');
       return {
+        warmAt: () => Promise.resolve(),
         changedPaths: async () => [],
         committedFiles: async () => new Set<string>(),
         mergeBase: async () => 'base',

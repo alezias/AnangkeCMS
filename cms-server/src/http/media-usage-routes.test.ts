@@ -41,6 +41,7 @@ const SITE_COMMIT = 'a0bf7e8438f4130dd891ec14a5f479a99e29580c';
 function repoOf(changes: Changes, since: Changes = changes): Repo {
   const unused = () => Promise.reject(new Error('not used by a read'));
   return {
+    warmAt: () => Promise.resolve(),
     changedPaths: async (from) => {
       if (from === undefined) return changes;
       expect(from).toBe(SITE_COMMIT);

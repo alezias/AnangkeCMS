@@ -11,13 +11,18 @@ import { type AppDeps, createApp } from './http/app.ts';
 import { discardBody } from './http/discard-body.ts';
 import { createHostRouter, refuseTunnels } from './http/host-router.ts';
 import { createPreviewProxy } from './http/preview-proxy.ts';
+import {
+  createRequests,
+  type Requests,
+  type TrackedRequest,
+} from './http/requests.ts';
 
 // Without a sign-in anyone who reaches the server can edit and publish, so it listens on loopback only.
 // There is deliberately no host setting: only an app that asks for a session is reached from elsewhere.
 const LOOPBACK = '127.0.0.1';
 
 interface FetchApp {
-  fetch: (request: Request) => Response | Promise<Response>;
+  fetch: (request: Request, env?: object) => Response | Promise<Response>;
 }
 
 /** The preview side of hosted mode: the public origin of the preview, and the loopback port of its node. */
@@ -38,8 +43,11 @@ export function startServer(
   discardLimit?: number,
 ): Promise<Server> {
   const app: FetchApp = createApp(deps);
+  const requests = deps.requests ?? createRequests();
   const cms: RequestListener = (req, res) => {
-    void handle(app, req, res, discardLimit);
+    requests.track(req.method ?? 'GET', res, (request) =>
+      handle(app, request, req, res, discardLimit),
+    );
   };
   const listener =
     preview === undefined
@@ -49,7 +57,7 @@ export function startServer(
           previewOrigin: preview.origin,
           cms,
           discardLimit,
-          preview: createPreviewProxy({ port: preview.nodePort }),
+          preview: trackPreview(requests, preview.nodePort),
         });
   // RFC 9112 section 3.2 says a server answers 400 to an HTTP/1.1 request with no Host, and Node does so before the app
   // sees it. requireHostHeader is off on purpose: the app's Host check answers such a request 421, as it does any other
@@ -67,20 +75,40 @@ export function startServer(
   });
 }
 
+// The preview's requests are waited for at a stop too, except an event stream of a page, which has no end.
+function trackPreview(requests: Requests, port: number): RequestListener {
+  const proxy = createPreviewProxy({
+    port,
+    onStream: (res) => requests.stream(res),
+  });
+  return (req, res) => {
+    requests.track(req.method ?? 'GET', res, (request) => {
+      request.route = 'preview';
+      proxy(req, res);
+    });
+  };
+}
+
 async function handle(
   app: FetchApp,
+  request: TrackedRequest,
   req: IncomingMessage,
   res: ServerResponse,
   discardLimit: number | undefined,
 ): Promise<void> {
   try {
-    const response = await app.fetch(toRequest(req));
+    const response = await app.fetch(toRequest(req), { request });
     discardBody(req, discardLimit);
     res.writeHead(response.status, [...response.headers].flat());
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
     console.error(error);
     discardBody(req, discardLimit);
+    // The status is sent, so no other answer can follow: a cut connection says that this one is not whole.
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
     const answer = apiError('internal_error', {});
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(answer.body));
