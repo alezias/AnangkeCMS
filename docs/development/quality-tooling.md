@@ -517,6 +517,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     Publish, reading again what was refused, coming back to the open document,
     signing out and the words in two languages: 1545 B on top of the 154200 B
     before it.
+    It was set to 156278 B, the measured size plus 300 B, for four error codes of
+    the server (`forbidden`, `unknown-user`, `user-exists`, `last-owner`): 233 B
+    on top of the 155745 B before them. The editor reads every error answer with
+    the one table of `cms-contract`. The schemas of the users routes stay out of
+    the editor: they are in `cms-contract/users`, not in the index.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
