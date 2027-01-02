@@ -15,6 +15,7 @@ import {
   failureMessages,
   failureSentenceOf,
   failureText,
+  issueText,
   publishFailureMessages,
   publishWarnings,
   renderFailedMessage,
@@ -1330,5 +1331,37 @@ describe('the messages of a request refused as signed out', () => {
     ['a delete', deleteFailureMessages],
   ])('are none for %s', (_name, messagesOf) => {
     expect(messagesOf(failure)).toStrictEqual([]);
+  });
+});
+
+describe('the refusal of a missing reference', () => {
+  const issue = {
+    key: 'blog/a',
+    path: ['author'],
+    message: 'authors/bo does not exist',
+    code: 'reference-missing',
+    target: 'authors/bo',
+  };
+  const nameOf = (key: string) => `<${key}>`;
+
+  it('is said in the words of the editor, with the name of the missing document', () => {
+    expect(issueText(issue, en, nameOf)).toBe(
+      '<authors/bo> does not exist. Choose another one.',
+    );
+    expect(issueText(issue, es, nameOf)).toBe(
+      '<authors/bo> no existe. Elige otro.',
+    );
+    expect(issueText(issue, en)).toBe(
+      'authors/bo does not exist. Choose another one.',
+    );
+  });
+
+  it('keeps the message of the server for another code, and with no target', () => {
+    expect(issueText({ ...issue, code: 'other' }, es, nameOf)).toBe(
+      issue.message,
+    );
+    expect(issueText({ message: 'x', code: 'reference-missing' }, es)).toBe(
+      'x',
+    );
   });
 });

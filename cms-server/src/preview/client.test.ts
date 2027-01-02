@@ -103,6 +103,24 @@ describe('validate: the answers of the node', () => {
     });
   });
 
+  it('posts the keys beyond the build when it is given them, and keeps the key that a missing reference names', async () => {
+    const error = {
+      key: 'authors/ana',
+      path: ['mentor'],
+      message: 'authors/bo does not exist',
+      kind: 'invalid',
+      missing: 'authors/bo',
+    };
+    const fetch = vi.fn<Fetch>(async () => answer(422, { errors: [error] }));
+    const unbuilt = { added: ['authors/new'], removed: ['authors/bo'] };
+    expect(
+      await clientOf(fetch).validate(DOCUMENTS, MEDIA, unbuilt),
+    ).toStrictEqual([error]);
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ documents: DOCUMENTS, media: MEDIA, unbuilt }),
+    );
+  });
+
   it('answers the errors of a 422, and reads a missing kind as invalid', async () => {
     const fetch = vi.fn<Fetch>(async () =>
       answer(422, {

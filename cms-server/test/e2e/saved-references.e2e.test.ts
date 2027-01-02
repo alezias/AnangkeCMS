@@ -22,7 +22,8 @@ import {
 import type { SaveChange } from '../../src/save/body.ts';
 import { createDeleteGuard } from '../../src/save/delete-guard.ts';
 import { saveChanges } from '../../src/save/pipeline.ts';
-import { makeTestRoot, removeTestRoot } from '../helpers/git.ts';
+import { validateInBatches } from '../../src/sync/publish.ts';
+import { git, makeTestRoot, removeTestRoot } from '../helpers/git.ts';
 import { type SaveRepo, saveRepoIn, silentLog } from '../helpers/repo.ts';
 import { AUTHOR, MEDIA } from '../helpers/save-context.ts';
 
@@ -95,6 +96,12 @@ beforeAll(async () => {
         );
     },
   });
+  const manifest = path.join(dir, 'manifest', 'bundle.json');
+  const identity: object = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const siteCommit = (
+    await git(work.state.repoDir, ['rev-parse', 'cms/work'])
+  ).trim();
+  fs.writeFileSync(manifest, JSON.stringify({ ...identity, siteCommit }));
   const secrets = {
     previewTokenSecret: randomBytes(32).toString('hex'),
     previewInternalSecret: randomBytes(32).toString('hex'),
@@ -194,24 +201,46 @@ describe('a save that names a document the build does not hold', () => {
     expect(await save(person)).toMatchObject({ status: 200 });
     expect(await save(noteBy('cleo', 'late'))).toMatchObject({ status: 200 });
 
+    // Published, with the new build not in use yet: nothing is left saved, and the bundle still lacks the person.
+    await git(work.state.repoDir, ['push', 'origin', 'cms/work:main']);
+    await git(work.state.repoDir, ['fetch', 'origin']);
+    expect(await save(noteBy('cleo', 'after'))).toMatchObject({ status: 200 });
+
     // A name that nobody has is still refused.
     expect(await save(noteBy('nobody', 'early'))).toStrictEqual(
       missing('early', 'people/nobody'),
     );
 
-    // A built document whose delete is saved: nobody may name it.
-    const built = fs.readFileSync(
-      path.join(work.state.siteFolder, 'src/content/people/ada.md'),
-    );
+    // A built document whose delete is saved: nobody may name it. The one note that does goes in the same save.
+    const deletion = (document: string): SaveChange => ({
+      document,
+      baseRevision: revisionOf(
+        fs.readFileSync(
+          path.join(work.state.siteFolder, `src/content/${document}.md`),
+        ),
+      ),
+      deleted: true,
+    });
     expect(
-      await save({
-        document: 'people/ada',
-        baseRevision: revisionOf(built),
-        deleted: true,
-      }),
+      await save(deletion('people/bo'), deletion('notes/note-2')),
     ).toMatchObject({ status: 200 });
-    expect(await save(noteBy('ada', 'gone'))).toStrictEqual(
-      missing('gone', 'people/ada'),
+    expect(await save(noteBy('bo', 'gone'))).toStrictEqual(
+      missing('gone', 'people/bo'),
     );
   }, 120_000);
+
+  it('takes a reference across two calls of the check, whichever comes first', async () => {
+    const documents: [string, unknown][] = [
+      ['notes/pair', { data: { title: 'A note', by: 'pair' }, body: '' }],
+      ['people/pair', { data: { name: 'Pair' }, body: '' }],
+    ];
+    const unbuilt = { added: ['notes/pair', 'people/pair'], removed: [] };
+    for (const order of [documents, [...documents].reverse()])
+      expect(
+        await validateInBatches(client, order, {}, 1, unbuilt),
+      ).toStrictEqual([]);
+    expect(await validateInBatches(client, documents, {}, 1)).toMatchObject([
+      { key: 'notes/pair', missing: 'people/pair' },
+    ]);
+  });
 });

@@ -670,6 +670,84 @@ describe('references in drafts', () => {
   });
 });
 
+describe('references beyond the built site', () => {
+  const post = (author: string) => ({
+    data: { title: 'authors/ana', author },
+    body: '',
+  });
+  const check = (
+    documents: Record<string, unknown>,
+    unbuilt?: { added: string[]; removed: string[] },
+  ) => {
+    const context = createOverlayContext({ documents, unbuilt });
+    return runWithOverlay(context, () => api.validate(context));
+  };
+  const missing = (key: string) => ({
+    key: 'blog/new',
+    path: ['author'],
+    message: `${key} does not exist`,
+    kind: 'invalid',
+    missing: key,
+  });
+
+  it('takes a target that is added, and names the one nobody has', async () => {
+    const unbuilt = { added: ['authors/lena'], removed: [] };
+    expect(await check({ 'blog/new': post('lena') }, unbuilt)).toStrictEqual(
+      [],
+    );
+    expect(await check({ 'blog/new': post('ghost') }, unbuilt)).toStrictEqual([
+      missing('authors/ghost'),
+    ]);
+  });
+
+  it('refuses a built target that is removed', async () => {
+    expect(
+      await check(
+        { 'blog/new': post('ana') },
+        { added: [], removed: ['authors/ana'] },
+      ),
+    ).toStrictEqual([missing('authors/ana')]);
+  });
+
+  it('goes by the documents of the request first', async () => {
+    const lena = { name: 'L', avatar: '../../assets/authors/ana.png' };
+    expect(
+      await check(
+        { 'blog/new': post('lena'), 'authors/lena': lena },
+        { added: [], removed: ['authors/lena'] },
+      ),
+    ).toStrictEqual([]);
+    expect(
+      await check(
+        { 'blog/new': post('lena'), 'authors/lena': null },
+        { added: ['authors/lena'], removed: [] },
+      ),
+    ).toStrictEqual([missing('authors/lena')]);
+  });
+
+  it('without the lists, knows the built site and the request only', async () => {
+    expect(await check({ 'blog/new': post('ana') })).toStrictEqual([]);
+    expect(await check({ 'blog/new': post('lena') })).toStrictEqual([
+      missing('authors/lena'),
+    ]);
+  });
+
+  it('leaves images and plain texts as they are', async () => {
+    expect(
+      await check(
+        {
+          'authors/kofi': {
+            name: 'authors/ana',
+            avatar: '../../assets/authors/ana.png',
+          },
+          'blog/new': post('kofi'),
+        },
+        { added: [], removed: ['authors/ana'] },
+      ),
+    ).toStrictEqual([]);
+  });
+});
+
 describe('render()', () => {
   it('a built entry renders as built', async () => {
     expect((await api.render({ id: 'hello' })).Content).toBe(

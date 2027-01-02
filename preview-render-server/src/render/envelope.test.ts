@@ -232,3 +232,25 @@ describe('parseEnvelope: "shows"', () => {
     });
   });
 });
+
+describe('parseEnvelope: "unbuilt"', () => {
+  it('keeps the two lists of keys', () => {
+    const unbuilt = { added: ['notes/a'], removed: ['__proto__'] };
+    expect(parseEnvelope({ documents: {}, unbuilt })).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      unbuilt,
+    });
+  });
+
+  it.each(['x', { added: [] }, { added: [], removed: [1] }])(
+    'refuses %j',
+    (unbuilt) => {
+      expect(parseEnvelope({ documents: {}, unbuilt })).toStrictEqual({
+        ok: false,
+        message: '"unbuilt" must list added and removed keys',
+      });
+    },
+  );
+});

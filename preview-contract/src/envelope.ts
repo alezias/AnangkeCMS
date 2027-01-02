@@ -83,6 +83,9 @@ const probeSchema = z.union(
   { error: '"probe" must be true or probe options' },
 );
 
+const UNBUILT = '"unbuilt" must list added and removed keys';
+const keyList = z.array(z.string({ error: UNBUILT }), { error: UNBUILT });
+
 /** The envelope as a whole. `media` may be left out; its entries are checked
  *  one by one in `parseRenderRequest`, because `z.record` would drop a
  *  `__proto__` key. */
@@ -93,10 +96,7 @@ export const renderRequestSchema = z.object(
     probe: probeSchema.optional(),
     base: z.string().optional(),
     unbuilt: z
-      .object(
-        { added: z.array(z.string()), removed: z.array(z.string()) },
-        { error: '"unbuilt" must list added and removed keys' },
-      )
+      .object({ added: keyList, removed: keyList }, { error: UNBUILT })
       .optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },

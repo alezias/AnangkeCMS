@@ -3953,3 +3953,48 @@ describe('save workflow: while signed out', () => {
     expect(workflow.messages.value).toStrictEqual([]);
   });
 });
+
+describe('a save refused for a missing reference', () => {
+  it('reads the list of the missing document, and says its name at the field', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { author: 'ana' } });
+    store.set('blog/a', ['author'], 'bo');
+    const onInvalid = vi.fn();
+    const readNames = vi.fn(async () => undefined);
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async () =>
+        Response.json(
+          {
+            error: 'invalid',
+            errors: [
+              {
+                key: 'blog/a',
+                path: ['author'],
+                message: 'authors/bo does not exist',
+                code: 'reference-missing',
+                target: 'authors/bo',
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+      onInvalid,
+      readNames,
+      nameOf: (key) => (key === 'authors/bo' ? 'Bo Lind' : undefined),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    const words = en.referenceMissingIssue('Bo Lind');
+    expect(readNames).toHaveBeenCalledWith(['authors/bo']);
+    expect(onInvalid.mock.calls.flatMap(([errors]) => errors)).toStrictEqual([
+      { key: 'blog/a', path: ['author'], message: words },
+    ]);
+    expect(workflow.messages.value).toStrictEqual([
+      { level: 'error', text: words, field: 'blog/a' },
+    ]);
+  });
+});

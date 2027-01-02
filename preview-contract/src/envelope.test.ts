@@ -234,3 +234,25 @@ describe('parseRenderRequest: exact messages and every image format', () => {
     });
   });
 });
+
+describe('parseRenderRequest: "unbuilt"', () => {
+  it('keeps the two lists of keys', () => {
+    const unbuilt = { added: ['notes/a'], removed: ['__proto__'] };
+    expect(parseRenderRequest({ documents: {}, unbuilt })).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      unbuilt,
+    });
+  });
+
+  it.each(['x', { added: [] }, { added: [], removed: [1] }])(
+    'refuses %j',
+    (unbuilt) => {
+      expect(parseRenderRequest({ documents: {}, unbuilt })).toStrictEqual({
+        ok: false,
+        message: '"unbuilt" must list added and removed keys',
+      });
+    },
+  );
+});
