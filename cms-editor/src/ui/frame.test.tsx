@@ -1417,3 +1417,47 @@ describe('Frame, the tag of a hidden page that renders', () => {
     expect(tagOf(root)?.textContent).toBe(en.hiddenPageTag);
   });
 });
+
+describe('Frame while another page is opening', () => {
+  const loaded: ShellView = {
+    ...EMPTY,
+    frameSrc: 'http://preview.localhost/',
+    path: '/',
+    frameWaits: false,
+  };
+  const said = (root: Element) =>
+    root.querySelector('.preview-pane > [aria-live]')?.textContent;
+
+  it('covers the page with a ring and no words, says it to a screen reader, and keeps Tab out', () => {
+    const { root, draw } = mount(loaded);
+    const live = root.querySelector('.preview-pane > [aria-live]');
+    expect(live?.textContent).toBe('');
+    expect(root.querySelector('.preview-opening')).toBeNull();
+
+    draw({ ...loaded, opening: true });
+    const veil = root.querySelector('.preview-box > .preview-opening');
+    expect(veil?.textContent).toBe('');
+    expect(
+      veil?.querySelector('.preview-wheel')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(veil?.querySelector('[tabindex], button, a')).toBeNull();
+    // The same region as before: one that appears with its text is not always read.
+    expect(root.querySelector('.preview-pane > [aria-live]')).toBe(live);
+    expect(live?.textContent).toBe(en.openingSite);
+    expect(root.querySelector('iframe')?.inert).toBe(true);
+
+    draw(loaded);
+    expect(root.querySelector('.preview-opening')).toBeNull();
+    expect(said(root)).toBe('');
+    expect(root.querySelector('iframe')?.inert).toBe(false);
+  });
+
+  it('shows no veil before the first page, where the wait already says it, and one from then on', () => {
+    const { root, draw } = mount({ ...EMPTY, opening: true });
+    expect(root.querySelector('.preview-starting')).not.toBeNull();
+    expect(root.querySelector('.preview-opening')).toBeNull();
+    expect(said(root)).toBe('');
+    draw({ ...loaded, opening: true });
+    expect(root.querySelector('.preview-opening')).not.toBeNull();
+  });
+});
