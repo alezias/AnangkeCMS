@@ -6275,6 +6275,50 @@ describe('the pages shown, the back arrow and a link of the address', () => {
   });
 });
 
+describe('the shell and the sign-in', () => {
+  const refused: Reply = {
+    status: 401,
+    body: { error: 'signed-out', message: 'You are signed out.' },
+  };
+
+  it('shows no message of its own for a refused overlay or preview URL', async () => {
+    const h = harness({
+      replies: (url) =>
+        url.startsWith('/api/status')
+          ? { status: 200, body: statusBody('ready') }
+          : refused,
+    });
+    h.shell.start();
+    await settle();
+    await settle();
+    expect(h.calls).toContain('/api/preview-url?path=%2F');
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
+  it('gives each answer of the site to who reads the name, and again when asked', async () => {
+    const siteRead = vi.fn();
+    let body: unknown = { nonsense: true };
+    const api = apiWith(() => ({ status: 200, body }));
+    const shell = createShell({
+      ...harness().deps,
+      fetchImpl: api.fetchImpl,
+      siteRead,
+    });
+    await shell.readSite?.();
+    expect(siteRead).not.toHaveBeenCalled();
+    body = {
+      site: 'demo',
+      previewOrigin: ORIGIN,
+      renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+      versions: { avc: '1', protocol: 2, astro: null, node: '26' },
+      reloadPaths: [],
+      signedIn: { name: 'Sam Rivers' },
+    };
+    await shell.readSite?.();
+    expect(siteRead.mock.calls).toStrictEqual([[body]]);
+  });
+});
+
 describe('the shell and a switch to another page', () => {
   const readyAt = (path: string) => ({
     type: 'preview:ready',
@@ -6623,6 +6667,36 @@ describe('the shell and a switch to another page', () => {
     move.stay();
     expect(h.shell.view.value.opening).toBe(true);
     expect(overlayCalls(h)).toHaveLength(2);
+  });
+
+  const REFUSED: Reply = {
+    status: 401,
+    body: { error: 'signed-out', message: 'You are signed out.' },
+  };
+
+  it('ends the opening, with no message, when the switch is refused as signed out', async () => {
+    const { h, state } = await onHomePage();
+    state.url = () => REFUSED;
+    state.overlay = REFUSED;
+    h.shell.openPage('/a');
+    expect(h.shell.view.value.opening).toBe(true);
+    await vi.waitFor(() => expect(h.shell.view.value.loading).toBe(false));
+    h.overlayAnswers[1]?.();
+    await settle();
+    expect(h.shell.view.value.opening).toBe(false);
+    expect(h.shell.view.value.message).toBeUndefined();
+  });
+
+  it('reads again at the page when the read of the switch was refused as signed out', async () => {
+    const { h, state } = await onHomePage();
+    state.overlay = REFUSED;
+    h.shell.openPage('/a');
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
+    h.overlayAnswers[1]?.();
+    await settle();
+    arrive(h, '/a');
+    expect(overlayCalls(h)).toHaveLength(3);
+    expect(h.shell.view.value.message).toBeUndefined();
   });
 
   it('ends the opening when no URL can be had', async () => {

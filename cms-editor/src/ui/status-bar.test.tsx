@@ -410,3 +410,21 @@ describe('StatusBar: the product line and the theme button', () => {
     expect(await bar(undefined)).toBeNull();
   });
 });
+
+describe('StatusBar account', () => {
+  const bar = (account?: Parameters<typeof StatusBar>[0]['account']) => {
+    const root = document.createElement('div');
+    render(<StatusBar view={EMPTY} {...REPORT} account={account} />, root);
+    return root;
+  };
+
+  it('names who is signed in, with a button that signs out, and nobody without a sign-in', () => {
+    expect(bar().querySelector('.account')).toBeNull();
+    const signOut = vi.fn();
+    const root = bar({ name: 'Sam Rivers', signOutLabel: 'Sign out', signOut });
+    const account = root.querySelector('footer > .account');
+    expect(account?.textContent).toBe('Sam Rivers · Sign out');
+    account?.querySelector('button')?.click();
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+});

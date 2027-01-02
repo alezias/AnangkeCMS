@@ -453,6 +453,10 @@ export const es: Strings = {
   panelSeparator: 'Cambiar el ancho del panel',
   contentSearchPlaceholder: 'Buscar páginas e items',
   productVersion: (version) => `AnangkeCMS ${version}`,
+  signedOut: 'Tu sesión terminó.',
+  signedOutKept: 'Tus cambios siguen en este navegador.',
+  signIn: 'Ingresar para guardar y publicar',
+  signOut: 'Salir',
   darkMode: 'Modo oscuro',
   lightMode: 'Modo claro',
   reportProblemHint:

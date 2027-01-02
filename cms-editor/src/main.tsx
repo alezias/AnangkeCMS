@@ -1,7 +1,7 @@
 // The browser entry: builds the shell on the page's own window and mounts the App into #app. The server writes the site name
 // into data-site (cms-server/src/editor/dist.ts). The editor's language is resolved and loaded before the first render.
 // Excluded from mutation testing: the browser tests drive it.
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal, untracked } from '@preact/signals';
 import { collectionOfKey, pagePathOfKey } from 'cms-contract';
 import { render } from 'preact';
 import {
@@ -14,6 +14,7 @@ import {
   getSourceImages,
   type PublicUploadTarget,
 } from './api/api.ts';
+import { createSignInState, signOut } from './api/sign-in.ts';
 import { readClickToEdit, writeClickToEdit } from './model/click-to-edit.ts';
 import { createDiscardUndo } from './model/discard-undo.ts';
 import { createDocumentNames } from './model/document-names.ts';
@@ -47,6 +48,11 @@ import {
 } from './model/preview-width.ts';
 import { choicesOf } from './model/reference-choices.ts';
 import { createDraftRestoration } from './model/restore-drafts.ts';
+import {
+  keepReturnPlace,
+  returnTo,
+  takeReturnPlace,
+} from './model/return-place.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createSiteSchema, loadWhenReady } from './model/site-schema.ts';
 import { createThemeSwitch } from './model/theme.ts';
@@ -57,6 +63,10 @@ import { commitFocusedBox } from './ui/blur-commit.ts';
 
 const root = document.getElementById('app');
 if (root) {
+  // Every request of the editor goes through this fetch, which notices that the session has ended.
+  const signIn = createSignInState(window.fetch.bind(window));
+  /** The name of who is signed in, once GET /api/site gives one. */
+  const signedInAs = signal<string | undefined>(undefined);
   const drafts = createDraftStore();
   const site = root.dataset.site ?? '';
   const storage = browserStorage();
@@ -97,7 +107,7 @@ if (root) {
   // Every text is read through this when it is made, so a change of language applies to the next one.
   const strings = () => languages.current.peek().strings;
   const shell = createShell({
-    fetchImpl: window.fetch.bind(window),
+    fetchImpl: signIn.fetch,
     strings,
     frameWindow: () =>
       (document.getElementById('preview') as HTMLIFrameElement | null)
@@ -121,10 +131,13 @@ if (root) {
     changesetCounted: (size, overwritten) =>
       workflow.changesetCounted(size, overwritten),
     base: () => schema.base.value,
+    siteRead: (read) => {
+      signedInAs.value = read.signedIn?.name;
+    },
   });
   const persistDraft = (key: string) => persistDraftOf(drafts, persister, key);
   const restoration = createDraftRestoration({
-    fetchImpl: window.fetch.bind(window),
+    fetchImpl: signIn.fetch,
     store: drafts,
     drafts: stored,
     strings,
@@ -144,10 +157,11 @@ if (root) {
       shell.view.value.frameText === undefined && !shell.view.value.originOnly,
   );
   const workflow = createSaveWorkflow({
-    fetchImpl: window.fetch.bind(window),
+    fetchImpl: signIn.fetch,
     store: drafts,
     strings,
     restored: restoration.ready,
+    signedOut: signIn.signedOut,
     renderFailed: shell.renderFailed,
     failedReads: () => failedReadsOf(shell.failedPages.peek()),
     requiredEmpty: async (key, value) => {
@@ -199,7 +213,7 @@ if (root) {
     },
   });
   const session = createDocumentSession({
-    fetchImpl: window.fetch.bind(window),
+    fetchImpl: signIn.fetch,
     bodyLabel: () => strings().bodyLabel,
     contextOf: (key) => schema.contextOf(key),
     store: drafts,
@@ -222,14 +236,15 @@ if (root) {
     reinstated: (key) => session.reinstated?.(key),
   });
   const services = {
+    signedOut: signIn.signedOut,
     uploadImage: (file: Blob, forPublic?: PublicUploadTarget) =>
       shell.uploadImage(file, forPublic),
     listPublicImages: (current?: string) =>
-      getPublicImages(window.fetch.bind(window), current),
+      getPublicImages(signIn.fetch, current),
     sourceImages: {
       list: (key: string, current: string) =>
         getSourceImages(
-          window.fetch.bind(window),
+          signIn.fetch,
           key,
           current,
           drafts.entry(key)?.peek().file,
@@ -237,11 +252,11 @@ if (root) {
       use: shell.registerImage,
     },
     listCollection: (collection: string) =>
-      getCollection(window.fetch.bind(window), collection),
+      getCollection(signIn.fetch, collection),
   };
   // The schema is read when the editor starts: the All site content tree and the page's name share its permalinks. A failed read is
   // read again when the tree asks, and when the page is built, since the first read can answer while the site is building.
-  const schema = createSiteSchema(() => getSchema(window.fetch.bind(window)));
+  const schema = createSiteSchema(() => getSchema(signIn.fetch));
   // The tree and the names of the documents read each collection through one place, so a list is asked once and its names are kept.
   const names = createDocumentNames(services.listCollection, schema.contextOf);
   // A row's "Hidden" tag: a document with an unsaved draft is read from the draft, the others from the names.
@@ -263,18 +278,54 @@ if (root) {
     readPreviewSettings(storage),
     (settings) => writePreviewSettings(storage, settings),
   );
-  const documentPage = (key: string) =>
-    getDocumentPage(window.fetch.bind(window), key);
+  const documentPage = (key: string) => getDocumentPage(signIn.fetch, key);
   const newPages = {
-    kinds: () => getPageKinds(window.fetch.bind(window)),
+    kinds: () => getPageKinds(signIn.fetch),
     address: (key: string, value: unknown) =>
-      askPageAddress(
-        window.fetch.bind(window),
-        key,
-        value,
-        drafts.entry(key)?.peek().file,
-      ),
+      askPageAddress(signIn.fetch, key, value, drafts.entry(key)?.peek().file),
   };
+  // Signed in again, from another tab: what was refused meanwhile is read again.
+  let wasSignedOut = false;
+  effect(() => {
+    const signedOut = signIn.signedOut.value;
+    if (wasSignedOut && !signedOut)
+      untracked(() => {
+        void shell.readSite?.();
+        void shell.refreshOverlay();
+        if (shell.view.peek().frameSrc === undefined) shell.reload();
+        void workflow.refreshChanges();
+        if (restoration.errors.peek().length > 0) void restoration.restore();
+        void schema.load();
+        names.readFailed?.();
+      });
+    wasSignedOut = signedOut;
+  });
+  const back = takeReturnPlace(storage, site);
+  keepReturnPlace(
+    signIn.signedOut,
+    () => ({
+      document: session.current.value?.key,
+      page: shell.view.value.path,
+    }),
+    storage,
+    site,
+  );
+  /** What was typed last may still wait for its write. */
+  const keepDrafts = () => {
+    commitFocusedBox();
+    persister.flush();
+  };
+  const onSignOut = () =>
+    void signOut(window.fetch.bind(window), {
+      keep: keepDrafts,
+      leave: () => window.location.assign('/sign-in'),
+      failed: (why) =>
+        shell.report('error', (texts) =>
+          why === undefined
+            ? texts.requestFailed
+            : texts.requestAnswerFailed(why),
+        ),
+    });
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */
   function Root() {
@@ -301,6 +352,10 @@ if (root) {
         liveOrigin={schema.liveOrigin}
         names={names}
         undo={undo}
+        signedOut={signIn.signedOut}
+        signedInAs={signedInAs}
+        onSignOut={onSignOut}
+        keepDrafts={keepDrafts}
         strings={texts}
         language={{ current: locale, choose }}
         siteName={siteName}
@@ -320,4 +375,14 @@ if (root) {
   void workflow.refreshChanges();
   void schema.load();
   loadWhenReady(schema, bundleReady);
+  if (back)
+    returnTo(back, {
+      restored: restoration.ready,
+      shownPage: () => shell.view.value.path,
+      openPage: shell.openPage,
+      openDocument: (key) => {
+        shell.noteOpened(key);
+        void session.open(key);
+      },
+    });
 }

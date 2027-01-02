@@ -540,6 +540,12 @@ export interface Strings {
   readonly contentSearchPlaceholder: string;
   /** The panel's footer: the product and its version (the argument). */
   readonly productVersion: (version: string) => string;
+  /** The line above Save and Publish while the session has ended, and its link. */
+  readonly signedOut: string;
+  readonly signedOutKept: string;
+  readonly signIn: string;
+  /** The status bar's button after the name of who is signed in. */
+  readonly signOut: string;
   /** The names of the status bar's theme button: the theme a press changes to. */
   readonly darkMode: string;
   readonly lightMode: string;

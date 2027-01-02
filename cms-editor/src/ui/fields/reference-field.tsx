@@ -22,12 +22,16 @@ interface ChoicesState {
 export function ReferenceField(props: FieldProps) {
   const [loaded, setLoaded] = useState<ChoicesState | undefined>(undefined);
   const { collection, services, strings } = props;
+  // Nothing is asked while signed out, and signing in again asks once more: a refused first read leaves no empty list.
+  const signedOut = services.signedOut?.value === true;
   useEffect(() => {
-    if (collection === undefined) return;
+    if (collection === undefined || signedOut) return;
     // An answer for a collection the field no longer shows is dropped.
     let current = true;
     void services.listCollection(collection).then((answer) => {
-      if (!current) return;
+      // Signed out, the field keeps the choices it has, and the line above Save says why.
+      if (!current || (!answer.ok && answer.failure.code === 'signed-out'))
+        return;
       setLoaded(
         answer.ok
           ? {
@@ -49,7 +53,7 @@ export function ReferenceField(props: FieldProps) {
     return () => {
       current = false;
     };
-  }, [collection, services, strings]);
+  }, [collection, services, strings, signedOut]);
   // The last read counts only for the collection the field shows now.
   const shown = loaded?.collection === collection ? loaded : undefined;
   const choices = shown?.choices ?? [];

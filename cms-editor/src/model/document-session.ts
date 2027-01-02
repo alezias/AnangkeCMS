@@ -233,6 +233,13 @@ export interface DocumentSessionDeps {
 /** The answer for a path of a document that is not open. */
 const NEVER_CHANGED: ReadonlySignal<boolean> = signal(false);
 
+/** The failure an open shows. Signed out has its own line above Save and Publish. */
+function shownFailure(
+  failure: FailureWording & { readonly code?: string | undefined },
+): FailureWording | undefined {
+  return failure.code === 'signed-out' ? undefined : failure;
+}
+
 export function createDocumentSession(
   deps: DocumentSessionDeps,
 ): DocumentSession {
@@ -491,7 +498,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       if (!schema.ok) {
         pendingKey = undefined;
-        failure.value = schema.failure;
+        failure.value = shownFailure(schema.failure);
         return;
       }
       const answer =
@@ -500,7 +507,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       pendingKey = undefined;
       if (!answer.ok) {
-        failure.value = answer.failure;
+        failure.value = shownFailure(answer.failure);
         return;
       }
       const doc = answer.body;
@@ -559,7 +566,7 @@ export function createDocumentSession(
       if (seq !== openSeq) return;
       if (!schema.ok) {
         pendingKey = undefined;
-        failure.value = schema.failure;
+        failure.value = shownFailure(schema.failure);
         return;
       }
       const collection = key.split('/')[0] ?? '';
@@ -587,7 +594,7 @@ export function createDocumentSession(
         if (seq !== openSeq) return;
         if (!answer.ok) {
           pendingKey = undefined;
-          failure.value = answer.failure;
+          failure.value = shownFailure(answer.failure);
           return;
         }
         // A file that does not parse has nothing to copy: it is opened, and its form says what is wrong.

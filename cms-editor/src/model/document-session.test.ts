@@ -2027,6 +2027,48 @@ describe('createDocumentSession.typedName', () => {
   });
 });
 
+describe('createDocumentSession.open while signed out', () => {
+  it.each(['/api/schema', '/api/documents?key=blog%2Fa'])(
+    'shows no failure of its own when %s is refused',
+    async (refusedUrl) => {
+      const documents = fakeFetch();
+      const { session } = sessionWith(
+        vi.fn<FetchLike>(async (...args) =>
+          args[0] === refusedUrl
+            ? Response.json(
+                { error: 'signed-out', message: 'You are signed out.' },
+                { status: 401 },
+              )
+            : documents(...args),
+        ),
+      );
+      await session.open('blog/a');
+      expect(session.current.value).toBeUndefined();
+      expect(session.failure.value).toBeUndefined();
+    },
+  );
+
+  it.each(['/api/schema', '/api/documents?key=blog%2Fa'])(
+    'shows no failure of its own when a copy is refused %s',
+    async (refusedUrl) => {
+      const documents = fakeFetchWithLoaders();
+      const { session, store } = sessionWith(
+        vi.fn<FetchLike>(async (...args) =>
+          args[0] === refusedUrl
+            ? Response.json(
+                { error: 'signed-out', message: 'You are signed out.' },
+                { status: 401 },
+              )
+            : documents(...args),
+        ),
+      );
+      await session.create('blog/b', 'Copy', undefined, 'blog/a');
+      expect(store.entry('blog/b')).toBeUndefined();
+      expect(session.failure.value).toBeUndefined();
+    },
+  );
+});
+
 describe('createDocumentSession.create: a copy', () => {
   const STAGED = `http://cms.test/media/staging/${'ab'.repeat(32)}.png`;
 

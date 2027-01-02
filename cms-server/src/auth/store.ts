@@ -65,6 +65,7 @@ const UserSchema = z.object({
   role: z.enum(['owner', 'editor']),
 });
 const SessionSchema = UserSchema.extend({ used_at: z.number() });
+const IssuerSchema = z.object({ issuer: z.string() });
 const VersionSchema = z.object({ user_version: z.number() });
 
 export type User = Readonly<z.infer<typeof UserSchema>>;
@@ -78,6 +79,23 @@ interface NewUser {
 /** How someone signed in. It is kept for the log: nothing is decided by it. */
 export type SignInMethod = 'link' | 'oidc';
 
+/** An account of a sign-in provider whose email the provider has checked. */
+export interface ProviderAccount {
+  readonly issuer: string;
+  readonly subject: string;
+  readonly email: string;
+  /** Whether the email is still this person's for certain. False when the address may have changed hands since. */
+  readonly emailIsCertain: boolean;
+}
+
+/** `other-account`: the user with this email already signs in with another account of the same provider. */
+type ProviderSignIn =
+  | { readonly kind: 'known' | 'linked'; readonly user: User }
+  | { readonly kind: 'unknown-email' }
+  | { readonly kind: 'other-account'; readonly user: User }
+  /** The email is a user's, but it is not certain that it is still this person's. */
+  | { readonly kind: 'uncertain-email'; readonly user: User };
+
 /** `owner` is a role, which several users may have. The last one cannot be removed. */
 type Removal = 'removed' | 'no-such-user' | 'last-owner';
 
@@ -87,13 +105,27 @@ export interface AuthStore {
   userByEmail(email: string): User | undefined;
   /** Every owner, by email. */
   owners(): User[];
-  /** Throws when another user has the email. */
+  /**
+   * Gives the user another email, ends their sessions and drops their linked identities, all or nothing: the earlier
+   * email may have been somebody else's. Throws when another user has the email.
+   */
   changeEmail(userId: string, email: string): void;
   /** Removes the user with their identities, sessions and links. The last owner stays. */
   removeUser(userId: string): Removal;
   /** Throws when the identity is already linked, or when there is no such user. */
   linkIdentity(issuer: string, subject: string, userId: string): void;
   userByIdentity(issuer: string, subject: string): User | undefined;
+  /**
+   * The user of a provider's account. An account that is not linked yet is linked to the user with its email, unless
+   * that user has an account of the same provider: an address can be given to another person, so this one may be new.
+   * When the email is not certain, it is linked only if `signedInAs`, the user of the browser's session, is that user.
+   */
+  signInWithProvider(
+    account: ProviderAccount,
+    signedInAs?: string,
+  ): ProviderSignIn;
+  /** The issuers of the provider accounts that are linked to the user. */
+  issuersOf(userId: string): string[];
   /** A new session of the user, as the id that the cookie carries. It is not kept. */
   createSession(userId: string, method: SignInMethod): string;
   /**
@@ -225,6 +257,34 @@ function createStore(
       .run(user.id, user.email, user.name, user.role);
     return user;
   };
+  const userByEmail = (email: string): User | undefined =>
+    userOf(
+      database
+        .prepare('SELECT id, email, name, role FROM users WHERE email = ?')
+        .get(emailKey(email)),
+    );
+  const linkIdentity = (
+    issuer: string,
+    subject: string,
+    userId: string,
+  ): void => {
+    database
+      .prepare(
+        'INSERT INTO identities (issuer, subject, user_id) VALUES (?, ?, ?)',
+      )
+      .run(issuer, subject, userId);
+  };
+  const userByIdentity = (issuer: string, subject: string): User | undefined =>
+    userOf(
+      database
+        .prepare(
+          'SELECT id, email, name, role FROM users JOIN identities ON user_id = id WHERE issuer = ? AND subject = ?',
+        )
+        .get(issuer, subject),
+    );
+  const endSessionsOf = (userId: string): void => {
+    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  };
   const owners = (): User[] =>
     database
       .prepare(
@@ -270,16 +330,17 @@ function createStore(
     createUser,
     owners,
     changeEmail(userId, email) {
-      database
-        .prepare('UPDATE users SET email = ? WHERE id = ?')
-        .run(emailKey(email), userId);
-    },
-    userByEmail: (email) =>
-      userOf(
+      inTransaction(database, () => {
         database
-          .prepare('SELECT id, email, name, role FROM users WHERE email = ?')
-          .get(emailKey(email)),
-      ),
+          .prepare('DELETE FROM identities WHERE user_id = ?')
+          .run(userId);
+        endSessionsOf(userId);
+        database
+          .prepare('UPDATE users SET email = ? WHERE id = ?')
+          .run(emailKey(email), userId);
+      });
+    },
+    userByEmail,
     removeUser(userId) {
       return inTransaction(database, (): Removal => {
         // The rule is part of the delete, so no other process can make this the last owner in between.
@@ -295,21 +356,32 @@ function createStore(
         return kept === undefined ? 'no-such-user' : 'last-owner';
       });
     },
-    linkIdentity(issuer, subject, userId) {
-      database
-        .prepare(
-          'INSERT INTO identities (issuer, subject, user_id) VALUES (?, ?, ?)',
-        )
-        .run(issuer, subject, userId);
+    linkIdentity,
+    userByIdentity,
+    signInWithProvider({ issuer, subject, email, emailIsCertain }, signedInAs) {
+      // Looked at first, so the usual sign-in, and that of a stranger, do not wait for the right to write.
+      const known = userByIdentity(issuer, subject);
+      if (known !== undefined) return { kind: 'known', user: known };
+      if (userByEmail(email) === undefined) return { kind: 'unknown-email' };
+      return inTransaction(database, (): ProviderSignIn => {
+        // Looked at again: another process may have changed the user since.
+        const user = userByEmail(email);
+        if (user === undefined) return { kind: 'unknown-email' };
+        const other = database
+          .prepare('SELECT 1 FROM identities WHERE issuer = ? AND user_id = ?')
+          .get(issuer, user.id);
+        if (other !== undefined) return { kind: 'other-account', user };
+        if (!emailIsCertain && signedInAs !== user.id)
+          return { kind: 'uncertain-email', user };
+        linkIdentity(issuer, subject, user.id);
+        return { kind: 'linked', user };
+      });
     },
-    userByIdentity: (issuer, subject) =>
-      userOf(
-        database
-          .prepare(
-            'SELECT id, email, name, role FROM users JOIN identities ON user_id = id WHERE issuer = ? AND subject = ?',
-          )
-          .get(issuer, subject),
-      ),
+    issuersOf: (userId) =>
+      database
+        .prepare('SELECT issuer FROM identities WHERE user_id = ?')
+        .all(userId)
+        .map((row) => IssuerSchema.parse(row).issuer),
     createSession(userId, method) {
       const time = now();
       // Ended sessions are cleared here, so the table does not grow without end.
@@ -342,9 +414,7 @@ function createStore(
         .prepare('DELETE FROM sessions WHERE token_hash = ?')
         .run(hashOf(sessionId));
     },
-    endSessionsOf(userId) {
-      database.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-    },
+    endSessionsOf,
     createSetupLink() {
       const token = newToken();
       // One link for each purpose: the new row takes the place of the old one.

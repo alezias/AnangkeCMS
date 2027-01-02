@@ -4,6 +4,7 @@
 import type { Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import type { RenderIsolationSettings } from 'preview-contract';
+import { createOidcProvider } from './auth/oidc.ts';
 import { type AuthStore, openAuthStore } from './auth/store.ts';
 import {
   type BundleSource,
@@ -25,6 +26,7 @@ import {
 } from './config/deployment.ts';
 import { describeError } from './config/describe-error.ts';
 import { loadConfig } from './config/load.ts';
+import type { OidcSettings } from './config/oidc.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
 import { type EditorDist, openEditorDist } from './editor/dist.ts';
@@ -227,6 +229,8 @@ interface Hosted {
   readonly dataDir: string;
   /** How people sign in. Undefined when the server has no sign-in. */
   readonly authMode: AuthMode | undefined;
+  /** The sign-in provider. Undefined unless the mode is `oidc`. */
+  readonly oidc: OidcSettings | undefined;
   /** The git credential of the variables. Undefined when none is set. */
   readonly credential: GitCredential | undefined;
 }
@@ -257,7 +261,7 @@ async function loadHosted(
   if (signIn !== undefined) lines.push(`remote ${signIn}`);
   const git = readGitCredential(env, refused ? undefined : config?.remote);
   lines.push(...git.problems.map((problem) => problem.message));
-  const { port, dataDir, authMode } = deployment;
+  const { port, dataDir, authMode, oidc } = deployment;
   if (
     lines.length > 0 ||
     config === undefined ||
@@ -267,7 +271,14 @@ async function loadHosted(
     throw new Error(lines.join('\n'));
   // Resolved, so it has one spelling: a trailing separator would keep the problem report from finding it.
   const credential = git.spec && openGitCredential(git.spec);
-  return { config, port, dataDir: resolve(dataDir), authMode, credential };
+  return {
+    config,
+    port,
+    dataDir: resolve(dataDir),
+    authMode,
+    oidc,
+    credential,
+  };
 }
 
 /**
@@ -638,6 +649,13 @@ async function start(
       store: accounts,
       log: deps.logger,
       siteName: config.site,
+      // Not asked before someone signs in, so the server starts while the provider is down.
+      provider:
+        hosted?.oidc &&
+        createOidcProvider({
+          settings: hosted.oidc,
+          cmsOrigin: config.origins.cms,
+        }),
     },
     // GET /healthz and /readyz. The server listens only after the clone is made ready, so the node is what is left.
     health: { ready: () => supervisor.status().state === 'ready' },
@@ -661,6 +679,7 @@ async function start(
         secrets.previewTokenSecret,
         secrets.previewInternalSecret,
         ...(credential?.secrets ?? []),
+        ...(hosted?.oidc ? [hosted.oidc.clientSecret] : []),
       ],
       bundle: source,
       status,

@@ -249,3 +249,96 @@ describe('the entry point: Save after a JSON box commit that repairs a container
     await until(() => !alertsOf(root).includes(shown));
   });
 });
+
+/** A server with one collection of pages, which ends the session at the address `ends`, and answers so from then on. */
+function signedOutAt(
+  ends: string,
+  asked: string[],
+): (url: string, init?: RequestInit) => Promise<Response> {
+  const rest = serverOf([]);
+  let ended = false;
+  return async (url, init) => {
+    const { pathname, searchParams } = new URL(url, 'http://cms.test');
+    if (pathname === ends) {
+      asked.push(url);
+      ended = true;
+    }
+    if (ended)
+      return Response.json(
+        { error: 'signed-out', message: 'Signed out' },
+        { status: 401 },
+      );
+    if (pathname === '/api/schema')
+      return Response.json({
+        collections: [
+          {
+            name: 'shapes',
+            loader: {
+              kind: 'glob',
+              pattern: '**/*.json',
+              base: 'src/content/shapes',
+            },
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                cover: { type: 'string', cms: 'image' },
+              },
+            },
+          },
+        ],
+      });
+    if (pathname === '/api/documents/page-kinds')
+      return Response.json({ collections: ['shapes'] });
+    if (
+      pathname === '/api/documents' &&
+      searchParams.get('key') === 'shapes/repaired'
+    )
+      return Response.json({
+        key: 'shapes/repaired',
+        file: 'src/content/shapes/repaired.json',
+        format: 'json',
+        editable: true,
+        revision: 's10',
+        buildTime: false,
+        value: { title: 'A', cover: '' },
+      });
+    return rest(url, init);
+  };
+}
+
+describe('the entry point: a session that ends at a request which names the file of a draft', () => {
+  const signedOut = (root: HTMLElement) =>
+    root.querySelector('.signed-out') !== null;
+  const buttonOf = (root: HTMLElement, name: string) =>
+    [...root.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes(name),
+    );
+
+  it('is noticed when the pictures of the site are listed', async () => {
+    const asked: string[] = [];
+    answer = signedOutAt('/api/media/source', asked);
+    const root = await mountEntry('ends-at-pictures');
+    await openRepairedDocument(root).catch(() => undefined);
+    await until(() => buttonOf(root, en.chooseImage) !== undefined);
+    expect(signedOut(root)).toBe(false);
+    buttonOf(root, en.chooseImage)?.click();
+    await until(() => signedOut(root));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('is noticed when a new page asks for its address', async () => {
+    const asked: string[] = [];
+    answer = signedOutAt('/api/documents/page-address', asked);
+    const root = await mountEntry('ends-at-address');
+    await clickWhenShown(root, '.page-button');
+    await clickWhenShown(root, '.page-menu .page-action button');
+    await until(() => root.querySelector('.new-page input') !== null);
+    typeInto(must(root.querySelector<HTMLElement>('.new-page input')), 'Dawn');
+    await settle();
+    expect(signedOut(root)).toBe(false);
+    must(root.querySelector<HTMLFormElement>('form.new-page')).requestSubmit();
+    await until(() => signedOut(root));
+    expect(asked).toHaveLength(1);
+  });
+});

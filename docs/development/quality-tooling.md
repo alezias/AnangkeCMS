@@ -159,7 +159,7 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     editor is built fresh into a temporary folder with the options of
     `npm run build -w cms-editor`, and the gzipped sizes of its JS and CSS files
     (lazy chunks included) are summed into one total; it must stay under its byte
-    budget (measured 152086 B, budget 152386 B), because the browser downloads the
+    budget (measured 153795 B, budget 154095 B), because the browser downloads the
     editor on every visit. The budget was 101600 B when the test was added (the
     size on origin/main then, plus 3 %, rounded to 100 B); it is raised for the
     undo request and answer in the shared contract, which the editor bundles, and
@@ -512,11 +512,16 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     another page adds 954 B: the one overlay read that starts with the click,
     the wait it holds until the new page is on screen, the answers of an earlier
     page that end nothing, and the veil over the preview.
-    It was set to 155965 B, the measured size plus 300 B, when a copy took the
-    shape of its file: 1235 B on top of the 154430 B of origin/main then. The
-    rules for where a copy goes and which relative paths it can keep add 553 B;
-    the file a draft names, the preview of it and the line under an MDX text add
-    567 B; and a title that goes only into a field which takes a text adds 115 B.
+    It was set to 156045 B, the measured size plus 300 B, for the editor's side
+    of the sign-in: noticing that the session ended, the line above Save and
+    Publish, reading again what was refused, coming back to the open document,
+    signing out and the words in two languages: 1545 B on top of the 154200 B
+    before it.
+    It was set to 157478 B, the measured size plus 300 B, when a copy took the
+    shape of its file: 1237 B on top of the 155941 B of origin/main then, for
+    the rules for where a copy goes and which relative paths it can keep, the
+    file a draft names, the preview of it, the line under an MDX text, and a
+    title that goes only into a field which takes a text.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

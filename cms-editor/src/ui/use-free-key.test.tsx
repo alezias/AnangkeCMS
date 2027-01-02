@@ -73,3 +73,22 @@ describe('useFreeKey', () => {
     },
   );
 });
+
+describe('useFreeKey while signed out', () => {
+  it('refuses the id with no words of its own', async () => {
+    const probe = mount(async () => ({
+      ok: false as const,
+      failure: {
+        kind: 'http',
+        status: 401,
+        text: 'You are signed out.',
+        code: 'signed-out',
+        body: { error: 'signed-out', message: 'You are signed out.' },
+      },
+    }));
+    await act(async () => {
+      expect(await probe.check().freeKey('walks', 'a')).toBeUndefined();
+    });
+    expect(probe.check().refusal).toBeUndefined();
+  });
+});
