@@ -957,3 +957,29 @@ describe("the collections' visibility", () => {
     },
   );
 });
+
+describe('who is signed in, on GET /api/site', () => {
+  const site = {
+    site: 'demo',
+    previewOrigin: 'http://preview.localhost:4401',
+    renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+    versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+    reloadPaths: [],
+  };
+
+  it.each([
+    ['no signedIn', site],
+    ['a name', { ...site, signedIn: { name: 'Sam Rivers' } }],
+  ])('is taken with %s', (_name, body) => {
+    expect(siteAnswerSchema.parse(body)).toStrictEqual(body);
+  });
+
+  it.each([
+    ['no name', {}],
+    ['a name that is not a string', { name: 3 }],
+  ])('is refused with %s', (_name, signedIn) => {
+    expect(siteAnswerSchema.safeParse({ ...site, signedIn }).success).toBe(
+      false,
+    );
+  });
+});

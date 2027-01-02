@@ -547,3 +547,23 @@ describe('names with what the schema and the settings file say', () => {
     expect(typedName('a/b', { title: '', body: 'x' }, first)).toBe(first);
   });
 });
+
+describe('a collection whose read gave no names', () => {
+  it('is read again when asked to, and the others are not', async () => {
+    let refused = true;
+    const read = vi.fn(async (collection: string) =>
+      collection === 'blog' && refused
+        ? FAILED
+        : listOf([`${collection}/a`, 'Alpha']),
+    );
+    const names = createDocumentNames(read);
+    names.ensure(['blog/a', 'faq/a']);
+    await vi.waitFor(() => expect(names.nameOf('faq/a')).toBe('Alpha'));
+    refused = false;
+    names.ensure(['blog/a']);
+    expect(read).toHaveBeenCalledTimes(2);
+    names.readFailed?.();
+    await vi.waitFor(() => expect(names.nameOf('blog/a')).toBe('Alpha'));
+    expect(read.mock.calls).toEqual([['blog'], ['faq'], ['blog']]);
+  });
+});

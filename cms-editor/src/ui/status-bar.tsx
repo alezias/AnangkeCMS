@@ -36,6 +36,15 @@ export interface StatusBarProps {
   readonly theme?: ThemeChoice | undefined;
   /** The language select. Without it the bar shows none. */
   readonly language?: LanguageChoice;
+  /** Who is signed in, and signing out. Without it (a server with no sign-in) the bar shows none. */
+  readonly account?: Account | undefined;
+}
+
+interface Account {
+  readonly name: string;
+  /** strings.signOut. */
+  readonly signOutLabel: string;
+  readonly signOut: () => void;
 }
 
 /** The light or dark button: the theme shown, the action that changes it, and its two names (strings.darkMode and
@@ -130,6 +139,7 @@ export function StatusBar({
   language,
   product,
   theme,
+  account,
 }: StatusBarProps) {
   const { status, message } = view;
   return (
@@ -170,6 +180,14 @@ export function StatusBar({
           {reportProblem}
         </a>
       </Disclosure>
+      {account !== undefined && (
+        <span class="account">
+          {account.name} ·{' '}
+          <button type="button" class="btn-text" onClick={account.signOut}>
+            {account.signOutLabel}
+          </button>
+        </span>
+      )}
     </footer>
   );
 }

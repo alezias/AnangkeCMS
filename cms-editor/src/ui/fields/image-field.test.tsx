@@ -760,3 +760,25 @@ describe('ImageField: a choice among the images of the site', () => {
     expect(onChange).toHaveBeenCalledWith(MEDIA.url);
   });
 });
+
+describe('ImageField upload while signed out', () => {
+  it('says nothing under the field', async () => {
+    const upload = vi.fn(() =>
+      Promise.resolve<ApiResult<MediaBody>>({
+        ok: false,
+        failure: {
+          kind: 'http',
+          status: 401,
+          text: 'You are signed out.',
+          code: 'signed-out',
+          body: { error: 'signed-out', message: 'You are signed out.' },
+        },
+      }),
+    );
+    const root = mount(propsOf({ services: servicesWith(upload) }));
+    choose(root, new File(['png'], 'a.png', { type: 'image/png' }));
+    await settled();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(root.querySelector('p.error')).toBeNull();
+  });
+});
