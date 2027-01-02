@@ -2,12 +2,24 @@
 import { apiError } from 'cms-contract';
 import type { ErrorHandler, MiddlewareHandler } from 'hono';
 import { redactText } from '../diagnostics/redact-text.ts';
+import {
+  HIDDEN,
+  remoteWithoutSignIn,
+  withoutSignIn,
+} from '../diagnostics/remote.ts';
+import type { DiagnosticsInput } from '../diagnostics/report.ts';
+import { GitError } from '../git/exec.ts';
+import { RepoError } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
 import { errorJson } from './errors.ts';
 import { requestIdOf, routeOf } from './requests.ts';
 
 // How many causes under an error are logged. A cause can name itself.
 const CAUSES = 3;
+// The end of what git printed says why it failed, and the whole of it can be long.
+const GIT_STDERR_CHARS = 1_000;
+
+type Clean = (text: string) => string;
 
 // A property of an object, or undefined: a getter can throw.
 function propertyOf(value: object, name: string): unknown {
@@ -33,8 +45,8 @@ function nameOf(value: object): string {
 }
 
 // Of an Error the stack, of another object what names it, and the same for each cause under it. No other property is
-// read: one can hold headers, the claims of a token or document text.
-function textOf(thrown: unknown, causes = CAUSES): string {
+// read, but what git printed: one can hold headers, the claims of a token or document text.
+function textOf(thrown: unknown, git: Clean, causes = CAUSES): string {
   if (
     thrown === null ||
     (typeof thrown !== 'object' && typeof thrown !== 'function')
@@ -42,42 +54,59 @@ function textOf(thrown: unknown, causes = CAUSES): string {
     return String(thrown);
   const stack =
     thrown instanceof Error ? propertyOf(thrown, 'stack') : undefined;
-  const own = typeof stack === 'string' ? stack : nameOf(thrown);
+  let own = typeof stack === 'string' ? stack : nameOf(thrown);
+  // Cleaned before it is cut: a cut through a secret would leave a part that no longer matches it.
+  if (
+    (thrown instanceof GitError || thrown instanceof RepoError) &&
+    thrown.stderr !== ''
+  )
+    own += `\nstderr: ${git(thrown.stderr).slice(-GIT_STDERR_CHARS)}`;
   const cause = propertyOf(thrown, 'cause');
   if (cause === undefined || causes === 0) return own;
-  return `${own}\nCause: ${textOf(cause, causes - 1)}`;
+  return `${own}\nCause: ${textOf(cause, git, causes - 1)}`;
 }
 
-/** The one line of an unexpected error. `secrets` are values that must not show, beside what a URL holds. */
-export function logUnexpected(
-  log: Logger,
+/** Writes the one line of an unexpected error. */
+export type ReportError = (
   thrown: unknown,
   request: { readonly requestId: string; readonly route: string },
-  secrets: readonly string[],
-): void {
-  log.error('Unexpected error', {
-    requestId: request.requestId,
-    route: request.route,
-    error: redactText(textOf(thrown), secrets),
-  });
+) => void;
+
+/** The line goes to `log`, cleaned of the server's secrets and of the remote's sign-in as the diagnostics report is. */
+export function errorReporterOf(
+  log: Logger,
+  diagnostics: DiagnosticsInput | undefined,
+): ReportError {
+  const remote = diagnostics?.remote;
+  const secrets = diagnostics?.secrets ?? [];
+  const plain: Clean = (text) => redactText(text, secrets);
+  let clean = plain;
+  let git = plain;
+  if (remote !== undefined) {
+    if (remoteWithoutSignIn(remote) !== undefined) {
+      clean = (text) => withoutSignIn(text, remote, secrets);
+      git = clean;
+    } else {
+      // No part of such a remote can be told to be its sign-in, so what git printed about it does not show.
+      git = () => HIDDEN;
+    }
+  }
+  return (thrown, { requestId, route }) =>
+    log.error('Unexpected error', {
+      requestId,
+      route,
+      error: clean(textOf(thrown, git)),
+    });
 }
 
 /** The app's `onError`: 500 `internal_error`. An error that carries its own answer, as Hono's HTTPException, keeps it. */
-export function answerUnexpected(
-  log: Logger,
-  secrets: readonly string[],
-): ErrorHandler {
+export function answerUnexpected(report: ReportError): ErrorHandler {
   return (error, c) => {
     if ('getResponse' in error) {
       const response = error.getResponse();
       return c.newResponse(response.body, response);
     }
-    logUnexpected(
-      log,
-      error,
-      { requestId: requestIdOf(c), route: routeOf(c) },
-      secrets,
-    );
+    report(error, { requestId: requestIdOf(c), route: routeOf(c) });
     return errorJson(c, apiError('internal_error', {}));
   };
 }

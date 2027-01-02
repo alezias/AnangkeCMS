@@ -2,7 +2,10 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
+import { HIDDEN } from '../diagnostics/remote.ts';
 import type { DiagnosticsInput } from '../diagnostics/report.ts';
+import { GitError } from '../git/exec.ts';
+import { RepoError } from '../git/repo.ts';
 import { logger } from '../log.ts';
 import type { AppDeps } from './app.ts';
 import { createRequests } from './requests.ts';
@@ -216,6 +219,64 @@ describe('an error no route gave a meaning', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(loggedText(log)).toContain('auth.db is gone');
+  });
+});
+
+describe('what git printed', () => {
+  const TOKEN = 'made-up-token-0a1b2c3d';
+  const REMOTE = `https://x-access-token:${TOKEN}@git.test/org/site.git`;
+  const diagnostics = (remote: string) =>
+    ({ remote, secrets: [] }) as unknown as DiagnosticsInput;
+  const failed = (stderr: string) =>
+    new GitError('failed', 'git fetch failed', {
+      args: ['fetch', 'origin'],
+      stderr,
+    });
+
+  async function lineFor(thrown: unknown, remote = REMOTE): Promise<string> {
+    const { app, log } = appThatThrows(thrown, {
+      diagnostics: diagnostics(remote),
+    });
+    await app.request('/boom/x');
+    return loggedText(log);
+  }
+
+  it.each([
+    ['a GitError', failed(`fatal: ${TOKEN} was refused`)],
+    [
+      'a RepoError',
+      new RepoError('failed', 'clone failed', `fatal: ${TOKEN} was refused`),
+    ],
+    [
+      'a GitError that is a cause',
+      new Error('outer', { cause: failed(`fatal: ${TOKEN} was refused`) }),
+    ],
+  ])('is logged for %s, without the token of the remote', async (_, thrown) => {
+    const text = await lineFor(thrown);
+
+    expect(text).toContain('\nstderr: fatal: *** was refused');
+    expect(text).not.toContain(TOKEN);
+  });
+
+  it('is cut to its end, after the token is removed', async () => {
+    // A cut made first would fall inside the token and leave its end.
+    const text = await lineFor(
+      failed(`${'x'.repeat(500)}${TOKEN}${'y'.repeat(990)}`),
+    );
+
+    const printed = /\nstderr: ([^\n]*)/.exec(text)?.[1] ?? '';
+    expect(printed).toBe(`${'x'.repeat(7)}***${'y'.repeat(990)}`);
+  });
+
+  it('is hidden when the form of the remote is not clear', async () => {
+    const text = await lineFor(
+      failed(`fatal: ${TOKEN} was refused`),
+      `x-access-token:${TOKEN}`,
+    );
+
+    expect(text).toContain(`\nstderr: ${HIDDEN}`);
+    expect(text).not.toContain(TOKEN);
+    expect(text).toContain('Error: git fetch failed');
   });
 });
 

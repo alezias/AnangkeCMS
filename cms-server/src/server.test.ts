@@ -348,8 +348,11 @@ describe('startServer: bridge edge cases', () => {
       socket.destroy();
       await vi.waitFor(() => expect(requests.running()).toEqual([]));
 
-      expect(log.error.mock.calls[0]?.[1]).toMatchObject({
+      // Nothing failed here, so the request's own line says all there is.
+      expect(log.error).not.toHaveBeenCalled();
+      expect(log.info.mock.calls[0]?.[1]).toMatchObject({
         route: '/api/media',
+        status: 400,
       });
       const after = await fetchLocal(`http://127.0.0.1:${port}/nope`, {
         headers: { host: 'localhost' },
