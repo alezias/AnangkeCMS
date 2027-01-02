@@ -10,6 +10,8 @@ const PREVIEW_HOST = `preview.localhost:${PORT}`;
 const FRAME = 'a'.repeat(32);
 // The slowest step is a build of the site on a slow machine.
 const WAIT_MS = 300_000;
+// Longer than two sync intervals of the test site.
+const SETTLED_MS = 12_000;
 
 interface Answer {
   readonly status: number;
@@ -83,6 +85,21 @@ async function status(): Promise<Status> {
   return JSON.parse(answer.body) as Status;
 }
 
+// A push can be built twice: a sync that comes while its build runs asks for another. The builds have ended when
+// none runs and the same bundle has served for a while. A render during a later swap would answer 503.
+function settled(): Promise<true> {
+  let seen: string | undefined;
+  let since = Date.now();
+  return until('the builds to end', async () => {
+    const { bundle, build } = await status();
+    if (build.state !== 'idle' || bundle?.bundleId !== seen) {
+      seen = bundle?.bundleId;
+      since = Date.now();
+    }
+    return Date.now() - since >= SETTLED_MS ? true : undefined;
+  });
+}
+
 // Opens the preview as the editor's frame does, and returns its cookie.
 async function openPreview(): Promise<string> {
   const given = await ask(CMS_HOST, '/api/preview-url?path=%2F');
@@ -103,7 +120,11 @@ async function page(path: string): Promise<Answer> {
 }
 
 // Renders a page in the preview, as the editor does for a page with unsaved changes.
-function renderWith(cookie: string, path: string): Promise<Answer> {
+function renderWith(
+  cookie: string,
+  path: string,
+  documents: Record<string, unknown> = {},
+): Promise<Answer> {
   return ask(
     PREVIEW_HOST,
     `/__preview/render?path=${encodeURIComponent(path)}`,
@@ -115,7 +136,7 @@ function renderWith(cookie: string, path: string): Promise<Answer> {
         'content-type': 'application/json',
         'x-preview-frame': FRAME,
       },
-      body: JSON.stringify({ documents: {}, media: {} }),
+      body: JSON.stringify({ documents, media: {} }),
     },
   );
 }
@@ -136,21 +157,10 @@ function upload(file: string): Promise<Answer> {
   });
 }
 
-async function save(): Promise<Answer> {
+// Saves a new document.
+function save(document: string, data: unknown): Promise<Answer> {
   const body = JSON.stringify({
-    changes: [
-      {
-        document: 'authors/image-smoke',
-        baseRevision: null,
-        deleted: false,
-        data: {
-          name: 'Image Smoke',
-          role: 'Tester',
-          bio: 'Saved by the smoke test of the image.',
-          avatar: '../../assets/authors/ana-torres.png',
-        },
-      },
-    ],
+    changes: [{ document, baseRevision: null, deleted: false, data }],
   });
   return ask(CMS_HOST, '/api/changes', {
     method: 'PUT',
@@ -249,7 +259,26 @@ async function run(step: string, argument: string): Promise<unknown> {
     case 'users':
       return users();
     case 'save':
-      return save();
+      return save('authors/image-smoke', {
+        name: 'Image Smoke',
+        role: 'Tester',
+        bio: 'Saved by the smoke test of the image.',
+        avatar: '../../assets/authors/ana-torres.png',
+      });
+    case 'save-post':
+      return save('posts/image-smoke', {
+        title: 'Saved by the smoke test',
+        cover: '../../assets/cover.png',
+      });
+    case 'draft':
+      return renderWith(await openPreview(), '/', {
+        'posts/hello': {
+          title: argument,
+          cover: '../../assets/cover.png',
+        },
+      });
+    case 'site':
+      return ask(CMS_HOST, '/api/site');
     case 'page':
       return page(argument);
     case 'render':
@@ -265,6 +294,8 @@ async function run(step: string, argument: string): Promise<unknown> {
         const id = (await status()).bundle?.bundleId;
         return id === undefined || id === argument ? undefined : id;
       });
+    case 'settled':
+      return settled();
     case 'renders':
       return rendersAcrossSwap(argument);
     case 'build-failed':

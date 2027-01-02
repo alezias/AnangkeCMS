@@ -823,11 +823,14 @@ describe('run with the deployment variables', () => {
     },
   );
 
-  it('tells the astro check that the start is hosted, so its message names DATA_DIR', async () => {
+  it("gives the astro check the config's folder when hosted, so its message names DATA_DIR", async () => {
     const h = harness();
     const running = await run(['cms.config.ts'], HOSTED_ENV, h.deps);
     await running.stop();
-    expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo', true);
+    expect(h.deps.checkAstroResolves).toHaveBeenCalledWith(
+      'repo',
+      dirname(resolve('cms.config.ts')),
+    );
   });
 
   it('listens on 4400 and keeps the state in /data when PORT and DATA_DIR are unset', async () => {
@@ -1321,7 +1324,7 @@ describe('run', () => {
         site: 'sample-site',
         log: h.log,
       });
-      expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo', false);
+      expect(h.deps.checkAstroResolves).toHaveBeenCalledWith('repo', undefined);
       expect(h.deps.createBuilder).toHaveBeenCalledWith({
         repo: expect.any(Object) as Repo,
         cmsDir: join(configDir, '.cms'),

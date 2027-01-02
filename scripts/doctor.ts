@@ -838,13 +838,20 @@ export function checkSiteUser(
   ];
 }
 
+/** The script the server runs from, by its path in the repository or by a full one, as the container image starts it. */
+const SERVER_SCRIPT = /(?:^|\/)cms-server\/src\/main\.ts$/;
+
+/** True for the command line of a running server, its words separated by NUL as /proc gives them. */
+export function isServerCommand(commandLine: string): boolean {
+  return SERVER_SCRIPT.test(commandLine.split('\0')[1] ?? '');
+}
+
 // The status of this process and of each server that runs on this system.
 function serverStatuses(): string[] {
   const running = readdirSync('/proc').filter((name) => {
     if (!/^\d+$/.test(name)) return false;
     try {
-      const command = readFileSync(`/proc/${name}/cmdline`, 'utf8');
-      return command.split('\0')[1] === 'cms-server/src/main.ts';
+      return isServerCommand(readFileSync(`/proc/${name}/cmdline`, 'utf8'));
     } catch {
       return false;
     }
