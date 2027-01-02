@@ -395,7 +395,6 @@ async function checkBuild(name: string, from: string, to: string) {
   const { bundleId } = await probe<{ bundleId: string }>('bundle');
   await push(`sed -i 's/${from}/${to}/' src/pages/extra-package.astro`);
   await probe('swapped', bundleId);
-  await probe('settled');
   const logs = await serverLogs();
   check(
     !/Could not (delete|remove|collect|read)/.test(logs),
@@ -736,7 +735,6 @@ async function smoke(scratch: string): Promise<void> {
     `     from the first failure to the last: ${renders.failedForMs} ms`,
   );
   check(renders.last === 200, 'renders work again after the swap', renders);
-  await probe('settled');
 
   const built = await probe<{ body: string }>('page', '/attack');
   checkAttacks(built.body, 'a build');

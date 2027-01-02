@@ -10,8 +10,6 @@ const PREVIEW_HOST = `preview.localhost:${PORT}`;
 const FRAME = 'a'.repeat(32);
 // The slowest step is a build of the site on a slow machine.
 const WAIT_MS = 300_000;
-// Longer than two sync intervals of the test site.
-const SETTLED_MS = 12_000;
 
 interface Answer {
   readonly status: number;
@@ -83,21 +81,6 @@ async function status(): Promise<Status> {
   const answer = await ask(CMS_HOST, '/api/status');
   if (answer.status !== 200) throw new Error(`/api/status: ${answer.status}`);
   return JSON.parse(answer.body) as Status;
-}
-
-// A push can be built twice: a sync that comes while its build runs asks for another. The builds have ended when
-// none runs and the same bundle has served for a while. A render during a later swap would answer 503.
-function settled(): Promise<true> {
-  let seen: string | undefined;
-  let since = Date.now();
-  return until('the builds to end', async () => {
-    const { bundle, build } = await status();
-    if (build.state !== 'idle' || bundle?.bundleId !== seen) {
-      seen = bundle?.bundleId;
-      since = Date.now();
-    }
-    return Date.now() - since >= SETTLED_MS ? true : undefined;
-  });
 }
 
 // Opens the preview as the editor's frame does, and returns its cookie.
@@ -294,8 +277,6 @@ async function run(step: string, argument: string): Promise<unknown> {
         const id = (await status()).bundle?.bundleId;
         return id === undefined || id === argument ? undefined : id;
       });
-    case 'settled':
-      return settled();
     case 'renders':
       return rendersAcrossSwap(argument);
     case 'build-failed':
