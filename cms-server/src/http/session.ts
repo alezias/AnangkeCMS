@@ -24,6 +24,9 @@ export const OPEN_ROUTES: readonly string[] = [
   'POST /sign-in/link',
   'GET /sign-in/link.js',
   'GET /sign-in/page.css',
+  'GET /sign-in/google.png',
+  'GET /sign-in/start',
+  'GET /auth/callback',
   'GET /setup',
   'POST /setup',
   'POST /setup/owner',
@@ -52,6 +55,15 @@ export interface SessionDeps {
 
 const sessionIdOf = (c: Context): string | undefined =>
   getCookie(c, COOKIE, 'host');
+
+/** The user of the request's session, for an open route: a closed one has it as `c.get('user')`. */
+export function sessionUserOf(
+  c: Context,
+  { store }: Pick<SessionDeps, 'store'>,
+): User | undefined {
+  const sessionId = sessionIdOf(c);
+  return sessionId === undefined ? undefined : store.sessionUser(sessionId);
+}
 
 /** Refuses a request without a session on every route that is not open. */
 export function requireSession({

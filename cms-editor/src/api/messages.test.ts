@@ -1313,3 +1313,22 @@ describe('the refusal of a failed build on a publish with new or deleted documen
     ]);
   });
 });
+
+describe('the messages of a request refused as signed out', () => {
+  const failure: ApiFailure = {
+    kind: 'http',
+    status: 401,
+    text: 'You are signed out.',
+    code: 'signed-out',
+    body: { error: 'signed-out', message: 'You are signed out.' },
+  };
+
+  it.each([
+    ['a failed request', failureMessages],
+    ['an undo', undoFailureMessages],
+    ['a publish', publishFailureMessages],
+    ['a delete', deleteFailureMessages],
+  ])('are none for %s', (_name, messagesOf) => {
+    expect(messagesOf(failure)).toStrictEqual([]);
+  });
+});

@@ -10,7 +10,13 @@ import {
   type SchemaBody,
 } from 'cms-contract';
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import type { ApiResult } from '../api/api.ts';
 import {
   type ContentNode,
@@ -50,6 +56,8 @@ export interface ContentTreeProps {
   readonly openKey?: string | undefined;
   /** The keys with a dirty draft: each row shows the amber dot. */
   readonly dirty: readonly string[];
+  /** While signed out, the failed reads show no message of their own. */
+  readonly signedOut?: boolean | undefined;
   /** Whether the site hides a document: its row shows "Hidden". Without it, the list item's `hidden` decides. */
   readonly hiddenOf?: ((key: string) => boolean) | undefined;
   /** The keys with a field error (a refused save, or a file that does not parse): each row shows "Error". */
@@ -67,6 +75,8 @@ export interface ContentTreeProps {
   readonly changes?: readonly ChangedDocument[] | undefined;
   /** How many documents have been opened so far (the session's count): a new document's submission it supersedes is dropped. */
   readonly openCount?: () => number;
+  /** The name of a document with this key that was never saved: a new document does not take its id. */
+  readonly unsavedName?: (key: string) => string | undefined;
   /** Opens a collection's row and focuses the search, each time a new reveal arrives. */
   readonly reveal?: ContentReveal | undefined;
 }
@@ -142,12 +152,14 @@ export function ContentTree({
   listCollection,
   openKey,
   dirty,
+  signedOut = false,
   hiddenOf,
   errored,
   onOpen,
   onCreate,
   changes,
   openCount,
+  unsavedName,
   reveal,
   reloadCollection = listCollection,
 }: ContentTreeProps) {
@@ -223,6 +235,19 @@ export function ContentTree({
     }
     setSearchChanges(changes);
   }
+
+  // Signed in again: what failed meanwhile is unread again. Before the paint, so no message of it shows.
+  const wasSignedOut = useRef(signedOut);
+  useLayoutEffect(() => {
+    if (wasSignedOut.current && !signedOut) {
+      setSchema((prev) => (prev.kind === 'failed' ? { kind: 'idle' } : prev));
+      setLists(
+        (prev) =>
+          new Map([...prev].filter(([, list]) => list.kind !== 'failed')),
+      );
+    }
+    wasSignedOut.current = signedOut;
+  }, [signedOut]);
 
   useEffect(() => {
     if (!active || schema.kind !== 'idle') return;
@@ -423,6 +448,7 @@ export function ContentTree({
               rootTypes={schema.rootTypes}
               listCollection={listCollection}
               openCount={openCount}
+              unsavedName={unsavedName}
               onCreate={(key, title, type) => {
                 setCreating(false);
                 onCreate(key, title, type);
@@ -439,7 +465,7 @@ export function ContentTree({
           {live}
         </p>
         {schema.kind === 'loading' ? <p>{strings.contentLoading}</p> : null}
-        {schema.kind === 'failed' ? (
+        {schema.kind === 'failed' && !signedOut ? (
           <p role="alert">
             {strings.contentSchemaFailed}{' '}
             <button type="button" onClick={() => setSchema({ kind: 'idle' })}>
@@ -447,7 +473,7 @@ export function ContentTree({
             </button>
           </p>
         ) : null}
-        {failed.map((name) => (
+        {(signedOut ? [] : failed).map((name) => (
           <p role="alert" key={name}>
             {strings.contentLoadFailed(name)}{' '}
             <button type="button" onClick={() => retryCollection(name)}>

@@ -9,6 +9,7 @@ import {
   type DocumentListBody,
   type DocumentListItem,
   documentName,
+  NAMING_FIELDS,
   type NameContext,
   ownText,
 } from 'cms-contract';
@@ -39,6 +40,8 @@ export interface DocumentNames {
    *  still on its way (it may have started before the change) is read once more when that read ends, however many refreshes come
    *  meanwhile; the names it gave stay until the newer answer replaces them. */
   refresh(): void;
+  /** Reads again each collection whose read gave no names, such as one refused while signed out: `ensure` asks only once. */
+  readFailed?(): void;
   /** Reads one collection's list from the server and keeps its names. Calls made while one is on its way share it. */
   list: CollectionReader;
   /** The documents of a collection as its last list gave them. It is read only when it never was: none when that failed. */
@@ -85,9 +88,6 @@ export interface TypedName {
   readonly field?: string | undefined;
 }
 
-/** The fields that name a document before any other, the strongest first. */
-const NAMING = ['title', 'name'];
-
 /** The name of a document as its draft is typed, after `last`, the one it had before. When the field that named it is
  *  emptied or taken away, the last name stays: it never gives way to a weaker text of the document. A document with a
  *  `title` or a `name` that is blank before any name was seen takes its id's name, for the same reason. */
@@ -112,12 +112,12 @@ export function typedName(
   // A label is no field's text.
   const field =
     context?.label === undefined && written !== undefined
-      ? [...NAMING, ...Object.keys(own)].find(
+      ? [...NAMING_FIELDS, ...Object.keys(own)].find(
           (candidate) => textOf(candidate) === written,
         )
       : undefined;
   if (last === undefined) {
-    const blank = NAMING.find(
+    const blank = NAMING_FIELDS.find(
       (candidate) => typeof textOf(candidate) === 'string',
     );
     return blank === undefined || named(blank)
@@ -135,8 +135,8 @@ export function typedName(
 
 /** How strongly a field names a document: a lower number is stronger. */
 function rankOf(field: string | undefined): number {
-  const at = field === undefined ? -1 : NAMING.indexOf(field);
-  return at === -1 ? NAMING.length : at;
+  const at = field === undefined ? -1 : NAMING_FIELDS.indexOf(field);
+  return at === -1 ? NAMING_FIELDS.length : at;
 }
 
 export function createDocumentNames(
@@ -210,6 +210,10 @@ export function createDocumentNames(
     },
     refresh: () => {
       for (const collection of asked) quietly(reload(collection));
+    },
+    readFailed: () => {
+      for (const collection of asked)
+        if (!names.peek().has(collection)) quietly(reload(collection));
     },
     list,
     known: async (collection) => {

@@ -11,6 +11,15 @@ const HOUR = 60 * 60_000;
 const SIGNED_OUT = { error: 'signed-out', message: 'You are signed out.' };
 const CMS = 'http://cms.localhost:4400';
 
+/** A provider that no request here reaches. */
+const PROVIDER = {
+  name: 'Google',
+  google: true,
+  isIssuer: () => false,
+  begin: () => Promise.reject(new Error('not asked')),
+  finish: () => Promise.reject(new Error('not asked')),
+};
+
 const roots: string[] = [];
 const stores: AuthStore[] = [];
 afterEach(async () => {
@@ -94,12 +103,15 @@ describe('the routes of a server with a sign-in', () => {
   // A route joins this list only on purpose: whoever can reach the server can call it.
   it('has these open routes and no others', () => {
     expect([...OPEN_ROUTES].sort()).toEqual([
+      'GET /auth/callback',
       'GET /healthz',
       'GET /readyz',
       'GET /setup',
       'GET /sign-in',
+      'GET /sign-in/google.png',
       'GET /sign-in/link.js',
       'GET /sign-in/page.css',
+      'GET /sign-in/start',
       'POST /setup',
       'POST /setup/owner',
       'POST /sign-in',
@@ -109,7 +121,12 @@ describe('the routes of a server with a sign-in', () => {
 
   it('closes every other registered route without a live session', async () => {
     const { store, log, clock, session } = await rig();
-    const { app, routes } = everyRoute({ store, log, siteName: 'Test site' });
+    const { app, routes } = everyRoute({
+      store,
+      log,
+      siteName: 'Test site',
+      provider: PROVIDER,
+    });
     const names = routes.map(({ name }) => name);
     expect(names).toEqual(expect.arrayContaining([...OPEN_ROUTES]));
     expect(names).toEqual(
@@ -143,7 +160,12 @@ describe('the routes of a server with a sign-in', () => {
 
   it('refuses another Origin on every route that changes something, with a session or without', async () => {
     const { store, log, session } = await rig();
-    const { app, routes } = everyRoute({ store, log, siteName: 'Test site' });
+    const { app, routes } = everyRoute({
+      store,
+      log,
+      siteName: 'Test site',
+      provider: PROVIDER,
+    });
     const unsafe = routes.filter(({ method }) => method !== 'GET');
     expect(unsafe.length).toBeGreaterThan(8);
     for (const origin of ['http://preview.localhost:4401', 'null'])
@@ -182,6 +204,9 @@ describe('requireSession', () => {
     '/healthz/',
     '/HEALTHZ',
     '/sign-in/other',
+    '/sign-in/start/',
+    '/auth',
+    '/auth/callback/x',
     '/setup/',
     '/healthz%2f..%2fapi',
   ])('keeps %s closed', async (path) => {
@@ -268,11 +293,25 @@ describe('requireSession', () => {
   });
 });
 
+describe('a server with links only', () => {
+  it('has no route of a sign-in provider', async () => {
+    const { app } = await rig();
+    for (const path of [
+      '/sign-in/start',
+      '/sign-in/google.png',
+      '/auth/callback',
+    ])
+      expect((await app.request(path)).status).toBe(404);
+  });
+});
+
 describe('a server without a sign-in', () => {
   it('asks for no session and has no sign-in routes', async () => {
     const app = createTestApp(fakeAppDeps());
     expect((await app.request('/')).status).toBe(200);
-    for (const route of OPEN_ROUTES.filter((name) => /sign|setup/.test(name))) {
+    for (const route of OPEN_ROUTES.filter((name) =>
+      /sign|setup|auth/.test(name),
+    )) {
       const [method = '', path = ''] = route.split(' ');
       expect((await app.request(path, { method })).status).toBe(404);
     }

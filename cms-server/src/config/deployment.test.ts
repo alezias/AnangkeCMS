@@ -51,14 +51,49 @@ describe('AUTH_MODE', () => {
   });
 
   it.each([
-    ['oidc', 'AUTH_MODE oidc is not in this version: set it to link'],
-    ['none', 'AUTH_MODE must be link, or not set'],
-    ['Link', 'AUTH_MODE must be link, or not set'],
-    [' link', 'AUTH_MODE must be link, or not set'],
-    ['constructor', 'AUTH_MODE must be link, or not set'],
+    ['none', 'AUTH_MODE must be link or oidc, or not set'],
+    ['Link', 'AUTH_MODE must be link or oidc, or not set'],
+    [' link', 'AUTH_MODE must be link or oidc, or not set'],
+    ['OIDC', 'AUTH_MODE must be link or oidc, or not set'],
+    ['constructor', 'AUTH_MODE must be link or oidc, or not set'],
   ])('refuses %j, so the server does not start open', (value, message) => {
     expect(problems({ AUTH_MODE: value })).toEqual([message]);
     expect(hosted({ ...URLS, AUTH_MODE: value }).authMode).toBeUndefined();
+  });
+
+  it('reads the provider with oidc, and only then', () => {
+    const OIDC = {
+      OIDC_CLIENT_ID: 'the-client',
+      OIDC_CLIENT_SECRET: 'the-secret',
+    };
+    const deployment = hosted({ ...URLS, ...OIDC, AUTH_MODE: 'oidc' });
+    expect(deployment).toMatchObject({
+      authMode: 'oidc',
+      oidc: {
+        issuer: 'https://accounts.google.com',
+        clientId: 'the-client',
+        clientSecret: 'the-secret',
+      },
+      problems: [],
+      set: [
+        'CMS_PUBLIC_URL',
+        'PREVIEW_PUBLIC_URL',
+        'AUTH_MODE',
+        'OIDC_CLIENT_ID',
+        'OIDC_CLIENT_SECRET',
+      ],
+    });
+    for (const mode of [undefined, 'link']) {
+      const other = hosted({ ...URLS, AUTH_MODE: mode, OIDC_ISSUER: 'x' });
+      expect(other.oidc).toBeUndefined();
+      expect(other.problems).toEqual([]);
+    }
+  });
+
+  it('refuses oidc without its client', () => {
+    expect(problems({ AUTH_MODE: 'oidc', OIDC_CLIENT_ID: 'a' })).toEqual([
+      'OIDC_CLIENT_SECRET is not set: AUTH_MODE oidc needs it',
+    ]);
   });
 
   it('counts only in hosted mode', () => {

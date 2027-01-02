@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { signal } from '@preact/signals';
 import type { DocumentListBody } from 'cms-contract';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
@@ -321,5 +323,66 @@ describe('ReferenceField: the reference widget', () => {
       ),
     );
     expect(selectOf(root).labels).toEqual(['ana-torres']);
+  });
+});
+
+describe('ReferenceField while signed out', () => {
+  it('asks again once signed in, when its first read was refused', async () => {
+    const signedOut = signal(false);
+    const list = vi.fn(listing);
+    list.mockImplementationOnce(
+      async (): Promise<ApiResult<DocumentListBody>> => {
+        signedOut.value = true;
+        return {
+          ok: false,
+          failure: {
+            kind: 'http',
+            status: 401,
+            text: 'You are signed out.',
+            code: 'signed-out',
+            body: { error: 'signed-out', message: 'You are signed out.' },
+          },
+        };
+      },
+    );
+    const root = document.createElement('div');
+    render(
+      <ReferenceField
+        {...propsOf({ services: { ...servicesWith(list), signedOut } })}
+      />,
+      root,
+    );
+    await vi.waitFor(() => expect(signedOut.value).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(list).toHaveBeenCalledOnce();
+    signedOut.value = false;
+    await vi.waitFor(() =>
+      expect(root.querySelector('select')?.textContent).toContain('Ana Torres'),
+    );
+    expect(list).toHaveBeenCalledTimes(2);
+    render(null, root);
+  });
+
+  it('says nothing under the field when its choices are refused', async () => {
+    const list = vi.fn(() =>
+      Promise.resolve<ApiResult<DocumentListBody>>({
+        ok: false,
+        failure: {
+          kind: 'http',
+          status: 401,
+          text: 'You are signed out.',
+          code: 'signed-out',
+          body: { error: 'signed-out', message: 'You are signed out.' },
+        },
+      }),
+    );
+    const root = document.createElement('div');
+    render(
+      <ReferenceField {...propsOf({ services: servicesWith(list) })} />,
+      root,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(list).toHaveBeenCalledOnce();
+    expect(root.querySelector('p.error')).toBeNull();
   });
 });

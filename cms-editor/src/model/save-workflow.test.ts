@@ -1,4 +1,5 @@
 import { type Signal, signal } from '@preact/signals';
+
 import { documentName, fieldTree, type StatusAnswerBody } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
@@ -3905,5 +3906,50 @@ describe('save workflow: what an undo shows while it runs', () => {
     const accepted = vi.fn();
     expect(await workflow.undo(['blog/a'], accepted)).toBe(false);
     expect(accepted).not.toHaveBeenCalled();
+  });
+});
+
+describe('save workflow: while signed out', () => {
+  const refused = () =>
+    Response.json(
+      { error: 'signed-out', message: 'You are signed out.' },
+      { status: 401 },
+    );
+
+  const dirtyWorkflow = (signedOut: Signal<boolean>, fetchImpl: FetchLike) => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r', value: 1 });
+    store.set('blog/a', [], 2);
+    return createSaveWorkflow({
+      store,
+      ready: signal(true),
+      signedOut,
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+  };
+
+  it('neither saves nor publishes, and can again once signed in', async () => {
+    const signedOut = signal(true);
+    const fetchImpl = vi.fn<FetchLike>(async () => refused());
+    const workflow = dirtyWorkflow(signedOut, fetchImpl);
+    expect(workflow.canSave.value).toBe(false);
+    expect(workflow.publishBlock.value).toBe('signed-out');
+    await workflow.save();
+    await workflow.publish();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    signedOut.value = false;
+    expect(workflow.canSave.value).toBe(true);
+    expect(workflow.publishBlock.value).toBe('unsaved');
+  });
+
+  it('keeps no message, and the list of saved changes, when a read is refused', async () => {
+    const workflow = dirtyWorkflow(signal(false), async () => refused());
+    await workflow.refreshChanges();
+    expect(workflow.changesState.value).toBe('unknown');
+    expect(workflow.messages.value).toStrictEqual([]);
+    await workflow.save();
+    expect(workflow.messages.value).toStrictEqual([]);
   });
 });
