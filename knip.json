@@ -9,6 +9,7 @@
         "tooling/vitest/vitest.mutation*.config.ts",
         "tooling/stryker/stryker.*.config.mjs",
         "scripts/stryker-run.mjs",
+        "scripts/lib/stryker-part-ignorer.ts",
         "scripts/pre-push.ts",
         "scripts/image-smoke-probe.ts",
         "scripts/image-smoke-attack.ts",
