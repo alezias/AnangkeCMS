@@ -8,7 +8,7 @@ import { createRefusalLimit } from '../auth/refusal-limit.ts';
 import { languageOf, WORDS } from '../auth/words.ts';
 import { BodyTooLargeError, readBody } from './body.ts';
 import { rejectUnlessContentType } from './guard.ts';
-import { registerProviderRoutes } from './provider-routes.ts';
+import { keepInvite, registerProviderRoutes } from './provider-routes.ts';
 import { endSession, type SessionDeps, startSession } from './session.ts';
 import {
   deadLinkPage,
@@ -131,7 +131,13 @@ export function registerSignInRoutes(app: Hono, deps: SignInRouteDeps): void {
     if (form instanceof Response) return form;
     const token = form.get('token') ?? '';
     const owner = store.emergencyLinkOwner(token);
-    if (owner === undefined) return refuseLink(c);
+    if (owner === undefined) {
+      // An invite link leads to the provider's button, and waits in the browser until an account is linked.
+      if (provider === undefined || !store.inviteLinkWorks(token))
+        return refuseLink(c);
+      keepInvite(c, token);
+      return c.redirect('/sign-in', 303);
+    }
     return c.html(emergencyPage(contextOf(c), token, owner.name));
   });
 

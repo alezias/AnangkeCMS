@@ -46,6 +46,7 @@ const OWNER_ONLY: readonly string[] = [
   'POST /api/users',
   'PATCH /api/users/:id',
   'DELETE /api/users/:id',
+  'POST /api/users/:id/invite',
 ];
 
 /** Who may call each route that needs a session. */

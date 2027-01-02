@@ -207,6 +207,7 @@ describe('the routes of a server with a sign-in', () => {
         'GET /api/users',
         'PATCH /api/users/:id',
         'POST /api/users',
+        'POST /api/users/:id/invite',
       ],
     ],
     ['owner', []],

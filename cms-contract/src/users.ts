@@ -20,6 +20,11 @@ export const usersAnswerSchema = z.object({
 
 export type UsersBody = z.infer<typeof usersAnswerSchema>;
 
+/** The answer of POST /api/users/:id/invite: the link, which is shown this once. */
+export const inviteAnswerSchema = z.object({ link: z.string() });
+
+export type InviteBody = z.infer<typeof inviteAnswerSchema>;
+
 /** The body of POST /api/users. `name` is the author's name on the commits of this person. The server checks the email. */
 export const addUserRequestSchema = z.object(
   {
