@@ -45,6 +45,7 @@ afterEach(async () => {
 
 // A repo in which only blog-1 changed, from OLD (at the merge base) to NEW (in the working copy). GET reads only these.
 const repo: Repo = {
+  warmAt: () => Promise.resolve(),
   changedPaths: async () => [{ path: BLOG_1, status: 'modified' }],
   committedFiles: async () => new Set<string>(),
   mergeBase: async () => 'base',
