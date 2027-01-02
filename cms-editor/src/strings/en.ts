@@ -193,6 +193,8 @@ export const en: Strings = {
   renderWarning: (path) => `${path} is not working. Fix it before you publish.`,
   requestFailed: 'Could not reach the server.',
   requestAnswerFailed: (text) => `The server answered with an error: ${text}`,
+  internalError:
+    'Something failed on the server. Try again. If it happens again, tell whoever runs the site.',
   publicImageMissingWarning:
     'An image this document uses is not in the public folder',
   warningFallback: (code) => `Warning: ${code}`,

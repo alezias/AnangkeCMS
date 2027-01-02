@@ -201,6 +201,8 @@ export const es: Strings = {
   renderWarning: (path) => `${path} no funciona. Corrígela antes de publicar.`,
   requestFailed: 'No se pudo conectar con el servidor.',
   requestAnswerFailed: (text) => `El servidor respondió con un error: ${text}`,
+  internalError:
+    'Algo falló en el servidor. Inténtalo de nuevo. Si se repite, avisa a quien administra el sitio.',
   publicImageMissingWarning:
     'Una imagen que usa este documento no está en la carpeta pública',
   warningFallback: (code) => `Aviso: ${code}`,

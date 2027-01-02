@@ -2,7 +2,8 @@
 // it is one state, whatever failed. A 401 with the code `signed-out` sets it, and any answer that succeeds ends it (the
 // person signed in from another tab). The module names no DOM type, and `fetch` is passed in.
 import { type ReadonlySignal, signal } from '@preact/signals';
-import type { FetchLike } from './api.ts';
+import { type FetchLike, failureOf } from './api.ts';
+import type { FailureWording } from './messages.ts';
 
 export interface SignInState {
   /** The `fetch` the editor's requests go through. */
@@ -60,8 +61,8 @@ export interface SignOutDeps {
   readonly keep: () => void;
   /** Goes to the sign-in page. */
   readonly leave: () => void;
-  /** The session did not end: `why` is the server's text, or undefined when no answer came. */
-  readonly failed: (why: string | undefined) => void;
+  /** The session did not end: `why` is the server's answer, or undefined when no answer came. */
+  readonly failed: (why: FailureWording | undefined) => void;
 }
 
 /**
@@ -73,7 +74,7 @@ export async function signOut(
   { keep, leave, failed }: SignOutDeps,
 ): Promise<void> {
   keep();
-  let why: string | undefined;
+  let why: FailureWording | undefined;
   try {
     const response = await fetchImpl('/sign-out', {
       method: 'POST',
@@ -81,7 +82,7 @@ export async function signOut(
       body: '',
     });
     if (response.ok || response.status === 401) return leave();
-    why = (await response.text()).trim();
+    why = await failureOf(response);
   } catch {
     why = undefined;
   }

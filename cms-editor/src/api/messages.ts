@@ -215,6 +215,8 @@ function codedMessages(
     // A publish is running. The same code answers a save made during one.
     case 'publish-in-progress':
       return [at('error', strings.saveDuringPublish)];
+    case 'internal_error':
+      return [at('error', strings.internalError)];
     default:
       return [
         at('error', strings.saveHttpFailed(failure.status, failure.text)),
@@ -229,18 +231,20 @@ export function failureText(what: string, failure: ApiFailure): string {
     : `${what}: ${failure.text}`;
 }
 
-/** The kind and text of a failure, as the places that show it take them. */
-export type FailureWording = Pick<ApiFailure, 'kind' | 'text'>;
+/** The kind, text and code of a failure, as the places that show it take them. */
+export type FailureWording = Pick<ApiFailure, 'kind' | 'text' | 'code'>;
 
 /** The sentence that shows a failure. A request with no answer shows the plain request text alone, so the browser's own
- *  error is not shown; any other failure shows its text in `sentence`. */
+ *  error is not shown, and `internal_error` has its own sentence, which stands alone; any other failure shows its text in
+ *  `sentence`. */
 export function failureSentenceOf(
   failure: FailureWording,
   sentence: (text: string) => string,
   strings: Strings = en,
 ): string {
-  return failure.kind === 'network'
-    ? strings.requestFailed
+  if (failure.kind === 'network') return strings.requestFailed;
+  return failure.code === 'internal_error'
+    ? strings.internalError
     : sentence(failure.text);
 }
 
@@ -275,8 +279,8 @@ export function deleteFailureMessages(
 }
 
 /** The messages of an undo that did not happen. A list out of date says so (the page reads it again); a publish that runs, a
- *  document other documents use, and a shared file that cannot be read each have their own text. A failure with no code may
- *  have been committed, so it says the undo could not be confirmed. Any other coded failure leaves the saved changes as they
+ *  document other documents use, and a shared file that cannot be read each have their own text. A failure with no code, or
+ *  `internal_error`, may have been committed, so it says the undo could not be confirmed. Any other coded failure leaves the saved changes as they
  *  were. `deleted` are the documents the undo would leave deleted: a referrer that needs one of them is named with it. The
  *  documents are shown with `nameOf`'s names; the keys stay where a message marks its field. */
 export function undoFailureMessages(
@@ -285,7 +289,8 @@ export function undoFailureMessages(
   deleted: readonly string[] = [],
   nameOf: NameOf = byKey,
 ): Message[] {
-  if (failure.code === undefined) return [at('error', strings.undoUnconfirmed)];
+  if (failure.code === undefined || failure.code === 'internal_error')
+    return [at('error', strings.undoUnconfirmed)];
   switch (failure.code) {
     case 'signed-out':
       return [];
@@ -473,6 +478,8 @@ function codedPublishMessages(
       return [at('error', strings.publishRemoteMoved)];
     case 'no-bundle':
       return [at('error', strings.publishNoBundle)];
+    case 'internal_error':
+      return [at('error', strings.internalError)];
     default:
       return [
         at('error', strings.publishHttpFailed(failure.status, failure.text)),

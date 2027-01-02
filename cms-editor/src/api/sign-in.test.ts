@@ -158,7 +158,9 @@ describe('signOut', () => {
       async () => new Response(' broken ', { status: 500 }),
     );
     expect(leave).not.toHaveBeenCalled();
-    expect(failed.mock.calls).toEqual([['broken']]);
+    expect(failed.mock.calls).toEqual([
+      [{ kind: 'http', status: 500, text: 'broken' }],
+    ]);
   });
 
   it('stays when no answer came', async () => {

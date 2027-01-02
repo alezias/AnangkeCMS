@@ -31,6 +31,7 @@ import {
   type PublicUploadTarget,
   uploadMedia,
 } from '../api/api.ts';
+import { failureSentenceOf } from '../api/messages.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import type { FailedPages } from '../model/failed-pages.ts';
@@ -1381,9 +1382,11 @@ export function createShell(deps: ShellDeps): Shell {
       if (overlay.failure.code !== 'signed-out')
         update({
           message: messageOf('error', (texts) =>
-            overlay.failure.kind === 'network'
-              ? texts.requestFailed
-              : texts.requestAnswerFailed(overlay.failure.text),
+            failureSentenceOf(
+              overlay.failure,
+              texts.requestAnswerFailed,
+              texts,
+            ),
           ),
         });
     }
@@ -1449,9 +1452,7 @@ export function createShell(deps: ShellDeps): Shell {
       update({
         ...(answer.failure.code !== 'signed-out' && {
           message: messageOf('error', (texts) =>
-            answer.failure.kind === 'network'
-              ? texts.requestFailed
-              : texts.requestAnswerFailed(answer.failure.text),
+            failureSentenceOf(answer.failure, texts.requestAnswerFailed, texts),
           ),
         }),
         loading: false,
