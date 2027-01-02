@@ -275,6 +275,20 @@ describe('App: the page of an open document', () => {
     );
   });
 
+  it('does not offer the page while one is opening, and offers it again when it is not', async () => {
+    const app = mount(answering(PAGE));
+    await app.press('#list-view li[data-key="crew/ana"] > button');
+    const offered = () => app.root.querySelector('.see-page-end button');
+    const opening = (value: boolean) =>
+      act(async () => {
+        app.view.value = { ...app.view.value, opening: value };
+      });
+    await opening(true);
+    expect(offered()).toBeNull();
+    await opening(false);
+    expect(offered()?.textContent).toBe(en.seeItsPage);
+  });
+
   it.each(['has loaded', 'is still loading'])(
     'stays where the person went while the answer was on its way, a page that %s',
     async (page) => {

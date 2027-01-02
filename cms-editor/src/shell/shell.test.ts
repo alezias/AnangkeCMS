@@ -3,7 +3,7 @@ import { type FieldNode, fieldTree } from 'cms-contract';
 import { PROTOCOL_VERSION } from 'preview-protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { STATUS_POLL_MS } from '../api/status.ts';
+import { STATUS_IDLE_POLL_MS, STATUS_POLL_MS } from '../api/status.ts';
 import { splitDocuments } from '../model/document-split.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { answerOf, fieldMarkOf, type ShownFields } from '../model/field-map.ts';
@@ -6102,6 +6102,7 @@ describe('the pages shown, the back arrow and a link of the address', () => {
       h.shell.back();
       await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
       arrive('/x');
+      h.shell.frameLoaded();
       expect(trailOf(h)).toStrictEqual(['/', '/a', '/b', '/x']);
       h.shell.back();
       await vi.waitFor(() => expect(asked(h).at(-1)).toBe('/b'));
@@ -6284,8 +6285,10 @@ describe('the shell and a switch to another page', () => {
       status: statusBody('ready') as unknown,
       url: urlReply,
     };
+    const pageChanged = vi.fn<(asked: boolean) => void>();
     const h = harness({
       holdOverlay: true,
+      pageChanged,
       replies: (url) => {
         if (url.startsWith('/api/status'))
           return { status: 200, body: state.status };
@@ -6296,8 +6299,122 @@ describe('the shell and a switch to another page', () => {
     await startedOnOverlay(h);
     arrive(h, '/');
     await settle();
-    return { h, state };
+    return { h, state, pageChanged };
   }
+
+  /** Asks for a page and waits until the frame is pointed at it. */
+  async function pointed(h: Harness, path: string, loads: number) {
+    h.shell.openPage(path);
+    await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(loads));
+  }
+
+  /** What the page before, or a redirect, can answer while the frame loads. */
+  const OTHER_ANSWERS = [
+    ['a ready', readyAt],
+    ['no page', (path: string) => ({ type: 'preview:missing', path })],
+    ['a broken page', (path: string) => ({ type: 'preview:failed', path })],
+    [
+      'another protocol',
+      (path: string) => ({ ...readyAt(path), protocol: PROTOCOL_VERSION + 1 }),
+    ],
+  ] as const;
+
+  it('keeps the wait when the page being left announces itself late', async () => {
+    const { h, pageChanged } = await onHomePage();
+    await pointed(h, '/a', 2);
+    arrive(h, '/');
+    expect(h.shell.view.value.opening).toBe(true);
+    expect(overlayCalls(h)).toHaveLength(2);
+    arrive(h, '/a');
+    expect(h.shell.view.value.opening).toBe(false);
+    expect(overlayCalls(h)).toHaveLength(2);
+    // The page asked for is still the editor's own move: it closes no document.
+    expect(pageChanged.mock.calls).toStrictEqual([[true]]);
+  });
+
+  it.each(OTHER_ANSWERS)(
+    'keeps the wait for a newer page when an earlier one answers with %s',
+    async (_name, answerOf) => {
+      const { h, pageChanged } = await onHomePage();
+      await pointed(h, '/a', 2);
+      await pointed(h, '/b', 3);
+      h.deliver({ source: h.frame, origin: ORIGIN, data: answerOf('/a') });
+      expect(h.shell.view.value.opening).toBe(true);
+      arrive(h, '/b');
+      expect(h.shell.view.value.opening).toBe(false);
+      expect(pageChanged.mock.calls.flat()).not.toContain(false);
+    },
+  );
+
+  it.each(OTHER_ANSWERS)(
+    'ends the wait at the load when the page redirects and answers with %s',
+    async (_name, answerOf) => {
+      const { h } = await onHomePage();
+      await pointed(h, '/a', 2);
+      // Back to the page being left, as a redirect can.
+      h.deliver({ source: h.frame, origin: ORIGIN, data: answerOf('/') });
+      expect(h.shell.view.value.opening).toBe(true);
+      expect(overlayCalls(h)).toHaveLength(2);
+      h.shell.frameLoaded();
+      expect(h.shell.view.value.opening).toBe(false);
+      expect(h.shell.view.value.loading).toBe(false);
+      expect(overlayCalls(h)).toHaveLength(3);
+      // The page answered, so no check for a silent one starts.
+      h.fireTimers();
+      expect(h.shell.view.value.unanswered).toBe(false);
+    },
+  );
+
+  it('ends the wait when a redirect announces itself after the load', async () => {
+    const { h } = await onHomePage();
+    await pointed(h, '/a', 2);
+    h.shell.frameLoaded();
+    expect(h.shell.view.value.opening).toBe(true);
+    arrive(h, '/');
+    expect(h.shell.view.value.opening).toBe(false);
+  });
+
+  it('keeps the wait of a newer page when the load of the one before comes first', async () => {
+    const { h } = await onHomePage();
+    await pointed(h, '/a', 2);
+    arrive(h, '/');
+    h.shell.openPage('/b');
+    h.shell.frameLoaded();
+    expect(h.shell.view.value.opening).toBe(true);
+  });
+
+  it('asks for no page of a new bundle before the read of the click answers', async () => {
+    const { h, state } = await onHomePage();
+    state.status = statusBody('ready', {
+      node: { state: 'ready', bundleId: 'b2', error: null },
+    });
+    h.timers.find((timer) => timer.ms === STATUS_IDLE_POLL_MS)?.run();
+    await vi.waitFor(() => expect(h.overlayAnswers).toHaveLength(2));
+    const move = h.shell.expectPage();
+    move.show('/a');
+    await settle();
+    const askedFor = () =>
+      h.calls.filter((url) => url.includes('path=%2Fa')).length;
+    expect(h.overlayAnswers).toHaveLength(3);
+    expect(askedFor()).toBe(0);
+    h.overlayAnswers[2]?.();
+    await vi.waitFor(() => expect(askedFor()).toBe(1));
+  });
+
+  it('sends the page its draft again at a second ready, with no other read', async () => {
+    const { h } = await onHomePage();
+    await pointed(h, '/a', 2);
+    arrive(h, '/a');
+    h.shell.frameLoaded();
+    h.overlayAnswers[1]?.();
+    await settle();
+    expect(sentTitle(h)).toBe('first');
+    h.frame.postMessage.mockClear();
+    clock.mockReturnValue(REPEAT_READY_MS - 1);
+    arrive(h, '/a');
+    await vi.waitFor(() => expect(sentTitle(h)).toBe('first'));
+    expect(overlayCalls(h)).toHaveLength(2);
+  });
 
   it('asks for the page without waiting for the overlay, and reads it once', async () => {
     const { h, state } = await onHomePage();
@@ -6391,6 +6508,7 @@ describe('the shell and a switch to another page', () => {
     h.shell.openPage('/a');
     await vi.waitFor(() => expect(h.shell.view.value.frameLoads).toBe(2));
     arrive(h, '/elsewhere');
+    h.shell.frameLoaded();
     expect(overlayCalls(h)).toHaveLength(3);
   });
 

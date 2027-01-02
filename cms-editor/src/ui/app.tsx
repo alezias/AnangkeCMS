@@ -1080,8 +1080,10 @@ export function App({
     itsPage,
   );
   // The heading offers the document's own page while the preview is on another one and can be asked for it.
-  // A new page the preview could not show is asked for from here too; one with fields to fill in is not.
+  // A new page the preview could not show is asked for from here too; one with fields to fill in is not. It is not offered
+  // while a page is opening, which is about to be the one on screen.
   const seeItsPage =
+    !view.opening &&
     newPage.cover?.kind !== 'fill' &&
     itsPage !== undefined &&
     sitePath !== undefined &&
