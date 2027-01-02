@@ -7,7 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { contentReads } from './content-imports.ts';
+import {
+  type ContentReads,
+  contentReads,
+  DYNAMIC_IMPORT,
+} from './content-imports.ts';
 import { dataKey } from './keys.ts';
 
 const DATA_ID_PREFIX = '\0preview-data:';
@@ -26,13 +30,17 @@ const IMPORT_PATTERNS = [
   /(\bimport\s*\(?\s*)(["'])astro:content\2/g,
 ];
 
-/** Replaces every import of `astro:content` in `code` with `shimImport`. */
+/** Replaces every import of `astro:content` in `code` with `shimImport`. With
+ *  `dynamic`, only the `import()` calls: the module's other imports take nothing
+ *  that reads, and have to load the real module. */
 export function rewriteContentImports(
   code: string,
   shimImport: string,
+  reads: ContentReads = 'static',
 ): string {
   const target = JSON.stringify(shimImport);
-  return IMPORT_PATTERNS.reduce(
+  const patterns = reads === 'dynamic' ? [DYNAMIC_IMPORT] : IMPORT_PATTERNS;
+  return patterns.reduce(
     (out, pattern) => out.replace(pattern, `$1${target}`),
     code,
   );
@@ -66,9 +74,9 @@ export function isServerCompile(
 /** `enforce: 'post'`, so it sees the compiled code of `.astro` and `.mdx`
  *  files. A module that takes no read function is left on the real module: the
  *  content config may import it, and Astro loads the config before the bundle
- *  that the shim needs exists. Modules outside `src/` (npm packages, integration components) are
- *  not rewritten, so their reads aren't overlaid: they get a build warning.
- *  Client bundles are left as Astro leaves them. */
+ *  that the shim needs exists. Modules outside `src/` (npm packages,
+ *  integration components) are not rewritten, so their reads aren't overlaid:
+ *  they get a build warning. Client bundles are left as Astro leaves them. */
 export function contentImportRewrite({
   srcDir,
   shimFile,
@@ -89,8 +97,13 @@ export function contentImportRewrite({
       if (normalize(file) === shim) return;
       if (isInside(path.normalize(file), path.normalize(srcDir))) {
         if (!isRewritten(path.normalize(file), path.normalize(srcDir))) return; // the content config
-        if (contentReads(code) === 'none') return;
-        const out = rewriteContentImports(code, shimFile.replaceAll('\\', '/'));
+        const reads = contentReads(code);
+        if (reads === 'none') return;
+        const out = rewriteContentImports(
+          code,
+          shimFile.replaceAll('\\', '/'),
+          reads,
+        );
         return out === code ? undefined : { code: out, map: null };
       }
       // Astro's own runtime and its generated files (.astro/) read

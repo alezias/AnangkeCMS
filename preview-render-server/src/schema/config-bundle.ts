@@ -129,7 +129,7 @@ function noteReaders(root: string, found: Set<string>): Plugin {
         !isRewritten(file, srcDir)
       )
         return;
-      // Types are removed first: an import that only names types reads nothing.
+      // TypeScript is removed first, so that an `import type` does not count.
       if (contentReads(transformSync(file, code).code) === 'static')
         found.add(path.relative(root, file).replaceAll('\\', '/'));
     },

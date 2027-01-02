@@ -800,6 +800,28 @@ describe('contentImportRewrite: only a module that reads content is rewritten', 
     );
   });
 
+  it.each([
+    [
+      'a later import()',
+      'import { z } from "astro:content";\nexport const load = () => import("astro:content");',
+    ],
+    [
+      'a JSDoc type',
+      'import { z } from "astro:content";\n/** @type {import("astro:content").CollectionEntry<"posts">} */\nlet post;',
+    ],
+    [
+      'a re-export and a later import()',
+      'export { reference } from "astro:content";\nexport const load = () => import("astro:content");',
+    ],
+  ])('keeps the static import by name beside %s', (_, code) => {
+    expect(run(code)).toBe(
+      code.replace(
+        'import("astro:content")',
+        `import(${JSON.stringify(shim)})`,
+      ),
+    );
+  });
+
   it('rewrites every import of a module that reads through one of them', () => {
     const code =
       'import { z } from "astro:content";\nimport { getEntry } from "astro:content";';

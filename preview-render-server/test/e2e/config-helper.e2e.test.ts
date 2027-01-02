@@ -34,7 +34,10 @@ async function render(documents: Record<string, unknown>) {
 
 describe('a content config that imports a helper which imports astro:content', () => {
   it('shows the saved posts, then the drafts of a post and of the author it names', async () => {
-    expect((await render({})).html).toContain('<li>First post by Ada</li>');
+    const saved = await render({});
+    expect(saved.html).toContain('<li>First post by Ada</li>');
+    // Read by the helper itself, through an `import()` it makes when the page asks.
+    expect(saved.html).toContain('<p>Authors: Ada</p>');
 
     const draft = await render({
       'posts/first': {
@@ -44,6 +47,7 @@ describe('a content config that imports a helper which imports astro:content', (
       'authors/ada': { data: { name: 'Ada Lovelace' }, body: '' },
     });
     expect(draft.html).toContain('<li>A new title by Ada Lovelace</li>');
+    expect(draft.html).toContain('<p>Authors: Ada Lovelace</p>');
     expect(draft.documents).toEqual(['authors/ada', 'posts/first']);
   }, 60_000);
 });

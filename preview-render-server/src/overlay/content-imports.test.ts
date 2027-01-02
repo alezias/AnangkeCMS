@@ -37,6 +37,7 @@ describe('contentReads', () => {
   it.each([
     'const m = await import("astro:content");',
     "const m = () => import ( 'astro:content' );",
+    'import { z } from "astro:content";\n/** @type {import("astro:content").CollectionEntry<"posts">} */\nlet post;',
     'import { z } from "astro:content";\nexport const load = () => import("astro:content");',
   ])('%j is dynamic', (code) => {
     expect(contentReads(code)).toBe('dynamic');

@@ -13,3 +13,13 @@ export function markdownCollection<Shape extends z.ZodRawShape>(
 }
 
 export const authorReference = () => reference('authors');
+
+/** @type {import('astro:content').CollectionEntry<'authors'>[]} */
+let authors = [];
+
+/** Reads when a page asks, so nothing is read while the config loads. */
+export async function authorNames() {
+  const { getCollection } = await import('astro:content');
+  authors = await getCollection('authors');
+  return authors.map((author) => author.data.name);
+}

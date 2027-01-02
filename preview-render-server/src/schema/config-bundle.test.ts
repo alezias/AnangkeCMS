@@ -482,7 +482,7 @@ describe('loadCmsCollections: a content config that reaches astro:content throug
     const collections = await load({
       'src/content.config.ts': config('./lib/schema.ts'),
       'src/lib/schema.ts':
-        "import * as content from 'astro:content';\nexport const later = () => import('astro:content');\nexport const posts: content.CollectionConfig<never> | object = {};\n",
+        "import type * as content from 'astro:content';\nexport const later = () => import('astro:content');\nexport const posts: content.CollectionConfig<never> | object = {};\n",
     });
     expect(Object.keys(collections)).toEqual(['posts']);
   });

@@ -10,7 +10,8 @@ export const READ_FUNCTIONS: ReadonlySet<string> = new Set([
   'render',
 ]);
 
-const DYNAMIC_IMPORT = /\bimport\s*\(\s*(["'])astro:content\1/;
+/** An `import('astro:content')` call. The text is matched, so one in a comment (a JSDoc type) counts too. */
+export const DYNAMIC_IMPORT = /(\bimport\s*\(\s*)(["'])astro:content\2/g;
 
 /** `static`: an import or re-export that may give the module a read function as it loads. `dynamic`: only an
  *  `import('astro:content')`. `none`: no way to read content. */
@@ -54,5 +55,5 @@ export function contentReads(code: string): ContentReads {
     }
   });
   if (reads) return 'static';
-  return DYNAMIC_IMPORT.test(code) ? 'dynamic' : 'none';
+  return code.search(DYNAMIC_IMPORT) === -1 ? 'none' : 'dynamic';
 }

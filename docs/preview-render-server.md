@@ -457,11 +457,15 @@ and wraps the read functions `getCollection`, `getEntry`, `getEntries` and
 
 A module that imports from `astro:content` by name, and none of these four (a
 helper with shared schemas that takes `reference`, `z` or `defineCollection`),
-is not rewritten. The content config may import such a helper: Astro loads the
-config before the preview bundle that the shim needs exists. A module that
+is not rewritten. Where such a module also calls `import('astro:content')`, only
+the call is rewritten. The content config may import such a helper: Astro loads
+the config before the preview bundle that the shim needs exists. A module that
 imports a read function, the whole module (`import * as …`) or re-exports
 everything (`export * from`), and is reached from the content config, stops the
-build with `ContentConfigError`, which names the file.
+build with `ContentConfigError`, which names the file. To use one of these only
+as a type there, write `import type`: Astro's base `tsconfig` keeps other
+imports. A top-level `await import('astro:content')` in a file the config loads
+is not supported.
 
 Data files that components import directly (`src/config/*.json`) are overlaid
 the same way, under `data:<path>` keys (D10). Because the overlay lives in
