@@ -1210,6 +1210,9 @@ export function App({
   };
   const neverSaved = (key: string): boolean =>
     drafts?.entry(key)?.peek().baseRevision === null;
+  /** The name of a document that was never saved: both forms that create one refuse its id. */
+  const unsavedName = (key: string): string | undefined =>
+    neverSaved(key) ? (session.typedName(key).peek() ?? key) : undefined;
   /** Whether a copy of a document is a file of the same kind in the same folder: its file is the one a new document of its
    *  id gets, so its relative paths hold in the copy. A page never saved has no file yet, and gets such a one. */
   const copiable = (key: string): boolean => {
@@ -1256,9 +1259,7 @@ export function App({
       }
       listCollection={tree.listCollection}
       openCount={() => session.openCount()}
-      unsavedName={(key) =>
-        neverSaved(key) ? (session.typedName(key).peek() ?? key) : undefined
-      }
+      unsavedName={unsavedName}
       onCancel={close}
       onCreate={({ key, title, type, path }) => {
         close();
@@ -1557,6 +1558,7 @@ export function App({
                       }
                     },
                     openCount: () => session.openCount(),
+                    unsavedName,
                     reveal,
                     // A new document waits for the draft restoration, as an open does: its key may hold a stored draft not yet restored.
                     onCreate: (key, title, type) => {

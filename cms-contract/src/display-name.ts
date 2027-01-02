@@ -6,6 +6,9 @@ import { writtenFields } from './field-tree.ts';
 /** The prefix of a key or a collection name that has no schema: a data file. */
 const DATA_PREFIX = 'data:';
 
+/** The fields that name a document before any other text of it, the strongest first. */
+export const NAMING_FIELDS: readonly string[] = ['title', 'name'];
+
 /** What is known about a document beside its own values. */
 export interface NameContext {
   /** The name the settings file gives the document, which wins over everything. */
@@ -46,13 +49,30 @@ export function ownText(
 ): string | undefined {
   if (key.startsWith(DATA_PREFIX) || !isRecord(fields)) return undefined;
   const writes = writtenFields(entry, fields);
-  for (const field of ['title', 'name', ...Object.keys(fields)]) {
+  for (const field of [...NAMING_FIELDS, ...Object.keys(fields)]) {
     const text: unknown = Object.hasOwn(fields, field)
       ? fields[field]
       : undefined;
     if (isName(text) && writes(field)) return text;
   }
   return undefined;
+}
+
+/**
+ * The field of a document that a new name is written over: the first naming field that holds a text a person writes, or
+ * nothing (null or a blank text). Undefined when neither naming field does: one the document lacks, or one with another
+ * form of value.
+ */
+export function namingFieldOf(
+  fields: Record<string, unknown>,
+  entry?: unknown,
+): string | undefined {
+  const writes = writtenFields(entry, fields);
+  return NAMING_FIELDS.find((field) => {
+    if (!Object.hasOwn(fields, field)) return false;
+    const value = fields[field];
+    return (value === null || typeof value === 'string') && writes(field);
+  });
 }
 
 function fallbackName(key: string, { collectionLabel }: NameContext): string {

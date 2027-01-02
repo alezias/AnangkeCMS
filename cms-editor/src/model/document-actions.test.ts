@@ -209,6 +209,56 @@ describe('newValueOf', () => {
   });
 });
 
+describe('newValueOf: where the title goes', () => {
+  const schemaOf = (properties: Record<string, unknown>) => ({
+    type: 'object',
+    properties,
+  });
+  const text = { type: 'string' };
+
+  it.each([
+    ['`title` before `name`', { name: text, title: text }, { title: 'Hi' }],
+    ['`name` when there is no `title`', { name: text }, { name: 'Hi' }],
+    [
+      '`name` when `title` is a group',
+      {
+        title: { type: 'object', properties: { en: text } },
+        name: text,
+      },
+      { name: 'Hi' },
+    ],
+    [
+      '`name` when `title` is of fixed values',
+      { title: { type: 'string', enum: ['a'] }, name: text },
+      { name: 'Hi' },
+    ],
+    ['a field of no named type', { title: {} }, { title: 'Hi' }],
+    [
+      'an optional text that may be empty',
+      { title: { anyOf: [text, { type: 'null' }] } },
+      { title: 'Hi' },
+    ],
+    ['nowhere for a number', { title: { type: 'number' } }, {}],
+  ])('takes %s', (_case, properties, expected) => {
+    expect(newValueOf('json', 'Hi', schemaOf(properties))).toStrictEqual(
+      expected,
+    );
+  });
+
+  it('takes the `name` of the type of a root union', () => {
+    const schema = {
+      oneOf: [
+        schemaOf({ kind: { type: 'string', const: 'stop' }, name: text }),
+      ],
+      cmsDiscriminator: 'kind',
+    };
+    expect(newValueOf('json', 'Hi', schema, 'stop')).toStrictEqual({
+      kind: 'stop',
+      name: 'Hi',
+    });
+  });
+});
+
 describe('createFormatOf', () => {
   it('takes the format the site config names, and else the first extension of the pattern', () => {
     expect(
@@ -517,21 +567,49 @@ describe('copiedValueOf', () => {
     ['a text for each language', { en: 'Old', es: 'Viejo' }],
     ['a list', ['Old']],
     ['a number', 2026],
-    ['empty in the file', null],
   ])('leaves a title that is %s as it is', (_form, title) => {
     expect(copiedValueOf('json', { title }, 'New', titled)).toStrictEqual({
       title,
     });
   });
 
-  it('adds no title to a document whose schema has none', () => {
-    expect(
-      copiedValueOf('json', { name: 'Old' }, 'New', {
-        type: 'object',
-        properties: { name: { type: 'string' } },
-      }),
-    ).toStrictEqual({ name: 'Old' });
-  });
+  const named = {
+    type: 'object',
+    properties: { name: { type: 'string' }, order: { type: 'number' } },
+  };
+  const both = {
+    type: 'object',
+    properties: { title: { type: 'string' }, name: { type: 'string' } },
+  };
+
+  it.each([
+    ['an empty `title:`', titled, { title: null }, { title: 'New' }],
+    ['a name and no title', named, { name: 'Old' }, { name: 'New' }],
+    ['an empty `name:`', named, { name: null }, { name: 'New' }],
+    ['neither and a name in the schema', named, {}, { name: 'New' }],
+    ['a name where the schema has both', both, { name: 'O' }, { name: 'New' }],
+    [
+      'both',
+      both,
+      { title: 'Old', name: 'handle' },
+      { title: 'New', name: 'handle' },
+    ],
+    [
+      'a title for each language, and a name',
+      both,
+      { title: { en: 'Old' }, name: 'handle' },
+      { title: { en: 'Old' }, name: 'New' },
+    ],
+    ['no schema', undefined, { name: 'Old' }, { name: 'New' }],
+    ['neither anywhere', { type: 'object' }, { order: 1 }, { order: 1 }],
+  ])(
+    'writes the title where a source with %s is named',
+    (_case, schema, source, expected) => {
+      expect(copiedValueOf('json', source, 'New', schema)).toStrictEqual(
+        expected,
+      );
+    },
+  );
 
   const union = (discriminator: string) => ({
     oneOf: ['story', 'notice'].map((type) => ({
