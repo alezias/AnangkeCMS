@@ -24,6 +24,7 @@ export function probeToken(id: number): string {
  *  values here so the render route and the editor agree on them. */
 export type Limit =
   | 'mdx-body' // an MDX draft shows its saved body
+  | `mdx-unshown:${string}` // the text of the MDX document with this key differs from the built one, which is shown
   | 'schema-refinement' // a schema refinement threw instead of returning false
   | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image; the render names no document
   | 'markdown-plugins' // a Markdown plugin failed, or the site's markdown config did not load; the draft rendered without plugins
@@ -222,6 +223,9 @@ export interface DraftMessage {
   /** Document key to its raw value; `null` means deleted in the draft. */
   documents: Record<string, unknown>;
   media: Record<string, MediaInfo>;
+  /** The file of each document the build lacks that is not at the usual one (the render request's `files`). Optional and
+   *  additive. */
+  files?: Record<string, string>;
   /** The editor's counter for this draft. Optional and additive: the answer to the draft echoes it. */
   draftId?: number;
   /** The list items added since the last save, for the page to mark once this draft is on it. Optional and additive. */

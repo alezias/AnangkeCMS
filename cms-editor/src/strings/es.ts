@@ -313,7 +313,8 @@ export const es: Strings = {
     'Se ve en la vista previa después de una actualización que empieza al guardar.',
   appliesAfterRebuildSome:
     'Los cambios en algunos campos de este documento se ven en la vista previa después de una actualización que empieza al guardar.',
-  bodyPreviewAfterSave: 'El cuerpo se previsualiza después de guardar.',
+  bodyPreviewAfterPublish:
+    'Verás este texto en la vista previa después de publicarlo.',
   addBodyText: 'Añadir texto al cuerpo',
   bodyNotShown: 'Esta página no muestra este texto',
   showInPreview: 'Mostrar en la vista previa',

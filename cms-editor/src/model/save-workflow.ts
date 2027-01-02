@@ -766,6 +766,7 @@ export function createSaveWorkflow(deps: {
       document,
       baseRevision: entry.baseRevision,
       data: entry.value,
+      ...(entry.file === undefined ? {} : { file: entry.file }),
     }));
     // The entry object each document is sent with: its version, checked when the answer comes.
     const submitted = new Map(sent);

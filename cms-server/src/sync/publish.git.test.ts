@@ -464,6 +464,30 @@ describe('publish against a bare remote', () => {
     expect((await git(rig.repoDir, ['status', '--porcelain'])).trim()).toBe('');
   });
 
+  it('publishes a new document in the file it names, which every check of it is told', async () => {
+    const validate = vi.fn<PreviewClient['validate']>(async () => []);
+    const rig = await rigOf({ validate });
+    const file = 'src/content/authors/night/index.json';
+    const saved = await rig.put({
+      changes: [
+        {
+          document: 'authors/night',
+          baseRevision: null,
+          data: { name: 'Night' },
+          file,
+        },
+      ],
+    });
+    expect(saved.status).toBe(200);
+    expect((await rig.publish()).status).toBe(200);
+    expect(nameOf(await rig.remoteText(file))).toBe('Night');
+    expect(validate.mock.calls.map(([, , files]) => files)).toStrictEqual([
+      { 'authors/night': file },
+      { 'authors/night': file },
+    ]);
+    await expect(rig.repo.changedPaths()).resolves.toStrictEqual([]);
+  });
+
   it('publishes one commit of what is left after an undo and a new save', async () => {
     const rig = await rigOf();
     const published = await readFile(join(rig.siteFolder, ANA), 'utf8');

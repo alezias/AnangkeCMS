@@ -46,13 +46,18 @@ const VALUES: Record<string, Record<string, unknown>> = {
   'walks/blank': { title: null, length: 1 },
   'people/ana': { name: 'Ana' },
   'stops/well': { length: 2 },
+  'walks/es/view': { title: 'View', cover: './view.jpg' },
 };
+
+/** The file the server gives a document that a test put somewhere of its own. */
+const FILES = new Map<string, string>();
 
 const fetchImpl: FetchLike = async (url) => {
   if (url === '/api/schema') return Response.json({ collections: ENTRIES });
   const key = decodeURIComponent(url.split('key=')[1] ?? '');
   return Response.json({
     key,
+    file: FILES.get(key) ?? `src/content/${key}.json`,
     format: 'json',
     editable: true,
     buildTime: false,
@@ -69,6 +74,7 @@ const SERVICES: FieldServices = {
 
 const roots: HTMLElement[] = [];
 afterEach(() => {
+  FILES.clear();
   for (const root of roots.splice(0)) {
     render(null, root);
     root.remove();
@@ -156,6 +162,7 @@ function mount(
     registerImage: vi.fn(),
     uploadImage: vi.fn(),
   };
+  if (file !== null) FILES.set(owner, file);
   const store = createDraftStore();
   const session = createDocumentSession({
     fetchImpl,
@@ -237,14 +244,6 @@ describe('App: Duplicate in the page menu', () => {
 
   it.each([
     [
-      'another extension than a new document gets',
-      'src/content/walks/es/ridge.yaml',
-    ],
-    [
-      'an index file in a folder of its own',
-      'src/content/walks/es/ridge/index.json',
-    ],
-    [
       'a slug that puts its id in another folder',
       'src/content/walks/ridge.json',
     ],
@@ -255,6 +254,83 @@ describe('App: Duplicate in the page menu', () => {
     ['no file in the list', null],
   ])('is not offered for a document with %s', async (_case, file) => {
     const { rows } = mount('walks/es/ridge', 'Ridge walk', file);
+    expect(await rows()).toEqual([`＋ ${en.newPage}`]);
+  });
+
+  /** Makes the copy of the page in view with the title `title`, from the page menu. */
+  async function duplicate(at: Mounted, title: string): Promise<void> {
+    await at.rows();
+    await at.press('.page-action button', 1);
+    await type(at.root, '.new-page input', title);
+    await at.press('.new-page button[type="submit"]');
+  }
+
+  it.each([
+    [
+      'a file with another extension than a new document gets',
+      'walks/es/ridge',
+      'src/content/walks/es/ridge.yaml',
+      'src/content/walks/es/night.yaml',
+    ],
+    [
+      'the index file of a folder of its own',
+      'walks/es/ridge',
+      'src/content/walks/es/ridge/index.json',
+      'src/content/walks/es/night/index.json',
+    ],
+    [
+      'a file beside a picture it names',
+      'walks/es/view',
+      'src/content/walks/es/view.json',
+      undefined,
+    ],
+  ])('copies %s in its shape', async (_source, owner, file, written) => {
+    const at = mount(owner, 'Page', file);
+    await settle();
+    await duplicate(at, 'Night');
+    const draft = at.store.entry('walks/es/night')?.value;
+    expect(draft?.file).toBe(written);
+    expect(at.session.current.value?.file).toBe(
+      written ?? 'src/content/walks/es/night.json',
+    );
+  });
+
+  it('copies a copy in the same shape, and keeps its file when it is opened again', async () => {
+    const at = mount(
+      'walks/es/ridge',
+      'Ridge walk',
+      'src/content/walks/es/ridge/index.yaml',
+    );
+    await duplicate(at, 'Night');
+    await act(async () => {
+      await at.session.create(
+        'walks/es/dawn',
+        'Dawn',
+        undefined,
+        'walks/es/night',
+      );
+      await settle();
+    });
+    expect(at.store.entry('walks/es/dawn')?.value.file).toBe(
+      'src/content/walks/es/dawn/index.yaml',
+    );
+    await act(async () => {
+      at.session.close();
+      await at.session.open('walks/es/night');
+      await settle();
+    });
+    expect(at.session.current.value?.file).toBe(
+      'src/content/walks/es/night/index.yaml',
+    );
+  });
+
+  it('is not offered for the index file of a folder that names a file beside it', async () => {
+    const { rows } = mount(
+      'walks/es/view',
+      'View',
+      'src/content/walks/es/view/index.json',
+    );
+    await settle();
     expect(await rows()).toEqual([`＋ ${en.newPage}`]);
   });
 

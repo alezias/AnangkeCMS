@@ -176,22 +176,32 @@ describe('fieldTree: the node kind of each schema shape', () => {
     expect(nodeOf(field).kind).toBe(kind);
   });
 
-  it.each<[string, unknown]>([
+  it.each<[string, unknown, { textless: true }?]>([
     ['a node with no type', {}],
-    ['a null only', { type: 'null' }],
+    ['a null only', { type: 'null' }, { textless: true }],
+    ['a constant with no type', { const: { a: 1 } }, { textless: true }],
+    ['parts that all take a text', { allOf: [{ type: 'string' }, {}] }],
+    [
+      'a part that takes no text',
+      { allOf: [{ type: 'number' }, {}] },
+      { textless: true },
+    ],
+    ['items and no type', { items: { type: 'string' } }, { textless: true }],
     ['two types that are not null', { type: ['string', 'number'] }],
     ['a $ref that names nothing', { $ref: '#/$defs/missing' }],
     [
       'a oneOf with no cmsDiscriminator',
       { oneOf: [{ type: 'object', properties: { type: { const: 'a' } } }] },
+      { textless: true },
     ],
     ['an anyOf', { anyOf: [{ type: 'string' }], cmsDiscriminator: 'type' }],
-  ])('gives %s the json kind, with no json type', (_name, field) => {
+  ])('gives %s the json kind, with no json type', (_name, field, marks) => {
     expect(nodeOf(field)).toStrictEqual({
       kind: 'json',
       path: 'x',
       label: 'X',
       hidden: false,
+      ...marks,
     });
   });
 
@@ -1015,14 +1025,14 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
     });
   });
 
-  it('notes that an MDX body is previewed after a save', () => {
+  it('notes that an MDX body is previewed after a publish', () => {
     const tree = fieldTree({ document: { format: 'mdx' }, entry: undefined });
     expect(tree.body).toStrictEqual({
       kind: 'markdown',
       path: 'body',
       label: 'Body',
       hidden: false,
-      note: 'body-preview-after-save',
+      note: 'body-preview-after-publish',
     });
   });
 
@@ -1043,7 +1053,7 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
       saveValue: { data: { title: 'T' }, body: 'Text' },
     });
     expect(mdx.note).toBe('some');
-    expect(mdx.body?.note).toBe('body-preview-after-save');
+    expect(mdx.body?.note).toBe('body-preview-after-publish');
     const md = fieldTree({
       document: { format: 'md', buildTimeFields: ['data.title'] },
       entry: undefined,
@@ -1747,7 +1757,7 @@ describe('the sample bundle', () => {
       });
       if (doc.format === 'md' || doc.format === 'mdx') {
         if (tree.body?.kind !== 'markdown') withoutBody.push(doc.key);
-        if (tree.body?.note === 'body-preview-after-save')
+        if (tree.body?.note === 'body-preview-after-publish')
           previewed.push(doc.key);
       } else if (tree.body !== undefined) {
         bodiesOfOthers.push(doc.key);
@@ -1868,7 +1878,13 @@ describe('fieldTree: nullable fields', () => {
     ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
     expect(
       nodeOf({ anyOf: [{ type: 'null' }, { type: 'null' }] }),
-    ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
+    ).toStrictEqual({
+      kind: 'json',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      textless: true,
+    });
   });
 
   it('gives a field that is not nullable no nullable key at all', () => {

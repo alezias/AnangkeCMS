@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAddressBook } from '../book/address-book.ts';
 import type { RouteRecord } from '../manifest/types.ts';
 import { createContentApi } from '../overlay/content-api.ts';
+import { currentOverlay } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
 import { PROBE_TOKEN_CAP } from '../overlay/probe.ts';
 import { type AddressDeps, handleAddresses } from './addresses.ts';
@@ -984,5 +985,37 @@ describe('POST /__preview/addresses when something fails or is missing', () => {
     const answer = await site.ask({ 'blog/a': {} });
     expect(answer.status).toBe(422);
     expect(answer.body.errors).toStrictEqual(errors);
+  });
+});
+
+describe('the "files" of an addresses request', () => {
+  const files = { 'blog/new': 'src/content/blog/new/index.md' };
+
+  it.each([
+    ['a listing of one route', '?route=%2Fblog%2F%5Bslug%5D'],
+    ['a question of where documents show', ''],
+  ])('reaches the overlay of %s', async (_, query) => {
+    const seen: (Record<string, string> | undefined)[] = [];
+    const { deps } = siteOf({
+      content: { blog: ['a'] },
+      routes: {
+        '/blog/[slug]': {
+          paths: async () => {
+            seen.push(currentOverlay()?.files);
+            return [];
+          },
+        },
+      },
+    });
+    await handleAddresses(
+      new Request(`http://x/__preview/addresses${query}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ documents: { 'blog/new': {} }, files }),
+      }),
+      deps,
+    );
+    expect(seen).not.toHaveLength(0);
+    expect(seen).toStrictEqual(seen.map(() => files));
   });
 });

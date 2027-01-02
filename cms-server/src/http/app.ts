@@ -248,6 +248,7 @@ export function createApp(deps: AppDeps): Hono {
       media: deps.media,
       mediaFolder: deps.overlay.mediaFolder,
       log: deps.overlay.log,
+      collections: deps.collections,
     });
   if (deps.previewUrl !== undefined)
     registerPreviewUrlRoutes(app, deps.previewUrl);

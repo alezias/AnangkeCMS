@@ -522,6 +522,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     on top of the 155745 B before them. The editor reads every error answer with
     the one table of `cms-contract`. The schemas of the users routes stay out of
     the editor: they are in `cms-contract/users`, not in the index.
+    It was set to 157522 B, the measured size plus 300 B, when a copy took the
+    shape of its file: about 1.2 KB on top of origin/main then, for
+    the rules for where a copy goes and which relative paths it can keep, the
+    file a draft names, the preview of it, the line under an MDX text, and a
+    title that goes only into a field which takes a text.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs

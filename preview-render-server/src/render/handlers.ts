@@ -146,6 +146,7 @@ export async function readEnvelope(
     ? {
         documents: parsed.documents,
         media: parsed.media,
+        ...(parsed.files === undefined ? {} : { files: parsed.files }),
         ...(parsed.probe === undefined ? {} : { probe: parsed.probe }),
         ...(parsed.base === undefined ? {} : { base: parsed.base }),
         ...(parsed.kept === undefined ? {} : { kept: parsed.kept }),
@@ -228,6 +229,7 @@ export async function handleRender(
     context = createOverlayContext({
       documents: envelope.documents,
       media: envelope.media,
+      files: envelope.files,
       ...(marking === undefined
         ? {}
         : {

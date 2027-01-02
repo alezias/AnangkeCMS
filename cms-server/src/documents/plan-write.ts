@@ -32,6 +32,8 @@ export type WriteChange =
       readonly collection: string;
       readonly id: string;
       readonly value: unknown;
+      /** The file to write, when it is not to be the usual one of the id. */
+      readonly file?: string;
     };
 
 /** One file operation: write `text` to `path`, or delete the file at `path`. Paths are relative to siteDir. */
@@ -357,6 +359,15 @@ async function planCreate(
       key,
       `The collection "${collection}" has no loader to write into`,
     );
+  if (
+    change.file !== undefined &&
+    (loader.kind === 'file' || loader.customId === true)
+  )
+    throw new WritePlanError(
+      'unwritable',
+      key,
+      `A file cannot be named for a new document of "${collection}"`,
+    );
   if (loader.kind === 'file') {
     // The loader's pattern is the shared file itself, which must exist: the planner never creates it.
     const path = loader.pattern;
@@ -440,6 +451,29 @@ async function planCreate(
       `The file "${path}" already exists`,
       { file: path },
     );
+  // A second file for one id would give two documents one address: a document that has the id, or a file beside this one
+  // that the build would give it (`new.md` and `new/index.md`).
+  const held = ctx.documents.get(key)?.file;
+  const refuseTaken = (other: string): never => {
+    throw new WritePlanError(
+      'exists',
+      key,
+      `The id "${id}" is taken by "${other}"`,
+      { file: other },
+    );
+  };
+  if (
+    held !== undefined &&
+    (await currentText(held, key, ctx, running)) !== null
+  )
+    refuseTaken(held);
+  for (const other of filesOfId(id, loader)) {
+    if (other.file === path) continue;
+    const text = await currentText(other.file, key, ctx, running);
+    // A `slug` gives a file another id than its path's.
+    if (text !== null && mayHaveId(id, other.rel, text))
+      refuseTaken(other.file);
+  }
   running.set(
     path,
     codecStep(key, path, () =>
@@ -452,11 +486,11 @@ async function planCreate(
 }
 
 /**
- * The file a create in a glob collection writes, relative to the loader's base: `id.ext`, or the file that a removed
- * document of this key had. A second file for one key would be a second document to everything that reads the changes.
+ * The file a create in a glob collection writes, relative to the loader's base: the file the change names, else the file
+ * that a removed document of this key had, else `id.ext`. A second file for one key would be a second document to everything that reads the changes.
  */
 function createdFileOf(
-  { collection, id }: Extract<WriteChange, { op: 'create' }>,
+  { collection, id, file }: Extract<WriteChange, { op: 'create' }>,
   key: string,
   loader: { readonly base?: string | undefined; readonly pattern: string },
   ctx: PlanContext,
@@ -468,6 +502,31 @@ function createdFileOf(
   const ext = newFileExtension(collection, loader.pattern, ctx.config);
   const usual = ext === undefined ? undefined : formatOfExtension(ext);
   const former = ctx.former?.get(key);
+  if (file !== undefined && file !== former?.file) {
+    if (!isSafePath(file))
+      throw new WritePlanError(
+        'outside-site',
+        key,
+        `"${file}" is outside the site`,
+      );
+    const rel = relativeToBase(loader.base, file);
+    if (rel === undefined)
+      throw new WritePlanError(
+        'pattern-mismatch',
+        key,
+        `"${file}" does not match the loader pattern "${loader.pattern}"`,
+      );
+    const format = formatOfExtension(posix.extname(rel).slice(1));
+    const codec = format === undefined ? null : codecFor(format);
+    // A removed document of this key keeps its file: a second one would be a second document to the changes.
+    if (former?.file !== undefined || format === undefined || codec === null)
+      throw new WritePlanError(
+        'unwritable',
+        key,
+        `"${file}" cannot be written for "${key}"`,
+      );
+    return { rel, format, codec };
+  }
   if (former?.file !== undefined) {
     if (former.editable === false)
       throw new WritePlanError(
@@ -502,6 +561,33 @@ function createdFileOf(
       `No format the CMS can write for the collection "${collection}"`,
     );
   return { rel: `${id}.${ext}`, format: usual, codec };
+}
+
+/** Whether the build gives the file at `rel`, which holds `text`, the id `id`. One that cannot be read may have it. */
+function mayHaveId(id: string, rel: string, text: string): boolean {
+  const format = formatOfExtension(posix.extname(rel).slice(1));
+  const codec = format === undefined ? null : codecFor(format);
+  if (format === undefined || codec === null) return true;
+  try {
+    return globIdOf(rel, slugOf(codec.parse(text), format)) === id;
+  } catch {
+    return true;
+  }
+}
+
+/** The files that the build would give the id `id` by their path alone: under the loader's base, and from the site
+ *  folder. */
+function filesOfId(
+  id: string,
+  loader: { readonly base?: string | undefined; readonly pattern: string },
+): { rel: string; file: string }[] {
+  const brace = /\.\{([^}]*)\}$/.exec(loader.pattern)?.[1];
+  const first = firstExtension(loader.pattern);
+  const extensions = brace?.split(',') ?? (first === undefined ? [] : [first]);
+  return extensions
+    .flatMap((ext) => [`${id}.${ext.trim()}`, `${id}/index.${ext.trim()}`])
+    .filter((rel) => posix.matchesGlob(rel, loader.pattern))
+    .map((rel) => ({ rel, file: globFilePath(loader.base, rel) }));
 }
 
 /** True for the formats whose value is `{ data, body }`. */

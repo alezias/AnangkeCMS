@@ -21,6 +21,7 @@ export interface PreviewClient {
   validate(
     documents: Readonly<Record<string, unknown>>,
     media: Readonly<Record<string, MediaInfo>>,
+    files?: Record<string, string>,
   ): Promise<readonly FieldError[]>;
 }
 

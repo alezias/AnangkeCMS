@@ -1707,3 +1707,88 @@ describe('planWrite: a document the settings file hides', () => {
     await expect(planWrite(create('cy'), ctx())).resolves.toHaveLength(1);
   });
 });
+
+describe('planWrite: a create that names its file', () => {
+  const create = (id: string, file: string): WriteChange => ({
+    op: 'create',
+    collection: 'blog',
+    id,
+    value: { data: {}, body: 'Text\n' },
+    file,
+  });
+  const notes = { blog: globLoader('**/*.md', 'src/content/blog') };
+
+  it.each([
+    ['a file() loader', fileLoader('src/content/blog.json')],
+    [
+      'ids of its own',
+      {
+        loader: {
+          kind: 'glob',
+          pattern: '**/*.md',
+          base: 'src/content/blog',
+          customId: true,
+        },
+      },
+    ],
+  ] satisfies [string, CollectionSchemaJson][])(
+    'is refused for a collection with %s',
+    async (_what, blog) => {
+      await expect(
+        planWrite(
+          [create('a', 'src/content/blog/a.md')],
+          ctxOf({}, [], { blog }),
+        ),
+      ).rejects.toMatchObject({ code: 'unwritable', key: 'blog/a' });
+    },
+  );
+
+  it.each([
+    ['an id from a slug', 'night', 'src/content/blog/dawn.md'],
+    [
+      'a folder whose name is not its id',
+      'my-year/a',
+      'src/content/blog/My Year/a.md',
+    ],
+  ])(
+    'is refused when a known document has the id by %s',
+    async (_why, id, file) => {
+      const known = docOf({ key: `blog/${id}`, format: 'md', file });
+      await expect(
+        planWrite(
+          [create(id, `src/content/blog/${id}.md`)],
+          ctxOf({ [file]: 'Held\n' }, [known], notes),
+        ),
+      ).rejects.toMatchObject({ code: 'exists', file });
+    },
+  );
+
+  it('is refused for a named file of a format that cannot be written', async () => {
+    const blog = globLoader('**/*.{md,toml}', 'src/content/blog');
+    await expect(
+      planWrite(
+        [create('a', 'src/content/blog/a.toml')],
+        ctxOf({}, [], { blog }),
+      ),
+    ).rejects.toMatchObject({ code: 'unwritable', key: 'blog/a' });
+  });
+
+  it('is refused at the key of a removed document that had another file', async () => {
+    const ctx: PlanContext = {
+      ...ctxOf({}, [], notes),
+      former: new Map([
+        [
+          'blog/a',
+          docOf({
+            key: 'blog/a',
+            format: 'md',
+            file: 'src/content/blog/a/index.md',
+          }),
+        ],
+      ]),
+    };
+    await expect(
+      planWrite([create('a', 'src/content/blog/a.md')], ctx),
+    ).rejects.toMatchObject({ code: 'unwritable', key: 'blog/a' });
+  });
+});

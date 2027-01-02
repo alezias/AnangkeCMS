@@ -9,6 +9,18 @@ const media = (name: string) => ({
 });
 
 describe('mergeOverlay', () => {
+  it("adds the file of a dirty draft that names one to the overlay's files", () => {
+    const overlay = { documents: {}, media: {}, files: { a: 'x/a.md' } };
+    const drafts = new Map([
+      ['b', { value: 'B', dirty: true, file: 'x/b/index.md' }],
+      ['c', { value: 'C', dirty: false, file: 'x/c.mdx' }],
+    ]);
+    expect(mergeOverlay(overlay, drafts, {}).files).toStrictEqual({
+      a: 'x/a.md',
+      b: 'x/b/index.md',
+    });
+  });
+
   it('lets a dirty draft replace the overlay document, and leaves a clean draft out', () => {
     const overlay = { documents: { a: 'server A', b: 'server B' }, media: {} };
     const drafts = new Map([

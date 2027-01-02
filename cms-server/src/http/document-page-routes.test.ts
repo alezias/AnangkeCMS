@@ -438,7 +438,11 @@ describe('POST /api/documents/page-address', () => {
       ],
     }));
     expect(await answerOf(shownAt)).toStrictEqual({ path: '/crew/ana' });
-    expect(shownAt).toHaveBeenCalledWith({ 'people/ana': value }, {});
+    expect(shownAt).toHaveBeenCalledWith(
+      { 'people/ana': value },
+      {},
+      undefined,
+    );
   });
 
   it("answers the fields of this draft that the site refuses, and no other document's", async () => {
@@ -502,7 +506,39 @@ describe('POST /api/documents/page-address', () => {
           format: 'png',
         },
       },
+      undefined,
     );
+  });
+
+  it('tells the node the file of a new document that has an unusual one', async () => {
+    const shownAt = vi.fn<ShownAt>(async () => ({ addresses: [] }));
+    const file = 'src/content/people/zed/index.md';
+    const response = await ask(
+      shownAt,
+      JSON.stringify({ key: 'people/zed', value, file }),
+    );
+    expect(response.status).toBe(200);
+    expect(shownAt).toHaveBeenCalledWith(
+      { 'people/zed': value },
+      {},
+      {
+        'people/zed': file,
+      },
+    );
+  });
+
+  it('tells the node no file of a document the build has, whatever the editor names', async () => {
+    const shownAt = vi.fn<ShownAt>(async () => ({ addresses: [] }));
+    const response = await ask(
+      shownAt,
+      JSON.stringify({
+        key: 'people/bo',
+        value,
+        file: 'src/content/people/bo/index.md',
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(shownAt).toHaveBeenCalledWith({ 'people/bo': value }, {}, undefined);
   });
 
   it.each(['{', '{"key":"","value":{}}', '{"key":"people/ana","value":1}'])(

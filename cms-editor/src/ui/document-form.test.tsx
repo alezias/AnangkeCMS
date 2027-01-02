@@ -489,6 +489,7 @@ async function formOf(
   key: string,
   errors: readonly FieldError[] = [],
   origin: string | null = PREVIEW,
+  unshownText = false,
 ) {
   const store = createDraftStore();
   const changed = vi.fn();
@@ -506,6 +507,7 @@ async function formOf(
       previewOrigin={origin ?? undefined}
       services={servicesStub()}
       strings={en}
+      unshownText={unshownText}
     />,
     root,
   );
@@ -1508,20 +1510,27 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
     expect(
       controlOf(built.root, 'Title').closest('.field')?.querySelector('.note'),
     ).toBeNull();
-    const mdx = await formOf('blog/mdx');
+    const shown = await formOf('blog/mdx');
+    expect(
+      shown.root
+        .querySelector('[id="body-field"]')
+        ?.closest('.field')
+        ?.querySelector('.note'),
+    ).toBeNull();
+    const mdx = await formOf('blog/mdx', [], PREVIEW, true);
     expect(
       mdx.root
         .querySelector('[id="body-field"]')
         ?.closest('.field')
         ?.querySelector('.note')?.textContent,
-    ).toBe(en.bodyPreviewAfterSave);
+    ).toBe(en.bodyPreviewAfterPublish);
     expect(
       controlOf(mdx.root, 'Title').closest('.field')?.querySelector('.note'),
     ).toBeNull();
   });
 
   it('gives an MDX document with a build-time field both the document note and the body note', async () => {
-    const { root } = await formOf('blog/mdx-built');
+    const { root } = await formOf('blog/mdx-built', [], PREVIEW, true);
     expect(
       [...root.querySelectorAll('p[role="note"]')].map(
         (note) => note.textContent,
@@ -1532,7 +1541,7 @@ describe('DocumentForm: the widgets, their states and their ids', () => {
         .querySelector('[id="body-field"]')
         ?.closest('.field')
         ?.querySelector('.note')?.textContent,
-    ).toBe(en.bodyPreviewAfterSave);
+    ).toBe(en.bodyPreviewAfterPublish);
   });
 
   it('shows the note of a file read as a whole once, above the form, and none on its fields', async () => {

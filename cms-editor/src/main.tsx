@@ -243,7 +243,12 @@ if (root) {
       getPublicImages(signIn.fetch, current),
     sourceImages: {
       list: (key: string, current: string) =>
-        getSourceImages(signIn.fetch, key, current),
+        getSourceImages(
+          signIn.fetch,
+          key,
+          current,
+          drafts.entry(key)?.peek().file,
+        ),
       use: shell.registerImage,
     },
     listCollection: (collection: string) =>
@@ -277,7 +282,7 @@ if (root) {
   const newPages = {
     kinds: () => getPageKinds(signIn.fetch),
     address: (key: string, value: unknown) =>
-      askPageAddress(signIn.fetch, key, value),
+      askPageAddress(signIn.fetch, key, value, drafts.entry(key)?.peek().file),
   };
   // Signed in again, from another tab: what was refused meanwhile is read again.
   let wasSignedOut = false;

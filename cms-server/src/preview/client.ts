@@ -53,6 +53,7 @@ interface PreviewNodeClient extends PreviewClient {
   shownAt(
     documents: Record<string, unknown>,
     media: Record<string, MediaInfo>,
+    files?: Record<string, string>,
   ): Promise<ShownAt>;
 }
 
@@ -167,10 +168,10 @@ export function createPreviewClient(
   }
 
   return {
-    async validate(documents, media) {
+    async validate(documents, media, files) {
       const response = await callNode(
         '/__preview/validate',
-        JSON.stringify({ documents, media }),
+        JSON.stringify({ documents, media, files }),
         VALIDATE_TIMEOUT_MS,
         PREVIEW_UNAVAILABLE_TEXT,
       );
@@ -214,10 +215,10 @@ export function createPreviewClient(
         );
       return bodyOf(response, addressBookSchema, ADDRESSES_UNAVAILABLE_TEXT);
     },
-    async shownAt(documents, media) {
+    async shownAt(documents, media, files) {
       const response = await callNode(
         '/__preview/addresses',
-        JSON.stringify({ documents, media }),
+        JSON.stringify({ documents, media, files }),
         VALIDATE_TIMEOUT_MS,
         ADDRESSES_UNAVAILABLE_TEXT,
       );

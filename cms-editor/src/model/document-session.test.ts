@@ -2209,3 +2209,86 @@ describe('createDocumentSession.create: a copy', () => {
     expect(store.entry('blog/b')).toBeUndefined();
   });
 });
+
+describe('createDocumentSession.create: a copy of another format', () => {
+  it('is open in the format of its file, so a write goes where the draft is read', async () => {
+    const schema = {
+      collections: [
+        {
+          name: 'notes',
+          loader: {
+            kind: 'glob',
+            pattern: '**/*.{json,md}',
+            base: 'src/content/notes',
+          },
+          schema: SCHEMA.collections[0]?.schema,
+        },
+      ],
+    };
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: async (url) =>
+        url === '/api/schema'
+          ? Response.json(schema)
+          : Response.json({
+              key: 'notes/a',
+              file: 'src/content/notes/a.md',
+              format: 'md',
+              editable: true,
+              buildTime: false,
+              revision: 'r',
+              value: { data: { title: 'A' }, body: 'Text' },
+            }),
+      store,
+      changed: () => {},
+    });
+    await session.create('notes/b', 'B', undefined, 'notes/a');
+    expect(session.current.value?.format).toBe('md');
+    session.write(['data', 'title'], 'C');
+    expect(store.entry('notes/b')?.peek().value).toStrictEqual({
+      data: { title: 'C' },
+      body: 'Text',
+    });
+  });
+});
+
+describe('createDocumentSession.copiable: a page in a folder of its own', () => {
+  const entry = {
+    name: 'notes',
+    loader: { kind: 'glob' as const, pattern: '**/*.md', base: 'src/notes' },
+  };
+  const FILE = 'src/notes/a/index.md';
+  const source = () =>
+    Response.json({
+      key: 'notes/a',
+      file: FILE,
+      format: 'md',
+      editable: true,
+      buildTime: false,
+      revision: 'r',
+      value: { data: {}, body: 'Text' },
+    });
+
+  it('reads its source once, and again after a read that failed', async () => {
+    let fails = true;
+    const reads: string[] = [];
+    const session = createDocumentSession({
+      fetchImpl: async (url) => {
+        if (url === '/api/schema')
+          return Response.json({ collections: [entry] });
+        reads.push(url);
+        return fails ? new Response('', { status: 500 }) : source();
+      },
+      store: createDraftStore(),
+      changed: () => {},
+    });
+    const ask = () => session.copiable('notes/a', entry, FILE);
+    expect(ask()).toBe(false);
+    expect(ask()).toBe(false);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    fails = false;
+    await vi.waitFor(() => expect(ask()).toBe(true));
+    expect(ask()).toBe(true);
+    expect(reads).toHaveLength(2);
+  });
+});

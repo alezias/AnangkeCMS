@@ -51,7 +51,7 @@ import {
 import { cmsAddressOf } from '../model/cms-address.ts';
 import { documentIdOf } from '../model/content-tree.ts';
 import type { DiscardUndo } from '../model/discard-undo.ts';
-import { folderOfId, newFileOf } from '../model/document-actions.ts';
+import { folderOfId } from '../model/document-actions.ts';
 import type { DocumentNames } from '../model/document-names.ts';
 import {
   isLocated,
@@ -1237,14 +1237,12 @@ export function App({
   /** The name of a document that was never saved: both forms that create one refuse its id. */
   const unsavedName = (key: string): string | undefined =>
     neverSaved(key) ? (session.typedName(key).peek() ?? key) : undefined;
-  /** Whether a copy of a document is a file of the same kind in the same folder: its file is the one a new document of its
-   *  id gets, so its relative paths hold in the copy. A page never saved has no file yet, and gets such a one. */
-  const copiable = (key: string): boolean => {
-    if (neverSaved(key)) return true;
-    const file = names?.itemOf(key)?.file;
-    const entry = schemaEntries?.get(collectionOfKey(key) ?? '');
-    return file !== undefined && file === newFileOf(entry, key);
-  };
+  const copiable = (key: string): boolean =>
+    session.copiable(
+      key,
+      schemaEntries?.get(collectionOfKey(key) ?? ''),
+      names?.itemOf(key)?.file,
+    );
   /** The kind of the page in view, when New page offers it and its document can be copied. None while a line stands in the
    *  place of a new page, since the page behind it is not the one in view. */
   const copied =
@@ -1655,6 +1653,7 @@ export function App({
                     ? undefined
                     : () => shell.openPage(address);
                 }}
+                unshownText={view.unshownText?.includes(openKey ?? '') === true}
                 images={shell.imageState.value}
                 // What the page on screen lacks says nothing while another one is opening.
                 shown={

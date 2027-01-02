@@ -3,6 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { isUnsavedAdd, noteAdd } from './add-numbers.ts';
 import { createDraftStore } from './draft-store.ts';
 
+describe('createDraftStore: the file of a new document', () => {
+  const NOTHING = { revision: null, value: undefined };
+  const copy = { baseRevision: null, value: { t: 'A' }, file: 'x/a.mdx' };
+
+  it('stays through an edit and a discard that is taken back, and goes with the first save', () => {
+    const store = createDraftStore();
+    store.open('a', NOTHING, copy);
+    store.set('a', ['t'], 'B');
+    expect(store.entry('a')?.value.file).toBe('x/a.mdx');
+    const discarded = store.discard('a');
+    store.reinstate(discarded);
+    expect(store.entry('a')?.value.file).toBe('x/a.mdx');
+    store.saved('a', 'r1', { t: 'B' });
+    expect(store.entry('a')?.value).not.toHaveProperty('file');
+  });
+});
+
 describe('createDraftStore: open', () => {
   it('opens a document without a stored draft as fresh and clean, at the server revision', () => {
     const store = createDraftStore();

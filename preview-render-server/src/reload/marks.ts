@@ -370,7 +370,9 @@ function parseRender(body: Uint8Array): RenderResponse | undefined {
 }
 
 /** The overlay of a render request, as a key that is the same for the same overlay in any key order, and whether it is
- *  empty (no documents and no media). A request that is not JSON keys as its text and is not empty. */
+ *  empty (no documents and no media). The key holds what the render reads of a draft and nothing else: the request also
+ *  carries what differs at every send, such as the editor's count of its drafts. A request that is not JSON keys as its
+ *  text and is not empty. */
 function overlayOf(request: string): { key: string; empty: boolean } {
   let value: unknown;
   try {
@@ -378,12 +380,13 @@ function overlayOf(request: string): { key: string; empty: boolean } {
   } catch {
     return { key: request, empty: false };
   }
-  const { documents, media } = (value ?? {}) as {
+  const { documents, media, files } = (value ?? {}) as {
     documents?: unknown;
     media?: unknown;
+    files?: unknown;
   };
   return {
-    key: canonical(value),
+    key: canonical({ documents, media, files }),
     empty: isEmptyObject(documents) && isEmptyObject(media),
   };
 }

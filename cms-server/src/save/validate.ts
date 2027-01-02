@@ -4,6 +4,7 @@
 import { posix } from 'node:path';
 import { apiError } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
+import { unusualFiles } from '../documents/unusual-files.ts';
 import type { Logger } from '../log.ts';
 import { readMedia } from '../media/metadata.ts';
 import { sourceMediaOf } from '../media/source-images.ts';
@@ -41,9 +42,21 @@ export async function validateChanges(
     })),
     ...(await mediaMapOf(ctx.media, ctx.config.media.folder, ctx.log)),
   };
+  const files = unusualFiles(
+    ctx.changes
+      .filter(
+        (change) =>
+          !change.deleted && !ctx.bundle.documents.has(change.document),
+      )
+      .map((change) => ({
+        key: change.document,
+        file: holdingFileOf(change, ctx),
+      })),
+    { collections: ctx.bundle.collections, config: ctx.config },
+  );
   let errors: readonly FieldError[];
   try {
-    errors = await ctx.preview.validate(documents, media);
+    errors = await ctx.preview.validate(documents, media, files);
   } catch (error) {
     return previewUnavailableStop(error, ctx.log);
   }

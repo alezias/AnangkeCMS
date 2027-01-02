@@ -303,7 +303,8 @@ export const en: Strings = {
     'Shows in the preview after an update that starts when you save.',
   appliesAfterRebuildSome:
     'Changes to some fields of this document show in the preview after an update that starts when you save.',
-  bodyPreviewAfterSave: 'The body is previewed after a save.',
+  bodyPreviewAfterPublish:
+    'You will see this text in the preview after you publish it.',
   addBodyText: 'Add body text',
   bodyNotShown: 'This page does not show this text',
   showInPreview: 'Show in preview',

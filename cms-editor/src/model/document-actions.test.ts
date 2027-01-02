@@ -671,6 +671,41 @@ describe('copiedValueOf', () => {
     },
   );
 
+  const group = (key: string) => ({
+    type: 'object',
+    properties: { [key]: { type: 'string' } },
+  });
+
+  describe.each([
+    [
+      'a number or a switch',
+      { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+      false,
+    ],
+    ['one of two groups', { anyOf: [group('a'), group('b')] }, false],
+    [
+      'a list of two types without a text',
+      { type: ['number', 'boolean'] },
+      false,
+    ],
+    ['a text or one for each language', { anyOf: [text, group('en')] }, true],
+    ['a number or a text', { anyOf: [{ type: 'number' }, text] }, true],
+    ['anything', {}, true],
+    ['a long text', { type: 'string', ui: { widget: 'textarea' } }, true],
+    ['Markdown', { type: 'string', ui: { widget: 'markdown' } }, true],
+    ['a text the form edits as JSON', { type: 'string', cms: 'other' }, true],
+    ['an object of any keys', { type: 'object' }, false],
+  ])('a field that holds %s', (_form, field, takes) => {
+    it.each(['title', 'name'])('as `%s` takes a title or not', (key) => {
+      const schema = { type: 'object', properties: { [key]: field } };
+      const written = takes ? { [key]: 'New' } : {};
+      expect(newValueOf('json', 'New', schema)).toStrictEqual(written);
+      expect(
+        copiedValueOf('json', { [key]: null }, 'New', schema),
+      ).toStrictEqual(takes ? written : { [key]: null });
+    });
+  });
+
   it('takes an empty title that the schema does not describe', () => {
     expect(
       copiedValueOf('json', { title: null }, 'New', { type: 'object' }),
@@ -692,6 +727,17 @@ describe('copiedValueOf', () => {
   it('sets the title that the type of a root union has', () => {
     expect(
       copiedValueOf('json', { kind: 'notice' }, 'New', union('kind')),
+    ).toStrictEqual({ kind: 'notice', title: 'New' });
+  });
+
+  it('sets an empty title of the type of a root union', () => {
+    expect(
+      copiedValueOf(
+        'json',
+        { kind: 'notice', title: null },
+        'New',
+        union('kind'),
+      ),
     ).toStrictEqual({ kind: 'notice', title: 'New' });
   });
 

@@ -3341,6 +3341,31 @@ describe('the shell and the frame', () => {
     });
   });
 
+  it('names the documents the last render drew with their built text, and none once a render names none', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const rendered = (limits: string[]) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/blog/a',
+          documents: ['blog/a'],
+          limits,
+          renderMs: 4,
+        },
+      });
+    rendered(['mdx-body', 'mdx-unshown:blog/a', 'mdx-unshown:blog/es:b']);
+    expect(h.shell.view.value.unshownText).toStrictEqual([
+      'blog/a',
+      'blog/es:b',
+    ]);
+    rendered(['mdx-body']);
+    expect(h.shell.view.value.unshownText).toBeUndefined();
+  });
+
   it('lists the documents of a render that shows a placeholder, and none once a render shows none', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

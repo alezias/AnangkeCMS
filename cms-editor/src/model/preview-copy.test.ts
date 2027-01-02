@@ -102,6 +102,16 @@ function copiesOf(saved: unknown, format: 'json' | 'md' = 'json') {
 }
 
 describe('the copies of the drafts', () => {
+  it('keeps the file a draft names, which the preview is told', async () => {
+    const { copies } = copiesOf({ title: 'A' });
+    const file = 'src/content/pages/a/index.md';
+    const made = await copies.make(
+      new Map([[KEY, { value: { title: 'B' }, dirty: true, file }]]),
+    );
+    expect(made?.get(KEY)).toMatchObject({ file });
+    expect(made?.get(KEY)?.value).not.toBeUndefined();
+  });
+
   it('fills what is new, and sends a clean document and one it cannot read as they are', async () => {
     const { send, state } = copiesOf({ title: 'A' });
     const draft = { title: 'A', cards: [{ name: 'N', link: '', tags: [] }] };

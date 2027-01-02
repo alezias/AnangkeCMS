@@ -132,6 +132,7 @@ function sessionOf(store: DraftStore, open?: string) {
     treeOf: async () => undefined,
     searchable: async () => undefined,
     heldValue: () => undefined,
+    copiable: () => false,
     listed: async () => false,
     usersOf: async () => undefined,
     savedAt: () => undefined,

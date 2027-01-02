@@ -154,6 +154,8 @@ export interface DocumentFormProps {
   /** For a text field's value: what opens the page the value names, or undefined when it names none. Without it the form
    *  offers no Go to this page button. */
   readonly goToPage?: ((text: string) => (() => void) | undefined) | undefined;
+  /** The page's last render drew this MDX document's built text, not the one it has now. */
+  readonly unshownText?: boolean;
   /** What the page's last render says about images: the image fields it marks. Undefined: none are marked. */
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
@@ -283,6 +285,7 @@ export function DocumentForm({
   onSeePage,
   shared,
   goToPage,
+  unshownText,
   saving = false,
   save,
 }: DocumentFormProps) {
@@ -914,7 +917,11 @@ export function DocumentForm({
               path={BODY_PREVIEW_PATH}
               fieldMap={fieldMap}
               expand={expand}
-              node={tree.body}
+              node={
+                unshownText || unsaved?.value === true
+                  ? tree.body
+                  : withoutPreviewNote(tree.body)
+              }
               value={getPath(value, ['body'])}
               messages={undefined}
               disabled={disabled}
@@ -1925,14 +1932,21 @@ function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   return result;
 }
 
+/** A body's node without the note that says its preview comes with a publish: the page shows the text it has now. */
+function withoutPreviewNote(node: FieldNode): FieldNode {
+  if (node.note !== 'body-preview-after-publish') return node;
+  const { note: _, ...shown } = node;
+  return shown as FieldNode;
+}
+
 /** The text of a field's note, or undefined for no note. */
 function noteText(
   note: FieldNode['note'],
   strings: Strings,
 ): string | undefined {
   switch (note) {
-    case 'body-preview-after-save':
-      return strings.bodyPreviewAfterSave;
+    case 'body-preview-after-publish':
+      return strings.bodyPreviewAfterPublish;
     case 'value-mismatch':
       return strings.valueMismatch;
     case undefined:

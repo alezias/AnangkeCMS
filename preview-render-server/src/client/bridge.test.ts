@@ -626,7 +626,7 @@ describe('on a draft', () => {
           'Content-Type': 'application/json',
           'X-Preview-Frame': bridge.win.name.replace('avc-frame:', ''),
         },
-        body: JSON.stringify({ documents, media }),
+        body: JSON.stringify(draft(documents, media)),
         cache: 'no-store',
         credentials: 'same-origin',
       },

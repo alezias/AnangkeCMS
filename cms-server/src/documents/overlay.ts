@@ -6,11 +6,13 @@
 // with Object.fromEntries, never by assignment.
 import type { RenderRequest } from 'preview-contract';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
+import type { CmsConfig } from '../config/schema.ts';
 import { sideBySide } from '../fs/side-by-side.ts';
 import type { Logger } from '../log.ts';
 import { type NamingDocument, sourceMediaOf } from '../media/source-images.ts';
 import type { MediaFiles } from '../save/context.ts';
 import { mediaMapOf } from '../save/validate.ts';
+import { collectionsWithSettings } from '../site/settings.ts';
 import {
   type ChangesetRepo,
   changesetOf,
@@ -18,6 +20,7 @@ import {
 } from './changeset.ts';
 import type { FileReads } from './read.ts';
 import { revisionOfDocument } from './revision.ts';
+import { unusualFiles } from './unusual-files.ts';
 
 /** What the overlay reads: the bundle, the repo and the working copy, the media files, and the folder of the site's images. */
 interface OverlayInput {
@@ -29,6 +32,8 @@ interface OverlayInput {
   /** config.media.folder: a saved image's project path starts with it. */
   readonly mediaFolder: string;
   readonly log: Logger;
+  /** cms.config.ts' collections: the format of a new document's file. */
+  readonly collections?: CmsConfig['collections'] | undefined;
 }
 
 /**
@@ -72,7 +77,17 @@ export async function overlayOf(input: OverlayInput): Promise<RenderRequest> {
     if (entry !== undefined) add(document, entry);
   // An image whose 16-character name the bundle's images.json holds is in the bundle already (revisionOf is that name).
   const bundled = new Set(bundle.images.map((image) => image.hash));
+  const files = unusualFiles(
+    added.filter((document) => entries.some(([key]) => key === document.key)),
+    {
+      collections: bundle.collections,
+      config: {
+        collections: collectionsWithSettings(input.collections ?? {}, bundle),
+      },
+    },
+  );
   return {
+    ...(files === undefined ? {} : { files }),
     documents: Object.fromEntries(entries),
     media: {
       ...(await sourceMediaOf({

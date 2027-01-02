@@ -138,10 +138,9 @@ export async function startBridge(
             'Content-Type': 'application/json',
             'X-Preview-Frame': frame,
           },
-          body: JSON.stringify({
-            documents: message.documents,
-            media: message.media,
-          }),
+          // The draft message whole: the render route takes the fields it knows and drops the rest. So a new field of
+          // `DraftMessage` must not take the name of a field of the render request unless it means the same.
+          body: JSON.stringify(message),
           cache: 'no-store',
           credentials: 'same-origin',
         },

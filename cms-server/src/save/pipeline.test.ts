@@ -561,7 +561,7 @@ describe('a save with a staged image', () => {
       `site/${ANA_FILE}`,
     ]);
     const [documents, media] = vi.mocked(site.preview.validate).mock
-      .calls[0] ?? [{}, {}];
+      .calls[0] ?? [{}, {} as Record<string, unknown>];
     expect(documents).toMatchObject({
       'authors/ana-torres': { avatar: ref },
     });

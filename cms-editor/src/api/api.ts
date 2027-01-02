@@ -245,6 +245,7 @@ export function askPageAddress(
   fetchImpl: FetchLike,
   key: string,
   value: unknown,
+  file?: string,
 ): Promise<ApiResult<DraftPageBody>> {
   return request(
     fetchImpl,
@@ -253,7 +254,7 @@ export function askPageAddress(
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key, value }),
+      body: JSON.stringify({ key, value, file }),
     },
   );
 }
@@ -410,8 +411,13 @@ export function getSourceImages(
   fetchImpl: FetchLike,
   document: string,
   current: string,
+  file?: string,
 ): Promise<ApiResult<SourceMediaBody>> {
-  const query = new URLSearchParams({ document, current });
+  const query = new URLSearchParams({
+    document,
+    current,
+    ...(file === undefined ? {} : { file }),
+  });
   return request(
     fetchImpl,
     `/api/media/source?${query}`,

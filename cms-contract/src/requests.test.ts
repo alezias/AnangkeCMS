@@ -20,6 +20,32 @@ describe('saveRequestSchema', () => {
     expect(saveRequestSchema.safeParse(body).success).toBe(true);
   });
 
+  it('takes the file of a new document', () => {
+    const body = {
+      changes: [
+        {
+          document: 'posts/b',
+          baseRevision: null,
+          data: {},
+          file: 'src/content/posts/b/index.md',
+        },
+      ],
+    };
+    expect(saveRequestSchema.parse(body)).toEqual(body);
+  });
+
+  it.each([
+    ['a saved document', { baseRevision: 'r', data: {} }],
+    ['a delete', { baseRevision: null, deleted: true }],
+  ])('refuses a file for %s', (_what, change) => {
+    const result = saveRequestSchema.safeParse({
+      changes: [{ document: 'posts/a', ...change, file: 'src/a.md' }],
+    });
+    expect(result.error?.issues.map((issue) => issue.path)).toStrictEqual([
+      ['changes', 0, 'file'],
+    ]);
+  });
+
   it('keeps a key with a space and with "~", the printable characters at the edges of the control range', () => {
     const body = {
       changes: [{ document: 'posts/a b~', baseRevision: 'r', data: {} }],

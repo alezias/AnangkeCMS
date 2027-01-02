@@ -16,7 +16,7 @@ interface TreeRecord {
 
 /** A note the form shows beside a field: the body of an MDX document, or a value that does not match its node, which is
  *  then edited as json. */
-type FieldNote = 'body-preview-after-save' | 'value-mismatch';
+type FieldNote = 'body-preview-after-publish' | 'value-mismatch';
 
 /** The note of a document read at build time: the whole file, or some fields only, as Save detects a change. */
 type BuildNote = 'whole' | 'some';
@@ -100,7 +100,12 @@ export type FieldNode = FieldBase &
         readonly exclusiveMinimum?: number;
         readonly exclusiveMaximum?: number;
       }
-    | { readonly kind: 'json'; readonly jsonType?: JsonType }
+    | {
+        readonly kind: 'json';
+        readonly jsonType?: JsonType;
+        /** The schema names no single type, and nothing it allows is a free text. */
+        readonly textless?: true;
+      }
     | { readonly kind: 'date'; readonly dateTime?: true }
     | { readonly kind: 'enum'; readonly options: readonly string[] }
     | { readonly kind: 'reference'; readonly collection: string }
@@ -506,7 +511,7 @@ function readOnlyOf(
   return editable === false ? 'format' : undefined;
 }
 
-/** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
+/** The body node of a Markdown or MDX document. The MDX form says its preview comes after a publish. */
 function bodyOf(
   format: TreeRecord['format'],
   label: string,
@@ -517,7 +522,7 @@ function bodyOf(
     path: 'body',
     label,
     hidden: false,
-    ...noteField(format === 'mdx' ? 'body-preview-after-save' : undefined),
+    ...noteField(format === 'mdx' ? 'body-preview-after-publish' : undefined),
   };
 }
 
@@ -577,13 +582,40 @@ function nodeOf(
     ...(Object.hasOwn(target, 'default') ? { default: target.default } : {}),
     hidden: ui.hidden === true,
   };
-  return shape(
+  const built = shape(
     target,
     base,
     slot.at,
     ctx,
     ref === undefined ? refs : new Set(refs).add(ref),
   );
+  return built.kind === 'json' &&
+    built.jsonType === undefined &&
+    !mayTakeText(target, ctx.root, new Set())
+    ? { ...built, textless: true }
+    : built;
+}
+
+/** Whether a free text is among what a schema allows: a branch or a type list that holds one, or a schema that says nothing
+ *  of the type (`{}`). */
+function mayTakeText(
+  node: unknown,
+  root: Obj,
+  seen: ReadonlySet<Obj>,
+): boolean {
+  if (!isObject(node)) return node !== false;
+  const target = resolve(node, root);
+  // A cycle or a reference that leads nowhere says nothing.
+  if (target === undefined || seen.has(target)) return true;
+  const next = new Set(seen).add(target);
+  const branches: unknown = target.anyOf ?? target.oneOf;
+  if (Array.isArray(branches))
+    return branches.some((branch) => mayTakeText(branch, root, next));
+  if (Array.isArray(target.allOf))
+    return target.allOf.every((part) => mayTakeText(part, root, next));
+  if (target.enum !== undefined || target.const !== undefined) return false;
+  if (target.type !== undefined) return [target.type].flat().includes('string');
+  return target.properties === undefined && target.items === undefined;
 }
 
 /** A list's item node, marked when its own schema labels it: with none, it takes the list's label. */

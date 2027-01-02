@@ -21,6 +21,7 @@ import {
   changesetOf,
 } from '../documents/changeset.ts';
 import { openFieldsOf } from '../documents/open.ts';
+import { unusualFiles } from '../documents/unusual-files.ts';
 import { redact } from '../git/exec.ts';
 import type { Repo, RepoTx } from '../git/ops.ts';
 import { type Identity, WORK_REF } from '../git/repo.ts';
@@ -44,6 +45,7 @@ import {
   mediaMapOf,
   previewUnavailableStop,
 } from '../save/validate.ts';
+import { collectionsWithSettings } from '../site/settings.ts';
 import {
   type BuildDecision,
   type BuildSkip,
@@ -522,6 +524,12 @@ export function createPublish({
       })),
       ...(await mediaMapOf(media, config.media.folder, log)),
     };
+    const files = unusualFiles(changeset.createdRecords, {
+      collections: bundle.collections,
+      config: {
+        collections: collectionsWithSettings(config.collections, bundle),
+      },
+    });
     let errors: readonly FieldError[];
     try {
       errors = await validateInBatches(
@@ -529,6 +537,7 @@ export function createPublish({
         documents,
         mediaMap,
         maxBatchBytes,
+        files,
       );
     } catch (error: unknown) {
       return { errors: [], stop: previewUnavailableStop(error, log) };
@@ -791,18 +800,20 @@ function namingDocumentsOf(
 /**
  * Validates `documents` with `preview` in as many calls as it takes to keep each call's JSON body under `maxBytes`, and
  * merges the errors in call order. Validation is per document, so a split loses nothing (references are the guard's job).
- * The media map goes with every call. A document that alone is over the cap still gets a call of its own: the node refuses it.
+ * The media map and the files go with every call. A document that alone is over the cap still gets a call of its own: the node refuses it.
  */
 export async function validateInBatches(
   preview: PreviewClient,
   documents: readonly (readonly [string, unknown])[],
   media: Readonly<Record<string, MediaInfo>>,
   maxBytes: number,
+  files?: Record<string, string>,
 ): Promise<FieldError[]> {
   const sizeOf = (value: unknown): number =>
     Buffer.byteLength(JSON.stringify(value));
-  // The body is `{"documents":{<entries>},"media":<media>}`; an entry costs its key, a colon, its value and a comma.
-  const envelope = sizeOf({ documents: {}, media });
+  // The body is `{"documents":{<entries>},"media":<media>,"files":<files>}`; an entry costs its key, a colon, its value
+  // and a comma.
+  const envelope = sizeOf({ documents: {}, media, files });
   const batches: (readonly [string, unknown])[][] = [];
   let batch: (readonly [string, unknown])[] = [];
   let size = envelope;
@@ -821,7 +832,7 @@ export async function validateInBatches(
   const errors: FieldError[] = [];
   for (const entries of batches) {
     errors.push(
-      ...(await preview.validate(Object.fromEntries(entries), media)),
+      ...(await preview.validate(Object.fromEntries(entries), media, files)),
     );
   }
   return errors;

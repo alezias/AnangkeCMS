@@ -21,11 +21,19 @@ const changeSchema = z
     baseRevision: z.string({ error: 'must be a string or null' }).nullable(),
     deleted: z.boolean({ error: 'must be true or false' }).optional(),
     data: z.unknown().optional(),
+    // The file a create writes, from the site folder, when it is not the usual one of its id.
+    file: z.string({ error: 'must be a string' }).optional(),
   })
   .refine((change) => change.deleted === true || change.data !== undefined, {
     error: 'is needed unless "deleted" is true',
     path: ['data'],
-  });
+  })
+  .refine(
+    (change) =>
+      change.file === undefined ||
+      (change.baseRevision === null && change.deleted !== true),
+    { error: 'is for a new document only', path: ['file'] },
+  );
 
 /** The body of PUT /api/changes: `{ changes: [...] }`, at least one change. Values are checked by the save, not here. */
 export const saveRequestSchema = z.object(
@@ -116,6 +124,8 @@ export const mediaFileQuerySchema = z.object({
 export const sourceMediaQuerySchema = z.object({
   document: z.string().min(1),
   current: z.string().optional(),
+  // The file a new document will have, when it is not the usual one of its id.
+  file: z.string().optional(),
 });
 
 /** The query of GET /api/preview-url. `path` must be a site path; the route checks that. */

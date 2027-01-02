@@ -22,6 +22,9 @@ export interface OverlayContext {
    *  and YAML documents are the raw object, Markdown and MDX ones `{ data, body }`. */
   documents: Record<string, unknown>;
   media: MediaMap;
+  /** The file, from the site folder, of each document the build lacks that is not at the usual one. Only a path to
+   *  resolve other paths from: nothing reads a file by it. */
+  files: Record<string, string>;
   /** What the render read, as `collection` (a whole collection),
    *  `collection/id` or `data:<path>`. */
   reads: Set<string>;
@@ -51,6 +54,7 @@ export function createOverlayContext(
   input: {
     documents?: Record<string, unknown>;
     media?: MediaMap;
+    files?: Record<string, string> | undefined;
     probeState?: ProbeState;
     imagePlaceholders?: boolean;
   } = {},
@@ -58,6 +62,7 @@ export function createOverlayContext(
   return {
     documents: input.documents ?? {},
     media: input.media ?? {},
+    files: input.files ?? {},
     reads: new Set(),
     named: new Set(),
     limits: new Set(),

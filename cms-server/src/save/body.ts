@@ -19,6 +19,8 @@ export interface SaveChange {
   readonly deleted: boolean;
   /** The new value of an update or a create. Undefined for a delete. */
   readonly data?: unknown;
+  /** The file a create writes, when the client names one. */
+  readonly file?: string;
 }
 
 /** The result of reading a body: its changes, or the message that names what is wrong with it. */
@@ -81,6 +83,7 @@ export function parseSaveBody(text: string): BodyResult {
         baseRevision: change.baseRevision,
         deleted: change.deleted === true,
         data: change.data,
+        ...(change.file === undefined ? {} : { file: change.file }),
       }),
     ),
   };

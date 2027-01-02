@@ -135,6 +135,7 @@ export interface ProbeBridge {
     draft: {
       documents: Record<string, unknown>;
       media: Record<string, MediaInfo>;
+      files?: Record<string, string>;
       draftId?: number;
       added?: readonly AddedItem[];
     },
@@ -187,6 +188,7 @@ export function startProbe(deps: {
   let overlay = {
     documents: {} as Record<string, unknown>,
     media: {} as Record<string, MediaInfo>,
+    files: undefined as Record<string, string> | undefined,
   };
   let tokens: Record<string, ProbeToken> | undefined;
   /** The same probe's references, list items with an id, and the page's own document. */
@@ -626,7 +628,7 @@ export function startProbe(deps: {
       scheduleRetry();
     };
     let timeoutId: number | undefined;
-    const { documents, media } = overlay;
+    const { documents, media, files } = overlay;
     let options = probeOptions;
     // The render this probe answers for.
     const rendered = renderHtml;
@@ -646,6 +648,7 @@ export function startProbe(deps: {
           body: JSON.stringify({
             documents,
             media,
+            files,
             // The front server skips the reload marks for a probe (the body is
             // authoritative), so its token-bearing HTML is never kept and served.
             probe: sent ?? true,
@@ -1613,7 +1616,11 @@ export function startProbe(deps: {
       cancelRetry();
       retryUsed = false;
     }
-    overlay = { documents: draft.documents, media: draft.media };
+    overlay = {
+      documents: draft.documents,
+      media: draft.media,
+      files: draft.files,
+    };
     currentKey = nextKey;
     currentDraftId = draft.draftId;
     if (previousKey !== nextKey) {

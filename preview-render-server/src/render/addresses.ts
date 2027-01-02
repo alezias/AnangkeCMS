@@ -44,6 +44,7 @@ const contextOf = (envelope: Envelope) =>
   createOverlayContext({
     documents: envelope.documents,
     media: envelope.media,
+    files: envelope.files,
     imagePlaceholders: true,
   });
 
