@@ -98,11 +98,14 @@ type ProviderSignIn =
 
 /** `owner` is a role, which several users may have. The last one cannot be removed. */
 type Removal = 'removed' | 'no-such-user' | 'last-owner';
+type RoleChange = 'done' | 'no-such-user' | 'last-owner';
 
 export interface AuthStore {
   /** The email is kept in lower case. Throws when another user has it. */
   createUser(user: NewUser): User;
   userByEmail(email: string): User | undefined;
+  /** Everyone, by email. */
+  users(): User[];
   /** Every owner, by email. */
   owners(): User[];
   /**
@@ -110,6 +113,8 @@ export interface AuthStore {
    * email may have been somebody else's. Throws when another user has the email.
    */
   changeEmail(userId: string, email: string): void;
+  /** Gives the user a role, which counts from their next request. The last owner stays one. */
+  changeRole(userId: string, role: User['role']): RoleChange;
   /** Removes the user with their identities, sessions and links. The last owner stays. */
   removeUser(userId: string): Removal;
   /** Throws when the identity is already linked, or when there is no such user. */
@@ -292,6 +297,12 @@ function createStore(
       )
       .all()
       .map((row) => UserSchema.parse(row));
+  // Why a change that keeps an owner changed nothing.
+  const refusalOf = (userId: string): 'no-such-user' | 'last-owner' =>
+    database.prepare('SELECT 1 FROM users WHERE id = ?').get(userId) ===
+    undefined
+      ? 'no-such-user'
+      : 'last-owner';
   const setupLinkWorks = (token: string): boolean =>
     database
       .prepare(
@@ -328,6 +339,11 @@ function createStore(
 
   return {
     createUser,
+    users: () =>
+      database
+        .prepare('SELECT id, email, name, role FROM users ORDER BY email')
+        .all()
+        .map((row) => UserSchema.parse(row)),
     owners,
     changeEmail(userId, email) {
       inTransaction(database, () => {
@@ -341,6 +357,17 @@ function createStore(
       });
     },
     userByEmail,
+    changeRole(userId, role) {
+      return inTransaction(database, (): RoleChange => {
+        // The rule is part of the update, as it is of the delete below.
+        const { changes } = database
+          .prepare(
+            "UPDATE users SET role = ?1 WHERE id = ?2 AND (?1 = 'owner' OR role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?2))",
+          )
+          .run(role, userId);
+        return changes > 0 ? 'done' : refusalOf(userId);
+      });
+    },
     removeUser(userId) {
       return inTransaction(database, (): Removal => {
         // The rule is part of the delete, so no other process can make this the last owner in between.
@@ -349,11 +376,7 @@ function createStore(
             "DELETE FROM users WHERE id = ? AND (role <> 'owner' OR EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND id <> ?))",
           )
           .run(userId, userId);
-        if (changes > 0) return 'removed';
-        const kept = database
-          .prepare('SELECT 1 FROM users WHERE id = ?')
-          .get(userId);
-        return kept === undefined ? 'no-such-user' : 'last-owner';
+        return changes > 0 ? 'removed' : refusalOf(userId);
       });
     },
     linkIdentity,

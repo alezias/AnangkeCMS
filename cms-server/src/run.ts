@@ -630,7 +630,7 @@ async function start(
     },
     log: deps.logger,
   });
-  // The actor of every request: the commit author from git.author, the same for each request of this start.
+  // The commit author of a request that nobody is signed in for.
   const actor = identityOf(config.git.author);
   // The versions GET /api/site and GET /api/diagnostics report, read once: the root package and the site's Astro.
   const versions = await readVersions(repo.siteFolder);

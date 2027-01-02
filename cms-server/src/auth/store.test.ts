@@ -280,6 +280,39 @@ describe('users', () => {
     expect(store.removeUser('no-one')).toBe('no-such-user');
   });
 
+  it('lists everyone by email', async () => {
+    const { store } = await newStore();
+    expect(store.users()).toEqual([]);
+    const second = owner(store);
+    const first = editor(store);
+    expect(store.users()).toEqual([first, second]);
+  });
+
+  it('changes a role, and the open session has it at its next use', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const user = editor(store);
+    const sessionId = store.createSession(user.id, 'link');
+    expect(store.changeRole(user.id, 'owner')).toBe('done');
+    expect(store.sessionUser(sessionId)).toEqual({ ...user, role: 'owner' });
+    expect(store.changeRole(user.id, 'editor')).toBe('done');
+    expect(store.sessionUser(sessionId)).toEqual(user);
+    // Nobody else changed.
+    expect(store.users()).toEqual([user, first]);
+  });
+
+  it('refuses to make the last owner an editor', async () => {
+    const { store } = await newStore();
+    const first = owner(store);
+    const second = owner(store, 'second@example.org');
+    editor(store);
+    expect(store.changeRole(first.id, 'editor')).toBe('done');
+    expect(store.changeRole(second.id, 'editor')).toBe('last-owner');
+    expect(store.owners()).toEqual([second]);
+    expect(store.changeRole(second.id, 'owner')).toBe('done');
+    expect(store.changeRole('no-one', 'editor')).toBe('no-such-user');
+  });
+
   it('removes an editor, also when there is one owner or none', async () => {
     const { store } = await newStore();
     expect(store.removeUser(editor(store).id)).toBe('removed');

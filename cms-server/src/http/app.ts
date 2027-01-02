@@ -38,6 +38,7 @@ import {
   type PublishRouteDeps,
   registerPublishRoutes,
 } from './publish-routes.ts';
+import { requireRole } from './roles.ts';
 import { requireSession } from './session.ts';
 import {
   registerSignInRoutes,
@@ -46,6 +47,7 @@ import {
 import { registerSiteImageRoutes } from './site-image-routes.ts';
 import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
 import { registerSourceMediaRoutes } from './source-media-routes.ts';
+import { registerUsersRoutes } from './users-routes.ts';
 
 type PreviewNodeShownAt = NonNullable<
   DocumentPageRouteDeps['drafts']
@@ -59,7 +61,7 @@ export interface AppDeps {
   readonly publicFolder?: string | undefined;
   // The CMS's own origin (origins.cms). The Host check allows its host; run.ts sets it.
   readonly cmsOrigin: string;
-  // The actor of every request (the actor seam): save and publish take the commit author from it. run.ts sets it from git.author.
+  // The actor of a request that nobody is signed in for: save and publish take the commit author from it. run.ts sets it from git.author.
   readonly actor: Actor;
   // The sign-in. With it every route needs a session, except the open ones of session.ts. Without it every route is open.
   readonly signIn?: SignInRouteDeps | undefined;
@@ -112,16 +114,20 @@ export function createApp(deps: AppDeps): Hono {
     await next();
   });
   // After the two guards and before any route, so every route is closed unless it is listed as open.
-  if (deps.signIn !== undefined) app.use('*', requireSession(deps.signIn));
+  if (deps.signIn !== undefined)
+    app.use('*', requireSession(deps.signIn), requireRole);
   // After the guards, so a refused request gets no actor. Save and publish read it.
-  app.use('*', actorMiddleware(deps.actor));
+  app.use('*', actorMiddleware(deps.actor, deps.cmsOrigin));
   // After the guards, so a refused request is not activity. Every /api call counts.
   app.use('/api/*', async (_c, next) => {
     deps.activity?.touch();
     await next();
   });
   if (deps.health !== undefined) registerHealthRoutes(app, deps.health);
-  if (deps.signIn !== undefined) registerSignInRoutes(app, deps.signIn);
+  if (deps.signIn !== undefined) {
+    registerSignInRoutes(app, deps.signIn);
+    registerUsersRoutes(app, deps.signIn);
+  }
   app.route('/', editorRoutes(deps.editor));
   const base = baseOf(deps.bundle);
   const formValue: FormValue | undefined =
