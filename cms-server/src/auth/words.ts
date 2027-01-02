@@ -40,7 +40,7 @@ const es: Words = {
     'Necesitas un enlace para ingresar. Pídelo a quien administra este servidor.',
   continueWith: (provider) => `Continuar con ${provider}`,
   notAdded: (email) =>
-    `${email} no puede abrir este sitio. Pide que lo añadan a quien administra el sitio.`,
+    `${email} no puede abrir este sitio. Pide a quien administra el sitio que lo añada.`,
   useAnother: 'Usar otra cuenta',
   unverified: (provider) =>
     `${provider} no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.`,

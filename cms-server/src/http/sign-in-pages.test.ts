@@ -115,7 +115,7 @@ describe.each(['en', 'es'] as const)('the pages in %s', (language) => {
           'Google does not answer. Try again in a few minutes. If it keeps happening, tell whoever runs this server.',
         ],
         es: [
-          'ana@example.com no puede abrir este sitio. Pide que lo añadan a quien administra el sitio.',
+          'ana@example.com no puede abrir este sitio. Pide a quien administra el sitio que lo añada.',
           'Google no ha confirmado el correo de esta cuenta. Confírmalo ahí y vuelve a intentarlo.',
           'No se completó el ingreso. Vuelve a intentarlo. Si sigue pasando, avisa a quien administra este servidor.',
           'Google no responde. Vuelve a intentarlo en unos minutos. Si sigue pasando, avisa a quien administra este servidor.',
