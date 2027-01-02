@@ -512,6 +512,11 @@ build in CI; see [ci-pipeline.md](ci-pipeline.md)). "Report" means the output ne
     another page adds 954 B: the one overlay read that starts with the click,
     the wait it holds until the new page is on screen, the answers of an earlier
     page that end nothing, and the veil over the preview.
+    It was set to 155965 B, the measured size plus 300 B, when a copy took the
+    shape of its file: 1235 B on top of the 154430 B of origin/main then. The
+    rules for where a copy goes and which relative paths it can keep add 553 B;
+    the file a draft names, the preview of it and the line under an MDX text add
+    567 B; and a title that goes only into a field which takes a text adds 115 B.
     A pull request that grows the editor by more than 2500 B says in its
     description where the bytes went. A change that would go above the budget is
     asked first. A raise is then made on purpose, in the pull request that needs
