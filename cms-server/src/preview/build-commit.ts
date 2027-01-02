@@ -332,6 +332,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
   async function build(job: BuildJob): Promise<BuildResult> {
     const { commit, bundleId } = job;
     const dir = path.join(bundlesDir, bundleId);
+    log.info('Build started', { bundleId, commit });
     await mkdir(bundlesDir, { recursive: true, mode: 0o755 });
     // A failure before or around the child (the folders, the worktree, the spawn) is a failed build with its message.
     const outcome = await makeBundleFolders(dir)

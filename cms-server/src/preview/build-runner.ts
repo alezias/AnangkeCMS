@@ -45,6 +45,8 @@ export interface BuildRunner {
    * `buildCandidate`. A request made after it queues behind it and is not merged into it.
    */
   candidate(commit: string): Promise<BuildResult>;
+  /** True while no build runs and none waits. */
+  idle(): boolean;
 }
 
 export interface BuildRunnerOptions {
@@ -102,6 +104,7 @@ export function createBuildRunner({
   }
 
   return {
+    idle: () => running === undefined,
     request(commit, { rebuild = false } = {}) {
       // Not while another build waits: that one is served after the running one, so this request has to follow it.
       if (

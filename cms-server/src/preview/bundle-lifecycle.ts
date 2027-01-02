@@ -213,8 +213,14 @@ export function createBundleLifecycle(
   let stopped = false;
   // The base each commit was read with, under the lock, by the trigger that asked for it.
   const baseOfCommit = new Map<string, string>();
-  // The base of each bundle, by bundleId: the base read with the commit the bundle was built from.
-  const baseOfBundle = new Map<string, string>();
+  // The commit of each bundle, by bundleId.
+  const commitOfBundle = new Map<string, string>();
+  // The newest request build that passed, while its bundle has neither reached the state nor failed to: a trigger for
+  // that commit takes it instead of building the commit again.
+  let arriving: {
+    readonly commit: string;
+    readonly result: BuildResult;
+  } | null = null;
   // The serve of each bundle, by bundleId. Triggers that share one build result share its serve, so a bundle is swapped in once.
   const serving = new Map<string, Promise<TriggerOutcome>>();
   // The protocol count each caller sharing a bundle's serve asked for, by bundleId: the largest one is kept, so a caller
@@ -252,10 +258,7 @@ export function createBundleLifecycle(
   const runner = createBuildRunner({
     build: async (job) => {
       if (stopped) throw new Error(STOPPING);
-      const base = baseOfCommit.get(job.commit);
-      // Cannot happen: a trigger reads the base with its commit before it asks the runner for that commit.
-      if (base === undefined)
-        throw new Error(`No base was read for ${job.commit}`);
+      arriving = null;
       // Checked when the build starts, not when the trigger asks: a queued build for a commit that failed meanwhile does not run.
       const failure = lastFailure;
       if (failure !== null && failure.commit === job.commit) {
@@ -272,9 +275,9 @@ export function createBundleLifecycle(
           firstError: failure.firstError,
         };
       }
+      commitOfBundle.set(job.bundleId, job.commit);
       const result = await build(job);
-      // Read again: a trigger that joined this build may have read a newer base, which the state must name.
-      baseOfBundle.set(job.bundleId, baseOfCommit.get(job.commit) ?? base);
+      if (result.ok) arriving = { commit: job.commit, result };
       // Recorded before the next queued build starts, so that build sees this failure.
       lastFailure = result.ok
         ? null
@@ -344,16 +347,13 @@ export function createBundleLifecycle(
     return true;
   }
 
-  /** The state's entry of a bundle this lifecycle built. */
-  async function entryOf(
-    bundleId: string,
-    baseCommit: string,
-  ): Promise<BundleEntry> {
+  /** What the state's entry of a bundle this lifecycle built records of the code and the packages behind it. */
+  async function hashesOf(): Promise<
+    Pick<BundleEntry, 'codeHash' | 'packagesHash'>
+  > {
     const hash = await codeHash;
     const packages = await packagesHash;
     return {
-      bundleId,
-      baseCommit,
       ...(hash === undefined ? {} : { codeHash: hash }),
       ...(packages === undefined ? {} : { packagesHash: packages }),
     };
@@ -435,12 +435,22 @@ export function createBundleLifecycle(
         current.baseCommit === pair.base
       )
         return { kind: 'served', bundleId: adopted.bundleId };
-      // A protocol rebuild needs a build of its own.
-      const result = await runner.request(pair.head, {
-        rebuild: inherited !== undefined,
-      });
+      // A build of this commit that passed and whose bundle is still being swapped in answers this trigger too, as long
+      // as nothing runs or waits behind it. A protocol rebuild needs a build of its own.
+      const passed =
+        inherited === undefined &&
+        runner.idle() &&
+        arriving?.commit === pair.head
+          ? arriving.result
+          : undefined;
+      const result =
+        passed ??
+        (await runner.request(pair.head, {
+          rebuild: inherited !== undefined,
+        }));
       if (!result.ok) {
-        if (upstream !== undefined) await checkUpstream(upstream, pair.base);
+        if (upstream !== undefined)
+          await checkUpstream(upstream, pair, result.firstError);
         return buildFailed(
           buildErrorText(result.firstError),
           result.firstError?.page ?? null,
@@ -458,19 +468,24 @@ export function createBundleLifecycle(
   }
 
   /**
-   * After a failed `sync-code` build, builds the origin tip the sync integrated, once. A tip that fails is the
+   * After a failed `sync-code` build, builds the origin tip the sync integrated, once, unless `cms/work` is that tip: then
+   * the build that failed was the tip's, and `failure` is its error. A tip that fails is the
    * upstream's fault, and is recorded with its first error. A tip that builds means the changeset is at fault, so the
    * failure of `cms/work` stands alone, and a flag is cleared while origin still reads that tip. The candidate is always
    * discarded. Nothing is recorded once stop() has come.
    */
   async function checkUpstream(
     upstream: string,
-    current: string,
+    { head, base }: { readonly head: string; readonly base: string },
+    failure: BuildError | null,
   ): Promise<void> {
-    const tip = await buildCandidate(upstream);
+    const tip: CandidateOutcome =
+      head === upstream
+        ? failedOutcome(failure)
+        : await buildCandidate(upstream);
     if (tip.kind === 'built') {
       await discard(tip.candidate);
-      if (current === upstream) status.setUpstreamBuildFailed(null);
+      if (base === upstream) status.setUpstreamBuildFailed(null);
       return;
     }
     if (!stopped)
@@ -511,19 +526,30 @@ export function createBundleLifecycle(
     }
     const shared = serving.get(built.bundleId);
     if (shared !== undefined) return shared;
-    const served = serveBundle(built);
+    const served = serveBundle(built).finally(() => arrived(built.bundleId));
     serving.set(built.bundleId, served);
     return served;
+  }
+
+  /** The bundle has reached the state, or will not: a later trigger for its commit builds. */
+  function arrived(bundleId: string): void {
+    if (arriving?.result.bundleId === bundleId) arriving = null;
+  }
+
+  /** Origin's tip as the latest trigger that read the commit of `bundleId` saw it. */
+  function baseOf(bundleId: string): string {
+    const commit = commitOfBundle.get(bundleId);
+    const base = commit === undefined ? undefined : baseOfCommit.get(commit);
+    // Cannot happen: a trigger reads the base with its commit before it asks the runner for that commit.
+    if (base === undefined) {
+      throw new Error(`No base was read for bundle ${bundleId}`);
+    }
+    return base;
   }
 
   /** Swaps the node onto a built bundle. On success the state names it; on failure it is rolled back as the supervisor did. */
   async function serveBundle(built: BuildResult): Promise<TriggerOutcome> {
     const { bundleId, dir } = built;
-    const base = baseOfBundle.get(bundleId);
-    // Cannot happen: the runner builds a bundle only after its base was recorded, in the build wrapper.
-    if (base === undefined) {
-      throw new Error(`No base was read for bundle ${bundleId}`);
-    }
     // stop() may have come while the build ran. The check is repeated where the swap starts, after any earlier swap has settled.
     if (stopped) return { kind: 'stopped' };
     const swap = await swapOnto(bundleId, dir);
@@ -534,7 +560,10 @@ export function createBundleLifecycle(
         error: swap.error,
         rolledBack: swap.rolledBack,
       };
-    const entry = await entryOf(bundleId, base);
+    const hashes = await hashesOf();
+    // Nothing is awaited from here to the write, so the base is that of every trigger that took this serve.
+    const entry = { bundleId, baseCommit: baseOf(bundleId), ...hashes };
+    arrived(bundleId);
     // The largest count any caller sharing this serve asked for, read when the state is written (after the swap).
     const attempts = new Map(state.get().protocolAttempts);
     const merged = inheritedOf.get(bundleId);
@@ -711,12 +740,7 @@ export function createBundleLifecycle(
     log.info('A candidate build was asked for', { commit });
     try {
       const result = await runner.candidate(commit);
-      if (!result.ok)
-        return {
-          kind: 'failed',
-          error: buildErrorText(result.firstError),
-          page: result.firstError?.page ?? null,
-        };
+      if (!result.ok) return failedOutcome(result.firstError);
       return {
         kind: 'built',
         candidate: { commit, bundleId: result.bundleId, dir: result.dir },
@@ -746,7 +770,11 @@ export function createBundleLifecycle(
       return false;
     }
     if (stopped) return false;
-    const entry = await entryOf(candidate.bundleId, base);
+    const entry = {
+      bundleId: candidate.bundleId,
+      baseCommit: base,
+      ...(await hashesOf()),
+    };
     const swap = await swapOnto(candidate.bundleId, candidate.dir);
     if (swap.kind !== 'ok') return false;
     // Only a candidate that passed its build and was pushed reaches here: it sits on the origin tip it was pushed on, so the
@@ -831,6 +859,15 @@ async function readFilesOf(manifestDir: string): Promise<void> {
  */
 function attemptKey(bundleId: string): string {
   return `${PROTOCOL_VERSION}:${SCHEMA_VERSION}:${bundleId}`;
+}
+
+/** The outcome of a candidate whose build failed with `error`. */
+function failedOutcome(error: BuildError | null): CandidateOutcome {
+  return {
+    kind: 'failed',
+    error: buildErrorText(error),
+    page: error?.page ?? null,
+  };
 }
 
 /** The text of a failed build's first error: its message, with the file it names when there is one. */

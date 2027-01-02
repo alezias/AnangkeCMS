@@ -2923,7 +2923,8 @@ describe('a trigger while the same commit is being built', () => {
     await settle();
     await rig.pass(0);
     await settle();
-    // b-1 is being swapped in, and a second build of the same commit runs.
+    // b-1 is being swapped in, and a build of the commit after one more save runs.
+    rig.moveHead(NEXT);
     const second = rig.lifecycle.trigger('publish');
     await settle();
     const joined = rig.lifecycle.trigger('save-rebuild');
@@ -2939,5 +2940,195 @@ describe('a trigger while the same commit is being built', () => {
     expect(await second).toStrictEqual({ kind: 'served', bundleId: 'b-2' });
     expect(await joined).toStrictEqual({ kind: 'served', bundleId: 'b-2' });
     expect(rig.store.get().current?.bundleId).toBe('b-3');
+  });
+});
+
+describe('a trigger while the bundle of the same commit is swapped in', () => {
+  /** A lifecycle whose first swap waits until the test answers it, with that swap under way for a passed build of HEAD. */
+  async function swappingRig(options: RigOptions = {}) {
+    const swapped = Promise.withResolvers<SwapAnswer>();
+    let swaps = 0;
+    const rig = await rigOf({
+      ...options,
+      swap: () => {
+        swaps += 1;
+        return swaps === 1 ? swapped.promise : Promise.resolve({ ok: true });
+      },
+    });
+    const first = rig.lifecycle.trigger('publish');
+    await settle();
+    expect(rig.supervisor.swap).toHaveBeenCalledTimes(1);
+    return { ...rig, first, swapped };
+  }
+
+  const SERVED = { kind: 'served', bundleId: 'b-1' };
+
+  it('takes that serve: one build and one swap', async () => {
+    const rig = await swappingRig();
+    const second = rig.lifecycle.trigger('sync-code', BASE);
+    await settle();
+    rig.swapped.resolve({ ok: true });
+    expect(await rig.first).toStrictEqual(SERVED);
+    expect(await second).toStrictEqual(SERVED);
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(rig.supervisor.swap).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a newer base, the state takes that base', async () => {
+    const moved = 'd'.repeat(40);
+    const rig = await swappingRig();
+    rig.moveUpstream(moved);
+    const second = rig.lifecycle.trigger('sync-code', moved);
+    await settle();
+    rig.swapped.resolve({ ok: true });
+    expect(await second).toStrictEqual(SERVED);
+    await rig.first;
+    expect(rig.store.get().current).toStrictEqual({
+      ...entry('b-1'),
+      baseCommit: moved,
+    });
+    expect(rig.build).toHaveBeenCalledTimes(1);
+  });
+
+  it('a swap that fails answers both, and the next trigger builds again', async () => {
+    const rig = await swappingRig();
+    const second = rig.lifecycle.trigger('save-rebuild');
+    await settle();
+    rig.swapped.resolve({ ok: false, error: 'not ready', rolledBack: true });
+    const failed = {
+      kind: 'swap-failed',
+      error: 'not ready',
+      rolledBack: true,
+    };
+    expect(await rig.first).toStrictEqual(failed);
+    expect(await second).toStrictEqual(failed);
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(await rig.lifecycle.trigger('publish')).toStrictEqual({
+      kind: 'served',
+      bundleId: 'b-2',
+    });
+  });
+
+  it('a swap that throws does not keep answering later triggers', async () => {
+    const rig = await swappingRig();
+    rig.swapped.reject(new Error('the node is gone'));
+    expect(await rig.first).toStrictEqual({
+      kind: 'build-failed',
+      error: 'the node is gone',
+    });
+    expect(await rig.lifecycle.trigger('publish')).toStrictEqual({
+      kind: 'served',
+      bundleId: 'b-2',
+    });
+  });
+
+  it('once the state is written, a trigger builds, though the serve still runs its protocol check', async () => {
+    const check = Promise.withResolvers<null>();
+    let reads = 0;
+    const rig = await rigOf({
+      readBundle: async () => {
+        reads += 1;
+        // The check of the first bundle stays open; the later one finds a bundle.json that matches.
+        if (reads === 1) return check.promise;
+        return { dir: '', identity: await identityWith(PROTOCOL_VERSION) };
+      },
+    });
+    const first = rig.lifecycle.trigger('publish');
+    await settle();
+    expect(rig.store.get().current).toStrictEqual(entry('b-1'));
+    expect(await rig.lifecycle.trigger('publish')).toStrictEqual({
+      kind: 'served',
+      bundleId: 'b-2',
+    });
+    check.resolve(null);
+    expect(await first).toStrictEqual(SERVED);
+  });
+
+  it('a trigger for another commit builds', async () => {
+    const rig = await swappingRig();
+    rig.moveHead(NEXT);
+    const second = rig.lifecycle.trigger('save-rebuild');
+    await settle();
+    rig.swapped.resolve({ ok: true });
+    expect(await second).toStrictEqual({ kind: 'served', bundleId: 'b-2' });
+    expect(rig.build).toHaveBeenCalledTimes(2);
+  });
+
+  it('after a newer build that failed, a trigger back on the swapping commit builds', async () => {
+    const rig = await swappingRig({
+      build: (job) =>
+        job.commit === NEXT ? failedBuild('broken')(job) : okBuild(job),
+    });
+    rig.moveHead(NEXT);
+    await rig.lifecycle.trigger('save-rebuild');
+    rig.moveHead(HEAD);
+    const back = rig.lifecycle.trigger('save-rebuild');
+    await settle();
+    rig.swapped.resolve({ ok: true });
+    expect(await back).toStrictEqual({ kind: 'served', bundleId: 'b-3' });
+  });
+
+  it('while a candidate builds, a trigger queues a build behind it', async () => {
+    const candidate = Promise.withResolvers<void>();
+    const rig = await swappingRig({
+      build: async (job) => {
+        if (job.commit === NEXT) await candidate.promise;
+        return okBuild(job);
+      },
+    });
+    const built = rig.lifecycle.buildCandidate(NEXT);
+    const second = rig.lifecycle.trigger('save-rebuild');
+    await settle();
+    candidate.resolve();
+    await built;
+    rig.swapped.resolve({ ok: true });
+    expect(await second).toStrictEqual({ kind: 'served', bundleId: 'b-3' });
+  });
+
+  it('a protocol rebuild still builds', async () => {
+    const rig = await swappingRig({
+      state: oldState(),
+      versions: new Map([[OLD, PROTOCOL_VERSION + 1]]),
+    });
+    // The state still names the old bundle, whose mismatch the start finds and rebuilds for.
+    const started = rig.lifecycle.start();
+    await settle();
+    expect(rig.build).toHaveBeenCalledTimes(2);
+    rig.swapped.resolve({ ok: true });
+    await rig.first;
+    await started;
+  });
+});
+
+describe('a failed sync-code build of origin’s tip itself', () => {
+  it('records the tip from that build, and builds it no second time', async () => {
+    const rig = await rigOf({
+      state: oldState(),
+      build: failedBuild('upstream boom', 'src/x.astro', '/about'),
+    });
+    await rig.lifecycle.trigger('sync-code', HEAD);
+    expect(rig.build).toHaveBeenCalledTimes(1);
+    expect(rig.status.getUpstreamBuildFailed()).toStrictEqual({
+      sha: HEAD,
+      firstError: 'src/x.astro: upstream boom',
+      page: '/about',
+    });
+  });
+
+  it('records nothing when stop() killed the build', async () => {
+    const build = Promise.withResolvers<void>();
+    const rig = await rigOf({
+      build: async (job) => {
+        await build.promise;
+        return failedBuild('killed')(job);
+      },
+    });
+    const pending = rig.lifecycle.trigger('sync-code', HEAD);
+    await settle();
+    const stopping = rig.lifecycle.stop();
+    build.resolve();
+    await stopping;
+    await pending;
+    expect(rig.status.getUpstreamBuildFailed()).toBe(null);
   });
 });

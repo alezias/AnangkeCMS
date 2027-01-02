@@ -390,11 +390,40 @@ async function checkDoctor(name: string, line: string): Promise<void> {
   );
 }
 
+const BUILD_LINES = [
+  'A build was asked for',
+  'A candidate build was asked for',
+  'Build started',
+  'Build finished',
+];
+
+// Waits for the builds to end, and checks that no commit was built with success twice since the server started. On a
+// failure the lines of the builds are printed, which give the commit, the bundle and the reason of each.
+async function checkBuiltOnce(name: string): Promise<void> {
+  await probe('settled');
+  const lines = (await serverLogs())
+    .split('\n')
+    .filter((line) =>
+      BUILD_LINES.some((message) => line.includes(`"message":"${message}"`)),
+    );
+  const built = lines
+    .map(
+      (line) =>
+        JSON.parse(line) as { message: string; commit: string; ok: boolean },
+    )
+    .filter(({ message, ok }) => message === 'Build finished' && ok)
+    .map(({ commit }) => commit);
+  const passed = built.length > 0 && new Set(built).size === built.length;
+  if (!passed) console.error(lines.join('\n'));
+  check(passed, `${name}: no commit was built twice`, built);
+}
+
 // Pushes a change of the test page and waits until its build serves. The server could delete all it had to.
 async function checkBuild(name: string, from: string, to: string) {
   const { bundleId } = await probe<{ bundleId: string }>('bundle');
   await push(`sed -i 's/${from}/${to}/' src/pages/extra-package.astro`);
   await probe('swapped', bundleId);
+  await checkBuiltOnce(name);
   const logs = await serverLogs();
   check(
     !/Could not (delete|remove|collect|read)/.test(logs),
@@ -735,6 +764,7 @@ async function smoke(scratch: string): Promise<void> {
     `     from the first failure to the last: ${renders.failedForMs} ms`,
   );
   check(renders.last === 200, 'renders work again after the swap', renders);
+  await checkBuiltOnce('a push while the preview renders');
 
   const built = await probe<{ body: string }>('page', '/attack');
   checkAttacks(built.body, 'a build');

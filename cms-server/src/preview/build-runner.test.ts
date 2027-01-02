@@ -235,6 +235,26 @@ describe('a request for the commit being built', () => {
   });
 });
 
+describe('idle', () => {
+  it('is false while a build runs or waits, and true before and after', async () => {
+    const held = heldBuilds();
+    const runner = createBuildRunner({
+      build: held.build,
+      newBundleId: sequence(),
+    });
+    expect(runner.idle()).toBe(true);
+    const first = runner.request('c1');
+    const second = runner.candidate('c2');
+    expect(runner.idle()).toBe(false);
+    held.holds[0]?.resolve(resultOf(FIRST));
+    await first;
+    expect(runner.idle()).toBe(false);
+    held.holds[1]?.resolve(resultOf(SECOND));
+    await second;
+    expect(runner.idle()).toBe(true);
+  });
+});
+
 describe('candidate', () => {
   it('runs the candidate function under a new bundle id, and resolves with its result', async () => {
     const jobs: BuildJob[] = [];
