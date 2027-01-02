@@ -1,5 +1,6 @@
 // The half of the image smoke test that runs inside the container, where the server listens: scripts/image-smoke.ts
-// pipes this file to `node` there, with the step in SMOKE_STEP. It prints one JSON value.
+// pipes this file to `node` there, with the step in SMOKE_STEP and the cookie of a session in SMOKE_COOKIE. It prints
+// one JSON value.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { type IncomingHttpHeaders, request } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -19,6 +20,12 @@ interface Answer {
   readonly body: string;
 }
 
+interface Options {
+  readonly method?: string;
+  readonly headers?: Record<string, string>;
+  readonly body?: string | Buffer;
+}
+
 interface Status {
   readonly bundle: { readonly bundleId: string } | null;
   readonly build: { readonly state: string; readonly error: string | null };
@@ -28,11 +35,7 @@ interface Status {
 function ask(
   host: string,
   path: string,
-  options: {
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string | Buffer;
-  } = {},
+  options: Options = {},
 ): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const sent = request(
@@ -78,9 +81,18 @@ async function until<T>(
   throw new Error(`Timed out waiting for ${what}. ${String(last ?? '')}`);
 }
 
+// A request to the CMS, with the session of the test.
+function askCms(path: string, options: Options = {}): Promise<Answer> {
+  const cookie = process.env.SMOKE_COOKIE ?? '';
+  return ask(CMS_HOST, path, {
+    ...options,
+    headers: { cookie, ...options.headers },
+  });
+}
+
 // The status request also counts as activity, which keeps the sync with the remote running.
 async function status(): Promise<Status> {
-  const answer = await ask(CMS_HOST, '/api/status');
+  const answer = await askCms('/api/status');
   if (answer.status !== 200) throw new Error(`/api/status: ${answer.status}`);
   return JSON.parse(answer.body) as Status;
 }
@@ -102,7 +114,7 @@ function settled(): Promise<true> {
 
 // Opens the preview as the editor's frame does, and returns its cookie.
 async function openPreview(): Promise<string> {
-  const given = await ask(CMS_HOST, '/api/preview-url?path=%2F');
+  const given = await askCms('/api/preview-url?path=%2F');
   const address = new URL((JSON.parse(given.body) as { url: string }).url);
   const opened = await ask(
     PREVIEW_HOST,
@@ -142,7 +154,7 @@ function renderWith(
 }
 
 const postJson = (path: string) =>
-  ask(CMS_HOST, path, {
+  askCms(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: '{}',
@@ -150,7 +162,7 @@ const postJson = (path: string) =>
 
 // An image in the staging folder, with its line in media.json.
 function upload(file: string): Promise<Answer> {
-  return ask(CMS_HOST, '/api/media', {
+  return askCms('/api/media', {
     method: 'POST',
     headers: { 'content-type': 'image/png' },
     body: readFileSync(file),
@@ -162,7 +174,7 @@ function save(document: string, data: unknown): Promise<Answer> {
   const body = JSON.stringify({
     changes: [{ document, baseRevision: null, deleted: false, data }],
   });
-  return ask(CMS_HOST, '/api/changes', {
+  return askCms('/api/changes', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body,
@@ -248,6 +260,27 @@ function users(): { processes: Running[]; dataOwner: number } {
   return { processes, dataOwner: statSync('/app/data').uid };
 }
 
+// Makes the first account with the token of the link in the log, and returns the cookie of its session.
+async function signIn(token: string): Promise<string> {
+  const form = new URLSearchParams({
+    token,
+    name: 'Smoke Test',
+    email: 'smoke@example.invalid',
+  });
+  const { status: code, headers } = await ask(CMS_HOST, '/setup/owner', {
+    method: 'POST',
+    headers: {
+      origin: `http://${CMS_HOST}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: form.toString(),
+  });
+  const cookie = headers['set-cookie']?.[0]?.split(';', 1)[0];
+  if (code !== 303 || cookie === undefined)
+    throw new Error(`The first account was not made: ${code}`);
+  return cookie;
+}
+
 async function run(step: string, argument: string): Promise<unknown> {
   switch (step) {
     case 'ready':
@@ -256,6 +289,8 @@ async function run(step: string, argument: string): Promise<unknown> {
           ? true
           : undefined,
       );
+    case 'sign-in':
+      return signIn(argument);
     case 'users':
       return users();
     case 'save':
@@ -278,7 +313,7 @@ async function run(step: string, argument: string): Promise<unknown> {
         },
       });
     case 'site':
-      return ask(CMS_HOST, '/api/site');
+      return askCms('/api/site');
     case 'page':
       return page(argument);
     case 'render':
