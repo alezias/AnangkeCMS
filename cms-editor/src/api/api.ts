@@ -17,6 +17,7 @@ import {
   type ErrorBody,
   type ErrorCode,
   errorTable,
+  MAX_UPLOAD_BYTES,
   type MediaBody,
   mediaAnswerSchema,
   type OverlayBody,
@@ -350,13 +351,34 @@ export interface PublicUploadTarget {
   readonly current: string;
 }
 
+/** The words of the refusal of an image over the limit: the ones the server answers with (cms-server http/media.ts). */
+const TOO_LARGE_MESSAGE = 'Image must be between 1 byte and 10 MB';
+
 /** `POST /api/media`: stages an image; the answer's `url` is what a document's image field holds. An upload for a public
  *  image field (`forPublic`) also answers `path`, the value that field takes. */
-export function uploadMedia(
+export async function uploadMedia(
   fetchImpl: FetchLike,
   file: Blob,
   forPublic?: PublicUploadTarget,
 ): Promise<ApiResult<MediaBody>> {
+  // An image over the limit is refused here, with the answer the server gives for it, and no request is made. The
+  // server would cut the connection before it answers, and the person would see a lost connection, not the reason.
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const body: ErrorBody<'media-size'> = {
+      error: 'media-size',
+      message: TOO_LARGE_MESSAGE,
+    };
+    return {
+      ok: false,
+      failure: {
+        kind: 'http',
+        status: errorTable['media-size'].status,
+        text: TOO_LARGE_MESSAGE,
+        code: 'media-size',
+        body,
+      },
+    };
+  }
   const url =
     forPublic === undefined
       ? '/api/media'
