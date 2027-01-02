@@ -25,6 +25,7 @@ const VIEW: ShellView = {
   firstBuild: false,
   unanswered: false,
   loading: false,
+  opening: false,
   path: '/about',
   documents: ['crew/ana'],
   pageReads: [],
@@ -79,27 +80,35 @@ function mount(
     frameText,
     store = createDraftStore(),
     shared = false,
+    shown,
+    fetching = fetchImpl,
   }: {
     reads?: readonly string[];
     evidence?: ShownFields;
     frameText?: string;
     store?: DraftStore;
     shared?: boolean;
+    shown?: ShownFields;
+    fetching?: FetchLike;
   } = {},
 ) {
   const view = signal<ShellView>({ ...VIEW, pageReads: reads, frameText });
   const showPage = vi.fn();
   let navigations = 0;
+  /** The move a click starts: its page is asked for as any other. */
+  const move = { show: vi.fn(showPage), stay: vi.fn() };
+  const expectPage = vi.fn(() => move);
   const shell = {
     view,
     imageState: signal(NO_IMAGE_STATE),
-    shown: signal(undefined),
+    shown: signal(shown),
     evidence: signal(evidence),
     click: signal(undefined),
     clickToField: signal(false),
     renderFailed: signal([]),
     failedPages: signal(new Map()),
     showPage,
+    expectPage,
     navigations: () => navigations,
     openPage: vi.fn(),
     followPage: vi.fn(),
@@ -114,7 +123,7 @@ function mount(
     previewStatus: () => undefined,
   } as unknown as Shell;
   const session = createDocumentSession({
-    fetchImpl,
+    fetchImpl: fetching,
     store,
     changed: () => undefined,
   });
@@ -187,6 +196,9 @@ function mount(
   return {
     root,
     showPage,
+    expectPage,
+    move,
+    view,
     session,
     press,
     openFromContent,
@@ -261,6 +273,20 @@ describe('App: the page of an open document', () => {
     expect(app.root.querySelector('.see-page-end button')?.textContent).toBe(
       en.seeItsPage,
     );
+  });
+
+  it('does not offer the page while one is opening, and offers it again when it is not', async () => {
+    const app = mount(answering(PAGE));
+    await app.press('#list-view li[data-key="crew/ana"] > button');
+    const offered = () => app.root.querySelector('.see-page-end button');
+    const opening = (value: boolean) =>
+      act(async () => {
+        app.view.value = { ...app.view.value, opening: value };
+      });
+    await opening(true);
+    expect(offered()).toBeNull();
+    await opening(false);
+    expect(offered()?.textContent).toBe(en.seeItsPage);
   });
 
   it.each(['has loaded', 'is still loading'])(
@@ -367,5 +393,118 @@ describe('App: the page of an open document', () => {
     });
     await app.openFromContent();
     expect(app.line()).toBeUndefined();
+  });
+
+  /** A request that the test answers when it likes. */
+  const held = () => {
+    let answer: (body: DocumentPageBody) => void = () => undefined;
+    const request = vi.fn<DocumentPageRequest>(
+      () =>
+        new Promise((done) => {
+          answer = (body) => done({ ok: true, body });
+        }),
+    );
+    return { request, answer: (body: DocumentPageBody) => answer(body) };
+  };
+  const row = '#list-view li[data-key="crew/ana"] > button';
+
+  it('says at the click that the preview may move, before the server names the page', async () => {
+    const app = mount(held().request);
+    await app.openFromContent();
+    expect(app.expectPage).toHaveBeenCalledTimes(1);
+    expect(app.move.stay).not.toHaveBeenCalled();
+  });
+
+  it.each(['the page shows', 'is opened from the list of the page', 'is new'])(
+    'says it for another document, and not for one that %s',
+    async (which) => {
+      const store = createDraftStore();
+      if (which === 'is new')
+        store.open('crew/ana', { revision: null, value: { name: 'Ana' } });
+      const quiet = mount(held().request, {
+        store,
+        reads: which === 'the page shows' ? ['crew/ana'] : [],
+      });
+      if (which === 'is opened from the list of the page')
+        await quiet.press(row);
+      else await quiet.openFromContent();
+      expect(quiet.expectPage).not.toHaveBeenCalled();
+      document.body.replaceChildren();
+      const app = mount(held().request);
+      await app.openFromContent();
+      expect(app.expectPage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('asks for the page that was found through the move the click started', async () => {
+    const lookup = held();
+    const app = mount(lookup.request);
+    await app.openFromContent();
+    await act(async () => lookup.answer(PAGE));
+    expect(app.move.show.mock.calls).toStrictEqual([['/docs/crew']]);
+    expect(app.move.stay).toHaveBeenCalled();
+  });
+
+  it('ends the move when the page stays', async () => {
+    const lookup = held();
+    const app = mount(lookup.request);
+    await app.openFromContent();
+    await act(async () => lookup.answer({ state: 'none' }));
+    expect(app.move.show).not.toHaveBeenCalled();
+    expect(app.move.stay).toHaveBeenCalled();
+  });
+
+  it('ends the move when the document closes before the server answers', async () => {
+    const app = mount(held().request);
+    await app.openFromContent();
+    await act(async () => app.session.close());
+    await settle();
+    expect(app.move.stay).toHaveBeenCalled();
+  });
+
+  it('ends the move when the document cannot be read', async () => {
+    const app = mount(held().request, {
+      fetching: async (url) =>
+        url === '/api/schema'
+          ? fetchImpl(url)
+          : Response.json({ message: 'gone' }, { status: 500 }),
+    });
+    await app.openFromContent();
+    expect(app.expectPage).toHaveBeenCalledTimes(1);
+    expect(app.move.stay).toHaveBeenCalled();
+  });
+
+  it('says no field is missing from the page while another one is opening', async () => {
+    const app = mount(held().request, {
+      reads: ['crew/ana'],
+      shown: {
+        path: '/about',
+        complete: true,
+        documents: new Map([
+          [
+            'crew/ana',
+            {
+              body: [],
+              head: [],
+              allocated: [['name']],
+              own: [],
+              skipped: [],
+              places: [],
+            },
+          ],
+        ]),
+      },
+    });
+    await app.press(row);
+    const note = () => app.root.querySelector('.field-mark')?.textContent;
+    expect(note()).toBe(en.notShownOnPage);
+    await act(async () => {
+      app.view.value = { ...app.view.value, opening: true };
+    });
+    expect(note()).toBeUndefined();
+    await act(async () => {
+      app.view.value = { ...app.view.value, opening: false };
+    });
+    expect(note()).toBe(en.notShownOnPage);
   });
 });

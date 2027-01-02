@@ -5,6 +5,7 @@ import { effect, type ReadonlySignal } from '@preact/signals';
 import {
   collectionName,
   collectionOfKey,
+  type DocumentPageBody,
   documentName,
   MARK_NONE,
   ownDocumentOf,
@@ -65,7 +66,7 @@ import type {
 import type { DraftStore } from '../model/draft-store.ts';
 import { pathKeyOf } from '../model/expand-state.ts';
 import { failedPageOf } from '../model/failed-pages.ts';
-import { sameFieldPath } from '../model/field-map.ts';
+import { sameFieldPath, withoutNegativeClaims } from '../model/field-map.ts';
 import { dataOf, isMarkdown } from '../model/field-values.ts';
 import { hoverNameOf, type PageHover } from '../model/hover-name.ts';
 import { itemChoicesOf } from '../model/item-choices.ts';
@@ -101,7 +102,7 @@ import {
 } from '../model/shortcuts.ts';
 import type { SiteSchema } from '../model/site-schema.ts';
 import type { ThemeSwitch } from '../model/theme.ts';
-import type { Shell } from '../shell/shell.ts';
+import type { PageMove, Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { AlsoContext, type AlsoLineValue } from './also-line.tsx';
 import { blurCommitOf } from './blur-commit.ts';
@@ -295,6 +296,8 @@ export function App({
     how: OpenedFrom;
     page: string | undefined;
     navigations: number;
+    /** The wait started with the click, when it may lead to another page. */
+    move: PageMove | undefined;
   }>(undefined);
   const focusInDocument = useRef(false);
   const closedSeen = useRef(closedByPage);
@@ -1013,8 +1016,21 @@ export function App({
       return;
     // The first answer of an open decides for good: no later one moves anything.
     moving.current = undefined;
+    const to = pageOfAnswer(openNow.key, move, answer);
+    if (to !== undefined) {
+      if (move.move === undefined) showPage(to);
+      else move.move.show(withBase(base?.value, to));
+    }
+    // Nothing when the page is on its way: the wait is then that page's.
+    move.move?.stay();
+  });
+  /** The page the answer of a lookup takes the preview to, or undefined to stay. */
+  function pageOfAnswer(
+    key: string,
+    move: NonNullable<(typeof moving)['current']>,
+    answer: DocumentPageBody | undefined,
+  ): string | undefined {
     if (shell.view.peek().frameText !== undefined) return;
-    const { key } = openNow;
     // With no answer, a document opened from All site content still goes to the page the site declares for it.
     const declared =
       answer === undefined && move.how === 'content'
@@ -1030,22 +1046,26 @@ export function App({
     const wentElsewhere =
       current !== move.page || shell.navigations() !== move.navigations;
     if (page === undefined || wentElsewhere) return;
-    const to =
-      current === undefined
-        ? page
-        : pageToShow({
-            opened: move.how,
-            page,
-            own,
-            current,
-            shows: pageShows(
-              key,
-              shell.evidence.peek(),
-              shell.view.peek().pageReads,
-            ),
-          });
-    if (to !== undefined) showPage(to);
-  });
+    return current === undefined
+      ? page
+      : pageToShow({
+          opened: move.how,
+          page,
+          own,
+          current,
+          shows: pageShows(
+            key,
+            shell.evidence.peek(),
+            shell.view.peek().pageReads,
+          ),
+        });
+  }
+  // A document that closes, or gives way to another, drops its lookup: the page stays.
+  useEffect(() => {
+    const move = moving.current;
+    if (move !== undefined && move.at === openNow?.opened)
+      return () => move.move?.stay();
+  }, [openNow?.opened]);
   // The page the server found; until it answers, the one the settings file or the permalink declares.
   const itsPage = !(openKey !== undefined && saved)
     ? undefined
@@ -1061,8 +1081,10 @@ export function App({
     itsPage,
   );
   // The heading offers the document's own page while the preview is on another one and can be asked for it.
-  // A new page the preview could not show is asked for from here too; one with fields to fill in is not.
+  // A new page the preview could not show is asked for from here too; one with fields to fill in is not. It is not offered
+  // while a page is opening, which is about to be the one on screen.
   const seeItsPage =
+    !view.opening &&
     newPage.cover?.kind !== 'fill' &&
     itsPage !== undefined &&
     sitePath !== undefined &&
@@ -1272,26 +1294,56 @@ export function App({
    *  revealed. A place with no path is a document that names another no more in its draft: it opens at its top. */
   const openPlace = (target: ClickTarget): void => {
     const seq = ++clickSeq.current;
-    if (target.path.length === 0) void openAtTop(target.document, seq);
-    else void openAndReveal(target, seq, 'form', () => []);
-    mayMove('elsewhere');
+    mayMove(
+      'elsewhere',
+      target.document,
+      target.path.length === 0
+        ? openAtTop(target.document, seq)
+        : openAndReveal(target, seq, 'form', () => []),
+    );
   };
   /** A row of the page's list opens its document. */
-  const openRow = (key: string): void => {
+  const openRow = async (key: string): Promise<void> => {
     if (!canOpen()) return;
     invalidateSearch();
     openedFrom.current = key;
     shell.noteOpened(key);
-    void session.open(key);
+    await session.open(key);
   };
   /** Says that the open just started may take the preview to its document's page, once the server names it. */
-  const mayMove = (how: OpenedFrom): void => {
+  const mayMove = (
+    how: OpenedFrom,
+    key: string,
+    opening: Promise<unknown>,
+  ): void => {
+    if (!canOpen()) return;
+    const at = session.openCount();
+    const move = mayLeave(how, key) ? shell.expectPage() : undefined;
     moving.current = {
-      at: session.openCount(),
+      at,
       how,
       page: sitePath,
       navigations: shell.navigations(),
+      move,
     };
+    // An open that failed, or that another one overtook, asks for no page.
+    void opening.then(() => {
+      if (session.current.peek()?.opened !== at) move?.stay();
+    });
+  };
+  /** Whether opening a document is likely to leave the page: it does not show it, or it was opened from All site content
+   *  and the site declares another page as its own. */
+  const mayLeave = (how: OpenedFrom, key: string): boolean => {
+    if (
+      sitePath === undefined ||
+      drafts?.entry(key)?.value.baseRevision === null
+    )
+      return false;
+    const declared = ownPagePathOf(key, namedPages, permalinkMap);
+    if (declared !== undefined)
+      if (samePage(declared, sitePath)) return false;
+      else if (how === 'content') return true;
+    return !pageShows(key, shell.evidence.peek(), view.pageReads);
   };
   return (
     <main data-panel={panelHidden ? 'hidden' : undefined}>
@@ -1342,13 +1394,16 @@ export function App({
                           class="btn-text"
                           onClick={() => {
                             invalidateSearch();
-                            void openAndReveal(
-                              { document: conflict.key, path },
-                              clickSeq.current,
-                              'form',
-                              () => [],
+                            mayMove(
+                              'elsewhere',
+                              conflict.key,
+                              openAndReveal(
+                                { document: conflict.key, path },
+                                clickSeq.current,
+                                'form',
+                                () => [],
+                              ),
                             );
-                            mayMove('elsewhere');
                           }}
                         >
                           {strings.fieldPathLabel(
@@ -1494,8 +1549,11 @@ export function App({
                       ) {
                         invalidateSearch();
                         openedFrom.current = key;
-                        void session.open(key, { pinned: true });
-                        mayMove('content');
+                        mayMove(
+                          'content',
+                          key,
+                          session.open(key, { pinned: true }),
+                        );
                       }
                     },
                     openCount: () => session.openCount(),
@@ -1514,7 +1572,7 @@ export function App({
                     changes,
                   }
             }
-            onOpen={openRow}
+            onOpen={(key) => void openRow(key)}
             tab={listTab}
             onTab={setTab}
             hidden={formOpen}
@@ -1571,7 +1629,12 @@ export function App({
                     : () => shell.openPage(address);
                 }}
                 images={shell.imageState.value}
-                shown={shell.shown.value}
+                // What the page on screen lacks says nothing while another one is opening.
+                shown={
+                  view.opening && shell.shown.value !== undefined
+                    ? withoutNegativeClaims(shell.shown.value)
+                    : shell.shown.value
+                }
                 onScrollTo={shell.scrollTo}
                 onHighlight={shell.highlight}
                 preview={preview}
@@ -1603,8 +1666,7 @@ export function App({
               nameOf={nameOf}
               strings={strings}
               onOpen={(key) => {
-                openRow(key);
-                mayMove('elsewhere');
+                mayMove('elsewhere', key, openRow(key));
               }}
               onDiscard={discardAsked}
               onUndo={undoAsked}

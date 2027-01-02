@@ -51,6 +51,7 @@ const EMPTY: ShellView = {
   firstBuild: false,
   unanswered: false,
   loading: false,
+  opening: false,
   path: undefined,
   documents: [],
   pageReads: [],
@@ -100,6 +101,9 @@ function shellWith(view: ShellView, evidence?: ShownFields) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    expectPage(this: Shell) {
+      return { show: this.showPage, stay: () => undefined };
+    },
     navigations: () => 0,
     followPage: vi.fn(),
     back: vi.fn(),
@@ -167,9 +171,11 @@ function actionsOf(
     save: buttons[0],
     publish: buttons[1],
     waitLine: root.querySelector('footer [role="status"]')?.textContent,
-    // The frame's own region, which announces a click's note, is not one of the bar's lines.
+    // The frame's own regions, which announce a click's note and another page opening, are not the bar's lines.
     live: [
-      ...root.querySelectorAll<HTMLElement>('[aria-live]:not(.click-notes)'),
+      ...root.querySelectorAll<HTMLElement>(
+        '[aria-live]:not(.click-notes):not(.opening-said)',
+      ),
     ],
   };
 }

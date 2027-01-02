@@ -35,6 +35,7 @@ const VIEW: ShellView = {
   firstBuild: false,
   unanswered: false,
   loading: false,
+  opening: false,
   path: undefined,
   documents: ['blog/a', 'blog/b'],
   pageReads: [],
@@ -80,6 +81,9 @@ function shellOf(view: ShellView) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    expectPage(this: Shell) {
+      return { show: this.showPage, stay: () => undefined };
+    },
     navigations: () => 0,
     followPage: vi.fn(),
     back: vi.fn(),

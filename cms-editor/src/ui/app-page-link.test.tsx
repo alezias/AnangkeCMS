@@ -61,6 +61,7 @@ const VIEW: ShellView = {
   firstBuild: false,
   unanswered: false,
   loading: false,
+  opening: false,
   path: '/docs/news',
   pageOwn: { document: 'pages/news', rule: 'props' },
   documents: Object.keys(VALUES),
@@ -131,6 +132,9 @@ function mount(props: Partial<AppProps> = {}, start: Partial<ShellView> = {}) {
     reload: vi.fn(),
     openPage: vi.fn(),
     showPage: vi.fn(),
+    expectPage(this: Shell) {
+      return { show: this.showPage, stay: () => undefined };
+    },
     navigations: () => 0,
     followPage: vi.fn(),
     back: vi.fn(),
