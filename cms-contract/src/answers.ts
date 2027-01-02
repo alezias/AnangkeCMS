@@ -333,6 +333,8 @@ export type UndoBody = z.infer<typeof undoAnswerSchema>;
 export const overlayAnswerSchema = z.object({
   documents: z.record(z.string(), z.unknown()),
   media: z.record(z.string(), mediaInfoSchema),
+  // The file of each document the build lacks that is not at the usual one.
+  files: z.record(z.string(), z.string()).optional(),
 });
 
 // The overlay answer mirrors preview-contract's RenderRequest, so it carries the request's additive flags. `probe` and
@@ -341,6 +343,7 @@ export const overlayAnswerSchema = z.object({
 export type OverlayBody = {
   documents: Record<string, unknown>;
   media: Record<string, z.infer<typeof mediaInfoSchema>>;
+  files?: Record<string, string> | undefined;
   probe?:
     | true
     | { json?: false; exclude?: Record<string, (string | number)[][]> };
@@ -518,6 +521,8 @@ export type PageKindsBody = z.infer<typeof pageKindsAnswerSchema>;
 export const draftPageRequestSchema = z.object({
   key: z.string().min(1),
   value: z.record(z.string(), z.unknown()),
+  // The file the document will have, when it is not the usual one of its id.
+  file: z.string().optional(),
 });
 
 // `path`: without the site's base, as a permalink is. `errors`: the fields that keep the site from reading the draft.

@@ -684,6 +684,22 @@ describe('render()', () => {
     );
     expect(value.Content).toBe('built-content:generated/post-001');
     expect(context.limits.has('mdx-body')).toBe(true);
+    expect(context.limits.has('mdx-unshown:blog/generated/post-001')).toBe(
+      true,
+    );
+  });
+
+  it('an MDX draft with the built text, apart from blank lines around it, shows nothing old', async () => {
+    const { context } = await run(
+      {
+        'blog/generated/post-001': {
+          data: { title: 'E' },
+          body: '\nGen body\n',
+        },
+      },
+      async () => api.render(await api.getEntry('blog', 'generated/post-001')),
+    );
+    expect([...context.limits]).toStrictEqual(['mdx-body']);
   });
 
   it('an MDX draft with nothing saved renders empty content', async () => {
@@ -1692,5 +1708,38 @@ describe('a probe render', () => {
       probeApi.getEntry('blog', 'missing'),
     );
     expect(value).toBeUndefined();
+  });
+});
+
+describe('the file of a document the build lacks', () => {
+  const entryOf = async (file: string, avatar: string) => {
+    const context = createOverlayContext({
+      documents: { 'authors/new': { name: 'N', avatar } },
+      files: { 'authors/new': file },
+    });
+    return runWithOverlay(context, () => api.getEntry('authors', 'new'));
+  };
+
+  it('is the one the request names, and relative paths start from it', async () => {
+    const entry = await entryOf(
+      'src/content/authors/new/index.json',
+      '../../../assets/authors/ana.png',
+    );
+    expect(entry.filePath).toBe('src/content/authors/new/index.json');
+    expect(entry.data.avatar).toBeDefined();
+  });
+
+  it.each([
+    'src/content/blog/new.json',
+    'src/content/authors/../new.json',
+    'src/content/authors/./new.json',
+    'src/content/authors//new.json',
+    '/src/content/authors/new.json',
+    'src\\content\\authors\\new.json',
+    'src/content/authors/c:new.json',
+    '',
+  ])('is the usual one for the named file %j', async (file) => {
+    const entry = await entryOf(file, '../../assets/authors/ana.png');
+    expect(entry.filePath).toBe('src/content/authors/new.json');
   });
 });

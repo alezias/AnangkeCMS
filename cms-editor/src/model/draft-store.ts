@@ -22,6 +22,8 @@ export interface DraftEntry {
   readonly baseRevision: string | null;
   readonly value: unknown;
   readonly dirty: boolean;
+  /** The file the first save writes, for a new document whose file is not the usual one of its key: a copy's. */
+  readonly file?: string;
 }
 
 /** A field's text that is not written, and the path of the field. */
@@ -41,6 +43,7 @@ export interface StoredDraft {
   readonly baseRevision: string | null;
   readonly value: unknown;
   readonly base?: unknown;
+  readonly file?: string;
 }
 
 /** What `open` found. `fresh`: no stored draft. `restored`: the stored draft is on the server's revision.
@@ -186,6 +189,7 @@ export function createDraftStore(): DraftStore {
       baseRevision: draft.baseRevision,
       value: draft.value,
       dirty: !sameValue(draft.value, base.value),
+      ...(draft.file === undefined ? {} : { file: draft.file }),
     };
     const started =
       draft.baseRevision === base.revision ? base.value : draft.base;
@@ -297,7 +301,7 @@ export function createDraftStore(): DraftStore {
         path,
       );
       doc.entry.value = {
-        baseRevision: current.baseRevision,
+        ...current,
         value: next,
         dirty: !sameValue(next, base),
       };
@@ -330,10 +334,14 @@ export function createDraftStore(): DraftStore {
     discard(documentKey) {
       const doc = openedDocument(documentKey);
       const base = doc.base.peek();
-      const { baseRevision, value } = doc.entry.peek();
+      const { baseRevision, value, file } = doc.entry.peek();
       const discarded: DiscardedDraft = {
         documentKey,
-        draft: { baseRevision, value },
+        draft: {
+          baseRevision,
+          value,
+          ...(file === undefined ? {} : { file }),
+        },
         base,
         ...(doc.holds.size > 0 && { holds: [...doc.holds] }),
       };

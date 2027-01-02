@@ -228,7 +228,12 @@ if (root) {
       getPublicImages(window.fetch.bind(window), current),
     sourceImages: {
       list: (key: string, current: string) =>
-        getSourceImages(window.fetch.bind(window), key, current),
+        getSourceImages(
+          window.fetch.bind(window),
+          key,
+          current,
+          drafts.entry(key)?.peek().file,
+        ),
       use: shell.registerImage,
     },
     listCollection: (collection: string) =>
@@ -263,7 +268,12 @@ if (root) {
   const newPages = {
     kinds: () => getPageKinds(window.fetch.bind(window)),
     address: (key: string, value: unknown) =>
-      askPageAddress(window.fetch.bind(window), key, value),
+      askPageAddress(
+        window.fetch.bind(window),
+        key,
+        value,
+        drafts.entry(key)?.peek().file,
+      ),
   };
   const choose = (locale: Locale) => void languages.choose(locale);
   /** Reads the language, so a change of it renders the App once with the new texts. */

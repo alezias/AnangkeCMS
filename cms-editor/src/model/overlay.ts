@@ -13,12 +13,16 @@ type MediaInfo = MediaMap[string];
  *  equals the server's value, so it adds nothing. */
 export function mergeOverlay(
   overlay: OverlayBody,
-  drafts: ReadonlyMap<string, Pick<DraftEntry, 'value' | 'dirty'>>,
+  drafts: ReadonlyMap<string, Pick<DraftEntry, 'value' | 'dirty' | 'file'>>,
   mediaDrafts: MediaMap,
 ): OverlayBody {
   const documents = new Map<string, unknown>(Object.entries(overlay.documents));
+  const files = new Map(Object.entries(overlay.files ?? {}));
   for (const [documentKey, draft] of drafts)
-    if (draft.dirty) documents.set(documentKey, draft.value);
+    if (draft.dirty) {
+      documents.set(documentKey, draft.value);
+      if (draft.file !== undefined) files.set(documentKey, draft.file);
+    }
 
   const mediaEntries = new Map<string, MediaInfo>(
     Object.entries(overlay.media),
@@ -29,5 +33,6 @@ export function mergeOverlay(
   return {
     documents: Object.fromEntries(documents),
     media: Object.fromEntries(mediaEntries),
+    ...(files.size === 0 ? {} : { files: Object.fromEntries(files) }),
   };
 }

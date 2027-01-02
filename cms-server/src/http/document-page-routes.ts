@@ -22,6 +22,7 @@ import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { collectionOf } from '../documents/paths.ts';
 import { holdingFileOfCreate } from '../documents/plan-write.ts';
+import { unusualFiles } from '../documents/unusual-files.ts';
 import { GitError } from '../git/exec.ts';
 import type { Logger } from '../log.ts';
 import { sourceMediaOf } from '../media/source-images.ts';
@@ -107,23 +108,32 @@ export function registerDocumentPageRoutes(
             message: 'Give a document key and its value.',
           }),
         );
-      const { key, value } = asked.data;
+      const { key, value, file: named } = asked.data;
       return withBundle(c, store, async (bundle) => {
         const documents = Object.fromEntries([[key, value]]);
         // A relative image is named from the file the document has, or will have once it is saved.
         const collection = collectionOf(key);
+        const planned = {
+          collections: bundle.collections,
+          config: {
+            collections: collectionsWithSettings(collections ?? {}, bundle),
+          },
+        };
+        const built = bundle.documents.get(key)?.file;
         const file =
-          bundle.documents.get(key)?.file ??
+          built ??
+          named ??
           (collection === undefined
             ? undefined
             : holdingFileOfCreate(
                 collection,
                 key.slice(collection.length + 1),
-                {
-                  collections: bundle.collections,
-                  config: { collections },
-                },
+                planned,
               ));
+        const files =
+          built === undefined
+            ? unusualFiles([{ key, file }], planned)
+            : undefined;
         // The staged and the source images the draft names: without them the site cannot read it.
         const media = {
           ...(await sourceMediaOf({
@@ -142,7 +152,7 @@ export function registerDocumentPageRoutes(
           ...(await mediaMapOf(drafts.media, drafts.mediaFolder, drafts.log)),
         };
         try {
-          const answer = await drafts.shownAt(documents, media);
+          const answer = await drafts.shownAt(documents, media, files);
           if ('errors' in answer)
             return c.json({
               errors: answer.errors

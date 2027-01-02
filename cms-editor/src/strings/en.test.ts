@@ -80,7 +80,9 @@ describe('en', () => {
     expect(en.appliesAfterRebuildSome).toBe(
       'Changes to some fields of this document show in the preview after an update that starts when you save.',
     );
-    expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
+    expect(en.bodyPreviewAfterPublish).toBe(
+      'You will see this text in the preview after you publish it.',
+    );
     expect(en.addBodyText).toBe('Add body text');
     expect(en.bodyNotShown).toBe('This page does not show this text');
     expect(en.showInPreview).toBe('Show in preview');

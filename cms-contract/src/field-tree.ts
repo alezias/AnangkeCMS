@@ -16,7 +16,7 @@ interface TreeRecord {
 
 /** A note the form shows beside a field: the body of an MDX document, or a value that does not match its node, which is
  *  then edited as json. */
-type FieldNote = 'body-preview-after-save' | 'value-mismatch';
+type FieldNote = 'body-preview-after-publish' | 'value-mismatch';
 
 /** The note of a document read at build time: the whole file, or some fields only, as Save detects a change. */
 type BuildNote = 'whole' | 'some';
@@ -511,7 +511,7 @@ function readOnlyOf(
   return editable === false ? 'format' : undefined;
 }
 
-/** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
+/** The body node of a Markdown or MDX document. The MDX form says its preview comes after a publish. */
 function bodyOf(
   format: TreeRecord['format'],
   label: string,
@@ -522,7 +522,7 @@ function bodyOf(
     path: 'body',
     label,
     hidden: false,
-    ...noteField(format === 'mdx' ? 'body-preview-after-save' : undefined),
+    ...noteField(format === 'mdx' ? 'body-preview-after-publish' : undefined),
   };
 }
 

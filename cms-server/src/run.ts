@@ -676,7 +676,8 @@ async function start(
       node: () => supervisor.status(),
     }),
     // POST /api/documents/page-address: where the node would show a draft of New page.
-    shownAt: (documents, media) => preview.shownAt(documents, media),
+    shownAt: (documents, media, files) =>
+      preview.shownAt(documents, media, files),
     save: {
       config,
       preview,

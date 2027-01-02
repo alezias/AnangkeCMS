@@ -228,6 +228,7 @@ export async function handleRender(
     context = createOverlayContext({
       documents: envelope.documents,
       media: envelope.media,
+      files: envelope.files,
       ...(marking === undefined
         ? {}
         : {

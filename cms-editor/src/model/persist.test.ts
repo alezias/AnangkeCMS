@@ -342,6 +342,17 @@ describe('readStoredDrafts', () => {
     ]);
   });
 
+  it('keeps the file a draft names, and drops one that is no text', () => {
+    const { items, storage } = memoryStorage({});
+    const draft = { baseRevision: null, value: 1 };
+    items.set(keyOf('a'), JSON.stringify({ ...draft, file: 'x/a.mdx' }));
+    items.set(keyOf('b'), JSON.stringify({ ...draft, file: 4 }));
+    expect(readStoredDrafts('acme', storage)).toStrictEqual([
+      { documentKey: 'a', ...draft, file: 'x/a.mdx' },
+      { documentKey: 'b', ...draft },
+    ]);
+  });
+
   it('skips a key the storage does not return, and a key whose text is missing', () => {
     const noKey: DraftStorage = {
       length: 1,

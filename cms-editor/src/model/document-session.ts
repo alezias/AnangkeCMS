@@ -28,10 +28,12 @@ import {
   getSchema,
 } from '../api/api.ts';
 import type { FailureWording } from '../api/messages.ts';
+import { copyFileOf, copyLayoutOf, hasRelativePath } from './copy-file.ts';
 import {
   copiedValueOf,
   createFormatOf,
   entriesOwnFiles,
+  formatOfPattern,
   isFixedCollection,
   newFileOf,
   newValueOf,
@@ -49,6 +51,15 @@ import { dataOf, fieldPathOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
 type SchemaEntry = SchemaBody['collections'][number];
+
+/** The format of a new document: that of the file its draft names, else the collection's. */
+function draftFormatOf(
+  entry: SchemaEntry | undefined,
+  file: string | undefined,
+): DocumentBody['format'] | undefined {
+  if (file !== undefined) return formatOfPattern(file);
+  return entry === undefined ? undefined : createFormatOf(entry);
+}
 
 /** How a document is opened. `pinned` is for a document opened from the content tree, which is not tied to the page: a page
  *  change does not close it. */
@@ -111,6 +122,14 @@ export interface DocumentSession {
   /** A document as click-to-field's text search reads it: its current draft (or saved) value, format and field tree.
    *  Undefined when the schema or the document cannot be read, or the file does not parse. Does not open the document. */
   searchable(key: string): Promise<SearchableDocument | undefined>;
+  /** Whether a copy of the document `key` can be offered: its copy can be named, and no path in it would then name
+   *  another file. `listed`: the file its collection's list gives it. For a document whose value this has to read first,
+   *  false until it is read; a caller that reads this while it draws is then drawn again. */
+  copiable(
+    key: string,
+    entry: SchemaEntry | undefined,
+    listed: string | undefined,
+  ): boolean;
   /** The value this session holds for a document it has read, whole, with its format: the draft when there is one, else
    *  the saved value (also after a save or a discard). Undefined when this session has not read the document. Read at once,
    *  so a caller reads it when it draws. */
@@ -254,13 +273,14 @@ export function createDocumentSession(
     const known = records.get(key);
     if (known !== undefined) return { ok: true, body: known };
     const entry = entries.get(key.split('/')[0] ?? '');
-    const format = entry === undefined ? undefined : createFormatOf(entry);
+    const named = store.entry(key)?.peek().file;
+    const format = draftFormatOf(entry, named);
     if (!entriesOwnFiles(entry) || format === undefined) return undefined;
     return {
       ok: true,
       body: {
         key,
-        file: newFileOf(entry, key),
+        file: named ?? newFileOf(entry, key),
         revision: null,
         format,
         editable: true,
@@ -269,6 +289,9 @@ export function createDocumentSession(
     };
   };
   const expand = createExpandState();
+  /** The sources of copies asked for, and how many have been read. */
+  const sourcesAsked = new Set<string>();
+  const sourcesRead = signal(0);
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, SchemaEntry> | undefined;
   /** The `data:` folders, which have no schema entry: read with the entries. */
@@ -402,6 +425,31 @@ export function createDocumentSession(
       return answer.ok ? answer.body.places : undefined;
     },
 
+    copiable(key, entry, listed) {
+      const draft = store.entry(key)?.peek();
+      // A document that was never saved has no file yet: the one its first save writes.
+      const file =
+        draft?.baseRevision === null
+          ? (draft.file ?? newFileOf(entry, key))
+          : listed;
+      const layout = copyLayoutOf(entry, key, file);
+      if (file === undefined || layout === undefined) return false;
+      if (formatOfPattern(file) === undefined) return false;
+      if (!layout.nested) return true;
+      // Read, so that the caller is drawn again once the document is.
+      sourcesRead.value;
+      const value = draft === undefined ? records.get(key)?.value : draft.value;
+      if (value !== undefined) return !hasRelativePath(value);
+      if (!records.has(key) && !sourcesAsked.has(key)) {
+        sourcesAsked.add(key);
+        void session.searchable(key).then((found) => {
+          if (found === undefined) sourcesAsked.delete(key);
+          else sourcesRead.value += 1;
+        });
+      }
+      return false;
+    },
+
     heldValue(key) {
       const doc = records.get(key);
       const entry = store.entry(key)?.peek();
@@ -528,6 +576,8 @@ export function createDocumentSession(
         return;
       }
       let value: Record<string, unknown> | undefined;
+      // The file of a copy, when it is not the one a new document of its id gets.
+      let copyFile: string | undefined;
       if (from === undefined)
         value = newValueOf(format, title, entry?.schema, type, entry);
       else {
@@ -544,8 +594,13 @@ export function createDocumentSession(
         if (answer.body.error !== undefined) return session.open(from);
         // The draft is read after the answer, so it is the newest.
         const draft = store.entry(from)?.peek().value;
+        const layout = copyLayoutOf(entry, from, answer.body.file);
+        if (layout !== undefined) {
+          const beside = copyFileOf(entry, layout, key);
+          if (beside !== newFileOf(entry, key)) copyFile = beside;
+        }
         value = copiedValueOf(
-          format,
+          layout === undefined ? format : answer.body.format,
           draft === undefined ? answer.body.value : draft,
           title,
           entry?.schema,
@@ -562,6 +617,7 @@ export function createDocumentSession(
           {
             baseRevision: null,
             value,
+            ...(copyFile === undefined ? {} : { file: copyFile }),
           },
         );
         deps.persistDraft?.(key);
@@ -569,12 +625,13 @@ export function createDocumentSession(
       }
       const shown = store.entry(key)?.peek().value;
       // The form's thumbnails of relative pictures start from the file the first save will write.
-      const file = newFileOf(entry, key);
+      const named = store.entry(key)?.peek().file;
+      const file = named ?? newFileOf(entry, key);
       const doc: DocumentBody = {
         key,
         file,
         revision: null,
-        format,
+        format: draftFormatOf(entry, named) ?? format,
         editable: true,
         buildTime: false,
         value: shown,

@@ -1017,14 +1017,14 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
     });
   });
 
-  it('notes that an MDX body is previewed after a save', () => {
+  it('notes that an MDX body is previewed after a publish', () => {
     const tree = fieldTree({ document: { format: 'mdx' }, entry: undefined });
     expect(tree.body).toStrictEqual({
       kind: 'markdown',
       path: 'body',
       label: 'Body',
       hidden: false,
-      note: 'body-preview-after-save',
+      note: 'body-preview-after-publish',
     });
   });
 
@@ -1045,7 +1045,7 @@ describe('fieldTree: the body of a Markdown or MDX document', () => {
       saveValue: { data: { title: 'T' }, body: 'Text' },
     });
     expect(mdx.note).toBe('some');
-    expect(mdx.body?.note).toBe('body-preview-after-save');
+    expect(mdx.body?.note).toBe('body-preview-after-publish');
     const md = fieldTree({
       document: { format: 'md', buildTimeFields: ['data.title'] },
       entry: undefined,
@@ -1749,7 +1749,7 @@ describe('the sample bundle', () => {
       });
       if (doc.format === 'md' || doc.format === 'mdx') {
         if (tree.body?.kind !== 'markdown') withoutBody.push(doc.key);
-        if (tree.body?.note === 'body-preview-after-save')
+        if (tree.body?.note === 'body-preview-after-publish')
           previewed.push(doc.key);
       } else if (tree.body !== undefined) {
         bodiesOfOthers.push(doc.key);

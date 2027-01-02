@@ -34,6 +34,9 @@ export interface RenderRequest {
   probe?: true | ProbeOptions;
   /** Reserved (optional) for the base-URL pass-through; not read yet. */
   base?: string;
+  /** The file, from the site folder, of each document the build lacks that is not at the usual one: relative paths in its
+   *  value start from it. */
+  files?: Record<string, string> | undefined;
 }
 
 /** Either the parsed request, or the one-line message that names the failing part. */
@@ -83,6 +86,11 @@ export const renderRequestSchema = z.object(
     media: objectOf('"media" must be an object').optional(),
     probe: probeSchema.optional(),
     base: z.string().optional(),
+    files: z
+      .record(z.string(), z.string(), {
+        error: '"files" must map documents to files',
+      })
+      .optional(),
   },
   { error: 'Body must be a JSON object with "documents"' },
 );

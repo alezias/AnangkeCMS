@@ -49,13 +49,14 @@ export function registerSourceMediaRoutes(
     const query = sourceMediaQuerySchema.safeParse({
       document: c.req.query('document'),
       current: c.req.query('current'),
+      file: c.req.query('file'),
     });
     if (!query.success)
       return errorJson(
         c,
         apiError('missing-query', { message: 'Give document.' }),
       );
-    const { document: key, current } = query.data;
+    const { document: key, current, file: named } = query.data;
     return withBundle(c, deps.bundles, async (bundle) => {
       let holding = bundle.documents.get(key)?.file;
       if (holding === undefined) {
@@ -70,7 +71,9 @@ export function registerSourceMediaRoutes(
           );
         }
       }
-      // A new document has no file yet: it is the one the save will write.
+      // A new document has no file yet: it is the one the save will write. The named one only gives the folder the
+      // relative paths start from, and is never read.
+      holding ??= named;
       const collection = collectionOf(key);
       if (holding === undefined && collection !== undefined)
         holding = holdingFileOfCreate(
@@ -81,7 +84,7 @@ export function registerSourceMediaRoutes(
             config: { collections: deps.collections ?? {} },
           },
         );
-      if (holding === undefined || /^(?:\.\.\/|\/)/.test(holding))
+      if (holding === undefined || /^\/|(?:^|\/)\.\.(?:\/|$)/.test(holding))
         return errorJson(c, apiError('not_found', {}));
       const document = holding;
       const bundled = new Set(bundle.images.map((image) => image.path));

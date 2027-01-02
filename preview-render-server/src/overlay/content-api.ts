@@ -66,6 +66,9 @@ function parsedDataOf(file: string, raw: Loose): Loose {
   return BODY_EXTENSIONS.has(extensionOf(file)) ? (raw?.data ?? {}) : raw;
 }
 
+/** An entry's body as compared with another's: the blank lines around it are not a change. */
+const textOf = (entry: Loose): string => String(entry?.body ?? '').trim();
+
 /** Whether two issue paths name the same field. */
 function samePath(
   a: readonly (string | number)[],
@@ -79,6 +82,18 @@ function formatOf(file: string): 'json' | 'md' | 'mdx' {
   const extension = extensionOf(file);
   if (extension === 'mdx') return 'mdx';
   return BODY_EXTENSIONS.has(extension) ? 'md' : 'json';
+}
+
+/** Whether a path the request gives is a plain one under `base`: relative, with forward slashes and no `.` or `..`. */
+function isInside(base: string, file: string): boolean {
+  const root = posix.normalize(base || '.');
+  return (
+    !/[\\:]/.test(file) &&
+    file
+      .split('/')
+      .every((part) => part !== '' && part !== '.' && part !== '..') &&
+    (root === '.' || file.startsWith(`${root.replace(/\/$/, '')}/`))
+  );
 }
 
 function extensionOf(file: string): string {
@@ -155,8 +170,9 @@ export function createContentApi(deps: ContentApiDeps) {
   }
 
   /** The file that holds a document: the built entry's, or where a new one
-   *  would be written (the loader's base, or its single file). */
+   *  is or would be written: the file the request names, else one under the loader's base, or its single file. */
   function holdingFile(
+    context: OverlayContext,
     collection: string,
     id: string,
     built?: { filePath?: string },
@@ -164,6 +180,9 @@ export function createContentApi(deps: ContentApiDeps) {
     if (built?.filePath) return built.filePath.replaceAll('\\', '/');
     const loader = collections?.[collection]?.loader;
     if (loader?.kind === 'file') return loader.pattern;
+    const key = entryKey(collection, id);
+    const named = Object.hasOwn(context.files, key) ? context.files[key] : '';
+    if (named && isInside(loader?.base ?? '', named)) return named;
     const extension = /\*\.(?:\{([^}]*)\}|([a-z0-9]+))/.exec(
       loader?.pattern ?? '',
     );
@@ -188,7 +207,7 @@ export function createContentApi(deps: ContentApiDeps) {
     const cached = context.parsed.get(key);
     if (cached) return cached;
 
-    const file = holdingFile(collection, id, built);
+    const file = holdingFile(context, collection, id, built);
     const extension = posix.extname(file).slice(1).toLowerCase();
     const hasBody = BODY_EXTENSIONS.has(extension);
     let rawData = parsedDataOf(file, raw);
@@ -413,8 +432,12 @@ export function createContentApi(deps: ContentApiDeps) {
     if (!draft) return real.render(entry);
     if (draft.extension === 'mdx') {
       // MDX bodies aren't compiled at run time. Show the saved body.
-      currentOverlay()?.limits.add('mdx-body');
+      const limits = currentOverlay()?.limits;
+      limits?.add('mdx-body');
       const saved = await real.getEntry(entry.collection, entry.id);
+      // The text the page shows is the built one: say which document's own text is not it.
+      if (saved === undefined || textOf(saved) !== textOf(entry))
+        limits?.add(`mdx-unshown:${entryKey(entry.collection, entry.id)}`);
       return saved
         ? real.render(saved)
         : {
@@ -433,6 +456,7 @@ export function createContentApi(deps: ContentApiDeps) {
 
   /** The empty public-image fields of one draft, from the data the parse reads. */
   function publicImageErrorsOf(
+    context: OverlayContext,
     key: string,
     collection: string,
     id: string,
@@ -441,7 +465,7 @@ export function createContentApi(deps: ContentApiDeps) {
   ): ValidationError[] {
     const entry = deps.schemaOf?.(collection);
     if (entry === undefined) return [];
-    const file = holdingFile(collection, id, built);
+    const file = holdingFile(context, collection, id, built);
     return emptyPublicImages(
       parsedDataOf(file, raw),
       entry,
@@ -483,6 +507,7 @@ export function createContentApi(deps: ContentApiDeps) {
           const built = await real.getEntry(split.collection, split.id);
           // The walk reads the data the parse reads, and runs before it.
           emptyImages = publicImageErrorsOf(
+            context,
             key,
             split.collection,
             split.id,

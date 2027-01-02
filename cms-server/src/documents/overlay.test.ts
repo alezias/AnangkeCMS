@@ -226,6 +226,25 @@ describe('overlayOf', () => {
     });
   });
 
+  it('names the file of a document the bundle lacks when it is not the usual one', async () => {
+    const file = 'src/content/authors/night/index.json';
+    const siteFolder = await sampleWorkingCopy({ [file]: '{"name":"N"}\n' });
+    expect(
+      await overlayOf({
+        bundle: await bundleIn(FIXTURE_BUNDLE),
+        repo: repoWith([{ path: file, status: 'created' }]),
+        siteFolder,
+        media: await mediaIn(null),
+        mediaFolder: MEDIA_FOLDER,
+        log: silentLog(),
+      }),
+    ).toStrictEqual({
+      documents: { 'authors/night': { name: 'N' } },
+      files: { 'authors/night': file },
+      media: {},
+    });
+  });
+
   it('leaves out a bundle document with no file, rather than taking it for a deleted one', async () => {
     const dir = await bundleFolder({
       'documents.json': JSON.stringify([

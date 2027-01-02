@@ -53,6 +53,7 @@ describe('validateChanges', () => {
         [mediaEntry('abc', 'png').url]: mediaEntry('abc', 'png'),
         'src/assets/uploads/abc.png': mediaEntry('abc', 'png'),
       },
+      undefined,
     );
   });
 

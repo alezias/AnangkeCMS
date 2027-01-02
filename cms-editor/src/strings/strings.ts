@@ -347,7 +347,7 @@ export interface Strings {
   /** The note above the form of a document with some build-time fields only. */
   readonly appliesAfterRebuildSome: string;
   /** The note of the MDX body, which the preview shows only after a save. */
-  readonly bodyPreviewAfterSave: string;
+  readonly bodyPreviewAfterPublish: string;
   /** The button that adds the text of an empty body. */
   readonly addBodyText: string;
   /** The note over a body the site's page never shows. */

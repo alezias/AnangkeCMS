@@ -2,9 +2,11 @@
 // request's shape, which the editor sends to the render route as it is (documents/overlay.ts). No bundle answers 503,
 // a bundle file that does not parse answers 500, and a git failure answers 500 `changes-unavailable`, as the change
 // routes do. Hono only here; the overlay itself is in documents/overlay.ts.
+
 import type { OverlayBody } from 'cms-contract';
 import type { Hono } from 'hono';
 import type { BundleStore } from '../bundle/store.ts';
+import type { CmsConfig } from '../config/schema.ts';
 import type { ChangesetRepo } from '../documents/changeset.ts';
 import { overlayOf } from '../documents/overlay.ts';
 import { type Logger, logger } from '../log.ts';
@@ -22,6 +24,8 @@ export interface OverlayRouteDeps {
   /** config.media.folder. */
   readonly mediaFolder: string;
   readonly log?: Logger | undefined;
+  /** cms.config.ts' collections. */
+  readonly collections?: CmsConfig['collections'] | undefined;
 }
 
 /** Registers GET /api/overlay on `app`. */
@@ -38,6 +42,7 @@ export function registerOverlayRoutes(app: Hono, deps: OverlayRouteDeps): void {
           media: deps.media,
           mediaFolder: deps.mediaFolder,
           log,
+          collections: deps.collections,
         });
         return c.json(body);
       } catch (error: unknown) {

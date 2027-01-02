@@ -187,6 +187,26 @@ describe('parseEnvelope: media refs that are names of Object.prototype', () => {
   });
 });
 
+describe('parseEnvelope: "files"', () => {
+  it('keeps the texts by document, a hostile key too, and drops the rest', () => {
+    const files = JSON.parse('{"__proto__":"a/b.md","notes/a":1}');
+    const parsed = parseEnvelope({ documents: {}, files });
+    expect(parsed).toStrictEqual({
+      ok: true,
+      documents: {},
+      media: {},
+      files: JSON.parse('{"__proto__":"a/b.md"}'),
+    });
+  });
+
+  it('refuses files that are no object', () => {
+    expect(parseEnvelope({ documents: {}, files: [] })).toStrictEqual({
+      ok: false,
+      message: '"files" must be an object',
+    });
+  });
+});
+
 describe('parseEnvelope: "only"', () => {
   it('keeps the field paths by document, a hostile key too', () => {
     const only = JSON.parse('{"__proto__":[["a",0]],"notes/a":[]}');

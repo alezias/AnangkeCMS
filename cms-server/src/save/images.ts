@@ -155,6 +155,7 @@ export function holdingFileOf(
   const known = ctx.documents.get(change.document);
   if (known !== undefined) return known.file;
   if (change.baseRevision !== null) return undefined;
+  if (change.file !== undefined) return change.file;
   const collection = collectionOf(change.document);
   if (collection === undefined) return undefined;
   return (

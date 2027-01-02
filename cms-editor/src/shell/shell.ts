@@ -17,6 +17,7 @@ import {
   type EditorMessage,
   type FieldError,
   isImagePlaceholderLimit,
+  type Limit,
   type OwnDocument,
   type Shortcut,
   type ShownMessage,
@@ -67,6 +68,29 @@ import { createRenderRetry, unanswered } from '../preview/render-retry.ts';
 import type { Strings } from '../strings/strings.ts';
 import { errorLineOf, renderFailureText } from './messages.ts';
 import { nodeTextOf, type StatusView, statusViewOf } from './status-view.ts';
+
+/** What the last render could not show, as the shell keeps it. */
+interface RenderLimits {
+  readonly placeholder: boolean;
+  readonly markdownPlugins: boolean;
+  readonly unshown: readonly string[] | undefined;
+}
+
+const NO_LIMITS: RenderLimits = {
+  placeholder: false,
+  markdownPlugins: false,
+  unshown: undefined,
+};
+
+/** The documents a render names as drawn with their built text. */
+function unshownTextOf(limits: readonly Limit[]): string[] | undefined {
+  const keys = limits.flatMap((limit) =>
+    limit.startsWith('mdx-unshown:')
+      ? [limit.slice(limit.indexOf(':') + 1)]
+      : [],
+  );
+  return keys.length === 0 ? undefined : keys;
+}
 
 /** A line of the status bar's message: a failure that stays until the page renders again or the address changes. */
 interface ShellMessage {
@@ -128,6 +152,8 @@ export interface ShellView {
   /** The status bar's text while the last render showed a Markdown body without the site's Markdown settings (a plugin
    *  failed, or the site's markdown config did not load), else undefined. */
   readonly markdownPlugins: string | undefined;
+  /** The MDX documents whose text the last render drew as built, not as it is now. Absent when there is none. */
+  readonly unshownText?: readonly string[] | undefined;
   /** True while the newest answer for the page being viewed is a 404: the changes remove the page. The frame still shows the
    *  last page it had, and the editor covers it. It is not a render failure, so Save is not refused for it. */
   readonly pageMissing: boolean;
@@ -571,7 +597,7 @@ export function createShell(deps: ShellDeps): Shell {
       }
     | undefined;
   /** What the newest successful render showed: an image placeholder, a Markdown body without the site's plugins. */
-  let limits = { placeholder: false, markdownPlugins: false };
+  let limits = NO_LIMITS;
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
   let frameAsked = false;
   /** The bundle the node reported at the last ready status, and the one the frame was last loaded with. */
@@ -1046,6 +1072,7 @@ export function createShell(deps: ShellDeps): Shell {
         limits = {
           placeholder: placeholders,
           markdownPlugins: event.limits.includes('markdown-plugins'),
+          unshown: unshownTextOf(event.limits),
         };
         update({
           documents: event.documents,
@@ -1141,7 +1168,7 @@ export function createShell(deps: ShellDeps): Shell {
     evidence.value = undefined;
     shownKey = undefined;
     renderErrors = [];
-    limits = { placeholder: false, markdownPlugins: false };
+    limits = NO_LIMITS;
     path = address;
     update({
       path: address,
@@ -1344,8 +1371,9 @@ export function createShell(deps: ShellDeps): Shell {
   /** The status bar's notes about what the newest successful render showed, in the given texts. */
   function limitTextsOf(
     texts: Strings,
-  ): Pick<ShellView, 'placeholder' | 'markdownPlugins'> {
+  ): Pick<ShellView, 'placeholder' | 'markdownPlugins' | 'unshownText'> {
     return {
+      unshownText: limits.unshown,
       placeholder: limits.placeholder ? texts.imagePlaceholder : undefined,
       markdownPlugins: limits.markdownPlugins
         ? texts.markdownPlugins

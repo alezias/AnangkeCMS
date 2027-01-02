@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { changesAnswerSchema } from 'cms-contract';
 import { Hono } from 'hono';
@@ -990,6 +997,173 @@ describe('PUT /api/changes: the publish gate', () => {
     gate.end();
     const saved = await put(app, anaUpdate(before, 'Ana T.'));
     expect(saved.status).toBe(200);
+  });
+});
+
+describe('PUT /api/changes: a new document in a file it names', () => {
+  const KEY = 'blog/night';
+  const FILE = 'src/content/blog/night/index.mdx';
+
+  const create = (file?: string, document = KEY) =>
+    JSON.stringify({
+      changes: [
+        {
+          document,
+          baseRevision: null,
+          data: { data: { title: 'Night' }, body: 'Text\n' },
+          ...(file === undefined ? {} : { file }),
+        },
+      ],
+    });
+
+  it('saves it there after its source is gone, lists it, answers it again and undoes it', async () => {
+    const { app, siteFolder } = await saveApp(previewSays());
+    const source = await readFile(join(siteFolder, BLOG_1));
+    const removed = await put(
+      app,
+      JSON.stringify({
+        changes: [
+          {
+            document: 'blog/blog-1',
+            baseRevision: revisionOf(source),
+            deleted: true,
+          },
+        ],
+      }),
+    );
+    expect(removed.status).toBe(200);
+    const saved = await put(app, create(FILE));
+    expect(saved.status).toBe(200);
+    const revision = (await saved.json()).revisions[KEY];
+    expect(await readFile(join(siteFolder, FILE), 'utf8')).toContain(
+      'title: Night',
+    );
+
+    const listed = await (await app.request('/api/changes')).json();
+    expect(listed.createdRecords).toMatchObject([
+      { key: KEY, file: FILE, format: 'mdx' },
+    ]);
+    const read = await app.request(`/api/documents?key=${KEY}`);
+    expect(await read.json()).toMatchObject({
+      file: FILE,
+      format: 'mdx',
+      revision,
+    });
+
+    const undone = await app.request('/api/changes/undo', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ documents: [{ document: KEY, revision }] }),
+    });
+    expect(undone.status).toBe(200);
+    await expect(readFile(join(siteFolder, FILE))).rejects.toThrow('ENOENT');
+  });
+
+  it.each([
+    [
+      'in another folder than the loader',
+      'src/content/authors/night.md',
+      400,
+      'pattern-mismatch',
+    ],
+    ['with a `..`', 'src/content/blog/../night.md', 400, 'outside-site'],
+    ['absolute', '/src/content/blog/night.md', 400, 'outside-site'],
+    ['with a backslash', 'src\\content\\blog\\night.md', 400, 'outside-site'],
+    [
+      'that gives another id',
+      'src/content/blog/other.md',
+      400,
+      'pattern-mismatch',
+    ],
+    [
+      'of a format the CMS does not write',
+      'src/content/blog/night.txt',
+      422,
+      'unwritable',
+    ],
+  ])(
+    'refuses a file %s, and writes nothing',
+    async (_case, file, status, error) => {
+      const { app, repoDir } = await saveApp(previewSays());
+      const res = await put(app, create(file));
+      expect(res.status).toBe(status);
+      expect(await res.json()).toMatchObject({ error });
+      expect(await git(repoDir, ['status', '--porcelain'])).toBe('');
+    },
+  );
+
+  it('saves to the same file once a rebuild knows the document', async () => {
+    const text = '---\ntitle: Night\n---\nText\n';
+    const records = JSON.parse(
+      await readFile(join(FIXTURE_BUNDLE, 'documents.json'), 'utf8'),
+    ) as unknown[];
+    const built = {
+      key: KEY,
+      file: FILE,
+      format: 'mdx',
+      buildTime: false,
+      revision: revisionOf(text),
+    };
+    const { app, siteFolder } = await saveApp(
+      previewSays(),
+      await bundleFolder({
+        'documents.json': JSON.stringify([...records, built]),
+      }),
+    );
+    await mkdir(dirname(join(siteFolder, FILE)), { recursive: true });
+    await writeFile(join(siteFolder, FILE), text);
+    const res = await put(
+      app,
+      JSON.stringify({
+        changes: [
+          {
+            document: KEY,
+            baseRevision: revisionOf(text),
+            data: { data: { title: 'Dawn' }, body: 'Text\n' },
+          },
+        ],
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await readFile(join(siteFolder, FILE), 'utf8')).toContain(
+      'title: Dawn',
+    );
+  });
+
+  it('refuses an id that another file has, named or not', async () => {
+    const { app } = await saveApp(previewSays());
+    expect((await put(app, create(FILE))).status).toBe(200);
+    for (const file of [undefined, 'src/content/blog/night.md']) {
+      const res = await put(app, create(file));
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: 'exists', file: FILE });
+    }
+  });
+
+  it('refuses a file a loose file of the folder already gives the id', async () => {
+    const { app, siteFolder } = await saveApp(previewSays());
+    await mkdir(join(siteFolder, 'src/content/blog/night'), {
+      recursive: true,
+    });
+    await writeFile(join(siteFolder, FILE), '---\ntitle: Held\n---\n');
+    const res = await put(app, create());
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'exists', file: FILE });
+  });
+
+  it('writes nothing through a linked folder', async () => {
+    const { app, root, siteFolder } = await saveApp(previewSays());
+    const outside = join(root, 'outside');
+    await mkdir(outside);
+    await symlink(
+      outside,
+      join(siteFolder, 'src/content/blog/night'),
+      'junction',
+    );
+    const res = await put(app, create(FILE));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'outside-site' });
+    expect(await readdir(outside)).toStrictEqual([]);
   });
 });
 

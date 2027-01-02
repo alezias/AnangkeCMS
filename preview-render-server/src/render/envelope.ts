@@ -28,6 +28,8 @@ const IMAGE_FORMATS = new Set([
 export interface Envelope {
   documents: Record<string, unknown>;
   media: MediaMap;
+  /** The file of each document the build lacks that is not at the usual one. */
+  files?: Record<string, string>;
   /** Set on a probe render: the overlay replaces mappable values with tokens.
    *  The options say what to leave alone. */
   probe?: true | ProbeOptions;
@@ -103,6 +105,8 @@ const envelopeSchema = z.object(
     media: objectOf('"media" must be an object').optional(),
     probe: probeSchema.optional(),
     base: z.string().optional(),
+    // Checked in place, not with `z.record`, to keep a `__proto__` document key.
+    files: objectOf('"files" must be an object').optional(),
     kept: z.array(z.string({ error: KEPT }), { error: KEPT }).optional(),
     booked: bookedSchema.optional(),
     shows: z.literal(true, { error: '"shows" must be true' }).optional(),
@@ -142,10 +146,16 @@ export function parseEnvelope(body: unknown): EnvelopeResult {
       return { ok: false, message: entryMessage(ref, entry.error) };
     media.push([ref, entry.data]);
   }
+  const files = Object.entries(parsed.data.files ?? {}).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string',
+  );
   return {
     ok: true,
     documents: parsed.data.documents,
     media: Object.fromEntries(media),
+    ...(parsed.data.files === undefined
+      ? {}
+      : { files: Object.fromEntries(files) }),
     ...(parsed.data.probe === undefined ? {} : { probe: parsed.data.probe }),
     ...(parsed.data.base === undefined ? {} : { base: parsed.data.base }),
     ...(parsed.data.kept === undefined ? {} : { kept: parsed.data.kept }),

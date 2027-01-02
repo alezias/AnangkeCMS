@@ -691,6 +691,10 @@ describe('copiedValueOf', () => {
     ['a text or one for each language', { anyOf: [text, group('en')] }, true],
     ['a number or a text', { anyOf: [{ type: 'number' }, text] }, true],
     ['anything', {}, true],
+    ['a long text', { type: 'string', ui: { widget: 'textarea' } }, true],
+    ['Markdown', { type: 'string', ui: { widget: 'markdown' } }, true],
+    ['a text the form edits as JSON', { type: 'string', cms: 'other' }, true],
+    ['an object of any keys', { type: 'object' }, false],
   ])('a field that holds %s', (_form, field, takes) => {
     it.each(['title', 'name'])('as `%s` takes a title or not', (key) => {
       const schema = { type: 'object', properties: { [key]: field } };
@@ -723,6 +727,17 @@ describe('copiedValueOf', () => {
   it('sets the title that the type of a root union has', () => {
     expect(
       copiedValueOf('json', { kind: 'notice' }, 'New', union('kind')),
+    ).toStrictEqual({ kind: 'notice', title: 'New' });
+  });
+
+  it('sets an empty title of the type of a root union', () => {
+    expect(
+      copiedValueOf(
+        'json',
+        { kind: 'notice', title: null },
+        'New',
+        union('kind'),
+      ),
     ).toStrictEqual({ kind: 'notice', title: 'New' });
   });
 

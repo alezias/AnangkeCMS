@@ -40,6 +40,8 @@ export type ScrollOutcome = ScrollResultMessage['found'] | 'size';
 interface Envelope {
   readonly documents: Readonly<Record<string, unknown>>;
   readonly media: Readonly<Record<string, MediaInfo>>;
+  /** The file of each new document that is not at the usual one. */
+  readonly files?: Readonly<Record<string, string>> | undefined;
   /** What the page is to mark as added since the last save. */
   readonly added?: readonly AddedItem[];
 }
@@ -264,6 +266,7 @@ export function createPreviewController(
       protocol: PROTOCOL_VERSION,
       documents: sent,
       media: { ...envelope.media },
+      ...(envelope.files ? { files: { ...envelope.files } } : {}),
       draftId,
       ...(envelope.added?.length ? { added: envelope.added } : {}),
     });

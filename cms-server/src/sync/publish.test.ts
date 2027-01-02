@@ -411,6 +411,7 @@ describe('createPublish: the order of a publish', () => {
     expect(preview.validate).toHaveBeenCalledWith(
       { 'notes/a': { title: 'A' }, 'notes/b': 'text' },
       {},
+      undefined,
     );
     expect(events.indexOf('squash:cms: publish 2 documents')).toBeGreaterThan(
       events.indexOf('recheck'),
@@ -463,7 +464,11 @@ describe('createPublish: the order of a publish', () => {
       ],
     });
     await publish();
-    expect(preview.validate).toHaveBeenCalledWith({ a: null, b: 0, c: '' }, {});
+    expect(preview.validate).toHaveBeenCalledWith(
+      { a: null, b: 0, c: '' },
+      {},
+      undefined,
+    );
   });
 });
 

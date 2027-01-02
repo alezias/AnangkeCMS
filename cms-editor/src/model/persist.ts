@@ -224,6 +224,7 @@ function parseDraft(text: string | null): StoredDraft | undefined {
     baseRevision: parsed.baseRevision,
     value: parsed.value,
     ...(Object.hasOwn(parsed, 'base') ? { base: parsed.base } : {}),
+    ...(typeof parsed.file === 'string' ? { file: parsed.file } : {}),
   };
 }
 

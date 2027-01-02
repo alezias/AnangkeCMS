@@ -138,10 +138,8 @@ export async function startBridge(
             'Content-Type': 'application/json',
             'X-Preview-Frame': frame,
           },
-          body: JSON.stringify({
-            documents: message.documents,
-            media: message.media,
-          }),
+          // The draft message whole: the render route takes the fields it knows and drops the rest.
+          body: JSON.stringify(message),
           cache: 'no-store',
           credentials: 'same-origin',
         },

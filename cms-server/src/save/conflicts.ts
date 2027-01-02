@@ -14,6 +14,7 @@ import {
 } from '../documents/revision.ts';
 import { standingDocuments } from '../documents/standing.ts';
 import type { SaveContext, SaveStop } from './context.ts';
+import { takenElsewhere } from './taken.ts';
 
 /** The documents a save can see: the bundle's, and `created`, the records of the ones it lacks. */
 export function visibleDocuments(
@@ -106,7 +107,12 @@ export async function checkRevisions(
   const conflicts: ConflictingDocument[] = [];
   for (const change of ctx.changes) {
     const known = ctx.documents.get(change.document);
-    if (known === undefined && change.baseRevision === null) continue;
+    // A create of an id that another file holds is not a conflict: planning refuses it, and says which file has it.
+    if (
+      change.baseRevision === null &&
+      (known === undefined || takenElsewhere(change, known, ctx))
+    )
+      continue;
     const { facts, conflict } = await revisionConflict(ctx, {
       key: change.document,
       known,

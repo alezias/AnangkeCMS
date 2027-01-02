@@ -437,7 +437,11 @@ describe('POST /api/documents/page-address', () => {
       ],
     }));
     expect(await answerOf(shownAt)).toStrictEqual({ path: '/crew/ana' });
-    expect(shownAt).toHaveBeenCalledWith({ 'people/ana': value }, {});
+    expect(shownAt).toHaveBeenCalledWith(
+      { 'people/ana': value },
+      {},
+      undefined,
+    );
   });
 
   it("answers the fields of this draft that the site refuses, and no other document's", async () => {
@@ -501,6 +505,7 @@ describe('POST /api/documents/page-address', () => {
           format: 'png',
         },
       },
+      undefined,
     );
   });
 
