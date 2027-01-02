@@ -2,12 +2,12 @@
 // removes one. Each answers the list as it is afterwards. They are registered only when the server has a sign-in, and
 // roles.ts keeps them for owners. The store reads the user at every request, so a new role counts from the next one, and
 // a removed user's sessions are gone with them.
+import { apiError } from 'cms-contract';
 import {
   addUserRequestSchema,
-  apiError,
   changeRoleRequestSchema,
   type UsersBody,
-} from 'cms-contract';
+} from 'cms-contract/users';
 import type { Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { emailOf } from '../auth/email.ts';
@@ -15,8 +15,7 @@ import { parseBody } from '../save/body.ts';
 import { writeBody } from './changes-routes.ts';
 import { errorJson } from './errors.ts';
 import { rejectCrossSite } from './guard.ts';
-import { forbidden } from './roles.ts';
-import { type SessionDeps, sessionUserOf } from './session.ts';
+import type { SessionDeps } from './session.ts';
 
 /** The id of who asks, for the log. */
 const askedBy = (c: Context): string => c.get('user')?.id ?? 'unknown';
@@ -61,8 +60,6 @@ export function registerUsersRoutes(app: Hono, deps: SessionDeps): void {
   ): Promise<{ readonly data: T } | Response> => {
     const text = await writeBody(c);
     if (typeof text !== 'string') return text;
-    // Looked at again: a body can take its time, and its sender may have stopped being an owner since.
-    if (sessionUserOf(c, deps)?.role !== 'owner') return forbidden(c);
     const body = parseBody(text, schema);
     return body.ok ? body : invalidBody(c, body.message);
   };

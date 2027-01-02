@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { usersAnswerSchema } from 'cms-contract';
+import { usersAnswerSchema } from 'cms-contract/users';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
 import { makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';

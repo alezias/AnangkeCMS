@@ -5,6 +5,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import type { User } from '../auth/store.ts';
 import { errorJson } from './errors.ts';
+import { signedOut } from './session.ts';
 
 /** The routes of everyone who is signed in, as method and path pattern. A HEAD request counts as its GET. */
 const EVERYONE: readonly string[] = [
@@ -54,8 +55,16 @@ export const ROUTE_ROLES: ReadonlyMap<string, readonly User['role'][]> =
     ...OWNER_ONLY.map((route) => [route, ['owner']] as const),
   ]);
 
+// `ALL` is a middleware. An address that no route has is allowed, and goes on to its 404.
+const allows = (c: Context, role: User['role']): boolean =>
+  matchedRoutes(c)
+    .filter(({ method }) => method !== 'ALL')
+    .every(({ method, path }) =>
+      ROUTE_ROLES.get(`${method} ${path}`)?.includes(role),
+    );
+
 /** The answer to someone whose role does not allow what they ask for. */
-export function forbidden(c: Context): Response {
+function forbidden(c: Context): Response {
   return errorJson(
     c,
     apiError('forbidden', { message: 'Your role does not allow this.' }),
@@ -67,12 +76,18 @@ export const requireRole: MiddlewareHandler = async (c, next) => {
   const user = c.get('user');
   // `requireSession` lets a request through with no user on an open route only.
   if (user === undefined) return next();
-  // `ALL` is a middleware. An address that no route has goes on to its 404.
-  const allowed = matchedRoutes(c)
-    .filter(({ method }) => method !== 'ALL')
-    .every(({ method, path }) =>
-      ROUTE_ROLES.get(`${method} ${path}`)?.includes(user.role),
-    );
-  if (!allowed) return forbidden(c);
+  if (!allows(c, user.role)) return forbidden(c);
   return next();
 };
+
+/**
+ * Checks the session and the role again, for a route that has read a body: one can take minutes to arrive, and its
+ * sender may have been removed since. Undefined when the request may go on, as it always may without a sign-in.
+ */
+export function refusedSince(c: Context): Response | undefined {
+  const readUser = c.get('readUser');
+  if (readUser === undefined) return undefined;
+  const user = readUser();
+  if (user === undefined) return signedOut(c);
+  return allows(c, user.role) ? undefined : forbidden(c);
+}

@@ -227,16 +227,21 @@ describe('the routes of a server with a sign-in', () => {
         name: 'Walker',
         role,
       });
+      const session = store.createSession(user.id, 'link');
       const found: string[] = [];
       for (const { name, method, url } of routes) {
         if (OPEN_ROUTES.includes(name)) continue;
-        // A session of its own for each, since one of the routes signs out.
         const answer = await app.request(url, {
           method,
           headers: {
             // The address that GET /api/preview-url answers on.
             host: new URL(CMS).host,
-            ...cookie(store.createSession(user.id, 'link')),
+            // One of the routes ends the session it is called with.
+            ...cookie(
+              name === 'POST /sign-out'
+                ? store.createSession(user.id, 'link')
+                : session,
+            ),
           },
         });
         expect([name, answer.status]).not.toEqual([name, 401]);
@@ -245,6 +250,57 @@ describe('the routes of a server with a sign-in', () => {
         found.push(name);
       }
       expect(found.sort()).toEqual(refused);
+    },
+  );
+
+  it.each([
+    ['PUT', '/api/changes', 'application/json'],
+    ['POST', '/api/changes/undo', 'application/json'],
+    ['POST', '/api/changes/settle', 'application/json'],
+    ['POST', '/api/documents/page-address', 'application/json'],
+    ['POST', '/api/publish', 'application/json'],
+    ['POST', '/api/media', 'image/png'],
+  ])(
+    'refuses %s %s of a user who was removed while the body came in',
+    async (method, url, type) => {
+      const { store, log } = await rig();
+      const { app } = everyRoute({ store, log, siteName: 'Test site' });
+      app.onError((_error, c) => c.text('reached', 500));
+      const answerWhen = async (remove: boolean) => {
+        const user = store.createUser({
+          email: `${remove}@example.org`,
+          name: 'Ed',
+          role: 'editor',
+        });
+        let finish: () => void = () => {};
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            finish = () => {
+              controller.enqueue(new TextEncoder().encode('{}'));
+              controller.close();
+            };
+          },
+        });
+        const answer = app.request(url, {
+          method,
+          headers: {
+            'content-type': type,
+            ...cookie(store.createSession(user.id, 'link')),
+          },
+          body,
+          duplex: 'half',
+        } as RequestInit);
+        // The route is waiting for the body by now.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (remove) store.removeUser(user.id);
+        finish();
+        return answer;
+      };
+      const refused = await answerWhen(true);
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toEqual(SIGNED_OUT);
+      // The same request of a user who stayed gets to the route's own work.
+      expect((await answerWhen(false)).status).not.toBe(401);
     },
   );
 
