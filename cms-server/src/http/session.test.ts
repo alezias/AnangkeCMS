@@ -165,6 +165,14 @@ describe('requireSession', () => {
     expect((await app.request('/nope', { headers })).status).toBe(404);
   });
 
+  it('keeps an answer that says nothing about caching out of shared caches', async () => {
+    const { app, session } = await rig();
+    const headers = cookie(session());
+    const answer = await app.request('/api/nope', { headers });
+    expect(answer.status).toBe(404);
+    expect(answer.headers.get('cache-control')).toBe('private');
+  });
+
   it('closes an address that no route has', async () => {
     const { app } = await rig();
     expect((await app.request('/nope')).status).toBe(401);
