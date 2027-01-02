@@ -366,6 +366,11 @@ In hosted mode the one port serves both public hosts. `http/host-router.ts` give
 | Route | Does | Answers |
 | --- | --- | --- |
 | `GET /`, `/editor/`, `/editor/<file>` | The built editor (`cms-editor/dist/`; the page is `no-cache`, the hashed files for a year), with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
+| `GET /sign-in`, `/setup` | Only with `AUTH_MODE`, as the next three rows: the page that a link from the server opens. Its script sends the token, which stands after the `#`, with the `POST` of the same path. No page or form is cached | 200 |
+| `POST /sign-in`, `/setup` | The token of a link in a form: the page that names the owner, or the form of the first account. The link stays good | 200, 410 for a link that is wrong, used or too old, 413, 429 after 30 such links in a minute (a good one is never held back) |
+| `POST /sign-in/link`, `/setup/owner` | Uses the link up, makes the first account (`/setup/owner`), sets the session cookie and leads to `/` | 303, 400 (the form again), 410, 413, 429 |
+| `GET /sign-in/link.js`, `/sign-in/page.css` | The script and the stylesheet of these pages | 200 |
+| `POST /sign-out` | Only with `AUTH_MODE`: ends the session, clears its cookie and leads to `/sign-in`. It needs a session | 303, 401 |
 | `GET /healthz` | The process is up: `{ status: 'ok' }`. Outside `/api`, so it does not count as activity of the editor | 200 |
 | `GET /readyz` | The preview node is ready: `{ status: 'ready' }` or `{ status: 'not-ready' }`. The server listens only after the clone is there; a swap to a new bundle answers `not-ready` for a moment | 200, 503 |
 | `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error`, `readOnly`, `fixed` and, when the site config names them, `newEntryFormat`, `permalink` and `label`, `singular` when the settings file gives the collection a name for one and `cms.config.ts` does not name the collection, `shared: true` when the settings file says the whole site uses it (`collections.<name>.shared`), and `dataCollections`: the folders of the `data:` documents (`data:src/config`), which have no entry in `schema.json`, and `fixedPages`: the route patterns of the site's static pages, without base (for example `/contact`), in plain string order (`/` first) and without the error pages (`404`, `500`), `pages`, the settings file's `pages` (each address to its document key), only when the settings file names some, `pageLabels` (each address to the page's own name), `documents` (the settings file's `documents`, in its order: `label` and `hidden`), `hiddenCollections` (the collections and data folders it hides) and `decimalSign`, each only when the file has it, `siteUrl`, the Astro config's `site`, when it is set (the editor takes a pasted address of that origin), and `base`, only for a site that is not at the root. The prefix `data:` is reserved: a bundle whose `schema.json` names a collection that starts with it is refused | 200, 503 `no-bundle`, 500 `bundle-invalid` |
@@ -496,6 +501,6 @@ The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSi
 
 ## What is not here
 
-- **No login, one site per process.** The server is single-user and local. Every request has an `actor`: one middleware sets it from `git.author`, and save and publish commit with its author.
+- **One site per process, and no user in a commit.** Without `AUTH_MODE` there is no login, and the server is single-user and local. With it, a request needs a session, but every account can do the same, and no commit names who was signed in. Every request has an `actor`: one middleware sets it from `git.author`, and save and publish commit with its author.
 - **Saves during a publish** are not built.
 - **Windows is the platform it was built and run on** (Node 26). CI runs the main jobs on Linux, a weekly Windows job, and a weekly macOS smoke job.
